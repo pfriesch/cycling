@@ -1,6 +1,19 @@
 mod against;
 mod backtrace;
+#[cfg(target_os = "linux")]
 mod ble;
+/// BlueZ drives the phone-link ops, so they exist on Linux only.
+#[cfg(not(target_os = "linux"))]
+mod ble {
+    use super::{Args, Paths, Result};
+    use std::process::ExitCode;
+
+    pub const USAGE: &str = "  ble-security, ble-http       phone-link checks (Linux/BlueZ only)";
+
+    pub fn run(_paths: &Paths, op: &str, _args: Args) -> Result<ExitCode> {
+        Err(format!("{op} needs BlueZ: run it on a Linux host"))
+    }
+}
 mod console;
 mod firmware;
 mod fitted;

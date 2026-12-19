@@ -150,8 +150,8 @@ fn fake(mut answer: impl FnMut(&str) -> (&'static str, String) + Send + 'static)
             &mut master,
             &mut slave,
             std::ptr::null_mut(),
-            std::ptr::null(),
-            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
         )
     };
     assert_eq!(opened, 0);
@@ -162,11 +162,13 @@ fn fake(mut answer: impl FnMut(&str) -> (&'static str, String) + Send + 'static)
             std::fs::File::from_raw_fd(slave),
         )
     };
-    let path = std::fs::read_link(format!(
-        "/proc/self/fd/{}",
-        std::os::fd::AsRawFd::as_raw_fd(&slave)
-    ))
-    .unwrap();
+    // SAFETY: ttyname reads a descriptor this test owns; the name is copied out
+    // before any other call could reuse its static buffer.
+    let path = std::path::PathBuf::from(
+        unsafe { std::ffi::CStr::from_ptr(libc::ttyname(std::os::fd::AsRawFd::as_raw_fd(&slave))) }
+            .to_str()
+            .unwrap(),
+    );
     let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let kept = log.clone();
     std::thread::spawn(move || {

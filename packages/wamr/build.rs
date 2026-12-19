@@ -106,7 +106,19 @@ fn main() {
     for file in ["wasm_loader.c", "wasm_runtime.c", "wasm_interp_fast.c"] {
         build.file(wamr.join("core/iwasm/interpreter").join(file));
     }
-    build.file(wamr.join("core/iwasm/common/arch").join(invoke));
+    let invoke = wamr.join("core/iwasm/common/arch").join(invoke);
+    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "macos" {
+        // The .s files pick Mach-O symbol names under #ifdef BH_PLATFORM_DARWIN,
+        // and a .s file is not preprocessed: assemble it on its own through cpp.
+        cc::Build::new()
+            .flag("-x")
+            .flag("assembler-with-cpp")
+            .define("BH_PLATFORM_DARWIN", "1")
+            .file(invoke)
+            .compile("wamr_invoke");
+    } else {
+        build.file(invoke);
+    }
     build.file("c/platform.c").file("c/shim.c");
     build.compile("wamr");
 }

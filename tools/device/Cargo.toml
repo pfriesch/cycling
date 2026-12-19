@@ -8,10 +8,6 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-bluer = { version = "0.17.4", features = ["bluetoothd", "l2cap"] }
-# Vendored: libdbus builds from source, so no system D-Bus library is needed.
-dbus = { version = "0.9", features = ["vendored"] }
-tokio = { version = "1", features = ["rt", "time"] }
 espflash = { version = "4.7.0", default-features = false, features = ["serialport"] }
 crc32fast = "1.5.5"
 firmware-build = { path = "../firmware-build" }
@@ -25,6 +21,13 @@ serde_json = "=1.0.154"
 serialport = { version = "4.10", default-features = false }
 sha2 = "0.11.1"
 toml = "0.9"
+
+# BlueZ: the ble-http / ble-security ops exist on Linux only (see src/lib.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer = { version = "0.17.4", features = ["bluetoothd", "l2cap"] }
+# Vendored: libdbus builds from source, so no system D-Bus library is needed.
+dbus = { version = "0.9", features = ["vendored"] }
+tokio = { version = "1", features = ["rt", "time"] }
 
 [dev-dependencies]
 device-api = { path = "../../packages/device-api" }

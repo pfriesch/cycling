@@ -3,6 +3,8 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener};
 use std::os::fd::AsRawFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -174,6 +176,7 @@ struct FileReturn {
     address: SocketAddrV4,
     token: String,
     listener: TcpListener,
+    closing: Arc<AtomicBool>,
     receiver: JoinHandle<Result<Returned>>,
 }
 
@@ -190,14 +193,16 @@ impl FileReturn {
             .map_err(|error| format!("/dev/urandom: {error}"))?;
         let token = hex(&random);
         let accepting = listener.try_clone().map_err(|e| e.to_string())?;
+        let closing = Arc::new(AtomicBool::new(false));
         let receiver = std::thread::spawn({
-            let (token, into) = (token.clone(), into.to_owned());
-            move || receive(&accepting, &token, &into)
+            let (token, into, closing) = (token.clone(), into.to_owned(), closing.clone());
+            move || receive(&accepting, &token, &into, &closing)
         });
         Ok(Self {
             address,
             token,
             listener,
+            closing,
             receiver,
         })
     }
@@ -220,19 +225,32 @@ impl FileReturn {
         // SAFETY: shutdown only changes the state of a socket this struct owns.
         // On a listening socket it wakes the receiver's accept with an error;
         // a connection it already accepted is not touched.
+        self.closing.store(true, Ordering::SeqCst);
         unsafe { libc::shutdown(self.listener.as_raw_fd(), libc::SHUT_RDWR) };
+        // Only Linux wakes a blocked accept on shutdown; elsewhere a connection
+        // of our own wakes it, and the receiver sees `closing` and stops.
+        #[cfg(not(target_os = "linux"))]
+        drop(std::net::TcpStream::connect(self.address));
         self.receiver
             .join()
             .unwrap_or_else(|_| Err("the receiver panicked".into()))
     }
 }
 
-fn receive(listener: &TcpListener, token: &str, into: &Path) -> Result<Returned> {
+fn receive(
+    listener: &TcpListener,
+    token: &str,
+    into: &Path,
+    closing: &AtomicBool,
+) -> Result<Returned> {
     let expected = format!("{token}\n");
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else {
             return Ok(Returned::NothingCame);
         };
+        if closing.load(Ordering::SeqCst) {
+            return Ok(Returned::NothingCame);
+        }
         let mut offered = vec![0; expected.len()];
         let opened = stream
             .set_read_timeout(Some(Duration::from_secs(10)))
