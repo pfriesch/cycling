@@ -9,7 +9,7 @@ use std::process::Command;
 const BASE: &str = "origin/main";
 
 /// A change under one of these can reach any build or test: workspace,
-/// toolchain and nextest configuration, the dev shell, vendored and patched
+/// toolchain and nextest configuration, the dev shells (Nix and macOS), vendored and patched
 /// crates, and this selection. So does a workspace package's `Cargo.toml`:
 /// features unify across the workspace build.
 const EVERYTHING: &[&str] = &[
@@ -18,6 +18,7 @@ const EVERYTHING: &[&str] = &[
     ".cargo/",
     ".config/",
     "nix/",
+    "tools/macos/",
     "flake.nix",
     "flake.lock",
     "tools/xtask/",
