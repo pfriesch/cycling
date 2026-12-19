@@ -1,7 +1,7 @@
 # Development machines
 
 Any x86_64 or aarch64 Linux machine with Nix becomes a cycling development
-machine. [flake.nix](../flake.nix) and its lock own every tool version. Three
+machine. On an Intel Mac without Nix, see [macOS setup](macos-setup.md). [flake.nix](../flake.nix) and its lock own every tool version. Three
 cargo aliases ([.cargo/config.toml](../.cargo/config.toml)) run everything:
 
 - `cargo t`: the Rust tests the branch can affect, through nextest
