@@ -40,6 +40,9 @@ impl Data for View<'_> {
             Metric::ClimbDistance | Metric::ClimbGain | Metric::ToTop | Metric::UpToGo => {
                 super::ride::climb::reading(self, metric)
             }
+            Metric::FrontGear => self.shifting.and_then(|s| s.front).map(i32::from),
+            Metric::RearGear => self.shifting.and_then(|s| s.rear).map(i32::from),
+            Metric::ShiftBattery => self.shifting.and_then(|s| s.battery_percent).map(i32::from),
         }
     }
 

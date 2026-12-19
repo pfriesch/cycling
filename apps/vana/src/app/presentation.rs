@@ -254,6 +254,7 @@ impl Runtime {
         view.power_3s = sample.power_watts;
         view.sample = self.shown.live();
         view.radar_paired = radar_paired;
+        view.shifting = self.readings.shifting(now);
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
         view.nav = super::course::sign_of(&self.track, now);

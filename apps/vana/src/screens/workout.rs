@@ -536,6 +536,8 @@ pub struct View<'a> {
     pub state: Status,
     /// A radar is paired, so the ride screen keeps its strip.
     pub radar_paired: bool,
+    /// Gears and the shifting battery, while the shifting sensor reports.
+    pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -607,6 +609,7 @@ impl<'a> View<'a> {
             active_secs: 0,
             state: Status::Ready,
             radar_paired: false,
+            shifting: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,

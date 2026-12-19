@@ -17,6 +17,7 @@ use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
 use vana_domain::sensors::radar::{Radar, Warning};
+use vana_domain::sensors::shifting::{Report, Shifting};
 
 /// Decoded readings older than this no longer describe the rider.
 const READING_FRESH_MS: u64 = 3000;
@@ -41,15 +42,21 @@ enum Decoded {
     Crank,
     /// The speed and cadence sensor, whose wheel half `Speed` reads.
     Combined,
+    /// The ANT+ shifting profile.
+    Shifting,
+    /// Shimano's own Di2 stream.
+    Di2,
 }
 
 impl Decoded {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Radar,
         Self::Heart,
         Self::Power,
         Self::Crank,
         Self::Combined,
+        Self::Shifting,
+        Self::Di2,
     ];
 
     const fn device_type(self) -> u8 {
@@ -59,6 +66,8 @@ impl Decoded {
             Self::Power => device_type::POWER,
             Self::Crank => device_type::CADENCE,
             Self::Combined => device_type::SPEED_CADENCE,
+            Self::Shifting => device_type::SHIFTING,
+            Self::Di2 => device_type::SHIFTING_DI2,
         }
     }
 
@@ -101,6 +110,8 @@ pub(super) struct Readings {
     pub(super) power_3s_watts: Option<u16>,
     pub(super) radar: Radar,
     pub(super) radar_warning: Warning,
+    /// Gears and the shifting battery from the shifting sensor.
+    shifting: Option<Timed<Shifting>>,
     epochs: [Option<Epoch>; Decoded::ALL.len()],
     pub(super) battery: BatteryWatch,
     /// Time left at the rate the charge has been falling.
@@ -130,6 +141,7 @@ state!(Readings {
     power_3s_watts,
     radar,
     radar_warning,
+    shifting,
     epochs,
     battery,
     battery_life,
@@ -272,6 +284,7 @@ impl Readings {
             power_3s_watts: None,
             radar: Radar::new(),
             radar_warning: Warning::new(),
+            shifting: None,
             epochs: [const { None }; Decoded::ALL.len()],
             battery: BatteryWatch::new(),
             battery_life: vana_domain::ride::battery_life::BatteryLife::new(),
@@ -286,7 +299,15 @@ impl Readings {
             Decoded::Power => self.power = None,
             Decoded::Crank => self.crank.reset(),
             Decoded::Combined => self.combined_crank.reset(),
+            Decoded::Shifting | Decoded::Di2 => self.shifting = None,
         }
+    }
+
+    /// The shifting sensor's gears and battery while its reports are fresh.
+    pub(super) fn shifting(&self, now: u64) -> Option<Shifting> {
+        self.shifting
+            .filter(|shifting| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
+            .map(|shifting| shifting.value)
     }
 
     /// The ANT+ cadence sensor's cadence in tenths of rpm: the cadence-only
@@ -358,6 +379,13 @@ impl Readings {
                         _ => &mut self.combined_crank,
                     };
                     cadence.receive(crank, received_ms);
+                }
+            }
+            Decoded::Shifting | Decoded::Di2 => {
+                if let Some(report) = Report::decode(kind, packet.data) {
+                    let mut value = self.shifting.map(|held| held.value).unwrap_or_default();
+                    value.note(report);
+                    self.shifting = Some(Timed { value, received_ms });
                 }
             }
         }
@@ -699,6 +727,42 @@ fn utc_ms(clock: network_time::Snapshot, receiver: Option<u64>) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn di2(data: [u8; 8], received_ms: u64, generation: u32) -> Packet {
+        Packet {
+            identity: device_api::ant::Identity {
+                device_type: device_type::SHIFTING_DI2,
+                device_number: 4242,
+                transmission_type: 5,
+            },
+            data,
+            received_ms,
+            generation,
+            loss_count: 0,
+        }
+    }
+
+    #[test]
+    fn di2_pages_give_the_gears_counts_and_battery_while_fresh() {
+        use vana_domain::sensors::shifting::Counts;
+        let mut readings = Readings::new();
+        readings.receive(di2([0x11, 0xff, 2, 12, 0xff, 0xff, 0xff, 0xff], 1_000, 1));
+        readings.receive(di2([0x00, 0xff, 2, 7, 85, 0xff, 0xff, 0xff], 1_200, 1));
+        let shifting = readings.shifting(1_200).unwrap();
+        assert_eq!((shifting.front, shifting.rear), (Some(2), Some(7)));
+        assert_eq!(shifting.counts, Some(Counts { front: 2, rear: 12 }));
+        assert_eq!(shifting.battery_percent, Some(85));
+        assert!(readings.shifting(1_200 + READING_FRESH_MS).is_some());
+        assert_eq!(readings.shifting(1_201 + READING_FRESH_MS), None);
+    }
+
+    #[test]
+    fn a_new_di2_session_forgets_the_counts() {
+        let mut readings = Readings::new();
+        readings.receive(di2([0x11, 0xff, 2, 12, 0xff, 0xff, 0xff, 0xff], 1_000, 1));
+        readings.receive(di2([0x00, 0xff, 1, 3, 90, 0xff, 0xff, 0xff], 1_100, 2));
+        assert_eq!(readings.shifting(1_100).unwrap().counts, None);
+    }
 
     #[test]
     fn each_low_level_warns_once_per_discharge_and_charging_rearms_them() {

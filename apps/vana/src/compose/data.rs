@@ -197,10 +197,16 @@ pub enum Metric {
     ToTop,
     /// Metres of height left to the top of the map's climb.
     UpToGo,
+    /// The chainring in use, counted from 1 (the smallest).
+    FrontGear,
+    /// The sprocket in use, counted from 1 (the largest on Shimano).
+    RearGear,
+    /// The shifting system's battery, in percent.
+    ShiftBattery,
 }
 
 impl Metric {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -225,6 +231,9 @@ impl Metric {
         Self::ClimbGain,
         Self::ToTop,
         Self::UpToGo,
+        Self::FrontGear,
+        Self::RearGear,
+        Self::ShiftBattery,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -266,6 +275,9 @@ impl Metric {
             Self::ClimbGain => "CLIMB ELEV",
             Self::ToTop => "DIST TO TOP",
             Self::UpToGo => "ELEV TO TOP",
+            Self::FrontGear => "FRONT GEAR",
+            Self::RearGear => "REAR GEAR",
+            Self::ShiftBattery => "DI2 BATT",
         }
     }
 
@@ -300,7 +312,14 @@ impl Metric {
             Self::Heart => "BPM",
             Self::MaxSpeed => "KM/H",
             Self::Stress => "TSS",
-            Self::Elapsed | Self::Grade | Self::Moving | Self::Intensity | Self::Paused => "",
+            Self::ShiftBattery => "%",
+            Self::Elapsed
+            | Self::Grade
+            | Self::Moving
+            | Self::Intensity
+            | Self::Paused
+            | Self::FrontGear
+            | Self::RearGear => "",
         }
     }
 
@@ -325,7 +344,10 @@ impl Metric {
             | Self::ClimbDistance
             | Self::ClimbGain
             | Self::ToTop
-            | Self::UpToGo => WHITE,
+            | Self::UpToGo
+            | Self::FrontGear
+            | Self::RearGear
+            | Self::ShiftBattery => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -372,6 +394,8 @@ impl Metric {
             Self::Intensity => (0, 999),
             Self::Kcal => (0, 999_499),
             Self::Work | Self::Ascent => (0, 99_999),
+            Self::FrontGear | Self::RearGear => (1, 13),
+            Self::ShiftBattery => (0, 100),
         }
     }
 
@@ -438,7 +462,10 @@ impl Metric {
             | Self::Stress
             | Self::Altitude
             | Self::ClimbGain
-            | Self::UpToGo => whole(out),
+            | Self::UpToGo
+            | Self::FrontGear
+            | Self::RearGear
+            | Self::ShiftBattery => whole(out),
         }
     }
 }
