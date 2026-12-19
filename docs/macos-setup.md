@@ -62,6 +62,20 @@ Needs Xcode, cmake, ninja, about 30 GB of free disk during the build and a
 few hours on an Intel Mac. `~/.local/src/esp-rust/build` can be deleted
 afterwards.
 
+`x.py install` here installs rustc, std and cargo but not rust-src, which
+`-Z build-std` needs. Add esp-rs's own rust-src package for the same release:
+
+```sh
+curl -LO https://github.com/esp-rs/rust-build/releases/download/v1.100.0.0/rust-src-1.100.0.0.tar.xz
+# sha256 bec4a2e7d914c237391f9dda1f530975d92fda6fb15b3c7ccc3053cb116f9d4e (the
+# GitHub asset digest; nix/esp-rust.nix pins cb34ab…, which no longer matches)
+tar -xf rust-src-1.100.0.0.tar.xz
+sh rust-src-1.100.0.0/install.sh --prefix=$P --disable-ldconfig
+```
+
+The build took 38 minutes on an Intel Mac and left 9 GB in
+`build/`.
+
 Then add Espressif's GCC (linker, nm, objdump, addr2line) next to it:
 
 ```sh
@@ -91,7 +105,9 @@ git clone --depth 1 --branch WAMR-2.4.6 \
   instead of `/proc/self/fd`.
 
 With these, `cargo t --all` passes on an Intel Mac (2,490 tests, 22 skipped,
-2026-12-19).
+2026-12-19), and `cargo dev build --release` produces `.local/cycling.bin`
+(2,741,120 bytes). That build printed a main stack region of 27,912 bytes
+against a 27,648 budget without failing; not yet compared with a Linux build.
 
 ## What does not work on macOS yet
 
