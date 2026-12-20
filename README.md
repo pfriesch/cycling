@@ -128,4 +128,7 @@ issues or pull requests, feel free to do that directly.
 - Instagram: [@patrikduksin](https://instagram.com/patrikduksin)
 - X: [@patrikduksin](https://x.com/patrikduksin)
 
-[MIT license](LICENSE).
+[GNU GPL v3 or later](LICENSE). This fork is GPL so it can use code from
+[c606-oss](https://github.com/HighwayStar/c606-oss), which is GPL-3.0-or-later.
+The code it started from, [patrikduksin/cycling](https://github.com/patrikduksin/cycling),
+is MIT licensed; its copyright and permission notice is in [LICENSE-MIT](LICENSE-MIT).

@@ -56,6 +56,7 @@ const QUIET: &[&str] = &[
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "LICENSE",
+    "LICENSE-MIT",
     "README.md",
     "alchemy.run.ts",
     "apps/companion/",
