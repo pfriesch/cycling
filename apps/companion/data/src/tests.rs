@@ -652,6 +652,7 @@ fn the_screen_editor_reads_the_main_page_and_replaces_a_field() {
         revision: 0.0,
         changed: false,
         nodes: "0000000004010000".into(),
+        root_kind: 0.0,
         row_kind: 0.0,
         col_kind: 1.0,
         stack_kind: 2.0,

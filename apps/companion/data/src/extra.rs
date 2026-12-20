@@ -870,6 +870,7 @@ impl Vana {
             "replace" => {
                 crate::screens::replace_leaf(&nodes, index, leaf_kind, hero, a as u8, b)
             }
+            "layout" => crate::screens::set_layout(&nodes, a as u8, hero),
             _ => Err("Unknown screen edit".to_string()),
         }
         .map_err(DataError::Unavailable)?;

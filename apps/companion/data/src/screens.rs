@@ -243,10 +243,12 @@ pub fn shape(head: Head, cat: Catalogue) -> Result<Screen, String> {
         cat.stack_kind as u8,
         &cat.tiles,
     )?;
+    let root_kind = bytes.first().map_or(0.0, |byte| f64::from(byte & !(cat.hero as u8)));
     Ok(Screen {
         revision: head.revision,
         changed: head.changed,
         nodes: head.nodes,
+        root_kind,
         row_kind: cat.row_kind,
         col_kind: cat.col_kind,
         stack_kind: cat.stack_kind,
@@ -414,4 +416,14 @@ mod tests {
         assert_eq!(removed[4], 4);
         assert_eq!(removed[5], 2);
     }
+}
+
+/// Change the root container's layout kind, keeping the rest of the tree.
+pub fn set_layout(nodes: &str, kind: u8, hero: u8) -> Result<Vec<u8>, String> {
+    let mut bytes = decode_hex(nodes)?;
+    let Some(root) = bytes.first_mut() else {
+        return Err("the screen has no nodes".into());
+    };
+    *root = (*root & hero) | kind;
+    Ok(bytes)
 }

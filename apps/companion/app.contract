@@ -276,6 +276,7 @@ shape Screen
   revision: number
   changed: bool
   nodes: string
+  rootKind: number
   rowKind: number
   colKind: number
   stackKind: number
@@ -748,6 +749,9 @@ component Companion
   action removeField(index: number)
     if current(screen)
       send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "remove", index, 0, 0)
+  action setLayout(kind: number)
+    if current(screen)
+      send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "layout", 0, kind, 0)
   action useBike(id: string)
     send usedBike = activateBike(id)
   action dropBike(id: string)
@@ -1317,8 +1321,16 @@ component Companion
                             row
                               text "Fields" flex=1
                               text `${screen.leaves.length}` color="-exact-secondary-label"
+                            row gap=6 align-items="center"
+                              text "Layout" flex=1
+                              button press=setLayout(screen.rowKind) disabled=(screen.rootKind == screen.rowKind or pending(fieldEdited)) testId="layout-row"
+                                text "Row"
+                              button press=setLayout(screen.colKind) disabled=(screen.rootKind == screen.colKind or pending(fieldEdited)) testId="layout-col"
+                                text "Column"
+                              button press=setLayout(screen.stackKind) disabled=(screen.rootKind == screen.stackKind or pending(fieldEdited)) testId="layout-stack"
+                                text "Stack"
                             footer
-                              text "Tap a field to change it, or use Up/Down/Remove. The current firmware edits the main ride screen only; extra pages, layouts and function keys need newer firmware."
+                              text "Tap a field to change it, or use Up/Down/Remove. The current firmware edits the main ride screen only; extra pages and function keys need newer firmware."
                           section
                             header
                               text "Fields"
