@@ -20,6 +20,9 @@ const FIX_LOST_MS: u64 = 5_000;
 /// The tile cache composition gives `Terrain::new`: 512 KiB of 8 KiB pages,
 /// room for the road ahead through the densest city tiles.
 pub const TERRAIN_ARENA_BYTES: usize = 64 * terrain::PAGE_BYTES;
+/// The base-map tile cache arena: 24 pages, room for a dense city tile
+/// (at most 96 KiB) and several smaller overview tiles.
+pub const MAP_ARENA_BYTES: usize = 24 * terrain::PAGE_BYTES;
 /// How often the volume is looked at again for a new or rewritten pack
 /// (four sector reads).
 const RECHECK_MS: u64 = 10_000;
@@ -33,6 +36,17 @@ static NO_MAP: Forecast = Forecast::NONE;
 struct Mounted {
     extent: Extent,
     pack: Pack,
+    base: u64,
+    length: u64,
+}
+
+/// A phone map upload writing a new TERRAIN pack sector by sector.
+struct Upload {
+    writer: pack::Writer,
+    extent: Extent,
+    length: u64,
+    accepted: u64,
+    buffered: usize,
 }
 
 /// Everything the look-ahead keeps, about 7 KB with the engine and the
@@ -40,6 +54,7 @@ struct Mounted {
 /// on the device), which cannot spare that much; `Runtime` holds a reference.
 pub struct Terrain {
     engine: terrain::Lookahead<'static>,
+    map: Option<&'static mut terrain::MapCache<'static>>,
     mounted: Option<Mounted>,
     checked_ms: Option<u64>,
     sector: Sector,
@@ -54,6 +69,7 @@ pub struct Terrain {
     /// outside a recording ride.
     pinned: Option<Pinned>,
     status: Option<terrain::Status>,
+    upload: Option<Upload>,
 }
 
 state!(Terrain {
@@ -68,10 +84,15 @@ state!(Terrain {
 });
 
 impl Terrain {
-    /// The look-ahead around a tile cache (`TERRAIN_ARENA_BYTES`).
-    pub fn new(arena: &'static mut [u8]) -> Self {
+    /// The look-ahead around a tile cache (`TERRAIN_ARENA_BYTES`) and the
+    /// base-map tile cache (`MAP_ARENA_BYTES`).
+    pub fn new(
+        arena: &'static mut [u8],
+        map: Option<&'static mut terrain::MapCache<'static>>,
+    ) -> Self {
         Self {
             engine: terrain::Lookahead::new(arena, HORIZON_M),
+            map,
             mounted: None,
             checked_ms: None,
             sector: [0; 512],
@@ -80,6 +101,7 @@ impl Terrain {
             fed: None,
             pinned: None,
             status: None,
+            upload: None,
         }
     }
 
@@ -88,6 +110,9 @@ impl Terrain {
     pub fn reset(&mut self) {
         self.engine.lost();
         self.engine.reset();
+        if let Some(map) = self.map.as_deref_mut() {
+            map.clear();
+        }
         self.mounted = None;
         self.checked_ms = None;
         self.forecast.forget();
@@ -96,6 +121,101 @@ impl Terrain {
         self.fed = None;
         self.pinned = None;
         self.status = None;
+        self.upload = None;
+    }
+}
+
+impl Terrain {
+    fn begin_upload(
+        &mut self,
+        media: &mut impl ReadWrite,
+        spec: pack::Spec,
+    ) -> Result<(), pack::Error> {
+        let mut terrain =
+            volume::open(media, &TERRAIN, &mut self.sector).map_err(|_| pack::Error::State)?;
+        let extent = terrain.extent();
+        let writer = pack::begin(&mut terrain, spec, &mut self.sector)?;
+        self.reset();
+        self.upload = Some(Upload {
+            writer,
+            extent,
+            length: spec.length,
+            accepted: 0,
+            buffered: 0,
+        });
+        Ok(())
+    }
+
+    fn write_upload(
+        &mut self,
+        media: &mut impl ReadWrite,
+        bytes: &[u8],
+    ) -> Result<u64, pack::Error> {
+        let result = {
+            let Terrain {
+                upload: slot,
+                sector: buffer,
+                ..
+            } = self;
+            let Some(upload) = slot.as_mut() else {
+                return Err(pack::Error::State);
+            };
+            if bytes.len() as u64 > upload.length.saturating_sub(upload.accepted) {
+                return Err(pack::Error::Range);
+            }
+            let mut failed = None;
+            let mut offset = 0usize;
+            while offset < bytes.len() {
+                let take = (512 - upload.buffered).min(bytes.len() - offset);
+                buffer[upload.buffered..upload.buffered + take]
+                    .copy_from_slice(&bytes[offset..offset + take]);
+                upload.buffered += take;
+                offset += take;
+                upload.accepted += take as u64;
+                if upload.buffered == 512 {
+                    let index = upload.writer.cursor();
+                    let mut volume = Volume::new(media, upload.extent);
+                    if let Err(error) = upload.writer.write(&mut volume, index, &*buffer) {
+                        failed = Some(error);
+                        break;
+                    }
+                    upload.buffered = 0;
+                }
+            }
+            match failed {
+                Some(error) => Err(error),
+                None => Ok(upload.accepted),
+            }
+        };
+        if result.is_err() {
+            self.upload = None;
+        }
+        result
+    }
+
+    fn commit_upload(&mut self, media: &mut impl ReadWrite) -> Result<(), pack::Error> {
+        let Some(mut upload) = self.upload.take() else {
+            return Err(pack::Error::State);
+        };
+        if upload.accepted != upload.length {
+            self.upload = Some(upload);
+            return Err(pack::Error::Range);
+        }
+        if upload.buffered > 0 {
+            self.sector[upload.buffered..].fill(0);
+            let index = upload.writer.cursor();
+            let mut volume = Volume::new(media, upload.extent);
+            upload.writer.write(&mut volume, index, &self.sector)?;
+        }
+        let mut volume = Volume::new(media, upload.extent);
+        upload.writer.commit(&mut volume, &mut self.sector)?;
+        Ok(())
+    }
+
+    fn upload_status(&self) -> Option<(u64, u64)> {
+        self.upload
+            .as_ref()
+            .map(|upload| (upload.accepted, upload.length))
     }
 }
 
@@ -104,11 +224,20 @@ struct PackSource<'a, M: ReadWrite> {
     volume: Volume<'a, M>,
     pack: &'a Pack,
     sector: &'a mut Sector,
+    base: u64,
+    length: u64,
 }
 
 impl<M: ReadWrite> terrain::Source for PackSource<'_, M> {
     fn read(&mut self, offset: u64, buf: &mut [u8]) -> Result<(), terrain::Error> {
-        match self.pack.read(&mut self.volume, offset, buf, self.sector) {
+        let end = offset
+            .checked_add(buf.len() as u64)
+            .ok_or(terrain::Error::Range)?;
+        if end > self.length {
+            return Err(terrain::Error::Range);
+        }
+        let absolute = self.base.checked_add(offset).ok_or(terrain::Error::Range)?;
+        match self.pack.read(&mut self.volume, absolute, buf, self.sector) {
             Ok(n) if n == buf.len() => Ok(()),
             Ok(_) | Err(pack::Error::Range) => Err(terrain::Error::Range),
             Err(_) => Err(terrain::Error::Media),
@@ -119,11 +248,70 @@ impl<M: ReadWrite> terrain::Source for PackSource<'_, M> {
 /// The ready pack in `media`'s TERRAIN volume, if there is one. Its tag
 /// (`CHILE-TERRAIN-V1`) is the host's label; the engine checks the terrain
 /// header's own magic and version and treats anything else as no pack.
-fn find_pack(media: &mut impl ReadWrite, sector: &mut Sector) -> Option<Mounted> {
+#[inline(never)]
+fn find_pack(
+    media: &mut impl ReadWrite,
+    sector: &mut Sector,
+    fix: Option<(i32, i32)>,
+) -> Option<Mounted> {
     let mut terrain = volume::open(media, &TERRAIN, sector).ok()?;
     let extent = terrain.extent();
     let pack = pack::open(&mut terrain, sector).ok()?;
-    Some(Mounted { extent, pack })
+    let len = pack.len();
+    let mut header = [0u8; 512];
+    if pack.read(&mut terrain, 0, &mut header, sector).ok()? != 512 {
+        return None;
+    }
+    if &header[..16] == terrain::areas::MAGIC {
+        let container = terrain::areas::Header::parse(&header).ok()?;
+        if container.total as u64 != len {
+            return None;
+        }
+        let mut best: Option<terrain::areas::AreaEntry> = None;
+        for index in 0..container.count {
+            let offset = u64::from(container.entries)
+                + u64::from(index) * terrain::areas::ENTRY_BYTES as u64;
+            let mut raw = [0u8; terrain::areas::ENTRY_BYTES];
+            if pack.read(&mut terrain, offset, &mut raw, sector).ok()?
+                != terrain::areas::ENTRY_BYTES
+            {
+                return None;
+            }
+            let entry = terrain::areas::AreaEntry::parse(&raw).ok()?;
+            if u64::from(entry.offset) < offset
+                || u64::from(entry.offset) + u64::from(entry.length) > len
+                || entry.offset % 512 != 0
+            {
+                return None;
+            }
+            best = terrain::areas::prefer(best, entry, fix);
+        }
+        let entry = best?;
+        if pack
+            .read(&mut terrain, u64::from(entry.offset), &mut header, sector)
+            .ok()?
+            != 512
+        {
+            return None;
+        }
+        let area = terrain::Header::parse(&header).ok()?;
+        if u64::from(area.total) > u64::from(entry.length) {
+            return None;
+        }
+        return Some(Mounted {
+            extent,
+            pack,
+            base: u64::from(entry.offset),
+            length: u64::from(entry.length),
+        });
+    }
+    let _ = terrain::Header::parse(&header).ok()?;
+    Some(Mounted {
+        extent,
+        pack,
+        base: 0,
+        length: len,
+    })
 }
 
 /// The forecast in `terrain`, or the map-free one: borrows only that field,
@@ -158,6 +346,17 @@ impl Runtime {
         let Some(state) = self.lookahead.as_deref_mut() else {
             return terrain::Status::NoPack;
         };
+        if state.upload.is_some() {
+            state.status = Some(terrain::Status::NoPack);
+            state.forecast.forget();
+            state.forecast.map = false;
+            return terrain::Status::NoPack;
+        }
+        let fix = self
+            .readings
+            .live
+            .location_e7
+            .map(|(lat, lon)| (lat / 10, lon / 10));
         let media = &mut super::pace::Touched::new(media);
         let engine = &mut state.engine;
         match self.readings.live.location_e7 {
@@ -184,10 +383,13 @@ impl Runtime {
             .is_none_or(|at| now.saturating_sub(at) >= RECHECK_MS)
         {
             state.checked_ms = Some(now);
-            let found = find_pack(media, &mut state.sector);
+            let found = find_pack(media, &mut state.sector, fix);
             let same = match (&found, &state.mounted) {
                 (Some(new), Some(old)) => {
-                    new.extent == old.extent && new.pack.header() == old.pack.header()
+                    new.extent == old.extent
+                        && new.pack.header() == old.pack.header()
+                        && new.base == old.base
+                        && new.length == old.length
                 }
                 (None, None) => true,
                 _ => false,
@@ -204,11 +406,55 @@ impl Runtime {
                 volume: Volume::new(media, mounted.extent),
                 pack: &mounted.pack,
                 sector: &mut state.sector,
+                base: mounted.base,
+                length: mounted.length,
             }),
             None => terrain::Status::NoPack,
         };
+        let pack = engine.pack().map(|(id, header)| (id, *header));
         if let Some(track) = self.track.as_deref_mut() {
             track.fetch_roads(engine, self.micros_clock);
+            track.select_base();
+            track.base_hold(pack.map(|(id, _)| id));
+        }
+        if let (Some((_, header)), Some(track)) = (pack, self.track.as_deref_mut()) {
+            let wants = track.base_wants();
+            if !wants.is_empty() {
+                let Terrain {
+                    map,
+                    sector,
+                    mounted,
+                    ..
+                } = state;
+                let Some(map) = map.as_deref_mut() else {
+                    return terrain::Status::NoPack;
+                };
+                for &key in &wants {
+                    if track.base_holds(key) {
+                        continue;
+                    }
+                    match map.get(key) {
+                        terrain::MapLookup::Ready(tile) => {
+                            let _ = track.base_insert(&wants, key, tile);
+                            break;
+                        }
+                        terrain::MapLookup::Absent => {
+                            if let Some(mounted) = mounted.as_ref() {
+                                let mut source = PackSource {
+                                    volume: Volume::new(media, mounted.extent),
+                                    pack: &mounted.pack,
+                                    sector,
+                                    base: mounted.base,
+                                    length: mounted.length,
+                                };
+                                let _ = map.step(&mut source, &header, key);
+                            }
+                            break;
+                        }
+                        terrain::MapLookup::Missing => {}
+                    }
+                }
+            }
         }
         state.status = Some(status);
         state.forecast.map = status != terrain::Status::NoPack;
@@ -223,6 +469,50 @@ impl Runtime {
         self.storage_worked |= media.touched;
         self.pin_climb(fresh);
         status
+    }
+
+    pub(super) fn begin_terrain_upload(
+        &mut self,
+        media: &mut impl ReadWrite,
+        spec: pack::Spec,
+    ) -> Result<(), pack::Error> {
+        let Some(state) = self.lookahead.as_deref_mut() else {
+            return Err(pack::Error::State);
+        };
+        state.begin_upload(media, spec)
+    }
+
+    pub(super) fn write_terrain_upload(
+        &mut self,
+        media: &mut impl ReadWrite,
+        bytes: &[u8],
+    ) -> Result<u64, pack::Error> {
+        let Some(state) = self.lookahead.as_deref_mut() else {
+            return Err(pack::Error::State);
+        };
+        state.write_upload(media, bytes)
+    }
+
+    pub(super) fn commit_terrain_upload(
+        &mut self,
+        media: &mut impl ReadWrite,
+    ) -> Result<(), pack::Error> {
+        let Some(state) = self.lookahead.as_deref_mut() else {
+            return Err(pack::Error::State);
+        };
+        state.commit_upload(media)
+    }
+
+    pub(super) fn abort_terrain_upload(&mut self) {
+        if let Some(state) = self.lookahead.as_deref_mut() {
+            state.upload = None;
+        }
+    }
+
+    pub(super) fn terrain_upload_status(&self) -> Option<(u64, u64)> {
+        self.lookahead
+            .as_deref()
+            .and_then(|state| state.upload_status())
     }
 
     /// Pin the map's climb to the ride while one is recording, looking at

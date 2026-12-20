@@ -1,13 +1,16 @@
 mod arrow;
+mod base;
 mod pose;
 pub(crate) mod raster;
 mod roads;
 
 use arrow::{ARROW_OUTLINE_PX, ARROW_SHAFT_HALF_PX, ARROW_STROKES, arrow_shape};
+use base::BaseMap;
 use pose::{Pose, Projection};
 pub use pose::{Reach, Zoom};
 use raster::{Bar, Class, Cover, Layer, Stroke, Triangle};
 use roads::{Roads, Source};
+use terrain::{MapKey, PackId};
 use vana_domain::ride::breadcrumb::Crumb;
 use vana_domain::ride::course::follow::Placement;
 use vana_domain::ride::course::nav::{Glyph, Guidance, Sign, Spot};
@@ -132,6 +135,8 @@ pub struct Track<'a> {
     /// Metres left to the course's end, while following it.
     pub left_m: Option<u32>,
     pub reach: Reach,
+    /// The view anchor's offset from the rider, in ride-frame metres.
+    pub pan: Point,
     /// A radar's strip takes the screen's left edge.
     pub radar: bool,
     /// The light look is in force: the roads' colours are mapped once, as
@@ -158,10 +163,12 @@ pub struct Key {
     junction: Option<u32>,
     left_m: Option<u32>,
     reach: Reach,
+    pan: (u32, u32),
     radar: bool,
     light: bool,
     north_up: bool,
     roads: u32,
+    base: u32,
 }
 
 impl Track<'_> {
@@ -183,10 +190,12 @@ impl Track<'_> {
             junction: self.junction().map(|j| j.along_mm),
             left_m: self.left_m,
             reach: self.reach,
+            pan: bits(self.pan),
             radar: self.radar,
             light: self.light,
             north_up: self.north_up,
             roads: 0,
+            base: 0,
         }
     }
 
@@ -282,6 +291,7 @@ impl<'a> Cache<'a> {
     pub fn update(&mut self, track: &Track, ground: Ground) -> bool {
         let key = Key {
             roads: self.frame.roads.generation(),
+            base: self.frame.base.generation(),
             ..track.key()
         };
         let stale = self.held != Some(key) || self.frame.ground != Some(ground);
@@ -292,10 +302,67 @@ impl<'a> Cache<'a> {
         stale
     }
 
+    /// The last filled pose's heading and screen scale, for panning input.
+    pub fn last_pose_view(&self) -> Option<(u16, f32)> {
+        self.frame.ground.is_some().then(|| {
+            (
+                self.frame.last_pose.heading,
+                self.frame.last_pose.px_per_m(),
+            )
+        })
+    }
+
+    /// Keep the base-map cache tied to this pack and ride frame.
+    pub fn base_hold(&mut self, pack: Option<PackId>, frame: Option<RideFrame>) {
+        self.frame.base.hold(pack, frame);
+    }
+
+    /// The base-map tile keys the last filled frame wants, nearest first.
+    pub fn base_wants(&self) -> heapless::Vec<MapKey, { base::WANTS }> {
+        self.frame.base_wants.clone()
+    }
+
+    pub fn base_holds(&self, key: MapKey) -> bool {
+        self.frame.base.holds(key)
+    }
+
+    /// Copy a ready map tile into the frame's base cache.
+    pub fn base_insert(
+        &mut self,
+        view: &[MapKey],
+        key: MapKey,
+        tile: terrain::MapTile<'_>,
+        ride: RideFrame,
+    ) -> bool {
+        self.frame.base.insert(view, key, tile, ride)
+    }
+
+    /// Choose the base-map zoom for the last filled frame's scale and keep
+    /// the tile keys its view needs.
+    pub fn select_base(&mut self, ride: RideFrame) {
+        self.frame.base_wants.clear();
+        if self.frame.ground.is_none() || self.frame.show != Show::Map {
+            return;
+        }
+        let (lat, lon) = ride.locate(self.frame.last_centre);
+        let zoom = base::zoom_for(self.frame.last_pose.px_per_m(), lat);
+        let Some(corners) = self.frame.view(0.25) else {
+            return;
+        };
+        let ll = corners.map(|p| ride.locate(p));
+        self.frame.base_wants = base::view_keys(zoom, &ll, (lat, lon));
+    }
+
     /// One pass of fetching the roads under the map from the terrain
     /// cache, in the ride's `frame`: ask for the tiles the view lacks and
     /// copy one that is cached.
     pub fn fetch_roads(&mut self, engine: &mut terrain::Lookahead, frame: RideFrame) -> Fetched {
+        // The terrain road cache is for the close riding view; the base-map
+        // pyramid carries roads for the wider manual levels.
+        if self.frame.last_pose.reach.ahead_m() > 1_000.0 {
+            engine.want([]);
+            return Fetched::Nothing;
+        }
         let pack = engine.pack().map(|(pack, header)| (pack, *header));
         self.frame
             .roads
@@ -474,6 +541,7 @@ pub struct Frame {
     ground: Option<Ground>,
     last_pose: Pose,
     last_centre: Point,
+    last_rider: Point,
     layer: Layer<GROUND_ROWS>,
     pairs: [[Shown; 2]; 256],
     roads_drawn: [usize; 2],
@@ -491,6 +559,9 @@ pub struct Frame {
     has_track: bool,
     left_m: Option<u32>,
     roads: Roads,
+    base: BaseMap,
+    base_pixels: [[u8; limits::WIDTH]; GROUND_ROWS],
+    base_wants: heapless::Vec<MapKey, { base::WANTS }>,
 }
 
 impl Default for Frame {
@@ -500,6 +571,7 @@ impl Default for Frame {
             ground: None,
             last_pose: Pose::default(),
             last_centre: (0.0, 0.0),
+            last_rider: (0.0, 0.0),
             layer: Layer::new(0),
             pairs: [[Shown(0); 2]; 256],
             roads_drawn: [0; 2],
@@ -517,6 +589,9 @@ impl Default for Frame {
             has_track: false,
             left_m: None,
             roads: Roads::default(),
+            base: BaseMap::default(),
+            base_pixels: [[0; limits::WIDTH]; GROUND_ROWS],
+            base_wants: heapless::Vec::new(),
         }
     }
 }
@@ -701,11 +776,18 @@ fn fill(frame: &mut Frame, track: &Track, ground: Ground) {
 
 fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: Pose) {
     frame.last_pose = pose;
-    frame.last_centre = centre;
+    let anchor = (centre.0 + track.pan.0, centre.1 + track.pan.1);
+    frame.last_centre = anchor;
     let place = track.place(centre);
-    let at = pose.projection(centre);
+    let at = pose.projection(anchor);
+    let rider = at.at(centre);
+    frame.last_rider = rider;
     let drawn = &ground.drawn;
-    draw_roads(frame, &at, drawn, centre, look::look(track.light));
+    if frame.base.has_features() {
+        frame.base.draw(&at, drawn, &mut frame.base_pixels);
+    } else {
+        draw_roads(frame, &at, drawn, centre, look::look(track.light));
+    }
     match place {
         Some(place) => {
             let to_junction = track.junction().map_or(0.0, |j| distance(centre, j.at));
@@ -713,7 +795,6 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
             let ahead = track.ahead_points(place, reach_m);
             frame.add(Line::Route, &at, drawn, ahead.map(|(p, _)| p));
             if track.joinable {
-                let rider = (f32::from(pose.rider.0), f32::from(pose.rider.1));
                 let from_end_m = track.metres_to_end_at(place);
                 let ahead_m = (from_end_m - reach_m)..from_end_m;
                 marks(
@@ -733,7 +814,6 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     if let (Some(place), Some((turn, _))) = (place, track.turn_on_course()) {
         arrow(frame, &at, track, place, at.at(turn.at));
     }
-    let rider = (f32::from(pose.rider.0), f32::from(pose.rider.1));
     if let Some(junction) = track.junction() {
         let junction = at.at(junction.at);
         let reach = ground.junction_clear() + 1.0;
@@ -962,7 +1042,25 @@ pub(super) fn paint(frame: &Frame, row: &mut Row) {
     let Some(ground) = ground_on(frame, y) else {
         return;
     };
-    frame.layer.paint(row, &frame.pairs);
+    if frame.base.has_features() {
+        if let Some(base_row) = y
+            .checked_sub(ground.drawn.top)
+            .and_then(|r| frame.base_pixels.get(r))
+        {
+            let look = row.look();
+            let clip = row.clip();
+            let (first, end) = (clip.start, clip.end.min(limits::WIDTH));
+            if first < end {
+                row.worked_out(first..end, |pixels| {
+                    for (i, pixel) in pixels.iter_mut().enumerate() {
+                        *pixel = look.ink(base::color(base_row[first + i]));
+                    }
+                });
+            }
+        }
+    } else {
+        frame.layer.paint(row, &frame.pairs);
+    }
     let mut cover = Cover::new(y);
     let band = (y - ground.drawn.top) / BAND_ROWS;
     for line in Line::ALL {
@@ -1031,7 +1129,15 @@ pub(super) fn pixel(frame: &Frame, look: Look, x: usize, y: usize, under: Shown)
         0 => color,
         c => blend(look.ink(paint), color, c),
     };
-    let mut color = frame.pairs[usize::from(frame.layer.nibble(x, y))][0];
+    let mut color = if frame.base.has_features() {
+        let class = frame
+            .base_pixels
+            .get(y - ground.drawn.top)
+            .map_or(0, |row| row[x]);
+        look.ink(base::color(class))
+    } else {
+        frame.pairs[usize::from(frame.layer.nibble(x, y))][0]
+    };
     for line in Line::ALL {
         for &(half, paint) in line.layers() {
             let c = frame
@@ -1127,7 +1233,7 @@ impl Frame {
             Show::NoGps => Some(Words::NoGps),
             Show::Map if self.has_track => Some(Words::None),
             Show::Map => Some(Words::DrawsAsYouRide {
-                rider: usize::try_from(self.last_pose.rider.1).unwrap_or(0),
+                rider: self.last_rider.1.max(0.0) as usize,
             }),
         }
     }

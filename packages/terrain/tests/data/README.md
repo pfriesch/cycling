@@ -38,3 +38,8 @@ hand in `nix develop .#python`. All of them are derived from:
   European Union and ESA; all rights reserved.
 
 Each pack carries the same text in its attribution sectors.
+
+- `base-map.terrain`: a synthetic version 4 pack (road and map tiles,
+  no elevation) for the base-map reader tests. It is not from
+  OpenStreetMap: water, green, a building and two road lines are placed
+  around the simulator's Santiago start, with empty terrain tiles.

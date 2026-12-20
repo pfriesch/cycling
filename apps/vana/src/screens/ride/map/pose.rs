@@ -12,7 +12,27 @@ const NEAREST_AHEAD_M: f32 = 150.0;
 pub(super) const CLOSEST: Reach = Reach::new(NEAREST_AHEAD_M as u16, Detail::Streets);
 const FURTHEST_AHEAD_M: f32 = 1_000.0;
 const EASE_PER_FIX: f32 = 0.2;
-const BARS: [(f32, &[u8]); 3] = [(250.0, b"250 M"), (100.0, b"100 M"), (50.0, b"50 M")];
+/// Scale bars from the close riding view to the widest manual overview.
+const BARS: [(f32, &[u8]); 10] = [
+    (50_000.0, b"50 KM"),
+    (20_000.0, b"20 KM"),
+    (10_000.0, b"10 KM"),
+    (5_000.0, b"5 KM"),
+    (2_000.0, b"2 KM"),
+    (1_000.0, b"1 KM"),
+    (500.0, b"500 M"),
+    (250.0, b"250 M"),
+    (100.0, b"100 M"),
+    (50.0, b"50 M"),
+];
+/// Manual map scales (metres shown from the rider to the top edge), from
+/// close to a ~60 km overview; tapping the map steps through them and back
+/// to automatic speed zoom.
+pub const MANUAL_REACH_M: [f32; 9] = [
+    250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0, 32_000.0, 50_000.0,
+];
+/// How far a manual pan may take the view from the rider.
+const MAX_PAN_M: f32 = 60_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Reach {
@@ -44,6 +64,10 @@ impl Reach {
 pub struct Zoom {
     ahead_m: f32,
     detail: Detail,
+    /// `None` follows speed; `Some(index)` holds one manual scale.
+    manual: Option<usize>,
+    /// The view anchor's offset from the rider, in ride-frame metres.
+    pan: (f32, f32),
 }
 
 impl Default for Zoom {
@@ -51,13 +75,15 @@ impl Default for Zoom {
         Self {
             ahead_m: START_AHEAD_M,
             detail: Detail::Streets,
+            manual: None,
+            pan: (0.0, 0.0),
         }
     }
 }
 
 impl Zoom {
     pub fn observe_riding_at(&mut self, speed_mm_s: u32) {
-        if !moving(speed_mm_s) {
+        if self.manual.is_some() || !moving(speed_mm_s) {
             return;
         }
         let goal =
@@ -67,8 +93,56 @@ impl Zoom {
     }
 
     pub fn reach(self) -> Reach {
+        if let Some(index) = self.manual {
+            let ahead = MANUAL_REACH_M[index.min(MANUAL_REACH_M.len() - 1)];
+            return Reach::new(ahead as u16, Detail::default().at(ahead));
+        }
         Reach::new(roundf(self.ahead_m) as u16, self.detail)
     }
+
+    /// A tap on the map: automatic zoom, then each manual scale in turn, then
+    /// back to automatic (which recentres on the rider).
+    pub fn cycle(&mut self) {
+        self.manual = match self.manual {
+            None => Some(
+                MANUAL_REACH_M
+                    .iter()
+                    .position(|&m| m >= self.ahead_m)
+                    .unwrap_or(MANUAL_REACH_M.len() - 1),
+            ),
+            Some(index) if index + 1 < MANUAL_REACH_M.len() => Some(index + 1),
+            Some(_) => {
+                self.pan = (0.0, 0.0);
+                None
+            }
+        };
+    }
+
+    pub fn pan(&self) -> (f32, f32) {
+        self.pan
+    }
+
+    /// Move the view by a finger drag in screen pixels (x right, y down).
+    pub fn pan_by_screen(&mut self, dx: f32, dy: f32, heading: u16, px_per_m: f32) {
+        if !px_per_m.is_finite() || px_per_m <= 0.0 {
+            return;
+        }
+        let (sin, cos) = vana_domain::ride::geo::rotation(heading);
+        let right = -dx / px_per_m;
+        let ahead = dy / px_per_m;
+        let east = right * cos + ahead * sin;
+        let north = -right * sin + ahead * cos;
+        self.pan.0 += east;
+        self.pan.1 += north;
+        let length = libm::sqrtf(self.pan.0 * self.pan.0 + self.pan.1 * self.pan.1);
+        if length > MAX_PAN_M {
+            let scale = MAX_PAN_M / length;
+            self.pan.0 *= scale;
+            self.pan.1 *= scale;
+        }
+    }
+
+    pub fn end_drag(&mut self) {}
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

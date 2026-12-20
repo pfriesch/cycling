@@ -189,12 +189,20 @@ cover the route, never the puck: straight up from the puck it covers from
 0.66 to 0.96 of the distance the map shows ahead, 184 to 267 m at 25 km/h,
 so a turn there can be under the badge.
 
-The map never pans or zooms to fit a turn or the route: its scale follows
-the speed. From the puck to the top edge it shows about 40 s of riding,
-never less than 150 m nor more than 1 km, so at 25 km/h it shows about
-280 m. A ride starts at 300 m. Each fix moves the scale a fifth of the way
-to that goal, so a change of speed eases in over several seconds and never
-turns back; stopped, slower than about 5 km/h, or paused, it holds.
+In automatic mode the map never pans or zooms to fit a turn or the route:
+its scale follows the speed. From the puck to the top edge it shows about
+40 s of riding, never less than 150 m nor more than 1 km, so at 25 km/h it
+shows about 280 m. A ride starts at 300 m. Each fix moves the scale a fifth
+of the way to that goal, so a change of speed eases in over several seconds
+and never turns back; stopped, slower than about 5 km/h, or paused, it holds.
+
+Tapping the map steps through manual scale levels from the close riding view
+to a ~60 km overview (250 m, 500 m, 1 km, 2 km, 4 km, 8 km, 16 km, 32 km and
+50 km ahead at the top edge), then back to automatic mode, which recentres
+on the rider. Manual levels hold against speed changes. Dragging the map
+vertically pans it up to 60 km from the rider, heading up; a sideways swipe
+still changes the ride page, and MOVE still pages too. A tap starts the zoom
+cycle only when the finger did not move.
 
 Off course, the badge turns amber, the puck's arrow turns amber, and up to
 three amber chevrons lead back in a straight line towards the junction where
@@ -209,8 +217,9 @@ rider in a thinner, dimmer blue. A loaded course not being followed, before
 joining it or after stopping, is drawn in the route's blue from its point
 nearest the rider, only the way the course runs.
 
-The footer holds the scale bar (50 M, 100 M or 250 M) and, while following,
-the distance left on the course; otherwise the ride's distance. Without a fix
+The footer holds the scale bar (50 M to 50 KM, whichever fits the footer and
+the distance) and, while following, the distance left on the course;
+otherwise the ride's distance. Without a fix
 the page says NO GPS YET and MAP STARTS WITH GPS; once a fix is lost the map
 stays where it was and the puck's arrow turns grey. A device with no memory
 for the track says NO TRACK.
@@ -224,7 +233,7 @@ draws the track read so far; a pass of the start then takes no lap. The
 course is followed again only as on any ride: by riding along it.
 
 A long press anywhere on the map page (a second), the badge included, stops
-following the course; a tap does nothing, so rain or a glove cannot.
+following the course.
 
 ### Course
 

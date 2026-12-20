@@ -20,7 +20,9 @@
 //!
 //! The device serves the pre-gzipped web client, small JSON and FIT files
 //! streamed from the ride journal through `ride::fit`, two passes per file so
-//! `Content-Length` is exact. It takes two uploads. A GPX course, `PUT
+//! `Content-Length` is exact. It takes a course, a workout and a map pack
+//! upload (`/api/terrain`, streamed in bounded chunks into the TERRAIN
+//! pack). A GPX course, `PUT
 //! /api/course`, is read as it streams in through `ride::course::gpx` into
 //! the course beside the breadcrumb and then stored on FILES. A workout, `PUT
 //! /api/workouts`, is one codec file (`workout::codec`): at most
@@ -53,6 +55,7 @@ use device_api::server::{
 use firmware_services::files;
 use firmware_services::fit::{Counter, Sink};
 use firmware_services::http::{Head, query_value};
+use firmware_services::pack;
 use firmware_services::why;
 use vana_domain::kept::{self, course::Store};
 use vana_domain::ride::course::gpx;
@@ -73,6 +76,7 @@ mod reset;
 mod screens;
 mod sensors;
 mod settings;
+mod terrain;
 mod wifi;
 
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -239,6 +243,19 @@ enum Job {
     Workout {
         id: u32,
         received: u32,
+    },
+    /// A phone map upload's metadata gathering in `Work::text`.
+    TerrainBegin {
+        id: u32,
+        received: u32,
+    },
+    /// Up to one request's body of a phone map upload streaming into the
+    /// TERRAIN pack.
+    TerrainChunk {
+        id: u32,
+        received: u32,
+        offset: u64,
+        failed: bool,
     },
     /// A screen's nodes gathering in `Work::text`: `received` of the
     /// request's body bytes.
@@ -712,6 +729,8 @@ impl Runtime {
             }
             Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::TerrainBegin { id, .. }
+            | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
             | Job::Wifi { id, .. } => {
                 let id = *id;
@@ -822,6 +841,8 @@ impl Runtime {
             | Job::Fit { id, .. }
             | Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::TerrainBegin { id, .. }
+            | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
             | Job::ScreenSave { id }
             | Job::Listing { id, .. }
@@ -945,6 +966,16 @@ impl Runtime {
             (Method::Get, "/api/workouts") => self.workouts_reply(id, bulk),
             (Method::Put | Method::Post, "/api/workouts") => self.start_workout(request),
             (Method::Delete, "/api/workouts") => self.delete_workout(request, bulk),
+            (Method::Get, "/api/terrain") => self.terrain_status_reply(id),
+            (Method::Post | Method::Put, "/api/terrain/begin") => self.start_terrain_begin(request),
+            (Method::Post | Method::Put, "/api/terrain/chunk") => self.start_terrain_chunk(request),
+            (Method::Post | Method::Put, "/api/terrain/commit") => {
+                self.commit_terrain(request, bulk)
+            }
+            (Method::Delete, "/api/terrain/upload") => {
+                self.abort_terrain_upload();
+                self.reply(id, 204, None);
+            }
             (Method::Post, "/api/synced") => self.synced(request),
             (Method::Delete, "/api/phone") if bonded_phone => {
                 self.reply(id, 204, None);
@@ -1289,6 +1320,8 @@ impl Runtime {
             Job::Fit { .. } => self.progress_fit(server, store, bulk),
             Job::Course { .. } => self.progress_course(server, bulk, now),
             Job::Workout { .. } => self.progress_workout(server, bulk, now),
+            Job::TerrainBegin { .. } => self.progress_terrain_begin(server, bulk, now),
+            Job::TerrainChunk { .. } => self.progress_terrain_chunk(server, bulk, now),
             Job::ScreenBody { .. } => self.progress_screen_body(server, now),
             Job::ScreenSave { .. } => self.progress_screen_save(),
             Job::Listing { .. } => self.progress_listing(server),

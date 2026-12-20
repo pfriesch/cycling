@@ -599,7 +599,9 @@ draws them with this geometry:
   `#101012`. With a radar paired the radar strip keeps columns 0 to 26 and
   the map's ground starts at x 28.
 - **Puck.** Row 223, three quarters of the way down the map, and centred
-  across it: x 120, or x 134 beside a radar. A 14.5 px black ring, a 12.5 px
+  across it when the map is not panned: x 120, or x 134 beside a radar. A
+  vertical drag moves the map and the puck together up to 60 km from the
+  rider. A 14.5 px black ring, a 12.5 px
   white disc and the `PUCK` arrow in `ACCENT` (`AMBER` off course,
   `SECONDARY` without a fix).
 - **Route.** The course ahead is a 12 px `ACCENT` route on an 18 px
@@ -628,29 +630,32 @@ draws them with this geometry:
   where the scale doubles.
 - **Badge.** The sign's badge sits at 8,30 over the map, at 36,30 with a
   radar paired, and may cover the route; it never reaches the puck.
-- **Roads.** Under the course lie the terrain pack's roads: trunk, primary
-  and secondary roads 9 px `#444448`, every other road 5 px `#2a2a2d`,
-  square-ended, at those widths at every scale. Which roads are drawn
-  follows the scale: every road up to about 530 m ahead, and further out no
-  service roads, tracks or paths, switching at 560 m ahead going out and
-  500 m coming in so speed noise holds the detail. Each road is simplified
-  so no point strays half a pixel at the closest scale that draws it.
-  Outside the pack, or without one, the course lies on the bare ground.
+- **Base map and roads.** With a version 4 pack, the map draws the base-map
+  tile pyramid under the course: sea, water, green, landuse, buildings and
+  waterway/coastline lines in muted theme colours, and the map tiles' roads
+  (motorway/trunk/primary 3 px, secondary/tertiary/residential/cycleway 2 px,
+  other roads 1 px). The zoom level follows the screen scale across zooms
+  9–17 (the 50 km manual level is zoom 9). Without base-map tiles the old
+  terrain-road layer remains: trunk, primary and secondary roads 9 px
+  `#444448`, every other road 5 px `#2a2a2d`, square-ended, with its detail
+  switching at 560 m ahead out and 500 m in; that fallback is only fetched
+  in the close view (at most 1 km ahead). Outside the pack, or without one,
+  the course lies on the bare ground.
 - **Own track.** The ride's own track, when the map draws it, is 5 px
   `#1f4a78`.
 - **Footer.** The black footer, rows 290 to 320, keeps the whole width. It
   holds a 3 px `SECONDARY` scale bar from x 12, its length in `CAPTION`,
   and the distance in `FOOT_20`, `WHITE`, ending at x 203, with `KM` in
-  `CAPTION` ending at x 228. The bar is the longest of 250 m, 100 m or 50 m
-  that is at most 90 px (60 px for 100 m at 335 m ahead) and leaves its
-  label 6 px clear of the distance. Under 10 km the distance leaves the
+  `CAPTION` ending at x 228. The bar is the longest of 50 KM to 50 M (50,
+  20, 10, 5, 2 and 1 km, then 500, 250, 100 and 50 m) that is at most 90 px
+  and leaves its label 6 px clear of the distance. Under 10 km the distance leaves the
   whole 90 px; from 10 km the bar is at most 82 px, and from 1000 km at
   most 70 px. A bar that cannot fit at all is not drawn, nor its label.
 
 The map paints its strokes as row spans: solid pixels are stored and only the
-edges are blended. It draws the roads once per fill into a layer of the
-ground that keeps two bits of coverage per road class and pixel, and each
-frame paints the ground and roads from that layer by table.
+edges are blended. With base-map tiles it rasterises the area/line classes
+into a per-pixel class buffer once per fill and paints them through the
+theme; without them it keeps the per-pixel road-coverage layer and table.
 
 ## How data updates
 

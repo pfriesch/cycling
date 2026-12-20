@@ -1792,6 +1792,7 @@ mod santiago {
                 speed_mm_s: None,
                 course: &self.course,
                 north_up: false,
+                pan: (0.0, 0.0),
                 placement: Placement::default(),
                 ahead: Some((end, Some(self.here))),
                 joinable: false,
@@ -2175,4 +2176,55 @@ fn north_up_ignores_the_riders_heading() {
     assert_eq!(heading_up, 900);
     track.north_up = true;
     assert_eq!(filled(&track).last_pose.heading, 0);
+}
+
+#[test]
+fn tapping_the_map_cycles_manual_levels_and_returns_to_auto() {
+    let mut zoom = Zoom::default();
+    let auto = zoom.reach();
+    assert_eq!(auto.ahead_m(), 300.0);
+    zoom.cycle();
+    assert_eq!(zoom.reach().ahead_m(), 500.0);
+    zoom.observe_riding_at(12_000);
+    assert_eq!(
+        zoom.reach().ahead_m(),
+        500.0,
+        "manual zoom holds against speed"
+    );
+    for _ in 1..super::pose::MANUAL_REACH_M.len() {
+        zoom.cycle();
+    }
+    assert_eq!(
+        zoom.reach(),
+        auto,
+        "the next tap after the widest returns to auto"
+    );
+}
+
+#[test]
+fn a_pan_is_clamped_to_sixty_km_and_moves_the_rider_on_screen() {
+    let mut zoom = Zoom::default();
+    zoom.pan_by_screen(1.0e7, 0.0, 0, 1.0);
+    let pan = zoom.pan();
+    let length = (pan.0 * pan.0 + pan.1 * pan.1).sqrt();
+    assert!((length - 60_000.0).abs() < 1.0, "{length}");
+    let crumbs = track_crumbs(&[(0.0, 0.0), (0.0, 50.0)]);
+    let mut frame = Frame::default();
+    fill(&mut frame, &free(&crumbs));
+    let before = frame.puck.unwrap().centre_quarter_px;
+    let track = Track {
+        pan: (10.0, 0.0),
+        ..free(&crumbs)
+    };
+    fill(&mut frame, &track);
+    let after = frame.puck.unwrap().centre_quarter_px;
+    assert!(
+        after.0 < before.0,
+        "east pan moves the rider left: {before:?} {after:?}"
+    );
+    let unchanged = (after.1 - before.1).abs();
+    assert!(
+        unchanged <= 1,
+        "heading north keeps the row: {before:?} {after:?}"
+    );
 }
