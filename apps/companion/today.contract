@@ -171,7 +171,7 @@ component Today
           column gap=12 padding="16px 18px" border-radius=24 background-color="vana.card" width="100%" box-sizing="border-box" align-items="stretch" text-align="start"
             row gap=12 align-items="center" flex-wrap="wrap"
               column width=40 height=40 border-radius=20 align-items="center" justify-content="center" background-color="vana.accentWash" flex-shrink=0
-                image "symbol:sf/fork.knife" font="-exact-body" color="vana.accent"
+                image "symbol:sf/fork.knife" font-size="min(-exact-body, 20px)" color="vana.accent"
               column flex=1 min-width=0 gap=1
                 text "12:30" font="-exact-subheadline" font-weight=600 color="vana.accent" font-variant-numeric="tabular-nums"
                 text "Lunch, carbs first" font="-exact-headline" color="vana.white" testId="next-title"
@@ -268,7 +268,7 @@ component DayDetail
                   view width=8 height=8 border-radius=4 background-color="vana.unlit"
               column flex=1 min-width=0 gap=1 opacity=(it.id == "breakfast" ? 0.75 : 1) transition="opacity 200ms ease-out"
                 row gap=6 align-items="center"
-                  image it.symbol font="-exact-footnote" color=it.ink
+                  image it.symbol font-size="min(-exact-footnote, 20px)" color=it.ink
                   text it.title font="-exact-body" font-weight=600 color="vana.white"
                 text it.detail font="-exact-footnote" color="vana.secondary"
               text it.time font="-exact-subheadline" font-weight=(it.id == "lunch" ? 700 : 500) color=(it.id == "lunch" ? "vana.white" : "vana.secondary") font-variant-numeric="tabular-nums"
