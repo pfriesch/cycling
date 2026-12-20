@@ -395,6 +395,7 @@ component Companion
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
   mutation fieldAdded as shape Outcome refreshes screen then tileDone
+  mutation mapUploaded as shape Outcome then mapDone
   mutation settingSaved as shape Outcome refreshes appSettings
   mutation sensorsSearched as shape Outcome refreshes sensorList, nearbyList
   mutation sensorsStopped as shape Outcome refreshes sensorList, nearbyList
@@ -428,6 +429,8 @@ component Companion
   state modeName = ""
   state modeColor = "blue"
   state modeIcon = "road"
+  state mapPath = ""
+  state mapName = ""
   resource media = exactViewport() as shape Media
   derive still = media.prefersReducedMotion
   resource page = exactPage() as shape Page
@@ -649,6 +652,17 @@ component Companion
   action saveSprockets
     if sprocketsDraft != ""
       send settingSaved = saveSetting("sprockets", sprocketsDraft)
+  action chooseMap
+    showPicker("map-file")
+  action mapPicked(files: Picked[])
+    mapPath = match files.at(0) { case some(f) => f.path, case none => mapPath }
+    mapName = match files.at(0) { case some(f) => f.name, case none => mapName }
+  action uploadMapNow
+    if mapPath != ""
+      send mapUploaded = uploadMap(mapPath)
+  action mapDone
+    mapPath = ""
+    mapName = ""
   action openModes
     nav = push(nav, "/device/modes")
   action editModeName(v: string)
@@ -732,6 +746,7 @@ component Companion
       sync=woke periodicsync=cloudDue backgroundfetchsuccess=fetched backgroundfetchfail=fetchFailed
       display="flex" flex-direction="column"
       input id="open-file" display="none" value=pickedGpx change=gpxPicked testId="gpx-input"
+      input id="map-file" type="file" display="none" change=mapPicked testId="map-input"
       column flex=1 min-height=0 position="relative"
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
@@ -1103,6 +1118,17 @@ component Companion
                               text "Save"
                           footer
                             text "Used when the shifting sensor has not reported its own gear counts."
+                        section
+                          header
+                            text "Map Pack"
+                          row
+                            text (mapName == "" ? "OpenStreetMap .terrain pack" : mapName) flex=1 testId="map-name"
+                            button press=chooseMap testId="choose-map"
+                              text "Choose"
+                          button press=uploadMapNow disabled=(mapPath == "" or pending(mapUploaded)) testId="upload-map"
+                            text "Upload to Bike Computer"
+                          footer
+                            text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="map-error"
                         section
                           footer
                             text match failure(settingSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="setting-error"

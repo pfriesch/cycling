@@ -14,6 +14,37 @@ use exact_runner::{Answer, DataError, Outcome, Value};
 use serde_json::{json, Value as Json};
 
 const COURSE_MAX: usize = 4 * 1024 * 1024;
+const MAP_CHUNK: usize = 64 * 1024;
+
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn map_error(status: u16, body: String) -> String {
+    let code = reply_error(&body);
+    match code.as_str() {
+        "too_large" => "This map pack is larger than the bike computer's map storage.".into(),
+        "uploading" => "A map upload is already in progress on the bike computer.".into(),
+        "offset" => "The map upload lost its place. Start the upload again.".into(),
+        "incomplete" => "The map upload was incomplete. Try again.".into(),
+        "invalid" | "metadata" => "The bike computer rejected this map pack. Choose a valid .terrain map pack.".into(),
+        "storage" | "unavailable" => "The bike computer's map storage did not take the pack. Try again.".into(),
+        "no_upload" => "The bike computer has no map upload in progress. Start again.".into(),
+        _ if status > 0 => format!("The bike computer answered {status} for the map pack."),
+        _ => "The bike computer did not take the map pack.".into(),
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum CourseStage {
@@ -23,6 +54,22 @@ pub(crate) enum CourseStage {
 
 pub(crate) struct CourseJob {
     pub(crate) stage: CourseStage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MapStage {
+    Read,
+    Begin,
+    Chunk,
+    Commit,
+}
+
+/// One .terrain map pack being read from the phone and streamed to the
+/// bike computer through the phone server's terrain upload protocol.
+pub(crate) struct MapJob {
+    stage: MapStage,
+    bytes: Vec<u8>,
+    offset: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -283,6 +330,104 @@ impl Vana {
             };
             Err(DataError::Unavailable(text))
         }
+    }
+
+    pub(crate) fn load_map(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let path = arg(args, 0);
+        if path.is_empty() {
+            return Err(DataError::Unavailable("Choose an OpenStreetMap map pack.".into()));
+        }
+        self.map_job = Some(MapJob {
+            stage: MapStage::Read,
+            bytes: Vec::new(),
+            offset: 0,
+        });
+        Ok(pass::storage("fs.readFile", json!({ "path": path })))
+    }
+
+    pub(crate) fn load_map_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
+        let Some(stage) = self.map_job.as_ref().map(|job| job.stage) else {
+            return Err(DataError::Unavailable("The map upload was lost.".into()));
+        };
+        match stage {
+            MapStage::Read => {
+                let bytes = stored_bytes(outcome).map_err(|why| {
+                    DataError::Unavailable(format!("Could not read that map pack: {why}"))
+                })?;
+                if bytes.is_empty() {
+                    return Err(DataError::Unavailable("This map pack is empty.".into()));
+                }
+                let mut meta = Vec::with_capacity(76);
+                meta.extend_from_slice(b"VANAMAP1");
+                meta.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+                meta.extend_from_slice(&crc32(&bytes).to_le_bytes());
+                meta.extend_from_slice(&0u64.to_le_bytes());
+                meta.extend_from_slice(b"VANA-MAP        ");
+                meta.extend_from_slice(&[0u8; 32]);
+                let job = self.map_job.as_mut().expect("the map upload is present");
+                job.bytes = bytes;
+                job.stage = MapStage::Begin;
+                self.exchange("POST", "/api/terrain/begin", &meta, 0, 30_000)
+                    .map_err(DataError::Unavailable)
+            }
+            MapStage::Begin => {
+                let (status, body) = self.map_reply(outcome)?;
+                if !(200..300).contains(&status) {
+                    return Err(DataError::Unavailable(map_error(status, body)));
+                }
+                let job = self.map_job.as_mut().expect("the map upload is present");
+                job.stage = MapStage::Chunk;
+                self.map_chunk().map_err(DataError::Unavailable)
+            }
+            MapStage::Chunk => {
+                let (status, body) = self.map_reply(outcome)?;
+                if !(200..300).contains(&status) {
+                    return Err(DataError::Unavailable(map_error(status, body)));
+                }
+                let job = self.map_job.as_mut().expect("the map upload is present");
+                let sent = (job.bytes.len() - job.offset).min(MAP_CHUNK);
+                job.offset += sent;
+                let more = job.offset < job.bytes.len();
+                if more {
+                    self.map_chunk().map_err(DataError::Unavailable)
+                } else {
+                    job.stage = MapStage::Commit;
+                    self.exchange("POST", "/api/terrain/commit", &[], 0, 60_000)
+                        .map_err(DataError::Unavailable)
+                }
+            }
+            MapStage::Commit => {
+                let (status, body) = self.map_reply(outcome)?;
+                if (200..300).contains(&status) {
+                    self.map_job = None;
+                    Ok(Answer::Now(
+                        Done {
+                            ok: true,
+                            text: "Map pack uploaded".into(),
+                        }
+                        .to_value(),
+                    ))
+                } else {
+                    Err(DataError::Unavailable(map_error(status, body)))
+                }
+            }
+        }
+    }
+
+    fn map_chunk(&mut self) -> Result<Answer, String> {
+        let Some(job) = self.map_job.as_ref() else {
+            return Err("The map upload was lost.".into());
+        };
+        let end = (job.offset + MAP_CHUNK).min(job.bytes.len());
+        let body = job.bytes[job.offset..end].to_vec();
+        let path = format!("/api/terrain/chunk?offset={}", job.offset);
+        self.exchange("POST", &path, &body, 0, 120_000)
+    }
+
+    fn map_reply(&mut self, outcome: Outcome) -> Result<(u16, String), DataError> {
+        let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
+        let reply = device::response(&raw).map_err(DataError::Unavailable)?;
+        Ok((reply.status, reply.body.to_string()))
     }
 
     pub(crate) fn analysis_answer(

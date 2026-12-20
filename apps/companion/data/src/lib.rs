@@ -60,6 +60,8 @@ pub struct Vana {
     analysis_jobs: HashMap<String, extra::AnalysisJob>,
     /// A GPX course being read and uploaded.
     course_job: Option<extra::CourseJob>,
+    /// A map pack being read and uploaded.
+    map_job: Option<extra::MapJob>,
     /// The screens read while the catalogue is fetched for the editor.
     screen_head: Option<screens::Head>,
     /// The Swift module has answered this data module. Until it has, each
@@ -314,7 +316,7 @@ impl DataSource for Vana {
     }
 
     fn grants(&self) -> &str {
-        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nfs.read doc:/\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
+        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/tmp/picked\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nfs.read doc:/\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
     }
 }
 
@@ -450,6 +452,7 @@ impl Vana {
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
+            "uploadMap" => self.load_map(args),
             "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
             "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
             "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
@@ -483,6 +486,9 @@ impl Vana {
         }
         if source == "loadCourse" {
             return self.load_course_resume(outcome);
+        }
+        if source == "uploadMap" {
+            return self.load_map_resume(outcome);
         }
         if source == "screen" {
             return self.screen_resume(outcome);

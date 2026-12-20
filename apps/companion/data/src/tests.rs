@@ -775,3 +775,59 @@ fn factory_reset_asks_for_confirmation_and_reports_refusals() {
     assert!(refused.is_err(), "{refused:?}");
     let _ = &mut bench;
 }
+
+#[test]
+fn a_map_pack_is_streamed_to_the_bike_computer() {
+    assert_eq!(crate::extra::crc32(b"123456789"), 0xCBF43926);
+    let mut bench = Bench::connected();
+    let args = [Value::str("app:/tmp/picked/map.terrain")];
+    let bytes = vec![7u8; 70_000];
+    let mut answer = bench.vana.answer(&mut bench.store, "uploadMap", &args);
+    let replies = [
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":70000}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"ready\",\"length\":70000}",
+    ];
+    let mut next = 0;
+    loop {
+        let Ok(Answer::Later(request)) = &answer else { break };
+        let outcome = if request.storage.is_some() {
+            Outcome::Storage(
+                json!({ "base64": B64.encode(&bytes) })
+                    .to_string()
+                    .into_bytes(),
+            )
+        } else {
+            let native: Json = serde_json::from_slice(&request.body).unwrap();
+            let reply = replies[next];
+            next += 1;
+            bench.swift(&native, reply)
+        };
+        answer = bench.vana.parse(&mut bench.store, "uploadMap", &args, outcome);
+    }
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(
+            Done { ok: true, text: "Map pack uploaded".into() }.to_value()
+        ))
+    );
+    assert_eq!(bench.heard.len(), 4);
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/terrain/begin");
+    assert_eq!(bench.heard[1]["path"], "/api/terrain/chunk?offset=0");
+    assert_eq!(bench.heard[2]["path"], "/api/terrain/chunk?offset=65536");
+    assert_eq!(bench.heard[3]["path"], "/api/terrain/commit");
+    let mut meta = Vec::new();
+    meta.extend_from_slice(b"VANAMAP1");
+    meta.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    meta.extend_from_slice(&crate::extra::crc32(&bytes).to_le_bytes());
+    meta.extend_from_slice(&0u64.to_le_bytes());
+    meta.extend_from_slice(b"VANA-MAP        ");
+    meta.extend_from_slice(&[0u8; 32]);
+    assert_eq!(meta.len(), 76);
+    assert_eq!(
+        bench.heard[0]["body"].as_str().unwrap(),
+        String::from_utf8_lossy(&meta)
+    );
+}
