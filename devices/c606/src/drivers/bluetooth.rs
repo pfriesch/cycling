@@ -99,8 +99,8 @@ const BATTERY_REREAD_MS: u64 = 60_000;
 const BATTERY_STEP: Duration = Duration::from_secs(2);
 
 /// The sensor, and the phone beside it.
-const CONNECTIONS: usize = 2;
-const CHANNELS: usize = 2;
+const CONNECTIONS: usize = 3;
+const CHANNELS: usize = 1;
 const PHONE_NAME: &str = "Bike Computer";
 /// The L2CAP PSM the phone opens its channel on, published in `SyncService`.
 const SYNC_PSM: u16 = 0x0081;
