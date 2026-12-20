@@ -538,6 +538,8 @@ pub struct View<'a> {
     pub radar_paired: bool,
     /// Gears and the shifting battery, while the shifting sensor reports.
     pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
+    /// Metres to the nearest fresh radar target, when one is reported.
+    pub radar_range_m: Option<u16>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -612,6 +614,7 @@ impl<'a> View<'a> {
             state: Status::Ready,
             radar_paired: false,
             shifting: None,
+            radar_range_m: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,

@@ -258,6 +258,18 @@ impl Runtime {
         view.sample = self.shown.live();
         view.radar_paired = radar_paired;
         view.shifting = self.readings.shifting(now);
+        let radar = self.readings.radar.snapshot(now);
+        view.radar_range_m = (radar.status == vana_domain::sensors::radar::Status::Ready)
+            .then(|| {
+                radar
+                    .targets
+                    .iter()
+                    .flatten()
+                    .map(|target| target.range_mm)
+                    .min()
+            })
+            .flatten()
+            .map(|mm| (mm / 1000).min(u32::from(u16::MAX)) as u16);
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
         view.nav = super::course::sign_for_style(

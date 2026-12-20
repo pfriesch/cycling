@@ -48,6 +48,7 @@ impl Data for View<'_> {
             Metric::RearGear => self.shifting.and_then(|s| s.rear).map(i32::from),
             Metric::ShiftBattery => self.shifting.and_then(|s| s.battery_percent).map(i32::from),
             Metric::Battery => sample.battery_percent.map(i32::from),
+            Metric::Radar => self.radar_range_m.map(i32::from),
         }
     }
 
