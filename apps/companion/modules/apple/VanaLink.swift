@@ -135,6 +135,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             case "notifications": requestNotifications(reply)
             case "notificationSettings": notificationSettings(reply)
             case "downloadMap": downloadMap(request, reply)
+            case "fetchCatalog": fetchCatalog(request, reply)
             default: reply.fail("unknown op")
             }
         }
@@ -156,6 +157,25 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         } else {
             reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
         }
+    }
+
+    /// Fetch a small map-region catalogue JSON document from an http(s) URL.
+    private func fetchCatalog(_ request: [String: Any], _ reply: ExactReply) {
+        guard let text = request["url"] as? String,
+              let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https"
+        else { return reply.fail("Enter an http(s) map catalogue URL.") }
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return DispatchQueue.main.async { reply.fail("The map catalogue server did not return the file.") }
+            }
+            guard let data, data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
+                return DispatchQueue.main.async { reply.fail("The map catalogue is not readable text.") }
+            }
+            DispatchQueue.main.async { reply.send(["text": text]) }
+        }.resume()
     }
 
     /// Download a map pack to the app's Documents directory and return its

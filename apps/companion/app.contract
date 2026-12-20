@@ -285,6 +285,14 @@ shape Screen
   leaves: ScreenLeaf[]
   tiles: Tile[]
 
+shape MapRegion
+  name: string
+  detail: string
+  url: string
+
+shape MapCatalogue
+  regions: MapRegion[]
+
 shape Settings
   language: string
   units: string
@@ -382,6 +390,7 @@ component Companion
   resource pmc = pmc() with time.epochAtZero when nav.tab == "analysis" as shape Pmc
   resource analysis = analysis(openedRide) when openedRide != "" as shape ActivityDetail
   resource screen = screen(pageName) when (deviceReady and top(nav).name == "page") as shape Screen
+  resource mapCatalogue = mapCatalogue(mapCatalogueUrl) when (deviceReady and top(nav).name == "settings" and mapCatalogueUrl != "") as shape MapCatalogue
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
@@ -440,6 +449,8 @@ component Companion
   state mapPath = ""
   state mapName = ""
   state mapUrl = ""
+  state mapCatalogueInput = ""
+  state mapCatalogueUrl = ""
   resource media = exactViewport() as shape Media
   derive still = media.prefersReducedMotion
   resource page = exactPage() as shape Page
@@ -678,6 +689,15 @@ component Companion
   action downloadMapNow
     if mapUrl != ""
       send mapUploaded = downloadMap(mapUrl)
+  action editMapCatalogueUrl(v: string)
+    mapCatalogueInput = v
+  action loadMapCatalogue
+    if mapCatalogueInput != ""
+      mapCatalogueUrl = mapCatalogueInput
+      refresh mapCatalogue
+  action downloadRegion(url: string)
+    if url != ""
+      send mapUploaded = downloadMap(url)
   action mapDone
     mapPath = ""
     mapName = ""
@@ -1167,6 +1187,21 @@ component Companion
                             input value=mapUrl input=editMapUrl placeholder="OpenStreetMap pack URL" aria-label="Map pack URL" testId="map-url" flex=1 min-width=0
                             button press=downloadMapNow disabled=(mapUrl == "" or pending(mapUploaded)) testId="download-map"
                               text "Download & Upload"
+                          row
+                            input value=mapCatalogueInput input=editMapCatalogueUrl placeholder="Map catalogue JSON URL" aria-label="Map catalogue URL" testId="map-catalogue-url" flex=1 min-width=0
+                            button press=loadMapCatalogue disabled=(mapCatalogueInput == "" or pending(mapCatalogue)) testId="load-map-catalogue"
+                              text "Load Regions"
+                          if mapCatalogueUrl != ""
+                            if pending(mapCatalogue)
+                              progress aria-label="Loading map regions"
+                            else if failed(mapCatalogue)
+                              text match failure(mapCatalogue) { case some(f) => f.message, case none => "Could not load the map catalogue." } color="vana.red" testId="map-catalogue-error"
+                            else if current(mapCatalogue)
+                              for r in mapCatalogue.regions key=r.url
+                                button press=downloadRegion(r.url) disabled=pending(mapUploaded) testId=`map-region-${r.name}`
+                                  text (r.detail == "" ? r.name : `${r.name} · ${r.detail}`) flex=1
+                          row
+                            text "The catalogue is JSON with a regions array of name, detail and url fields." color="-exact-secondary-label" font="-exact-caption1"
                           footer
                             text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="map-error"
                         section

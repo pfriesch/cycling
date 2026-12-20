@@ -7,7 +7,7 @@ use crate::device;
 use crate::fit::{self, Fit};
 use crate::pass;
 use crate::profile;
-use crate::shapes::{ContractValue, Outcome as Done};
+use crate::shapes::{ContractValue, MapCatalogue, MapRegion, Outcome as Done};
 use crate::sync::{ride_file, RideEntry, MANIFEST};
 use crate::{arg, Record, Vana};
 use exact_runner::{Answer, DataError, Outcome, Value};
@@ -364,6 +364,30 @@ impl Vana {
             offset: 0,
         });
         Ok(pass::storage("fs.readFile", json!({ "path": path })))
+    }
+
+    pub(crate) fn map_catalogue(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let url = arg(args, 0);
+        if url.is_empty() {
+            return Ok(Answer::Now(MapCatalogue { regions: Vec::new() }.to_value()));
+        }
+        Ok(crate::native(json!({ "op": "fetchCatalog", "url": url })))
+    }
+
+    pub(crate) fn map_catalogue_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
+        let reply = self.module_reply(outcome).map_err(DataError::Unavailable)?;
+        let text = reply["text"]
+            .as_str()
+            .ok_or_else(|| DataError::Unavailable("The map catalogue reply had no text.".into()))?;
+        let doc: MapCatalogueDoc = serde_json::from_str(text)
+            .map_err(|_| DataError::Unavailable("The map catalogue is not valid JSON.".into()))?;
+        let regions = doc
+            .regions
+            .into_iter()
+            .filter(|region| !region.url.is_empty())
+            .map(|region| MapRegion { name: region.name, detail: region.detail, url: region.url })
+            .collect();
+        Ok(Answer::Now(MapCatalogue { regions }.to_value()))
     }
 
     pub(crate) fn download_map(&mut self, args: &[Value]) -> Result<Answer, DataError> {
@@ -919,4 +943,21 @@ fn screen_error(status: u16, body: &str) -> String {
         Some(other) => format!("The bike computer refused the screen ({other})."),
         None => format!("The bike computer answered {status} for the screen."),
     }
+}
+
+
+#[derive(serde::Deserialize)]
+struct MapCatalogueDoc {
+    #[serde(default)]
+    regions: Vec<MapRegionDoc>,
+}
+
+#[derive(serde::Deserialize)]
+struct MapRegionDoc {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    detail: String,
+    #[serde(default)]
+    url: String,
 }

@@ -65,6 +65,7 @@ impl Bench {
             "open" if !self.vana.companion.link.ready() => {
                 Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"not connected".to_vec() })
             }
+            "fetchCatalog" => module_reply(json!({ "text": r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"# })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -778,6 +779,26 @@ fn factory_reset_asks_for_confirmation_and_reports_refusals() {
     let refused = Bench::connected().run("factoryReset", &[], &["HTTP/1.1 409 Conflict\r\n\r\n{\"error\":\"unsynced\"}"]);
     assert!(refused.is_err(), "{refused:?}");
     let _ = &mut bench;
+}
+
+#[test]
+fn a_map_catalogue_lists_a_region_and_its_download_url() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("https://maps.example/catalogue.json")];
+    let answer = bench.run("mapCatalogue", &args, &[]);
+    let Ok(Answer::Now(v)) = answer else { panic!("map catalogue") };
+    assert_eq!(
+        v,
+        crate::shapes::MapCatalogue {
+            regions: vec![crate::shapes::MapRegion {
+                name: "Test Region".into(),
+                detail: "10 MB".into(),
+                url: "https://maps.example/test.terrain".into(),
+            }],
+        }
+        .to_value()
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "fetchCatalog");
 }
 
 #[test]
