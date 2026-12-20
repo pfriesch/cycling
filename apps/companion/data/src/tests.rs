@@ -757,6 +757,10 @@ fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
     assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
     assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
     assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+    let answer = bench.run("resetScreen", &[Value::Number(1.0)], &[&ok(r#"{"revision":2}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Screen reset".into() }.to_value())));
+    assert_eq!(bench.heard.last().unwrap()["method"], "DELETE");
+    assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=1");
 }
 
 #[test]
