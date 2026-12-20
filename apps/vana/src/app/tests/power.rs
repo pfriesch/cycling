@@ -716,6 +716,7 @@ fn a_profile_edit_that_cannot_be_saved_is_reported_before_turning_off() {
 struct Notifying {
     snapshot: device_api::ble_transport::Snapshot,
     packets: std::collections::VecDeque<device_api::ble_transport::Packet>,
+    notification: Option<device_api::connectivity::Text<32>>,
 }
 impl device_api::ble_transport::Ble for Notifying {
     fn request(
@@ -734,7 +735,7 @@ impl device_api::ble_transport::Ble for Notifying {
         None
     }
     fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
-        None
+        self.notification.take()
     }
     fn availability(&self) -> Availability {
         Availability::Ready
@@ -745,6 +746,33 @@ impl device_api::ble_transport::Ble for Notifying {
     fn take_packet(&mut self) -> Option<device_api::ble_transport::Packet> {
         self.packets.pop_front()
     }
+}
+
+#[test]
+fn a_phone_notification_message_becomes_a_toast() {
+    let mut journal = Journal::erased();
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    let mut ble = Notifying {
+        snapshot: device_api::ble_transport::Snapshot::default(),
+        packets: std::collections::VecDeque::new(),
+        notification: Some(device_api::connectivity::Text::new(b"ALERT").unwrap()),
+    };
+    runtime.tick(
+        &mut journal,
+        &mut MustNotWrite,
+        2_000,
+        &mut radio,
+        &mut ble,
+        Observations {
+            position: &Absent,
+            network_time: Default::default(),
+            input: &Plugged,
+            physical: no_physical_sensors(),
+            fitted: FITTED,
+        },
+    );
+    assert_eq!(runtime.toast(2_000).map(|toast| toast.text().to_vec()), Some(b"ALERT".to_vec()));
 }
 
 #[test]
@@ -778,6 +806,7 @@ fn a_ble_cadence_sensor_reports_its_first_live_data() {
             packet(2, 2_000, [2, 2, 0, 0, 8]),
         ]
         .into(),
+        notification: None,
     };
     runtime.tick(
         &mut journal,
