@@ -193,7 +193,7 @@ component Today
               -exact-press-scale = 0.98
             column gap=16 width="100%" align-items="stretch" text-align="start"
               column gap=4 animation=motion(still, "rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both")
-                text "Threshold 2 × 20" font-size="2.25rem" font-weight=800 letter-spacing=-1 line-height=1.15 color="vana.white" testId="workout-title"
+                text "Threshold 2 × 20" font-size="min(-exact-title1, 31px)" font-weight=800 letter-spacing=-1 line-height=1.15 color="vana.white" testId="workout-title"
                 text "Starts 17:30 · 1 h 15" font="-exact-body" color="vana.white" opacity=0.85 font-variant-numeric="tabular-nums" testId="workout-when"
               WorkoutGraph(still=still, tall=false, delay=200)
           // The reasons, folded into one line.
@@ -232,8 +232,8 @@ component Today
                 line x1=132 y1=0 x2=132 y2=100 stroke="vana.white" stroke-width=1.5 stroke-dasharray="3 3" vector-effect="non-scaling-stroke"
               row position="relative" height=14
                 for h in [0, 4, 8, 12, 16] key=h
-                  text (h == 0 ? "06" : h == 4 ? "10" : h == 8 ? "14" : h == 12 ? "18" : "22") font="-exact-caption2" color="vana.secondary" position="absolute" left=`${h * 100 / 16}%` translate=(h == 0 ? "0px 0px" : h == 16 ? "-100% 0px" : "-50% 0px") font-variant-numeric="tabular-nums"
-                text "Now" font="-exact-caption2" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
+                  text (h == 0 ? "06" : h == 4 ? "10" : h == 8 ? "14" : h == 12 ? "18" : "22") font="-exact-caption2" font-size="min(-exact-caption2, 18px)" color="vana.secondary" position="absolute" left=`${h * 100 / 16}%` translate=(h == 0 ? "0px 0px" : h == 16 ? "-100% 0px" : "-50% 0px") font-variant-numeric="tabular-nums"
+                text "Now" font="-exact-caption2" font-size="min(-exact-caption2, 18px)" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
             row gap=14 flex-wrap="wrap"
               for m in macros() key=m.id
                 column flex=1 min-width="5rem" gap=5
@@ -425,7 +425,7 @@ component FuelDetail
     column gap=16 padding="4px 16px 40px"
       column background-color="vana.card" border-radius=24 padding=18 gap=16
         row align-items="baseline" gap=6
-          text "3,020" font-size="2.75rem" font-weight=700 letter-spacing=-1 color="vana.white" font-variant-numeric="tabular-nums"
+          text "3,020" font-size="min(-exact-title1, 31px)" font-weight=700 letter-spacing=-1 color="vana.white" font-variant-numeric="tabular-nums"
           text "kcal today" font="-exact-subheadline" color="vana.secondary"
         // Where the day's energy comes from, as one bar.
         row height=12 border-radius=6 overflow="hidden" gap=3
@@ -445,7 +445,7 @@ component FuelDetail
         text "THE DAY" font="-exact-footnote" font-weight=600 letter-spacing=0.6 color="vana.secondary" padding="0px 4px"
         column border-radius=20 background-color="vana.card" padding="8px 0px"
           for m, i in meals() key=m.id
-            row gap=12 padding="8px 16px" align-items="stretch" testId=`meal-${m.id}`
+            row gap=12 padding="8px 16px" align-items="stretch" flex-wrap="wrap" testId=`meal-${m.id}`
               animation=motion(still, `rise 420ms cubic-bezier(0.22, 1, 0.36, 1) ${80 + i * 45}ms both`)
               text m.time font="-exact-subheadline" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") font-variant-numeric="tabular-nums" flex-shrink=0 padding-top=8
               column align-items="center" width=28
