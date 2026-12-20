@@ -491,6 +491,7 @@ pub fn activity(id: &str, name: &str, fit: &Fit, rider: Rider, tz_min: i64) -> A
     add(&mut charts, "Power", "W", "vana.power", &fit.power);
     add(&mut charts, "Heart rate", "bpm", "vana.heart", &fit.heart);
     add(&mut charts, "Cadence", "rpm", "vana.green", &fit.cadence);
+    add(&mut charts, "Left/right balance", "% left", "vana.accent", &fit.balance);
     if fit.has(&fit.altitude) && fit.iter_finite(&fit.altitude) > 1 {
         add(&mut charts, "Altitude", "m", "vana.amber", &fit.altitude);
     } else if fit.has(&fit.grade) {

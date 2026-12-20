@@ -21,6 +21,8 @@ pub struct RecordValues {
     pub cadence: f64,
     pub power: f64,
     pub grade: f64,
+    /// Left power contribution in percent, decoded from record field 30.
+    pub balance: f64,
     pub altitude_low: f64,
     pub altitude_high: f64,
 }
@@ -39,6 +41,8 @@ pub struct Fit {
     pub heart: Vec<f64>,
     pub cadence: Vec<f64>,
     pub power: Vec<f64>,
+    /// Left/right power balance as the left percentage.
+    pub balance: Vec<f64>,
     pub grade: Vec<f64>,
     /// Metres above sea level.
     pub altitude: Vec<f64>,
@@ -217,6 +221,7 @@ impl Fit {
             fit.heart.push(r.heart);
             fit.cadence.push(r.cadence);
             fit.power.push(r.power);
+            fit.balance.push(r.balance);
             fit.grade.push(r.grade / 100.0);
             let alt = if r.altitude_high.is_finite() {
                 r.altitude_high / 5.0 - 500.0
@@ -303,6 +308,7 @@ fn read_values(
                 heart: f64::NAN,
                 cadence: f64::NAN,
                 power: f64::NAN,
+                balance: f64::NAN,
                 grade: f64::NAN,
                 altitude_low: f64::NAN,
                 altitude_high: f64::NAN,
@@ -326,6 +332,13 @@ fn read_values(
                     3 => values.heart = value,
                     4 => values.cadence = value,
                     7 => values.power = value,
+                    30 => {
+                        let raw = value.round() as i64;
+                        if (0..=255).contains(&raw) {
+                            let percent = (raw & 0x7f) as f64;
+                            values.balance = if raw & 0x80 != 0 { 100.0 - percent } else { percent };
+                        }
+                    }
                     9 => values.grade = value,
                     2 => values.altitude_low = value,
                     78 => values.altitude_high = value,
@@ -667,7 +680,8 @@ mod tests {
     fn fit_file(records: &[RecordValues], session: &[(u8, f64)]) -> Vec<u8> {
         let mut body = Vec::new();
         // Record definition, global 20, little endian, 10 fields matching the firmware's layout.
-        let fields = [
+        let has_balance = records.iter().any(|r| r.balance.is_finite());
+        let mut fields = vec![
             field(253, 4, 0x86),
             field(0, 4, 0x85),
             field(1, 4, 0x85),
@@ -679,6 +693,9 @@ mod tests {
             field(9, 2, 0x83),
             field(2, 2, 0x84),
         ];
+        if has_balance {
+            fields.push(field(30, 1, 0x02));
+        }
         body.push(0x40);
         body.push(0);
         body.push(0);
@@ -699,6 +716,9 @@ mod tests {
             body.extend_from_slice(&(r.power as u16).to_le_bytes());
             body.extend_from_slice(&(r.grade as i16).to_le_bytes());
             body.extend_from_slice(&(r.altitude_low as u16).to_le_bytes());
+            if has_balance {
+                body.push(if r.balance.is_finite() { r.balance.round() as u8 } else { 0xff });
+            }
         }
         // Session definition and one record.
         body.push(0x41);
@@ -735,6 +755,7 @@ mod tests {
                 cadence: 90.0,
                 power: 200.0,
                 grade: 0.0,
+                balance: 48.0,
                 altitude_low: 500.0,
                 altitude_high: f64::NAN,
             });
@@ -746,6 +767,7 @@ mod tests {
         let fit = Fit::parse(&bytes).unwrap();
         assert_eq!(fit.t.len(), 120);
         assert_eq!(fit.power[0], 200.0);
+        assert_eq!(fit.balance[0], 48.0);
         assert!((fit.speed[0] - 10.0).abs() < 0.01);
         assert_eq!(fit.dist[0], 0.0);
         assert_eq!(fit.dist[119], 119.0);
