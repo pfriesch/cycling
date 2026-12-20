@@ -89,7 +89,7 @@ fn value(fact: &Fact, data: &dyn Data) -> Text<24> {
     match fact.value {
         Value::Metric(metric, unit) => {
             let mut number = Text::<12>::new();
-            metric.write(data.metric(metric), &mut number);
+            metric.write_units(data.metric(metric), &mut number, data.units());
             let _ = text.push_str(number.as_str());
             let _ = text.push_str(unit);
         }

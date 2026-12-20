@@ -101,21 +101,38 @@ impl Stat {
     /// The number for `reading`, in the metric's base unit, and its unit:
     /// `42.7` km, `1:23` h, `412` m, `214` W; `--` without one.
     pub fn write(self, reading: Option<i32>, out: &mut Text<8>) -> &'static str {
+        self.write_units(reading, crate::app::Units::Metric, out)
+    }
+
+    pub fn write_units(self, reading: Option<i32>, units: crate::app::Units, out: &mut Text<8>) -> &'static str {
         let unit = match self {
-            Self::Distance => "km",
+            Self::Distance => match units { crate::app::Units::Metric => "km", crate::app::Units::Imperial => "mi" },
             Self::Time => "h",
-            Self::Climbed => "m",
+            Self::Climbed => match units { crate::app::Units::Metric => "m", crate::app::Units::Imperial => "ft" },
             Self::Np => "W",
         };
         let _ = match reading.filter(|&reading| reading >= 0) {
             None => write!(out, "--"),
             Some(metres) if self == Self::Distance && metres < 100_000 => {
-                let tenths = (metres + 50) / 100;
+                let tenths = match units {
+                    crate::app::Units::Metric => (metres + 50) / 100,
+                    crate::app::Units::Imperial => ((metres as u64 * 10_000 + 804_672) / 1_609_344) as i32,
+                };
                 write!(out, "{}.{}", tenths / 10, tenths % 10)
             }
-            Some(metres) if self == Self::Distance => write!(out, "{}", (metres + 500) / 1000),
+            Some(metres) if self == Self::Distance => {
+                let whole = match units {
+                    crate::app::Units::Metric => (metres + 500) / 1000,
+                    crate::app::Units::Imperial => ((metres as u64 * 100_000 + 804_672) / 1_609_344 / 1000) as i32,
+                };
+                write!(out, "{whole}")
+            }
             Some(seconds) if self == Self::Time => {
                 write!(out, "{}:{:02}", seconds / 3600, seconds / 60 % 60)
+            }
+            Some(metres) if self == Self::Climbed && units == crate::app::Units::Imperial => {
+                let feet = (i64::from(metres.unsigned_abs()) * 328_084 + 50_000) / 100_000;
+                write!(out, "{feet}")
             }
             Some(reading) => write!(out, "{reading}"),
         };

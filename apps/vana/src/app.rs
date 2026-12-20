@@ -39,7 +39,7 @@ mod power;
 mod preferences;
 pub use preferences::{
     Record as PreferencesRecord, Stored as StoredPreferences, decode as decode_preferences,
-    encode as encode_preferences,
+    encode as encode_preferences, Units,
 };
 mod presentation;
 mod readings;

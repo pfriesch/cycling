@@ -1,3 +1,4 @@
+use crate::app::Units;
 use crate::screens::ride::{self, ClimbRoad as Road, Training};
 use core::fmt::Write;
 use vana_draw::chrome::{Battery, CADENCE, GRADE, Gps, HEART, POWER, SECONDARY, SPEED, WHITE};
@@ -8,6 +9,10 @@ pub trait Data {
     /// The metric's value in its base unit (see [`Metric::write`]), or none
     /// without a reading.
     fn metric(&self, metric: Metric) -> Option<i32>;
+    /// The rider's unit choice for values this data module renders.
+    fn units(&self) -> Units {
+        Units::Metric
+    }
     /// The zone, from 1, that the effort sits in.
     fn zone(&self, effort: Effort) -> Option<u8>;
     /// The sensor pages, while one shows.
@@ -332,6 +337,31 @@ impl Metric {
         }
     }
 
+    /// The caption in the rider's chosen units.
+    pub const fn caption_units(self, units: Units) -> &'static str {
+        match (self, units) {
+            (Self::AvgSpeed, Units::Imperial) => "AVG MPH",
+            _ => self.caption(),
+        }
+    }
+
+    /// The unit beside the value in the rider's chosen units.
+    pub const fn unit_units(self, units: Units) -> &'static str {
+        match (self, units) {
+            (Self::Distance | Self::ClimbDistance | Self::ToTop, Units::Imperial) => "MI",
+            (Self::Speed | Self::MaxSpeed, Units::Imperial) => "MPH",
+            (Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo, Units::Imperial) => "FT",
+            _ => self.unit(),
+        }
+    }
+
+    pub const fn captioned_unit_units(self, units: Units) -> &'static str {
+        match self {
+            Self::Distance => self.unit_units(units),
+            _ => "",
+        }
+    }
+
     pub const fn color(self) -> u16 {
         match self {
             Self::Cadence => CADENCE,
@@ -426,6 +456,49 @@ impl Metric {
         texts
     }
 
+    /// `write` in the rider's chosen units.
+    pub fn write_units(self, value: Option<i32>, out: &mut Text<12>, units: Units) {
+        if units == Units::Metric {
+            self.write(value, out);
+            return;
+        }
+        let (low, high) = self.ends();
+        let value = value.map(|value| value.clamp(low, high));
+        match self {
+            Self::Speed | Self::AvgSpeed | Self::MaxSpeed => match value.filter(|v| *v >= 0) {
+                Some(mm_s) => {
+                    let tenths = (u64::from(mm_s as u32) * 36_000 + 804_672) / 1_609_344;
+                    if tenths >= 1000 {
+                        let _ = write!(out, "{}", tenths / 10);
+                    } else {
+                        let _ = write!(out, "{}.{}", tenths / 10, tenths % 10);
+                    }
+                }
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            Self::Distance => miles(out, value.map_or(0, |v| v.max(0) as u64)),
+            Self::ClimbDistance | Self::ToTop => match value.filter(|v| *v >= 0) {
+                Some(metres) => miles(out, metres as u64),
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo => match value {
+                Some(metres) => {
+                    let sign = if metres < 0 { "-" } else { "" };
+                    let feet = (i64::from(metres.unsigned_abs()) * 328_084 + 50_000) / 100_000;
+                    let _ = write!(out, "{sign}{feet}");
+                }
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            _ => self.write(value, out),
+        }
+    }
+
     pub fn write(self, value: Option<i32>, out: &mut Text<12>) {
         let (low, high) = self.ends();
         let value = value.map(|value| value.clamp(low, high));
@@ -468,6 +541,15 @@ impl Metric {
             | Self::ShiftBattery => whole(out),
         }
     }
+}
+
+fn miles(out: &mut Text<12>, metres: u64) {
+    let hundredths = (metres * 100_000 + 804_672) / 1_609_344;
+    let _ = if hundredths < 10_000 {
+        write!(out, "{}.{:02}", hundredths / 100, hundredths % 100)
+    } else {
+        write!(out, "{}.{}", hundredths / 100, hundredths % 100 / 10)
+    };
 }
 
 const WHOLE: i32 = 9_999;
@@ -545,6 +627,26 @@ mod tests {
     /// Every reading across each metric's whole range draws no wider, in
     /// any face a reading takes on any panel, than the widest of the texts
     /// its looks are measured on.
+    #[test]
+    fn imperial_units_convert_speed_distance_and_height() {
+        let mut text = Text::<12>::new();
+        Metric::Speed.write_units(Some(2778), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "6.2");
+        let mut text = Text::<12>::new();
+        Metric::Distance.write_units(Some(1609), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "1.00");
+        let mut text = Text::<12>::new();
+        Metric::Ascent.write_units(Some(100), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "328");
+        assert_eq!(Metric::Speed.unit_units(Units::Imperial), "MPH");
+        assert_eq!(Metric::Distance.unit_units(Units::Imperial), "MI");
+        assert_eq!(Metric::Ascent.unit_units(Units::Imperial), "FT");
+        assert_eq!(Metric::AvgSpeed.caption_units(Units::Imperial), "AVG MPH");
+        let mut text = Text::<12>::new();
+        Metric::Speed.write_units(Some(2778), &mut text, Units::Metric);
+        assert_eq!(text.as_str(), "10.0");
+    }
+
     #[test]
     fn no_reading_draws_wider_than_its_extremes() {
         let roles = [

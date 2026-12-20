@@ -69,10 +69,27 @@ impl Spec {
         self.title
     }
 
-    fn write(&self, value: Option<i32>, out: &mut Text<12>) {
+    fn title_units(&self, units: crate::app::Units) -> &'static str {
+        if units == crate::app::Units::Metric {
+            return self.title;
+        }
+        match self.metric {
+            Metric::Speed => "SPD MPH",
+            Metric::Distance => "DIST MI",
+            Metric::ClimbDistance => "LENGTH MI",
+            Metric::ToTop => "TO TOP MI",
+            Metric::Ascent => "CLIMB FT",
+            Metric::Altitude => "ALTITUDE FT",
+            Metric::ClimbGain => "HEIGHT FT",
+            Metric::UpToGo => "TO TOP FT",
+            _ => self.title,
+        }
+    }
+
+    fn write(&self, value: Option<i32>, units: crate::app::Units, out: &mut Text<12>) {
         let _ = match (self.digits, value) {
             (Digits::Upto(most), Some(value)) => {
-                self.metric.write(Some(value.min(most)), out);
+                self.metric.write_units(Some(value.min(most)), out, units);
                 Ok(())
             }
             (Digits::Km, Some(metres)) => {
@@ -84,7 +101,7 @@ impl Spec {
                 write!(out, "{percent}%")
             }
             _ => {
-                self.metric.write(value, out);
+                self.metric.write_units(value, out, units);
                 Ok(())
             }
         };
@@ -439,7 +456,7 @@ fn number_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
         .into_iter()
         .map(|value| {
             let mut text = Text::<12>::new();
-            spec.write(value, &mut text);
+            spec.write(value, crate::app::Units::Metric, &mut text);
             width(LAYOUT.face.digits_small, text.as_bytes())
         })
         .fold(slot, usize::max)
@@ -534,7 +551,7 @@ impl Tile for FieldTile {
         }
         let mut title_right = right;
         let mut number_right = right;
-        let title = spec.title.as_bytes();
+        let title = spec.title_units(data.units()).as_bytes();
         let beside = tag_face.width(title) + px(at, space.tight);
         if let Some(zone) = zone.filter(|_| filled.is_some()) {
             let tag = tag(zone);
@@ -593,7 +610,7 @@ fn number(
     out: &mut Canvas,
 ) {
     let mut text = Text::<12>::new();
-    spec.write(data.metric(spec.metric), &mut text);
+    spec.write(data.metric(spec.metric), data.units(), &mut text);
     let (number, percent) = split(text.as_bytes());
     let small = at.face(LAYOUT.face.digits_small);
     let sign = at.face(look.percent);

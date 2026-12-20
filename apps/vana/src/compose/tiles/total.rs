@@ -108,7 +108,7 @@ impl Tile for Total {
         };
         out.fit(
             &[caption],
-            metric.caption().as_bytes(),
+            metric.caption_units(data.units()).as_bytes(),
             right - left,
             x,
             usize::from(rect.top) + usize::from(caption.fit_height() as u16),
@@ -119,7 +119,7 @@ impl Tile for Total {
         line(
             shown,
             at.face(role),
-            metric.captioned_unit(),
+            metric.captioned_unit_units(data.units()),
             (left, right),
             usize::from(rect.bottom),
             at,

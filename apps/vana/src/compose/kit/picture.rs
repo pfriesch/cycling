@@ -65,7 +65,7 @@ impl Tile for PictureTile {
         let faces = [at.face(LAYOUT.face.hero), at.face(LAYOUT.face.digits)];
         let unit = at.face(LAYOUT.face.heading);
         let mut number = Text::<8>::new();
-        let written = Stat::Distance.write(data.metric(Metric::Distance), &mut number);
+        let written = Stat::Distance.write_units(data.metric(Metric::Distance), data.units(), &mut number);
         let left = rect.left + px(at, LAYOUT.space.gutter);
         let gap = px(at, LAYOUT.space.gap);
         let room = rect

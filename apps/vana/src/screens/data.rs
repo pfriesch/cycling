@@ -6,6 +6,10 @@ use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Share
 use vana_domain::ride::zones::TrainingProfile;
 
 impl Data for View<'_> {
+    fn units(&self) -> crate::app::Units {
+        self.units
+    }
+
     fn metric(&self, metric: Metric) -> Option<i32> {
         let totals = &self.totals;
         let sample = &self.sample;

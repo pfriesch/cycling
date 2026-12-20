@@ -38,7 +38,7 @@ const INDOOR: &str = "Indoor";
 
 fn number(metric: Metric, data: &dyn Data, out: &mut Written<24>) {
     let mut number = Written::<12>::new();
-    metric.write(data.metric(metric), &mut number);
+    metric.write_units(data.metric(metric), &mut number, data.units());
     let _ = out.push_str(number.as_str());
 }
 

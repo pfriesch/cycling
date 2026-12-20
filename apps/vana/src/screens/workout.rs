@@ -582,6 +582,8 @@ pub struct View<'a> {
     pub nav: Sign,
     /// A course is loaded, so the main page keeps room for its sign.
     pub course: bool,
+    /// The rider's chosen units for values the tiles render.
+    pub units: crate::app::Units,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -637,6 +639,7 @@ impl<'a> View<'a> {
             cues: Cues::new(),
             nav: Sign::None,
             course: false,
+            units: crate::app::Units::Metric,
         }
     }
     /// Solve the built-ins for this view, as the runtime's composition does.
