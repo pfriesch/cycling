@@ -134,6 +134,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             case "exchange": exchange(request, reply)
             case "notifications": requestNotifications(reply)
             case "notificationSettings": notificationSettings(reply)
+            case "downloadMap": downloadMap(request, reply)
             default: reply.fail("unknown op")
             }
         }
@@ -155,6 +156,32 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         } else {
             reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
         }
+    }
+
+    /// Download a map pack to the app's Documents directory and return its
+    /// doc path so the data module can upload it to the bike computer.
+    private func downloadMap(_ request: [String: Any], _ reply: ExactReply) {
+        guard let text = request["url"] as? String,
+              let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https"
+        else { return reply.fail("Enter an http(s) map pack URL.") }
+        URLSession.shared.downloadTask(with: url) { temporary, response, error in
+            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
+            guard let temporary else { return DispatchQueue.main.async { reply.fail("The map pack download was empty.") } }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return DispatchQueue.main.async { reply.fail("The map pack server did not return the file.") }
+            }
+            let name = "map-\(UUID().uuidString.lowercased()).terrain"
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let destination = documents.appendingPathComponent(name)
+            do {
+                try FileManager.default.moveItem(at: temporary, to: destination)
+                DispatchQueue.main.async { reply.send(["path": "doc:/\(name)"]) }
+            } catch {
+                DispatchQueue.main.async { reply.fail("Could not keep the downloaded map pack.") }
+            }
+        }.resume()
     }
 
     private func notificationSettings(_ reply: ExactReply) {

@@ -58,6 +58,7 @@ pub(crate) struct CourseJob {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MapStage {
+    Download,
     Read,
     Begin,
     Chunk,
@@ -365,11 +366,34 @@ impl Vana {
         Ok(pass::storage("fs.readFile", json!({ "path": path })))
     }
 
+    pub(crate) fn download_map(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let url = arg(args, 0);
+        if url.is_empty() {
+            return Err(DataError::Unavailable("Enter an OpenStreetMap map pack URL.".into()));
+        }
+        self.map_job = Some(MapJob {
+            stage: MapStage::Download,
+            bytes: Vec::new(),
+            offset: 0,
+        });
+        Ok(crate::native(json!({ "op": "downloadMap", "url": url })))
+    }
+
     pub(crate) fn load_map_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let Some(stage) = self.map_job.as_ref().map(|job| job.stage) else {
             return Err(DataError::Unavailable("The map upload was lost.".into()));
         };
         match stage {
+            MapStage::Download => {
+                let reply = self.module_reply(outcome).map_err(DataError::Unavailable)?;
+                let path = reply["path"]
+                    .as_str()
+                    .ok_or_else(|| DataError::Unavailable("The map pack download returned no file.".into()))?
+                    .to_string();
+                let job = self.map_job.as_mut().expect("the map upload is present");
+                job.stage = MapStage::Read;
+                Ok(pass::storage("fs.readFile", json!({ "path": path })))
+            }
             MapStage::Read => {
                 let bytes = stored_bytes(outcome).map_err(|why| {
                     DataError::Unavailable(format!("Could not read that map pack: {why}"))

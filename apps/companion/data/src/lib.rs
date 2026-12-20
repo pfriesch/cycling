@@ -453,6 +453,7 @@ impl Vana {
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
             "uploadMap" => self.load_map(args),
+            "downloadMap" => self.download_map(args),
             "requestNotifications" => {
                 self.load_secrets(store);
                 Ok(self.request_notifications())
@@ -493,7 +494,7 @@ impl Vana {
         if source == "loadCourse" {
             return self.load_course_resume(outcome);
         }
-        if source == "uploadMap" {
+        if matches!(source, "uploadMap" | "downloadMap") {
             return self.load_map_resume(outcome);
         }
         if matches!(source, "requestNotifications" | "notificationSettings") {

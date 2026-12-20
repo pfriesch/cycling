@@ -437,6 +437,7 @@ component Companion
   state modeIcon = "road"
   state mapPath = ""
   state mapName = ""
+  state mapUrl = ""
   resource media = exactViewport() as shape Media
   derive still = media.prefersReducedMotion
   resource page = exactPage() as shape Page
@@ -670,9 +671,15 @@ component Companion
   action uploadMapNow
     if mapPath != ""
       send mapUploaded = uploadMap(mapPath)
+  action editMapUrl(v: string)
+    mapUrl = v
+  action downloadMapNow
+    if mapUrl != ""
+      send mapUploaded = downloadMap(mapUrl)
   action mapDone
     mapPath = ""
     mapName = ""
+    mapUrl = ""
   action openModes
     nav = push(nav, "/device/modes")
   action editModeName(v: string)
@@ -1148,6 +1155,10 @@ component Companion
                               text "Choose"
                           button press=uploadMapNow disabled=(mapPath == "" or pending(mapUploaded)) testId="upload-map"
                             text "Upload to Bike Computer"
+                          row
+                            input value=mapUrl input=editMapUrl placeholder="OpenStreetMap pack URL" aria-label="Map pack URL" testId="map-url" flex=1 min-width=0
+                            button press=downloadMapNow disabled=(mapUrl == "" or pending(mapUploaded)) testId="download-map"
+                              text "Download & Upload"
                           footer
                             text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="map-error"
                         section
