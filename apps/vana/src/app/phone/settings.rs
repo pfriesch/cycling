@@ -8,7 +8,7 @@
 use super::Runtime;
 use crate::app::mode::DisplayMode;
 use crate::app::preferences::{
-    Clock, CueStyle, Language, Orientation, Temperature, Theme, Units, Wheel,
+    Clock, CueStyle, Language, ModeColor, ModeIcon, Orientation, Temperature, Theme, Units, Wheel,
 };
 use core::fmt::Write;
 use device_api::server::{Method, Request};
@@ -35,7 +35,7 @@ impl Runtime {
     fn settings_reply(&mut self, id: u32) {
         let options = self.preferences.options;
         let app = self.preferences.app;
-        let mut json = heapless::String::<640>::new();
+        let mut json = heapless::String::<768>::new();
         let units = match app.units {
             Units::Metric => "metric",
             Units::Imperial => "imperial",
@@ -61,7 +61,7 @@ impl Runtime {
         };
         let _ = write!(
             json,
-            r#"{{"settings":{{"language":"{language}","units":"{units}","clock":"{clock}","temperature":"{temperature}","navigation":"{orientation}","cue_style":"{cues}","water":"{}","theme":"{}","display":"{}","wheel_mm":{},"wheel_mode":"{}","chainrings":{},"sprockets":{}}}}}"#,
+            r#"{{"settings":{{"language":"{language}","units":"{units}","clock":"{clock}","temperature":"{temperature}","navigation":"{orientation}","cue_style":"{cues}","water":"{}","theme":"{}","display":"{}","wheel_mm":{},"wheel_mode":"{}","chainrings":{},"sprockets":{},"mode_name":""#,
             if app.water { "colored" } else { "plain" },
             match options.theme {
                 Theme::Day => "day",
@@ -74,7 +74,14 @@ impl Runtime {
             options.wheel.size_mm(),
             if options.wheel.manual { "manual" } else { "auto" },
             app.chainrings,
-            app.sprockets
+            app.sprockets,
+        );
+        write_json_string(&mut json, app.mode_name());
+        let _ = write!(
+            json,
+            r#"","mode_color":"{}","mode_icon":"{}"}}}}"#,
+            app.mode_color.name(),
+            app.mode_icon.name(),
         );
         self.reply(id, 200, Some(json.as_str()));
     }
@@ -149,6 +156,34 @@ impl Runtime {
             }
             app.sprockets = n;
         });
+        setting!("mode_name", |value| {
+            let mut decoded = heapless::Vec::<u8, 64>::new();
+            percent_decode(value, &mut decoded).ok_or("mode_name")?;
+            let name = core::str::from_utf8(&decoded).map_err(|_| "mode_name")?;
+            if name.len() > 8 || !app.set_mode_name(name) {
+                return Err("mode_name");
+            }
+        });
+        setting!("mode_color", |value| {
+            app.mode_color = match value {
+                "blue" => ModeColor::Blue,
+                "green" => ModeColor::Green,
+                "orange" => ModeColor::Orange,
+                "purple" => ModeColor::Purple,
+                "red" => ModeColor::Red,
+                _ => return Err("mode_color"),
+            };
+        });
+        setting!("mode_icon", |value| {
+            app.mode_icon = match value {
+                "road" => ModeIcon::Road,
+                "mountain" => ModeIcon::Mountain,
+                "trail" => ModeIcon::Trail,
+                "indoor" => ModeIcon::Indoor,
+                "commute" => ModeIcon::Commute,
+                _ => return Err("mode_icon"),
+            };
+        });
         setting!("wheel_mm", |value| {
             let mm = value.parse::<u16>().map_err(|_| "wheel_mm")?;
             if !PLAUSIBLE_MM.contains(&mm) {
@@ -175,4 +210,48 @@ impl Runtime {
         self.display.redraw();
         Ok(())
     }
+}
+
+
+fn write_json_string(out: &mut heapless::String<768>, text: &str) {
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\"").ok(),
+            '\\' => out.push_str("\\\\").ok(),
+            '\n' => out.push_str("\\n").ok(),
+            '\r' => out.push_str("\\r").ok(),
+            '\t' => out.push_str("\\t").ok(),
+            c if c < ' ' => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+                Some(())
+            }
+            c => out.push(c).ok(),
+        };
+    }
+}
+
+fn percent_decode(value: &str, out: &mut heapless::Vec<u8, 64>) -> Option<()> {
+    let bytes = value.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = match bytes[at] {
+            b'%' => {
+                let hi = *(bytes.get(at + 1)?) as char;
+                let lo = *(bytes.get(at + 2)?) as char;
+                let byte = u8::from_str_radix(&heapless::String::<2>::from_iter([hi, lo]), 16).ok()?;
+                at += 3;
+                byte
+            }
+            b'+' => {
+                at += 1;
+                b' '
+            }
+            byte => {
+                at += 1;
+                byte
+            }
+        };
+        out.push(byte).ok()?;
+    }
+    Some(())
 }

@@ -14,7 +14,7 @@ use vana_domain::ride::wheel_size::PLAUSIBLE_MM;
 use vana_domain::ride::zones::TrainingProfile;
 use vana_domain::sensors::saved::{FIELD_CAPACITY, Saved};
 
-const VERSION: u8 = 18;
+const VERSION: u8 = 19;
 /// The circumference assumed until one is set or learned.
 pub const DEFAULT_WHEEL_MM: u16 = vana_domain::ride::metrics::WHEEL_MM as u16;
 const PROFILE_LENGTH: usize = 5;
@@ -23,7 +23,7 @@ const WHEEL_LENGTH: usize = 3;
 const ZONE_LENGTH: usize = 2;
 const OPTIONS_LENGTH: usize =
     2 + ALERTS_LENGTH + 1 + ZONE_LENGTH + WHEEL_LENGTH + rider::LENGTH + 1;
-const SETTINGS_LENGTH: usize = 9;
+const SETTINGS_LENGTH: usize = 19;
 const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH + SETTINGS_LENGTH;
 /// Edits settle this long before a flash write, so a run of presses saves once.
 const DEBOUNCE_MS: u64 = 2_000;
@@ -269,6 +269,92 @@ impl CueStyle {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModeColor {
+    #[default]
+    Blue,
+    Green,
+    Orange,
+    Purple,
+    Red,
+}
+
+impl ModeColor {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Blue => 0,
+            Self::Green => 1,
+            Self::Orange => 2,
+            Self::Purple => 3,
+            Self::Red => 4,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Blue),
+            1 => Some(Self::Green),
+            2 => Some(Self::Orange),
+            3 => Some(Self::Purple),
+            4 => Some(Self::Red),
+            _ => None,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Green => "green",
+            Self::Orange => "orange",
+            Self::Purple => "purple",
+            Self::Red => "red",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModeIcon {
+    #[default]
+    Road,
+    Mountain,
+    Trail,
+    Indoor,
+    Commute,
+}
+
+impl ModeIcon {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Road => 0,
+            Self::Mountain => 1,
+            Self::Trail => 2,
+            Self::Indoor => 3,
+            Self::Commute => 4,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Road),
+            1 => Some(Self::Mountain),
+            2 => Some(Self::Trail),
+            3 => Some(Self::Indoor),
+            4 => Some(Self::Commute),
+            _ => None,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Road => "road",
+            Self::Mountain => "mountain",
+            Self::Trail => "trail",
+            Self::Indoor => "indoor",
+            Self::Commute => "commute",
+        }
+    }
+}
+
 /// The companion app's settings: what the rider picks on the phone and the
 /// bike stores and reports. The existing ride options (theme, display mode,
 /// wheel, rider and alerts) stay in `Options`, where their editors are.
@@ -286,6 +372,10 @@ pub struct AppSettings {
     /// its own.
     pub chainrings: u8,
     pub sprockets: u8,
+    /// The active app-side riding mode, kept so the bike remembers the choice.
+    pub mode_name: [u8; 8],
+    pub mode_color: ModeColor,
+    pub mode_icon: ModeIcon,
 }
 
 impl Default for AppSettings {
@@ -306,11 +396,30 @@ impl AppSettings {
             water: true,
             chainrings: 2,
             sprockets: 12,
+            mode_name: [0; 8],
+            mode_color: ModeColor::Blue,
+            mode_icon: ModeIcon::Road,
         }
     }
 
+    pub fn mode_name(&self) -> &str {
+        let len = self.mode_name.iter().position(|byte| *byte == 0).unwrap_or(self.mode_name.len());
+        core::str::from_utf8(&self.mode_name[..len]).unwrap_or("")
+    }
+
+    pub fn set_mode_name(&mut self, name: &str) -> bool {
+        let bytes = name.as_bytes();
+        if bytes.len() > self.mode_name.len() || bytes.contains(&0) {
+            return false;
+        }
+        self.mode_name = [0; 8];
+        self.mode_name[..bytes.len()].copy_from_slice(bytes);
+        true
+    }
+
     fn encode(self) -> [u8; SETTINGS_LENGTH] {
-        [
+        let mut out = [0; SETTINGS_LENGTH];
+        out[..9].copy_from_slice(&[
             self.language.byte(),
             self.units.byte(),
             self.clock.byte(),
@@ -320,13 +429,25 @@ impl AppSettings {
             u8::from(self.water),
             self.chainrings,
             self.sprockets,
-        ]
+        ]);
+        out[9..17].copy_from_slice(&self.mode_name);
+        out[17] = self.mode_color.byte();
+        out[18] = self.mode_icon.byte();
+        out
     }
 
     fn decode(bytes: &[u8; SETTINGS_LENGTH]) -> Option<Self> {
         let [language, units, clock, temperature, orientation, cues, water, chainrings, sprockets] =
-            *bytes;
+            bytes[..9].try_into().ok()?;
         if !(1..=3).contains(&chainrings) || !(1..=13).contains(&sprockets) {
+            return None;
+        }
+        let mut mode_name = [0; 8];
+        mode_name.copy_from_slice(&bytes[9..17]);
+        let mode_name_len = mode_name.iter().position(|byte| *byte == 0).unwrap_or(8);
+        if mode_name[mode_name_len..].iter().any(|byte| *byte != 0)
+            || core::str::from_utf8(&mode_name[..mode_name_len]).is_err()
+        {
             return None;
         }
         Some(Self {
@@ -343,6 +464,9 @@ impl AppSettings {
             },
             chainrings,
             sprockets,
+            mode_name,
+            mode_color: ModeColor::from_byte(bytes[17])?,
+            mode_icon: ModeIcon::from_byte(bytes[18])?,
         })
     }
 }
@@ -910,10 +1034,7 @@ mod tests {
         let defaults = record(profile, none, Options::default());
         assert_eq!(
             encode(&defaults).as_slice(),
-            [
-                18, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 12
-            ]
+            [19, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         );
         assert_eq!(decode(&encode(&defaults)), (defaults, Stored::Current));
         let mut sensors = Saved::default();
@@ -941,11 +1062,7 @@ mod tests {
         let bytes = encode(&chosen);
         assert_eq!(
             bytes.as_slice(),
-            [
-                18, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
-                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 1, 0, 0, 0, 0, 0, 0,
-                1, 2, 12
-            ]
+            [19, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100, 0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         // Ten sensors fit the shell application area.
@@ -955,7 +1072,7 @@ mod tests {
         }
         let full = record(profile, full, options);
         let bytes = encode(&full);
-        assert_eq!(bytes.len(), 86);
+        assert_eq!(bytes.len(), 96);
         assert!(AppPreferences::new(&bytes).is_some());
         assert_eq!(decode(&bytes), (full, Stored::Current));
     }
@@ -973,7 +1090,13 @@ mod tests {
             water: false,
             chainrings: 3,
             sprockets: 11,
+            mode_name: [0; 8],
+            mode_color: ModeColor::Orange,
+            mode_icon: ModeIcon::Trail,
         };
+        chosen.app.set_mode_name("Gravel");
+        chosen.app.mode_color = ModeColor::Orange;
+        chosen.app.mode_icon = ModeIcon::Trail;
         let bytes = encode(&chosen);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         let at = bytes.len() - SETTINGS_LENGTH;

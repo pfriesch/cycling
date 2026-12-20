@@ -298,6 +298,9 @@ shape Settings
   wheelMode: string
   chainrings: number
   sprockets: number
+  modeName: string
+  modeColor: string
+  modeIcon: string
 
 shape Sensor
   kind: number
@@ -390,6 +393,7 @@ component Companion
   mutation removedBike as shape Profile refreshes profile
   mutation savedMode as shape Profile refreshes profile then modeSaved
   mutation usedMode as shape Profile refreshes profile
+  mutation modeSynced as shape Outcome
   mutation removedMode as shape Profile refreshes profile
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
@@ -681,8 +685,9 @@ component Companion
     send savedMode = saveMode("", modeName, modeColor, modeIcon)
   action modeSaved
     modeName = ""
-  action useMode(id: string)
+  action useMode(id: string, name: string, color: string, icon: string)
     send usedMode = activateMode(id)
+    send modeSynced = saveModeSettings(name, color, icon)
   action dropMode(id: string)
     send removedMode = removeMode(id)
   action reloadSensors
@@ -976,7 +981,7 @@ component Companion
                           if profile.activeMode == m.id
                             text "Active" font="-exact-caption1" color="vana.accent" testId=`mode-${i}-active`
                           else
-                            button press=useMode(m.id) testId=`mode-${i}-use`
+                            button press=useMode(m.id, m.name, m.color, m.icon) testId=`mode-${i}-use`
                               text "Use"
                           button press=dropMode(m.id) testId=`mode-${i}-remove`
                             text "Remove" color="vana.red"

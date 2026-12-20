@@ -469,6 +469,7 @@ impl Vana {
             "sensors" => self.get("/api/sensors"),
             "nearby" => self.get("/api/sensors/nearby"),
             "saveSetting" => self.save_setting(args),
+            "saveModeSettings" => self.save_mode_settings(args),
             "searchSensors" => self.sensor_request("POST", "/api/sensors/search"),
             "stopSensors" => self.sensor_request("DELETE", "/api/sensors/search"),
             "connectSensor" => self.sensor_peer("connect", args),
@@ -516,7 +517,7 @@ impl Vana {
         if source == "nearby" {
             return self.nearby_answer(outcome);
         }
-        if source == "saveSetting" {
+        if matches!(source, "saveSetting" | "saveModeSettings") {
             return self.setting_settle(outcome);
         }
         if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {

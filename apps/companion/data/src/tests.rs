@@ -703,6 +703,9 @@ fn settings_read_and_a_setting_is_saved_as_a_query() {
         wheel_mode: "auto".into(),
         chainrings: 2.0,
         sprockets: 12.0,
+        mode_name: String::new(),
+        mode_color: String::new(),
+        mode_icon: String::new(),
     };
     assert_eq!(v, want.to_value());
     let mut bench = Bench::connected();

@@ -25,6 +25,12 @@ struct Inner {
     wheel_mode: String,
     chainrings: f64,
     sprockets: f64,
+    #[serde(default)]
+    mode_name: String,
+    #[serde(default)]
+    mode_color: String,
+    #[serde(default)]
+    mode_icon: String,
 }
 
 pub fn parse(raw: &str) -> Result<Settings, String> {
@@ -43,6 +49,9 @@ pub fn parse(raw: &str) -> Result<Settings, String> {
         wheel_mode: doc.settings.wheel_mode,
         chainrings: doc.settings.chainrings,
         sprockets: doc.settings.sprockets,
+        mode_name: doc.settings.mode_name,
+        mode_color: doc.settings.mode_color,
+        mode_icon: doc.settings.mode_icon,
     })
 }
 
@@ -79,6 +88,27 @@ impl Vana {
             return Err(DataError::Unavailable("That setting value is not valid".into()));
         }
         let path = format!("/api/settings?{field}={value}");
+        self.exchange("PUT", &path, b"", 0, 15_000)
+            .map_err(DataError::Unavailable)
+    }
+
+    pub(crate) fn save_mode_settings(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let name = arg(args, 0);
+        let color = arg(args, 1);
+        let icon = arg(args, 2);
+        let name: String = name.chars().take(8).collect();
+        if name.len() > 32
+            || !matches!(color.as_str(), "blue" | "green" | "orange" | "purple" | "red")
+            || !matches!(icon.as_str(), "road" | "mountain" | "trail" | "indoor" | "commute")
+        {
+            return Err(DataError::Unavailable("That riding mode is not valid".into()));
+        }
+        let path = format!(
+            "/api/settings?mode_name={}&mode_color={}&mode_icon={}",
+            percent_encode(&name),
+            color,
+            icon
+        );
         self.exchange("PUT", &path, b"", 0, 15_000)
             .map_err(DataError::Unavailable)
     }
@@ -123,4 +153,18 @@ impl Vana {
             }))
         }
     }
+}
+
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::new();
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push_str(&format!("{byte:02X}"));
+        }
+    }
+    out
 }
