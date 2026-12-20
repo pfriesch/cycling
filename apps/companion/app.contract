@@ -412,6 +412,7 @@ component Companion
   mutation mapUploaded as shape Outcome then mapDone
   mutation notificationForwarding as shape Outcome
   mutation notificationSettingsOpened as shape Outcome
+  mutation notificationTested as shape Outcome
   mutation settingSaved as shape Outcome refreshes appSettings
   mutation sensorsSearched as shape Outcome refreshes sensorList, nearbyList
   mutation sensorsStopped as shape Outcome refreshes sensorList, nearbyList
@@ -676,6 +677,8 @@ component Companion
     send notificationForwarding = requestNotifications()
   action openNotificationSettings
     send notificationSettingsOpened = notificationSettings()
+  action testNotification
+    send notificationTested = sendTestNotification()
   action chooseMap
     showPicker("map-file")
   action mapPicked(files: Picked[])
@@ -1168,12 +1171,15 @@ component Companion
                           header
                             text "Notifications"
                           row
-                            button press=requestNotifications disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="request-notifications"
+                            button press=requestNotifications disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened) or pending(notificationTested)) testId="request-notifications"
                               text "Allow iPhone Notifications"
-                            button press=openNotificationSettings disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="notification-settings"
+                            button press=openNotificationSettings disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened) or pending(notificationTested)) testId="notification-settings"
                               text "Settings"
+                          row
+                            button press=testNotification disabled=(pending(notificationTested) or pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="test-notification"
+                              text "Send Test Notification"
                           footer
-                            text match notificationSettingsOpened { case some(o) => o.text, case none => match notificationForwarding { case some(o) => o.text, case none => match failure(notificationSettingsOpened) { case some(f) => f.message, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } } } color="-exact-secondary-label" testId="notification-note"
+                            text match failure(notificationTested) { case some(f) => f.message, case none => match notificationTested { case some(o) => o.text, case none => match notificationSettingsOpened { case some(o) => o.text, case none => match notificationForwarding { case some(o) => o.text, case none => match failure(notificationSettingsOpened) { case some(f) => f.message, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } } } } } color="-exact-secondary-label" testId="notification-note"
                         section
                           header
                             text "Map Pack"

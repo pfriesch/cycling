@@ -337,6 +337,15 @@ impl Vana {
         crate::native(json!({ "op": "notifications" }))
     }
 
+    pub(crate) fn test_notification(&mut self) -> Answer {
+        crate::native(json!({ "op": "testNotification", "text": "VANA test notification" }))
+    }
+
+    pub(crate) fn test_notification_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
+        self.module_reply(outcome).map_err(DataError::Unavailable)?;
+        Ok(Answer::Now(Done { ok: true, text: "Test notification sent".into() }.to_value()))
+    }
+
     pub(crate) fn notification_settings(&mut self) -> Answer {
         crate::native(json!({ "op": "notificationSettings" }))
     }

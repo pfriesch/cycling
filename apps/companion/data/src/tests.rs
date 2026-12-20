@@ -67,6 +67,7 @@ impl Bench {
             }
             "fetchCatalog" => module_reply(json!({ "text": r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"# })),
             "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
+            "testNotification" => module_reply(json!({})),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -748,6 +749,17 @@ fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
     assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
     assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
     assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+}
+
+#[test]
+fn a_test_notification_uses_the_native_link() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("sendTestNotification", &[], &[]);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(Done { ok: true, text: "Test notification sent".into() }.to_value()))
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "testNotification");
 }
 
 #[test]

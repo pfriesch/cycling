@@ -38,6 +38,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     static let revisionCharacteristic = CBUUID(string: "56414E41-0003-4C69-6E6B-C606C606C606")
     /// The revision the phone did all it can for, u32 LE, written back.
     static let ackCharacteristic = CBUUID(string: "56414E41-0004-4C69-6E6B-C606C606C606")
+    static let notificationCharacteristic = CBUUID(string: "56414E41-0005-4C69-6E6B-C606C606C606")
     static let readUnderBond: Set<CBUUID> = [psmCharacteristic, revisionCharacteristic]
     static let restore = "computer.cycling.vana.link"
     /// The bonded peripheral's identifier, which CoreBluetooth's restore needs.
@@ -52,6 +53,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private var looking = UserDefaults.standard.string(forKey: Link.peripheralKey) != nil
     private var peripheral: CBPeripheral?
     private var ack: CBCharacteristic?
+    private var notification: CBCharacteristic?
     private var channel: CBL2CAPChannel?
     private var psm: Int?
     /// The device's sync revision on this link, as last read or notified.
@@ -74,6 +76,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private var channels = 0
     /// `open` waits for the channel; `ack` for the write's response.
     private var opening: [ExactReply] = [], acking: [ExactReply] = []
+    /// Replies waiting for a notification-characteristic write.
+    private var notifying: [ExactReply] = []
     /// Opens asked again for the waiting `open`: a channel it replaced goes on
     /// closing below CoreBluetooth, which refuses the PSM until it has gone
     /// and says nothing when it has.
@@ -136,6 +140,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             case "notificationSettings": notificationSettings(reply)
             case "downloadMap": downloadMap(request, reply)
             case "fetchCatalog": fetchCatalog(request, reply)
+            case "testNotification": testNotification(request, reply)
             default: reply.fail("unknown op")
             }
         }
@@ -464,7 +469,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == Self.service }) else { return }
-        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic], for: s)
+        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic, Self.notificationCharacteristic], for: s)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
@@ -487,6 +492,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 p.readValue(for: c)
                 p.setNotifyValue(true, for: c)
             case Self.ackCharacteristic: ack = c
+            case Self.notificationCharacteristic: notification = c
             default: break
             }
         }
@@ -516,9 +522,22 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
-        guard c.uuid == Self.ackCharacteristic, !acking.isEmpty else { return }
-        let reply = acking.removeFirst()
-        if let error { reply.fail("ack: \(error.localizedDescription)") } else { send(reply, [:]) }
+        if c.uuid == Self.ackCharacteristic, !acking.isEmpty {
+            let reply = acking.removeFirst()
+            if let error { reply.fail("ack: \(error.localizedDescription)") } else { send(reply, [:]) }
+        } else if c.uuid == Self.notificationCharacteristic, !notifying.isEmpty {
+            let reply = notifying.removeFirst()
+            if let error { reply.fail("notification: \(error.localizedDescription)") } else { send(reply, [:]) }
+        }
+    }
+
+    private func testNotification(_ request: [String: Any], _ reply: ExactReply) {
+        guard let p = peripheral, p.state == .connected else { return reply.fail("not connected") }
+        guard let characteristic = notification else { return reply.fail("the bike computer has no notification characteristic") }
+        var bytes = Array((request["text"] as? String ?? "VANA test notification").utf8.prefix(32))
+        bytes += Array(repeating: 0, count: 32 - bytes.count)
+        notifying.append(reply)
+        p.writeValue(Data(bytes), for: characteristic, type: .withResponse)
     }
 
     private func writeAck(_ request: [String: Any], _ reply: ExactReply) {
