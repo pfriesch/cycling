@@ -25,6 +25,7 @@ pub mod replay;
 pub mod rider;
 pub mod settle;
 pub mod storage;
+pub mod sun;
 pub mod thin;
 pub mod totals;
 pub mod wheel_size;

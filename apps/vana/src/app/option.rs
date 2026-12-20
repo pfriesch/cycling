@@ -106,6 +106,28 @@ impl Runtime {
                 }
             }
         }
+        write!(output, " chainrings=")?;
+        let mut teeth = options.drivetrain.front().iter().take_while(|&&t| t != 0);
+        match teeth.next() {
+            Some(first) => {
+                write!(output, "{first}")?;
+                for tooth in teeth {
+                    write!(output, ",{tooth}")?;
+                }
+            }
+            None => output.write_str("-")?,
+        }
+        output.write_str(" cassette=")?;
+        let mut teeth = options.drivetrain.rear().iter().take_while(|&&t| t != 0);
+        match teeth.next() {
+            Some(first) => {
+                write!(output, "{first}")?;
+                for tooth in teeth {
+                    write!(output, ",{tooth}")?;
+                }
+            }
+            None => output.write_str("-")?,
+        }
         write!(
             output,
             " stored={} persistence={}",
@@ -184,6 +206,18 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
                 }
             }
         }
+        "CHAINRINGS" => {
+            let (teeth, count) = parse_teeth(value)?;
+            if !options.drivetrain.set_front(&teeth[..count]) {
+                return None;
+            }
+        }
+        "CASSETTE" => {
+            let (teeth, count) = parse_teeth(value)?;
+            if !options.drivetrain.set_rear(&teeth[..count]) {
+                return None;
+            }
+        }
         _ => return None,
     }
     if !alerts.valid() {
@@ -191,4 +225,19 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
     }
     options.alerts = alerts.encode();
     Some(Change::Options(options))
+}
+
+/// Comma-separated teeth in gear order, as `OPTION CHAINRINGS 34,50` or
+/// `OPTION CASSETTE 34,30,28,25,23,21,19,17,15,14,13,12`.
+fn parse_teeth(value: &str) -> Option<([u8; 13], usize)> {
+    let mut teeth = [0u8; 13];
+    let mut count = 0;
+    for part in value.split(',') {
+        if count == teeth.len() {
+            return None;
+        }
+        teeth[count] = part.parse().ok()?;
+        count += 1;
+    }
+    (count > 0).then_some((teeth, count))
 }

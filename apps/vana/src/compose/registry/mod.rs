@@ -3,6 +3,7 @@
 //! its family's file.
 use super::tile::Component;
 
+mod history;
 mod kit;
 mod map_summary;
 mod phone;
@@ -16,8 +17,8 @@ mod statics;
 
 #[allow(unused_imports)]
 pub use {
-    kit::*, map_summary::*, phone::*, primitive::*, ride::*, road::*, script::*, sensors::*,
-    sheet::*, statics::*,
+    history::*, kit::*, map_summary::*, phone::*, primitive::*, ride::*, road::*, script::*,
+    sensors::*, sheet::*, statics::*,
 };
 
 /// A family's block of ids and its tiles, the first at the block's start.
@@ -42,6 +43,7 @@ const FAMILIES: &[Family] = &[
     ),
     family(16, 32, ride::TILES),
     family(road::ROAD_FIELD, 36, road::TILES),
+    family(history::SHEET_HISTORY, 40, history::TILES),
     family(40, 48, map_summary::TILES),
     family(48, 56, statics::TILES),
     family(statics::LINE, 64, statics::QUESTIONS),

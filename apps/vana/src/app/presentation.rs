@@ -244,6 +244,19 @@ impl Runtime {
         };
         let zone = self.preferences.options.zone;
         let local = self.shown.live().utc_ms.map(|ms| zone.local(ms / 1000));
+        let now_utc_s = gps
+            .and_then(|p| p.gps.utc_ms)
+            .map(|ms| ms / 1000)
+            .or_else(|| self.shown.live().utc_ms.map(|ms| ms / 1000));
+        let sun = match (
+            now_utc_s,
+            gps.and_then(|p| p.gps.latitude_e7.zip(p.gps.longitude_e7)),
+        ) {
+            (Some(now), Some((lat, lon))) => {
+                vana_domain::ride::sun::today(now, zone.offset_s(now as i64), lat, lon)
+            }
+            _ => vana_domain::ride::sun::Sun::NONE,
+        };
         let mut view = navigation.view(local);
         view.page = page;
         view.device = self.device;
@@ -255,6 +268,16 @@ impl Runtime {
         view.sample = self.shown.live();
         view.radar_paired = radar_paired;
         view.shifting = self.readings.shifting(now);
+        view.sun = sun;
+        view.local_minute = now_utc_s.map_or(vana_domain::ride::sun::NO_TIME, |now| {
+            (zone.local(now).of_day() / 60) as u16
+        });
+        view.gear_ratio = view.shifting.and_then(|shifting| {
+            self.preferences
+                .options
+                .drivetrain
+                .ratio_hundredths(shifting.front?, shifting.rear?)
+        });
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
         view.nav = super::course::sign_of(&self.track, now);
@@ -318,6 +341,8 @@ impl Runtime {
             Page::LoseRides => view.unsaved = self.sync.count() as u8,
             Page::Ride | Page::EndRide => {}
             Page::Done => view.show_done(&self.done),
+            Page::History => view.show_history(&self.history),
+            Page::Bikes => view.show_bikes(&self.bike_view),
             Page::Home => {
                 view.set_home(self.home(local, now));
             }

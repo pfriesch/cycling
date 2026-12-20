@@ -46,6 +46,24 @@ fn tapping_home_s_status_widget_opens_the_sensors() {
 }
 
 #[test]
+fn a_home_swipe_opens_bikes_and_move_switches_the_active_bike() {
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    runtime.navigation.go(To::Page(Page::Home));
+    touch(
+        &mut runtime,
+        &mut radio,
+        &[(200, 150), (140, 152), (60, 155)],
+        1000,
+    );
+    assert_eq!(runtime.navigation.page(), Page::Bikes);
+    runtime.input_received(press(Role::Move), 2000, 2000, &mut radio);
+    assert_eq!(runtime.bikes.active(), 1);
+    runtime.input_received(press(Role::Back), 3000, 3000, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Home);
+}
+
+#[test]
 fn swipes_change_ride_pages_and_touch_never_controls_the_ride() {
     let mut journal = Journal::erased();
     let mut radio = Radio::new();

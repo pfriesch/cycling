@@ -240,6 +240,55 @@ impl Tile for Phone {
     }
 }
 
+pub struct History;
+
+impl Tile for History {
+    type Arg = ();
+    const NAME: &'static str = "sheet history";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
+        let label = at.face(LAYOUT.face.label);
+        forms(&[Form {
+            width: (2 * at.unit(PAD) + label.fit_width(b"Rides") + at.unit(ICON_GAP) + chevron)
+                as u16,
+            height: at.unit(40) as u16,
+            shapes: 2,
+            runs: 1,
+        }])
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let theme = data.theme();
+        let rect = placed.rect.rect();
+        out.shape(Shape::Panel {
+            rect,
+            radius: at.unit(TILE_RADIUS),
+            color: theme.raised,
+        });
+        let middle = (rect.top + rect.bottom) / 2;
+        let chevron = at.art.symbol(Symbol::ChevronRight);
+        let right = rect.right - at.unit(PAD) - chevron.ink(0, 0).width();
+        icon_centred(out, chevron, (right, middle), theme.sub);
+        let label = at.face(LAYOUT.face.label);
+        let left = rect.left + at.unit(PAD);
+        let base = middle + usize::from(label.cap) / 2;
+        out.fit(
+            &[label],
+            b"Rides",
+            right.saturating_sub(left),
+            left,
+            base,
+            Align::Left,
+            theme.text,
+        );
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Sheet(SheetAct::History))
+    }
+}
+
 pub struct DayNight;
 
 impl Tile for DayNight {

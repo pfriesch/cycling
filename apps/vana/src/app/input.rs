@@ -141,6 +141,22 @@ impl Runtime {
         }
         self.navigation.pressed(received);
         self.display.redraw();
+        if self.navigation.page() == Page::History {
+            match button {
+                Role::Move | Role::Act => {
+                    self.history.step();
+                }
+                Role::Back => self.navigation.go(To::Home),
+            }
+            return;
+        }
+        if self.navigation.page() == Page::Bikes {
+            match button {
+                Role::Move | Role::Act => self.next_bike(now),
+                Role::Back => self.navigation.go(To::Home),
+            }
+            return;
+        }
         if let Some(super::composition::Pressed::Asks(action)) = self.composed_press(button) {
             self.act(action, held, received, now, ant);
         }
@@ -171,6 +187,8 @@ impl Runtime {
             | Page::EndRide
             | Page::Done
             | Page::LoseRides => 0,
+            Page::History => 0,
+            Page::Bikes => 0,
             Page::Phone => self.screen_id() as u32,
         };
         let sheet = u32::from(self.power.view().is_some());
@@ -217,7 +235,7 @@ impl Runtime {
         };
         Hit {
             control,
-            swipes: navigation.page() == Page::Ride && takeover.is_none(),
+            swipes: matches!(navigation.page(), Page::Ride | Page::Home) && takeover.is_none(),
             pull: (self.pulls_down(y) && takeover.is_none()).then_some(Pull::Down),
         }
     }
@@ -308,6 +326,7 @@ impl Runtime {
         match self.navigation.page() {
             Page::Ride if next => self.next_ride_page(),
             Page::Ride => self.previous_ride_page(),
+            Page::Home => self.navigation.go(To::Page(Page::Bikes)),
             _ => {}
         }
     }

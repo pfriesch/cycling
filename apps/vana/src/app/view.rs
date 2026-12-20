@@ -278,6 +278,23 @@ impl Runtime {
         self.navigation.expire_toast(now);
         match page {
             Page::Home | Page::Sensors => self.refresh_sensor_menu(ant, now),
+            Page::History => {
+                let summaries = self.ride.recorder(self.ride.shown()).summaries();
+                let zone = self.preferences.options.zone;
+                self.history.update(&summaries, zone);
+            }
+            Page::Bikes => {
+                self.bike_view.clear(self.bikes.active());
+                for index in 0..super::bikes::MAX as u8 {
+                    if let Some(profile) = self.bikes.profile(index) {
+                        self.bike_view.push(
+                            index + 1,
+                            profile.wheel.size_mm(),
+                            profile.sensors.peers().count(),
+                        );
+                    }
+                }
+            }
             // Keep the screen lit while riding; a finished ride may dim and idle off.
             Page::Ride if self.recorder_busy() => system.activity(now),
             _ => {}

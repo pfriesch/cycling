@@ -14,9 +14,11 @@ use vana_draw::canvas::Canvas;
 use vana_draw::chrome::Rect;
 use vana_draw::cue::Keys;
 
+mod bikes;
 mod brand;
 mod control_sheet;
 mod format;
+mod history;
 mod home;
 mod lose_rides;
 mod phone;
@@ -67,6 +69,8 @@ pub enum ScreenId {
     PhoneDone,
     PhonePaired,
     ForgetPhone,
+    History,
+    Bikes,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -116,6 +120,8 @@ impl ScreenId {
         Self::PhoneDone,
         Self::PhonePaired,
         Self::ForgetPhone,
+        Self::History,
+        Self::Bikes,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -137,6 +143,8 @@ impl ScreenId {
             Page::Done => Self::RideDone,
             Page::LoseRides => Self::LoseRides,
             Page::Phone => Self::PhoneWindow,
+            Page::History => Self::History,
+            Page::Bikes => Self::Bikes,
         }
     }
 
@@ -182,6 +190,8 @@ impl ScreenId {
                 | Self::PhoneDone
                 | Self::PhonePaired
                 | Self::ForgetPhone
+                | Self::History
+                | Self::Bikes
         )
     }
 
@@ -245,6 +255,8 @@ impl ScreenId {
             Self::PhoneDone => phone::DONE,
             Self::PhonePaired => phone::PAIRED,
             Self::ForgetPhone => phone::FORGET,
+            Self::History => history::BUILTIN,
+            Self::Bikes => bikes::BUILTIN,
         }
     }
 }

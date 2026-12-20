@@ -133,6 +133,12 @@ impl Runtime {
             }
             return self.option_command(operation, argument, now, output);
         }
+        if domain == Some("BIKE") {
+            if named.is_some() || bound.is_some() || more {
+                return "INVALID";
+            }
+            return self.bike_command(operation, argument, bulk, now, output);
+        }
         let riding = named.unwrap_or(self.ride.shown());
         match (domain, operation, argument) {
             (Some("RIDE"), Some("INIT"), None) => self.submit(stored, output, Op::Initialize),

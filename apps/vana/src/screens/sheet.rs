@@ -69,7 +69,7 @@ pub fn bottom(laid: &Laid, at: &Scaled) -> usize {
     bottom.min(at.panel.height)
 }
 
-pub const ROOM: (usize, usize) = (17, 4);
+pub const ROOM: (usize, usize) = (17, 5);
 
 pub fn prepare(laid: &Laid, facts: &Facts, bottom: usize, canvas: &mut Canvas) {
     canvas.hide_within(0..bottom);
@@ -235,7 +235,12 @@ mod tests {
             let mut canvas = Canvas::default();
             laid.prepare(&facts(false), &mut canvas);
             canvas.assert_kept("the sheet alone");
-            assert!(canvas.shapes.len() <= ROOM.0 && canvas.runs.len() <= ROOM.1);
+            assert!(
+                canvas.shapes.len() <= ROOM.0 && canvas.runs.len() <= ROOM.1,
+                "the sheet draws {} shapes and {} runs, room is {ROOM:?}",
+                canvas.shapes.len(),
+                canvas.runs.len()
+            );
             let bottom = bottom(laid, &device.scaled);
             let card = Rect {
                 left: 0,

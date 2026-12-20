@@ -8,6 +8,7 @@ use core::ops::Range;
 use vana_domain::ride::course::nav::Sign;
 use vana_domain::ride::log::{Sample, Status};
 use vana_domain::ride::rider::Rider;
+use vana_domain::ride::sun::{NO_TIME, Sun};
 use vana_domain::ride::totals::Totals;
 use vana_domain::ride::zones::{TrainingProfile, ZoneTime};
 use vana_domain::sensors::radar;
@@ -37,6 +38,10 @@ pub enum Page {
     /// not confirmed every ride of a volatile journal.
     LoseRides,
     Phone,
+    /// The last rides the journal keeps.
+    History,
+    /// The stored bike profiles.
+    Bikes,
 }
 
 impl Page {
@@ -51,6 +56,8 @@ impl Page {
             Self::Done => "ride_done",
             Self::LoseRides => "lose_rides",
             Self::Phone => "phone",
+            Self::History => "history",
+            Self::Bikes => "bikes",
         }
     }
 }
@@ -101,6 +108,8 @@ pub(super) enum Extra<'a> {
     Sensors(&'a super::sensors::Menu),
     Done(&'a super::done::Done),
     Phone(super::phone::Shown),
+    History(&'a super::history::History),
+    Bikes(&'a super::bikes::Bikes),
 }
 
 /// `$name` is the variant's field, or none when `$pat` is another variant.
@@ -126,6 +135,8 @@ impl<'a> Extra<'a> {
         sensors -> &'a super::sensors::Menu = Self::Sensors(menu) => *menu;
         done -> &'a super::done::Done = Self::Done(done) => *done;
         phone -> super::phone::Shown = Self::Phone(shown) => *shown;
+        history -> &'a super::history::History = Self::History(history) => *history;
+        bikes -> &'a super::bikes::Bikes = Self::Bikes(bikes) => *bikes;
     }
 }
 
@@ -181,7 +192,8 @@ impl Extra<'_> {
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
-            Self::Sensors(_) | Self::Phone(_) => Painted::None,
+            Self::Sensors(_) | Self::Phone(_) | Self::History(_) => Painted::None,
+            Self::Bikes(_) => Painted::None,
             Self::Done(done) => Painted::Done(done),
         }
     }
@@ -538,6 +550,12 @@ pub struct View<'a> {
     pub radar_paired: bool,
     /// Gears and the shifting battery, while the shifting sensor reports.
     pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
+    /// Today's sunrise and sunset at the last position.
+    pub sun: Sun,
+    /// The local time of day in minutes, or `NO_TIME`.
+    pub local_minute: u16,
+    /// The current gear ratio in hundredths, once gears and teeth are known.
+    pub gear_ratio: Option<i32>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -610,6 +628,9 @@ impl<'a> View<'a> {
             state: Status::Ready,
             radar_paired: false,
             shifting: None,
+            sun: Sun::NONE,
+            local_minute: NO_TIME,
+            gear_ratio: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,
@@ -695,6 +716,24 @@ impl<'a> View<'a> {
 
     pub(super) fn phone(&self) -> Option<super::phone::Shown> {
         self.extra.phone()
+    }
+
+    #[inline(never)]
+    pub fn show_history(&mut self, history: &'a super::history::History) {
+        self.extra = Extra::History(history);
+    }
+
+    pub(super) fn history(&self) -> Option<&'a super::history::History> {
+        self.extra.history()
+    }
+
+    #[inline(never)]
+    pub fn show_bikes(&mut self, bikes: &'a super::bikes::Bikes) {
+        self.extra = Extra::Bikes(bikes);
+    }
+
+    pub(super) fn bikes(&self) -> Option<&'a super::bikes::Bikes> {
+        self.extra.bikes()
     }
 
     /// Show the sensor page `menu` is on.
@@ -802,7 +841,9 @@ impl<'a> View<'a> {
             | Page::EndRide
             | Page::Done
             | Page::LoseRides
-            | Page::Phone => true,
+            | Page::Phone
+            | Page::History
+            | Page::Bikes => true,
             Page::Sensors => !self.bar_has_room(),
             _ => self.paused_screen_shown(),
         }

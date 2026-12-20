@@ -172,11 +172,13 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         ("DISPLAY", "SAVER"),
         ("BRIGHTNESS", "60"),
         ("ZONE", "UTC-4"),
+        ("CHAINRINGS", "34,50"),
+        ("CASSETTE", "34,30,12"),
     ] {
         let (status, reply) = sim.command(&format!("OPTION {name} {value}"));
         assert_eq!(status, "OK", "OPTION {name} {value}: {reply}");
     }
-    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4";
+    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12";
     assert_eq!(
         sim.command("OPTION").1,
         format!("{set} stored=missing persistence=pending"),
@@ -196,6 +198,9 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         "OPTION ZONE UTC+20",
         "OPTION SOUNDS",
         "OPTION DECK MAP",
+        "OPTION CHAINRINGS 50,19",
+        "OPTION CASSETTE 34,30,9",
+        "OPTION CHAINRINGS",
     ] {
         assert_eq!(sim.command(refused).0, "INVALID", "{refused}");
     }
@@ -208,4 +213,47 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
     assert_eq!(sim.command("OPTION WHEEL_MODE AUTO").0, "OK");
     let reply = sim.command("OPTION").1;
     assert!(reply.contains("wheel=2100 wheel_mode=auto"), "{reply}");
+}
+
+#[test]
+fn bike_profiles_save_and_switch_wheel_and_gearing() {
+    let mut sim = Sim::new();
+    sim.fit_bulk(Presence::Ready);
+    let mut sim = equip(sim.boot());
+    sim.init_bulk();
+    sim.format_files();
+    sim.advance(100);
+    assert_eq!(sim.command("OPTION WHEEL 2100").0, "OK");
+    assert_eq!(sim.command("OPTION CHAINRINGS 34,50").0, "OK");
+    let (status, reply) = sim.command("BIKE SAVE");
+    assert_eq!(status, "OK", "{reply}");
+    assert!(reply.contains("active=1 profiles=5"), "{reply}");
+    assert!(
+        sim.file("bikes.dat").is_some(),
+        "the profile file is stored"
+    );
+
+    assert_eq!(sim.command("BIKE USE 2").0, "OK");
+    assert_eq!(sim.command("OPTION WHEEL 2200").0, "OK");
+    assert_eq!(sim.command("OPTION CASSETTE 34,30,12").0, "OK");
+    let (status, _) = sim.command("BIKE SAVE");
+    assert_eq!(status, "OK");
+    assert_eq!(sim.command("BIKE USE 1").0, "OK");
+    let (_, options) = sim.command("OPTION");
+    assert!(options.contains("wheel=2100"), "{options}");
+    assert!(options.contains("chainrings=34,50 cassette=-"), "{options}");
+    assert_eq!(sim.command("BIKE USE 2").0, "OK");
+    let (_, options) = sim.command("OPTION");
+    assert!(options.contains("wheel=2200"), "{options}");
+    assert!(options.contains("cassette=34,30,12"), "{options}");
+    sim.power_loss();
+    sim.advance(seconds(1));
+    let (_, options) = sim.command("OPTION");
+    assert!(
+        options.contains("wheel=2200") && options.contains("cassette=34,30,12"),
+        "the active profile returns at boot: {options}"
+    );
+    for invalid in ["BIKE USE 0", "BIKE USE 6", "BIKE USE X", "BIKE SAVE NOW"] {
+        assert_eq!(sim.command(invalid).0, "INVALID", "{invalid}");
+    }
 }

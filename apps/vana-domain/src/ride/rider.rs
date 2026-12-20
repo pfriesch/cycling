@@ -127,6 +127,23 @@ impl Rider {
         let kcal = (scaled + SCALED_KJ_PER_KCAL_SECOND / 2).div_euclid(SCALED_KJ_PER_KCAL_SECOND);
         Some(kcal.clamp(0, i128::from(u32::MAX)) as u32)
     }
+
+    /// Estimated mechanical power in watts from a heart-rate reading, using
+    /// the same Keytel fit at 24 % gross efficiency. None until weight, age
+    /// and sex are all set; never negative.
+    pub fn virtual_power_watts(self, bpm: u16) -> Option<u16> {
+        let fit = match self.sex? {
+            Sex::Male => MALE,
+            Sex::Female => FEMALE,
+        };
+        let (kg, years) = (i64::from(self.weight_kg()?), i64::from(self.age_years()?));
+        let resting = fit.intercept + fit.per_kg * kg + fit.per_year * years;
+        // Keytel's fit is kJ/min scaled by 10^4. At 24 % efficiency,
+        // watts = kJ/min * 1000 / 60 * 0.24 = kJ/min * 4 = scaled / 2500.
+        let scaled = resting + fit.per_bpm * i64::from(bpm);
+        let watts = (scaled + 1250).div_euclid(2500);
+        Some(watts.clamp(0, 9_999) as u16)
+    }
 }
 
 #[cfg(test)]
@@ -216,6 +233,19 @@ mod tests {
         assert_eq!(rider.watts_per_kg_tenths(215), Some(31));
         assert_eq!(rider.watts_per_kg_tenths(0), Some(0));
         assert_eq!(Rider::default().watts_per_kg_tenths(215), None);
+    }
+
+    #[test]
+    fn virtual_power_follows_the_keytel_fit() {
+        let male = rider(70, 30, Sex::Male);
+        // 53.1961 kJ/min at 140 bpm, 24 % efficiency: 213 W.
+        assert_eq!(male.virtual_power_watts(140), Some(213));
+        let female = rider(60, 30, Sex::Female);
+        // 36.8478 kJ/min at 140 bpm: 147 W.
+        assert_eq!(female.virtual_power_watts(140), Some(147));
+        assert_eq!(Rider::default().virtual_power_watts(140), None);
+        assert!(male.virtual_power_watts(0).is_some());
+        assert_eq!(male.virtual_power_watts(u16::MAX), Some(9_999));
     }
 
     #[test]

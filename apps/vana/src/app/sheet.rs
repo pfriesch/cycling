@@ -84,6 +84,13 @@ impl Runtime {
                 self.close_sheet();
                 self.open_phone_page();
             }
+            SheetAct::History if self.ride.recording() => {}
+            SheetAct::History => {
+                self.close_sheet();
+                self.navigation.go(super::navigation::To::Page(
+                    crate::screens::workout::Page::History,
+                ));
+            }
         }
     }
 

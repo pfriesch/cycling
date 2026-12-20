@@ -127,6 +127,31 @@ const PAGES: &[(&str, &str, Fill)] = &[
             &Default::default(),
         )));
     }),
+    ("history", "rides", |v| {
+        v.page = Page::History;
+        let mut older = vana_domain::ride::log::Summary::started(2);
+        older.first_utc_ms = Some(20_778 * 86_400_000);
+        older.distance_mm = Some(18_200_000);
+        older.active_ms = 2_700_000;
+        let mut newer = vana_domain::ride::log::Summary::started(3);
+        newer.first_utc_ms = Some(20_781 * 86_400_000);
+        newer.distance_mm = Some(42_100_000);
+        newer.active_ms = 3_720_000;
+        let mut history = super::history::History::default();
+        history.update(
+            &[Some(older), Some(newer), None, None],
+            crate::clock::Zone::utc(0),
+        );
+        v.show_history(leak(history));
+    }),
+    ("bikes", "profiles", |v| {
+        v.page = Page::Bikes;
+        let mut bikes = super::bikes::Bikes::default();
+        bikes.clear(1);
+        bikes.push(1, 2100, 2);
+        bikes.push(2, 2136, 0);
+        v.show_bikes(leak(bikes));
+    }),
     ("lose-rides", "unsaved", |v| {
         v.page = Page::LoseRides;
         v.unsaved = 3;

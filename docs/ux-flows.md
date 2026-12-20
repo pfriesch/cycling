@@ -110,6 +110,16 @@ from where the cut ride began, as the track below explains. GPS that drifts by
 tens of metres between visits can miss laps; the lap count is a
 convenience, and BACK takes one by hand.
 
+`OPTION CHAINRINGS 36,52` and `OPTION CASSETTE 34,30,28,25,23,21,19,17,15,14,13,12`
+set the drivetrain teeth in gear order (front from the smallest ring, rear
+from the largest sprocket); `GEAR RATIO` is the current front-to-rear ratio
+once both teeth are set. `BIKE` reports the bike profile, `BIKE SAVE` stores
+the current saved sensors, wheel size and gearing as its profile, and
+`BIKE USE 1..5` switches bike; the active profile is applied at boot. Five
+profiles live in `bikes.dat` on FILES.
+On the device, a sideways swipe on Home opens the same five profiles;
+MOVE or ACT cycles the active one and saves the change.
+
 ### Climb
 
 The CLIMB page has one layout on every road, which [UI](ui.md#charts) draws

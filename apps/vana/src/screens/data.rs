@@ -43,6 +43,17 @@ impl Data for View<'_> {
             Metric::FrontGear => self.shifting.and_then(|s| s.front).map(i32::from),
             Metric::RearGear => self.shifting.and_then(|s| s.rear).map(i32::from),
             Metric::ShiftBattery => self.shifting.and_then(|s| s.battery_percent).map(i32::from),
+            Metric::Sunrise => self.sun.sunrise().map(i32::from),
+            Metric::Sunset => self.sun.sunset().map(i32::from),
+            Metric::SunsetIn => {
+                vana_domain::ride::sun::sunset_in(self.local_minute, self.sun).map(i32::from)
+            }
+            Metric::VirtualPower => self
+                .sample
+                .heart_bpm
+                .and_then(|bpm| self.rider.virtual_power_watts(bpm))
+                .map(i32::from),
+            Metric::GearRatio => self.gear_ratio,
         }
     }
 
@@ -62,6 +73,14 @@ impl Data for View<'_> {
 
     fn done(&self) -> Option<&crate::screens::done::Done> {
         self.done()
+    }
+
+    fn history(&self) -> Option<&crate::screens::history::History> {
+        self.history()
+    }
+
+    fn bikes(&self) -> Option<&crate::screens::bikes::Bikes> {
+        self.bikes()
     }
 
     fn phone(&self) -> Option<crate::screens::phone::Shown> {

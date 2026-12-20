@@ -13,6 +13,14 @@ fn di2() -> Identity {
     }
 }
 
+fn ant_shifting() -> Identity {
+    Identity {
+        device_type: 34,
+        device_number: 555,
+        transmission_type: 5,
+    }
+}
+
 /// Runs from `from` to `to`, the Di2 sending its gears every second and
 /// the bridge taking and answering each send, as the C606's does.
 fn ride(runtime: &mut Runtime, radio: &mut Radio, from: u64, to: u64) {
@@ -60,6 +68,23 @@ fn a_silent_di2_is_not_asked() {
 }
 
 #[test]
+fn a_new_di2_session_asks_for_the_counts_again() {
+    let mut runtime = restored(&[di2()]);
+    let mut radio = Radio::new();
+    ride(&mut runtime, &mut radio, 0, 15_000);
+    assert_eq!(asked(&radio), 2, "at the first page and 10 s on");
+    radio
+        .channels
+        .receive(device_api::ant::Event::Disconnected(di2()), 15_000);
+    ride(&mut runtime, &mut radio, 15_010, 36_000);
+    assert_eq!(
+        asked(&radio),
+        4,
+        "the new session learns no counts, so it asks again"
+    );
+}
+
+#[test]
 fn a_di2_alone_keeps_its_gears_and_they_reach_the_sample() {
     let mut runtime = restored(&[di2()]);
     let mut radio = Radio::new();
@@ -68,4 +93,29 @@ fn a_di2_alone_keeps_its_gears_and_they_reach_the_sample() {
     assert_eq!((shifting.front, shifting.rear), (Some(2), Some(7)));
     let gears = runtime.readings.live.gears;
     assert_eq!((gears.front, gears.rear), (Some(2), Some(7)));
+}
+
+#[test]
+fn an_ant_shifting_sensor_gives_sram_gears_and_feeds_the_gear_ratio() {
+    let mut runtime = restored(&[ant_shifting()]);
+    let mut radio = Radio::new();
+    for now in (0..5_000).step_by(10) {
+        if now % 1_000 == 0 {
+            // Front 2 of 2 and rear 3 of 12, both zero-based on the wire.
+            radio.data(34, [0x01, 0, 0xff, 1 << 5 | 2, 2 << 5 | 12, 0, 0, 0], now);
+        }
+        radio.channels.tick(now);
+        advance(&mut runtime, &mut radio, now);
+    }
+    let shifting = runtime.readings.shifting(4_990).unwrap();
+    assert_eq!((shifting.front, shifting.rear), (Some(2), Some(3)));
+    assert_eq!(
+        shifting.counts,
+        Some(vana_domain::sensors::shifting::Counts { front: 2, rear: 12 })
+    );
+    assert_eq!(asked(&radio), 0, "ANT+ shifting needs no counts request");
+    let mut options = runtime.preferences.options;
+    assert!(options.drivetrain.set_front(&[34, 50]));
+    assert!(options.drivetrain.set_rear(&[34, 30, 12]));
+    assert_eq!(options.drivetrain.ratio_hundredths(2, 3), Some(417));
 }

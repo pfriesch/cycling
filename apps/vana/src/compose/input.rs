@@ -60,6 +60,7 @@ pub enum SheetAct {
     DayNight,
     Sensors,
     Phone,
+    History,
 }
 
 /// A press or a tap on a list's items.

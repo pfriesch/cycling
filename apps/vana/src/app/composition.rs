@@ -359,6 +359,7 @@ impl<A: Ant> Owners for Carried<'_, A> {
             (Page::LoseRides, OnPage::Answer(yes)) if !held => runtime.lose_rides_input(yes),
             (Page::Boot, OnPage::Back) => runtime.navigation.go(To::Page(runtime.first_page())),
             (Page::Phone, act) if !held => runtime.phone_page_act(act),
+            (Page::History, OnPage::Back) if !held => runtime.navigation.go(To::Home),
             _ => why!("compose.unowned", act),
         }
     }

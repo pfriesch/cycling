@@ -388,7 +388,11 @@ impl Readings {
                 }
             }
             Decoded::Shifting | Decoded::Di2 => {
-                if let Some(report) = Report::decode(kind, packet.data) {
+                // A D-Fly button page is decoded, but it is neither a gear
+                // nor a battery report, so it must not keep those fresh.
+                if let Some(report) = Report::decode(kind, packet.data)
+                    && !matches!(report, Report::Buttons(_))
+                {
                     let mut value = self
                         .shifting
                         .filter(|(from, _)| *from == decoded)
@@ -775,6 +779,19 @@ mod tests {
         readings.receive(di2([0x11, 0xff, 2, 12, 0xff, 0xff, 0xff, 0xff], 1_000, 1));
         readings.receive(di2([0x00, 0xff, 1, 3, 90, 0xff, 0xff, 0xff], 1_100, 2));
         assert_eq!(readings.shifting(1_100).unwrap().counts, None);
+    }
+
+    #[test]
+    fn a_di2_button_page_is_decoded_but_does_not_refresh_the_gears() {
+        let mut readings = Readings::new();
+        readings.receive(di2([0x00, 0xff, 2, 7, 85, 0xff, 0xff, 0xff], 1_000, 1));
+        readings.receive(di2(
+            [0x04, 0xf0, 0x11, 0xf0, 0xf0, 0xff, 0xff, 0xff],
+            3_900,
+            1,
+        ));
+        assert_eq!(readings.shifting(4_000).unwrap().front, Some(2));
+        assert_eq!(readings.shifting(4_001), None);
     }
 
     #[test]

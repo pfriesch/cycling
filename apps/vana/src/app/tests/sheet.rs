@@ -2,7 +2,7 @@ use super::touch::touch;
 use super::*;
 use crate::compose::builtin::ScreenId;
 use crate::compose::input::{Action, Go};
-use crate::compose::registry::{DAY_NIGHT, LEVEL, SHEET_SENSORS};
+use crate::compose::registry::{DAY_NIGHT, LEVEL, SHEET_HISTORY, SHEET_SENSORS};
 use crate::screens::ride::RidePage;
 use crate::screens::workout::Page;
 use vana_domain::ride::log::Status;
@@ -125,7 +125,8 @@ fn a_drag_up_or_a_tap_under_the_card_closes_the_sheet() {
     );
     assert!(!runtime.sheet_open());
     pull(&mut runtime, &mut radio, 3000);
-    touch(&mut runtime, &mut radio, &[(120, 250)], 4000);
+    let below = (runtime.device.scaled.panel.height - 1) as u16;
+    touch(&mut runtime, &mut radio, &[(120, below)], 4000);
     assert!(!runtime.sheet_open());
     assert!(
         runtime.navigation.page() == Page::Home,
@@ -145,6 +146,20 @@ fn a_tap_on_a_sign_tab_presses_its_key() {
     touch(&mut runtime, &mut radio, &[centre(tab)], 2000);
     assert_eq!(level(&runtime), before - 10);
     assert!(runtime.sheet_open());
+}
+
+#[test]
+fn the_sheet_opens_ride_history_and_a_key_returns_home() {
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    runtime.navigation.go(To::Page(Page::Home));
+    pull(&mut runtime, &mut radio, 1000);
+    let (x, y) = centre(tile(&runtime, SHEET_HISTORY));
+    touch(&mut runtime, &mut radio, &[(x, y)], 2000);
+    assert_eq!(runtime.navigation.page(), Page::History);
+    assert!(!runtime.sheet_open());
+    runtime.input_received(press(Role::Back), 3000, 3000, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Home);
 }
 
 #[test]

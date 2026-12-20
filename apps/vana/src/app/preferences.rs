@@ -14,15 +14,18 @@ use vana_domain::ride::wheel_size::PLAUSIBLE_MM;
 use vana_domain::ride::zones::TrainingProfile;
 use vana_domain::sensors::saved::{FIELD_CAPACITY, Saved};
 
-const VERSION: u8 = 16;
+const VERSION: u8 = 17;
 /// The circumference assumed until one is set or learned.
 pub const DEFAULT_WHEEL_MM: u16 = vana_domain::ride::metrics::WHEEL_MM as u16;
 const PROFILE_LENGTH: usize = 5;
 const ALERTS_LENGTH: usize = 9;
 const WHEEL_LENGTH: usize = 3;
 const ZONE_LENGTH: usize = 2;
+const DRIVETRAIN_FRONT: usize = 3;
+const DRIVETRAIN_REAR: usize = 13;
+const DRIVETRAIN_LENGTH: usize = DRIVETRAIN_FRONT + DRIVETRAIN_REAR;
 const OPTIONS_LENGTH: usize =
-    2 + ALERTS_LENGTH + 1 + ZONE_LENGTH + WHEEL_LENGTH + rider::LENGTH + 1;
+    2 + ALERTS_LENGTH + 1 + ZONE_LENGTH + WHEEL_LENGTH + rider::LENGTH + 1 + DRIVETRAIN_LENGTH;
 const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH;
 /// Edits settle this long before a flash write, so a run of presses saves once.
 const DEBOUNCE_MS: u64 = 2_000;
@@ -32,6 +35,96 @@ const SOUNDS: u8 = 1 << 1;
 pub const AUTO_LAP_MAX_KM: u8 = 100;
 const AUTO_LAP_AT_START: u8 = 255;
 const AUTO_LAP_FIRST_UNUSED: u8 = AUTO_LAP_MAX_KM + 1;
+
+/// The bike's chainring and cassette teeth, in gear order: front gear 1 is
+/// the smallest chainring, rear gear 1 the largest sprocket, as the shifting
+/// sensors number them. Zero is unset. Gear ratio needs both gears' teeth.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drivetrain {
+    front: [u8; DRIVETRAIN_FRONT],
+    rear: [u8; DRIVETRAIN_REAR],
+}
+
+impl Drivetrain {
+    pub const FRONT_TEETH: core::ops::RangeInclusive<u8> = 20..=60;
+    pub const REAR_TEETH: core::ops::RangeInclusive<u8> = 10..=60;
+
+    pub const fn new() -> Self {
+        Self {
+            front: [0; DRIVETRAIN_FRONT],
+            rear: [0; DRIVETRAIN_REAR],
+        }
+    }
+
+    pub fn front(&self) -> &[u8] {
+        &self.front
+    }
+
+    pub fn rear(&self) -> &[u8] {
+        &self.rear
+    }
+
+    /// Set the chainring teeth in gear order; false for a count or value out
+    /// of range, leaving the old teeth in place.
+    pub fn set_front(&mut self, teeth: &[u8]) -> bool {
+        let Some(front) = Self::fill::<DRIVETRAIN_FRONT>(teeth, &Self::FRONT_TEETH) else {
+            return false;
+        };
+        self.front = front;
+        true
+    }
+
+    /// Set the cassette teeth in gear order; false for a count or value out
+    /// of range, leaving the old teeth in place.
+    pub fn set_rear(&mut self, teeth: &[u8]) -> bool {
+        let Some(rear) = Self::fill::<DRIVETRAIN_REAR>(teeth, &Self::REAR_TEETH) else {
+            return false;
+        };
+        self.rear = rear;
+        true
+    }
+
+    fn fill<const N: usize>(
+        teeth: &[u8],
+        range: &core::ops::RangeInclusive<u8>,
+    ) -> Option<[u8; N]> {
+        if teeth.is_empty() || teeth.len() > N || !teeth.iter().all(|&t| range.contains(&t)) {
+            return None;
+        }
+        let mut out = [0; N];
+        out[..teeth.len()].copy_from_slice(teeth);
+        Some(out)
+    }
+
+    /// The gear ratio in hundredths (front teeth / rear teeth * 100), once
+    /// both gears' teeth are set.
+    pub fn ratio_hundredths(&self, front: u8, rear: u8) -> Option<i32> {
+        let front = *self.front.get(usize::from(front.checked_sub(1)?))?;
+        let rear = *self.rear.get(usize::from(rear.checked_sub(1)?))?;
+        if front == 0 || rear == 0 {
+            return None;
+        }
+        let hundredths = (u32::from(front) * 100 + u32::from(rear) / 2) / u32::from(rear);
+        Some(hundredths as i32)
+    }
+
+    pub(super) fn encode(self) -> [u8; DRIVETRAIN_LENGTH] {
+        let mut bytes = [0; DRIVETRAIN_LENGTH];
+        bytes[..DRIVETRAIN_FRONT].copy_from_slice(&self.front);
+        bytes[DRIVETRAIN_FRONT..].copy_from_slice(&self.rear);
+        bytes
+    }
+
+    pub(super) fn decode(bytes: &[u8; DRIVETRAIN_LENGTH]) -> Option<Self> {
+        let front: [u8; DRIVETRAIN_FRONT] = bytes[..DRIVETRAIN_FRONT].try_into().ok()?;
+        let rear: [u8; DRIVETRAIN_REAR] = bytes[DRIVETRAIN_FRONT..].try_into().ok()?;
+        let valid = |teeth: &[u8], range: &core::ops::RangeInclusive<u8>| {
+            teeth.iter().all(|&t| t == 0 || range.contains(&t))
+        };
+        (valid(&front, &Self::FRONT_TEETH) && valid(&rear, &Self::REAR_TEETH))
+            .then_some(Self { front, rear })
+    }
+}
 
 /// Ride alerts as stored: heart low and high (bpm), power low and high (W,
 /// little-endian), cadence low (rpm), fuel reminder (minutes) and radar
@@ -88,12 +181,12 @@ impl Wheel {
         self.mm.unwrap_or(DEFAULT_WHEEL_MM)
     }
 
-    fn encode(self) -> [u8; WHEEL_LENGTH] {
+    pub(super) fn encode(self) -> [u8; WHEEL_LENGTH] {
         let [low, high] = self.mm.unwrap_or(0).to_le_bytes();
         [low, high, u8::from(self.manual)]
     }
 
-    fn decode([low, high, manual]: [u8; WHEEL_LENGTH]) -> Option<Self> {
+    pub(super) fn decode([low, high, manual]: [u8; WHEEL_LENGTH]) -> Option<Self> {
         let mm = match u16::from_le_bytes([low, high]) {
             0 => None,
             mm if PLAUSIBLE_MM.contains(&mm) => Some(mm),
@@ -141,6 +234,7 @@ pub struct Options {
     /// Ride alert settings, carried for `ride::alerts`.
     pub alerts: [u8; ALERTS_LENGTH],
     pub mode: DisplayMode,
+    pub drivetrain: Drivetrain,
 }
 
 impl Default for Options {
@@ -161,6 +255,7 @@ impl Options {
             rider: Rider::new(),
             alerts: ALERTS_DEFAULT,
             mode: DisplayMode::new(),
+            drivetrain: Drivetrain::new(),
         }
     }
 
@@ -181,6 +276,7 @@ impl Options {
             &self.zone.encode(),
             &self.wheel.encode(),
             &self.rider.encode(),
+            &self.drivetrain.encode(),
             &[self.mode.byte()],
         ] {
             bytes[at..at + field.len()].copy_from_slice(field);
@@ -200,9 +296,11 @@ impl Options {
         let (&zone, rest) = rest.split_first_chunk()?;
         let (&wheel, rest) = rest.split_first_chunk()?;
         let (&rider, rest) = rest.split_first_chunk()?;
-        let &[mode] = rest else {
+        let (drivetrain, rest) = rest.split_first_chunk::<DRIVETRAIN_LENGTH>()?;
+        let (&mode, rest) = rest.split_first()?;
+        if !rest.is_empty() {
             return None;
-        };
+        }
         Some(Self {
             auto_pause: flags & AUTO_PAUSE != 0,
             sounds: flags & SOUNDS != 0,
@@ -213,6 +311,7 @@ impl Options {
             rider: Rider::decode(rider)?,
             alerts,
             mode: DisplayMode::from_byte(mode)?,
+            drivetrain: Drivetrain::decode(drivetrain)?,
         })
     }
 }
@@ -653,8 +752,8 @@ mod tests {
         assert_eq!(
             encode(&defaults).as_slice(),
             [
-                16, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0
+                17, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
             ]
         );
         assert_eq!(decode(&encode(&defaults)), (defaults, Stored::Current));
@@ -678,14 +777,16 @@ mod tests {
             rider: Rider::decode([72, 41, 2]).unwrap(),
             alerts: [50, 180, 100, 0, 0x2c, 1, 70, 30, 0],
             mode: DisplayMode::from_byte(1).unwrap(),
+            drivetrain: Drivetrain::new(),
         };
         let chosen = record(profile, sensors, options);
         let bytes = encode(&chosen);
         assert_eq!(
             bytes.as_slice(),
             [
-                16, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
-                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 1
+                17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
+                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 1
             ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
@@ -696,7 +797,7 @@ mod tests {
         }
         let full = record(profile, full, options);
         let bytes = encode(&full);
-        assert_eq!(bytes.len(), 77);
+        assert_eq!(bytes.len(), 93);
         assert!(AppPreferences::new(&bytes).is_some());
         assert_eq!(decode(&bytes), (full, Stored::Current));
     }
@@ -725,7 +826,7 @@ mod tests {
         let mut chosen = Record::default();
         chosen.options.rider = Rider::decode([72, 41, 2]).unwrap();
         let bytes = encode(&chosen);
-        assert_eq!(bytes[bytes.len() - 4..bytes.len() - 1], [72, 41, 2]);
+        assert_eq!(bytes[bytes.len() - 20..bytes.len() - 17], [72, 41, 2]);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         for tail in [
             [29, 41, 2],
@@ -735,7 +836,7 @@ mod tests {
             [72, 41, 3],
         ] {
             let mut damaged = bytes.to_vec();
-            let at = damaged.len() - 4;
+            let at = damaged.len() - 20;
             damaged[at..at + 3].copy_from_slice(&tail);
             assert_eq!(
                 decode(&damaged),
@@ -753,7 +854,7 @@ mod tests {
             manual: false,
         };
         let bytes = encode(&learned);
-        let wheel_at = bytes.len() - 7;
+        let wheel_at = bytes.len() - 23;
         assert_eq!(&bytes[wheel_at..wheel_at + 3], [0x98, 0x08, 0]);
         assert_eq!(decode(&bytes), (learned, Stored::Current));
         assert_eq!(learned.options.wheel.size_mm(), 2200);
@@ -807,6 +908,43 @@ mod tests {
             ..Record::default()
         };
         assert_eq!(decode(&encode(&record)), (record, Stored::Current));
+    }
+
+    #[test]
+    fn gearing_stores_teeth_and_gives_the_ratio() {
+        let mut drivetrain = Drivetrain::new();
+        assert_eq!(drivetrain.ratio_hundredths(2, 1), None);
+        assert!(drivetrain.set_front(&[34, 50]));
+        assert!(drivetrain.set_rear(&[34, 30, 12]));
+        assert_eq!(drivetrain.front(), &[34, 50, 0]);
+        assert_eq!(drivetrain.rear()[..4], [34, 30, 12, 0]);
+        assert_eq!(drivetrain.ratio_hundredths(2, 1), Some(147));
+        assert_eq!(drivetrain.ratio_hundredths(2, 3), Some(417));
+        assert_eq!(drivetrain.ratio_hundredths(3, 1), None, "unset chainring");
+        assert_eq!(drivetrain.ratio_hundredths(2, 4), None, "unset sprocket");
+        assert_eq!(
+            drivetrain.ratio_hundredths(0, 1),
+            None,
+            "gears count from 1"
+        );
+        assert!(!drivetrain.set_front(&[]));
+        assert!(!drivetrain.set_front(&[19]));
+        assert!(!drivetrain.set_front(&[50, 34, 24, 22]));
+        assert!(!drivetrain.set_rear(&[34, 9]));
+        assert_eq!(
+            drivetrain.front(),
+            &[34, 50, 0],
+            "a refused edit keeps the teeth"
+        );
+
+        let encoded = drivetrain.encode();
+        assert_eq!(Drivetrain::decode(&encoded), Some(drivetrain));
+        let mut damaged = encoded;
+        damaged[0] = 19;
+        assert_eq!(Drivetrain::decode(&damaged), None);
+        let mut damaged = encoded;
+        damaged[DRIVETRAIN_FRONT] = 9;
+        assert_eq!(Drivetrain::decode(&damaged), None);
     }
 
     #[test]
@@ -958,6 +1096,7 @@ mod tests {
                 manual: rng.one_in(2),
             },
             mode: DisplayMode::from_byte(rng.below(2) as u8).unwrap(),
+            drivetrain: Drivetrain::new(),
             rider: Rider::decode([
                 rng.pick(&[0, 30, 72, 200]),
                 rng.pick(&[0, 10, 41, 99]),

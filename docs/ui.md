@@ -94,7 +94,19 @@ The swipe-down sheet (`compose/tiles/sheet.rs`) paints its card in the
 look's own colours over the dimmed screen. It shows the brightness bar, lit
 in `info` up to the level over a `raised` track, with a small sun and a big
 one in `text`, so both read in either look, the Sensors row with each sensor's live dot and a
-chevron, and the Day/Night tile, which names the look in force.
+chevron, the Day/Night tile, which names the look in force, the Phone row,
+and the Rides row that opens the ride history screen.
+
+The Rides screen lists the newest kept rides, one row per ride: local
+weekday, date and month, distance to a tenth of a kilometre, and moving
+time. MOVE or ACT selects the next ride and shows its ride number, average
+heart rate and average cadence; BACK returns to Home. It says `No rides yet`
+when the history is empty.
+
+Swiping sideways on Home opens the Bikes screen: five rows with the wheel
+size and saved-sensor count, the active profile marked with `*`. MOVE or
+ACT stores the current profile and switches to the next one, applying its
+sensors, wheel and gearing; BACK returns to Home.
 
 ## Principles
 

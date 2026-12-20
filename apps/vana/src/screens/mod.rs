@@ -1,3 +1,4 @@
+pub mod bikes;
 #[cfg(any(test, feature = "invariants"))]
 pub mod check;
 pub(crate) mod data;
@@ -5,6 +6,7 @@ pub mod done;
 pub mod format;
 #[cfg(test)]
 mod gallery;
+pub mod history;
 pub mod home;
 pub mod phone;
 pub mod power;

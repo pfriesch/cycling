@@ -98,6 +98,9 @@ here as `--from` that export.
   10 s, as the vendor firmware does. Samples keep the gear counts too, and
   a ride that saw them gets a `bike_profile` with `front_gear_num` and
   `rear_gear_num`, written with the session since they can arrive late.
+  A `GEAR RATIO` field uses the front and rear tooth counts configured with
+  `OPTION CHAINRINGS` and `OPTION CASSETTE`; the gears and battery show for
+  both ANT+ shifting (including SRAM eTap) and Di2.
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude

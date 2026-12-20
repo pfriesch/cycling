@@ -63,6 +63,14 @@ pub trait Data {
     fn done(&self) -> Option<&crate::screens::done::Done> {
         None
     }
+    /// The last rides the journal keeps, while the history page shows.
+    fn history(&self) -> Option<&crate::screens::history::History> {
+        None
+    }
+    /// The stored bike profiles, while the bikes page shows.
+    fn bikes(&self) -> Option<&crate::screens::bikes::Bikes> {
+        None
+    }
     fn phone(&self) -> Option<crate::screens::phone::Shown> {
         None
     }
@@ -203,10 +211,20 @@ pub enum Metric {
     RearGear,
     /// The shifting system's battery, in percent.
     ShiftBattery,
+    /// Today's sunrise, as local minutes after midnight.
+    Sunrise,
+    /// Today's sunset, as local minutes after midnight.
+    Sunset,
+    /// Minutes until today's sunset, none once the sun is down.
+    SunsetIn,
+    /// Estimated watts from heart rate.
+    VirtualPower,
+    /// The current gear ratio in hundredths (front teeth / rear teeth * 100).
+    GearRatio,
 }
 
 impl Metric {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 32] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -234,6 +252,11 @@ impl Metric {
         Self::FrontGear,
         Self::RearGear,
         Self::ShiftBattery,
+        Self::Sunrise,
+        Self::Sunset,
+        Self::SunsetIn,
+        Self::VirtualPower,
+        Self::GearRatio,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -278,6 +301,11 @@ impl Metric {
             Self::FrontGear => "FRONT GEAR",
             Self::RearGear => "REAR GEAR",
             Self::ShiftBattery => "DI2 BATT",
+            Self::Sunrise => "SUNRISE",
+            Self::Sunset => "SUNSET",
+            Self::SunsetIn => "SUNSET IN",
+            Self::VirtualPower => "HR POWER",
+            Self::GearRatio => "GEAR RATIO",
         }
     }
 
@@ -313,13 +341,18 @@ impl Metric {
             Self::MaxSpeed => "KM/H",
             Self::Stress => "TSS",
             Self::ShiftBattery => "%",
+            Self::VirtualPower => "W",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
             | Self::Intensity
             | Self::Paused
             | Self::FrontGear
-            | Self::RearGear => "",
+            | Self::RearGear
+            | Self::Sunrise
+            | Self::Sunset
+            | Self::SunsetIn
+            | Self::GearRatio => "",
         }
     }
 
@@ -347,10 +380,15 @@ impl Metric {
             | Self::UpToGo
             | Self::FrontGear
             | Self::RearGear
-            | Self::ShiftBattery => WHITE,
+            | Self::ShiftBattery
+            | Self::Sunrise
+            | Self::Sunset
+            | Self::SunsetIn
+            | Self::GearRatio => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
+            | Self::VirtualPower
             | Self::Intensity
             | Self::Stress => POWER,
             Self::AvgHeart | Self::Heart => HEART,
@@ -396,6 +434,9 @@ impl Metric {
             Self::Work | Self::Ascent => (0, 99_999),
             Self::FrontGear | Self::RearGear => (1, 13),
             Self::ShiftBattery => (0, 100),
+            Self::Sunrise | Self::Sunset | Self::SunsetIn => (0, 1439),
+            Self::VirtualPower => (0, 9999),
+            Self::GearRatio => (0, 999),
         }
     }
 
@@ -451,6 +492,9 @@ impl Metric {
             Self::Grade => ride::grade(out, value),
             Self::Intensity => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
+            Self::Sunrise | Self::Sunset => minutes_of_day(out, unsigned),
+            Self::SunsetIn => remaining_minutes(out, unsigned),
+            Self::GearRatio => gear_ratio(out, unsigned),
             Self::Cadence
             | Self::NormalizedPower
             | Self::AvgPower
@@ -465,7 +509,8 @@ impl Metric {
             | Self::UpToGo
             | Self::FrontGear
             | Self::RearGear
-            | Self::ShiftBattery => whole(out),
+            | Self::ShiftBattery
+            | Self::VirtualPower => whole(out),
         }
     }
 }
@@ -491,6 +536,44 @@ fn thousands(value: &mut Text<12>, reading: Option<u32>) {
             let _ = write!(value, "{}K", count.saturating_add(500) / 1000);
         }
         _ => ride::whole(value, reading),
+    }
+}
+
+/// A local time of day in twelve-hour form, as the clock writes it.
+fn minutes_of_day(out: &mut Text<12>, minutes: Option<u32>) {
+    match minutes {
+        Some(minutes) => {
+            let minutes = minutes.min(1439);
+            let hour = minutes / 60;
+            let _ = write!(out, "{}:{:02}", (hour + 11) % 12 + 1, minutes % 60);
+        }
+        None => {
+            let _ = out.push_str("--");
+        }
+    }
+}
+
+/// Hours and minutes left, at most four digits plus a colon.
+fn remaining_minutes(out: &mut Text<12>, minutes: Option<u32>) {
+    match minutes {
+        Some(minutes) => {
+            let _ = write!(out, "{}:{:02}", minutes / 60, minutes % 60);
+        }
+        None => {
+            let _ = out.push_str("--");
+        }
+    }
+}
+
+/// A gear ratio with two decimals, as `2.50`.
+fn gear_ratio(out: &mut Text<12>, hundredths: Option<u32>) {
+    match hundredths {
+        Some(hundredths) => {
+            let _ = write!(out, "{}.{:02}", hundredths / 100, hundredths % 100);
+        }
+        None => {
+            let _ = out.push_str("--");
+        }
     }
 }
 
@@ -586,6 +669,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_new_fields_format_their_own_reading() {
+        let written = |metric: Metric, value: Option<i32>| {
+            let mut text = Text::<12>::new();
+            metric.write(value, &mut text);
+            std::string::String::from(text.as_str())
+        };
+        assert_eq!(written(Metric::Sunrise, Some(430)), "7:10");
+        assert_eq!(written(Metric::Sunset, Some(1075)), "5:55");
+        assert_eq!(written(Metric::SunsetIn, Some(90)), "1:30");
+        assert_eq!(written(Metric::Sunrise, None), "--");
+        assert_eq!(written(Metric::VirtualPower, Some(213)), "213");
+        assert_eq!(written(Metric::GearRatio, Some(250)), "2.50");
+        assert_eq!(written(Metric::GearRatio, None), "--");
     }
 }
 

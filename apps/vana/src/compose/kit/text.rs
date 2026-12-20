@@ -32,6 +32,12 @@ pub enum Words {
     Day,
     /// Ride done's title: whether the ride is saved.
     Kept,
+    /// One row of the ride history page.
+    HistoryRow(u8),
+    /// The selected ride's details.
+    HistoryDetail,
+    /// One bike profile row.
+    BikesRow(u8),
 }
 
 const INDOOR: &str = "Indoor";
@@ -77,6 +83,25 @@ impl Words {
                 let kept = data.done().map(|done| done.kept()).unwrap_or_default();
                 let _ = out.push_str(kept.title());
             }
+            Self::HistoryRow(index) => {
+                if let Some(history) = data.history()
+                    && let Some(row) = history.row(usize::from(index))
+                {
+                    let _ = out.push_str(row);
+                }
+            }
+            Self::HistoryDetail => {
+                if let Some(history) = data.history() {
+                    let _ = out.push_str(history.detail());
+                }
+            }
+            Self::BikesRow(index) => {
+                if let Some(bikes) = data.bikes()
+                    && let Some(row) = bikes.row(usize::from(index))
+                {
+                    let _ = out.push_str(row);
+                }
+            }
         }
     }
 
@@ -111,6 +136,9 @@ impl Words {
                 .map(|title| face.fit_width(title.as_bytes()))
                 .max()
                 .unwrap_or(0),
+            Self::HistoryRow(_) => face.fit_width(b"Wed 30 Dec 999.9km 99:59"),
+            Self::HistoryDetail => face.fit_width(b"Ride 9999 HR 188 CAD 188"),
+            Self::BikesRow(_) => face.fit_width(b"Bike 5 * 9999mm 10S"),
         }
     }
 
@@ -119,7 +147,12 @@ impl Words {
             Self::Metric(metric) | Self::Before(_, metric) => Some(metric),
             Self::Paused(_, manual) => manual.metric(),
             Self::Foreign(_, window) => window.metric(),
-            Self::Fixed(_) | Self::Day | Self::Kept => None,
+            Self::Fixed(_)
+            | Self::Day
+            | Self::Kept
+            | Self::HistoryRow(_)
+            | Self::HistoryDetail
+            | Self::BikesRow(_) => None,
         }
     }
 }
@@ -270,6 +303,90 @@ specs! {
             style: Style::Note,
             tone: Tone::Sub,
             align: Align::Center,
+        },
+        HistoryTitle = 70 => Spec {
+            name: "RIDES",
+            words: Words::Fixed("Rides"),
+            style: Style::Heading,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        HistoryRow0 = 71 => Spec {
+            name: "HISTORY ROW 0",
+            words: Words::HistoryRow(0),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        HistoryRow1 = 72 => Spec {
+            name: "HISTORY ROW 1",
+            words: Words::HistoryRow(1),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        HistoryRow2 = 73 => Spec {
+            name: "HISTORY ROW 2",
+            words: Words::HistoryRow(2),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        HistoryRow3 = 74 => Spec {
+            name: "HISTORY ROW 3",
+            words: Words::HistoryRow(3),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        HistoryDetail = 75 => Spec {
+            name: "HISTORY DETAIL",
+            words: Words::HistoryDetail,
+            style: Style::Note,
+            tone: Tone::Sub,
+            align: Align::Left,
+        },
+        BikesTitle = 76 => Spec {
+            name: "BIKES",
+            words: Words::Fixed("Bikes"),
+            style: Style::Heading,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BikesRow0 = 77 => Spec {
+            name: "BIKES ROW 0",
+            words: Words::BikesRow(0),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BikesRow1 = 78 => Spec {
+            name: "BIKES ROW 1",
+            words: Words::BikesRow(1),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BikesRow2 = 79 => Spec {
+            name: "BIKES ROW 2",
+            words: Words::BikesRow(2),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BikesRow3 = 80 => Spec {
+            name: "BIKES ROW 3",
+            words: Words::BikesRow(3),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BikesRow4 = 81 => Spec {
+            name: "BIKES ROW 4",
+            words: Words::BikesRow(4),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
         },
     }
 }

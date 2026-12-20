@@ -7,6 +7,7 @@ use device_api::{
 };
 use vana_domain::sensors::{ble::Client, ble_profile::Profile};
 
+mod bikes;
 mod calibration;
 pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
 pub use vana_domain::ride::course::stored::Finder as CourseFinder;
@@ -122,6 +123,14 @@ pub struct Runtime {
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
     done: crate::screens::done::Done,
+    /// The last rides the journal keeps, for the history page.
+    history: crate::screens::history::History,
+    /// The bike profiles and whether the file in FILES was read yet.
+    bikes: bikes::Bikes,
+    bikes_read: bool,
+    bikes_retry_at: u64,
+    bikes_dirty: bool,
+    bike_view: crate::screens::bikes::Bikes,
     alerts: vana_domain::ride::alerts::Alerts,
     track: Option<&'static mut course::RideTrack>,
     /// The screens the rider changed. Until the device attaches their memory
@@ -230,6 +239,12 @@ impl Runtime {
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
+            history: crate::screens::history::History::EMPTY,
+            bikes: bikes::Bikes::EMPTY,
+            bikes_read: false,
+            bikes_retry_at: 0,
+            bikes_dirty: false,
+            bike_view: crate::screens::bikes::Bikes::EMPTY,
             alerts: vana_domain::ride::alerts::Alerts::new(),
             track: None,
             overrides: None,
@@ -470,6 +485,7 @@ impl Runtime {
             return;
         }
         self.record(store, bulk, now, sample);
+        self.service_bikes(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);
         self.observe_track(store, bulk, now);
