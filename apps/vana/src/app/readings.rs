@@ -12,12 +12,12 @@ use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
 use vana_domain::ride::log::{Gears, Sample, Status};
-use vana_domain::sensors::shifting::Counts;
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
 use vana_domain::sensors::radar::{Radar, Warning};
+use vana_domain::sensors::shifting::Counts;
 use vana_domain::sensors::shifting::{Report, Shifting};
 
 /// Decoded readings older than this no longer describe the rider.

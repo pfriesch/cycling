@@ -300,7 +300,13 @@ impl BaseMap {
 
     /// Rasterise all base features into `pixels`, where row 0 is the
     /// ground's top row `top`.
-    pub fn draw(&mut self, at: &Projection, drawn: &Rect, pixels: &mut [[u8; WIDTH]; GROUND_ROWS], plain_water: bool) {
+    pub fn draw(
+        &mut self,
+        at: &Projection,
+        drawn: &Rect,
+        pixels: &mut [[u8; WIDTH]; GROUND_ROWS],
+        plain_water: bool,
+    ) {
         let rows = drawn.height().min(GROUND_ROWS);
         for row in &mut pixels[..rows] {
             row.fill(0);
@@ -318,7 +324,9 @@ impl BaseMap {
                     if area_rank(area.class) != rank {
                         continue;
                     }
-                    if plain_water && matches!(area.class, basemap::area::SEA | basemap::area::WATER) {
+                    if plain_water
+                        && matches!(area.class, basemap::area::SEA | basemap::area::WATER)
+                    {
                         continue;
                     }
                     self.fill_area(tile, &area, at, drawn, pixels);
@@ -334,7 +342,15 @@ impl BaseMap {
                     if line_rank(line.class) != rank {
                         continue;
                     }
-                    if plain_water && matches!(line.class, basemap::line::COASTLINE | basemap::line::RIVER | basemap::line::CANAL | basemap::line::STREAM) {
+                    if plain_water
+                        && matches!(
+                            line.class,
+                            basemap::line::COASTLINE
+                                | basemap::line::RIVER
+                                | basemap::line::CANAL
+                                | basemap::line::STREAM
+                        )
+                    {
                         continue;
                     }
                     self.draw_line(tile, &line, at, drawn, pixels);

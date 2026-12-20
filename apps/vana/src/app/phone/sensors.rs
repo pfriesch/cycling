@@ -113,8 +113,7 @@ impl Runtime {
             }
         }
         let _ = text.extend_from_slice(br#"},"sensors":["#);
-        let mut written = 0usize;
-        for (slot, peer) in saved.peers() {
+        for (written, (slot, peer)) in saved.peers().enumerate() {
             let tile = tiles[slot];
             let mark = text.len();
             if written > 0 && text.push(b',').is_err() {
@@ -125,7 +124,6 @@ impl Runtime {
                 text.truncate(mark);
                 break;
             }
-            written += 1;
         }
         let _ = text.extend_from_slice(b"]}");
         frame(text, 200);
@@ -142,8 +140,7 @@ impl Runtime {
         text.clear();
         let _ = text.resize(HEAD_GAP, 0);
         let _ = write!(text, r#"{{"searching":{searching},"sensors":["#);
-        let mut written = 0usize;
-        for found in found.into_iter().flatten() {
+        for (written, found) in found.into_iter().flatten().enumerate() {
             let mark = text.len();
             if written > 0 && text.push(b',').is_err() {
                 text.truncate(mark);
@@ -166,7 +163,6 @@ impl Runtime {
                 text.truncate(mark);
                 break;
             }
-            written += 1;
         }
         let _ = text.extend_from_slice(b"]}");
         frame(text, 200);
@@ -180,7 +176,8 @@ fn identity(query: &str) -> Option<Identity> {
         device_number: query_value(query, "number")?.parse().ok()?,
         transmission_type: query_value(query, "transmission")?.parse().ok()?,
     };
-    (peer.device_type != 0 && peer.device_number != 0 && peer.transmission_type != 0).then_some(peer)
+    (peer.device_type != 0 && peer.device_number != 0 && peer.transmission_type != 0)
+        .then_some(peer)
 }
 
 fn entry(
@@ -202,23 +199,20 @@ fn entry(
     let battery = tile.and_then(|tile| tile.battery);
     match battery {
         Some(battery) => {
-            write!(
-                text,
-                r#""{}","battery_mv":"#,
-                battery.status.text()
-            )
-            .map_err(drop)?;
+            write!(text, r#""{}","battery_mv":"#, battery.status.text()).map_err(drop)?;
             match battery.millivolts {
                 Some(mv) => write!(text, "{mv}").map_err(drop)?,
                 None => text.extend_from_slice(b"null").map_err(drop)?,
             }
         }
         None => {
-            text.extend_from_slice(b"null,\"battery_mv\":null").map_err(drop)?;
+            text.extend_from_slice(b"null,\"battery_mv\":null")
+                .map_err(drop)?;
         }
     }
     let product = tile.map(|tile| tile.product).unwrap_or_default();
-    text.extend_from_slice(b",\"manufacturer\":").map_err(drop)?;
+    text.extend_from_slice(b",\"manufacturer\":")
+        .map_err(drop)?;
     match product.manufacturer {
         Some(id) => write!(text, "{id}").map_err(drop)?,
         None => text.extend_from_slice(b"null").map_err(drop)?,

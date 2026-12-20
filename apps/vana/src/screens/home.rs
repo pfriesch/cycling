@@ -174,7 +174,10 @@ mod tests {
             "Tuesday 24 Nov"
         );
         assert_eq!(date(Local(0)).as_str(), "Thursday 1 Jan");
-        assert_eq!(time(Some(Local(19 * 3_600 + 10 * 60)), false).as_str(), "7:10");
+        assert_eq!(
+            time(Some(Local(19 * 3_600 + 10 * 60)), false).as_str(),
+            "7:10"
+        );
         assert_eq!(time(None, false).as_str(), "--:--");
     }
 

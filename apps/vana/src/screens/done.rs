@@ -104,11 +104,22 @@ impl Stat {
         self.write_units(reading, crate::app::Units::Metric, out)
     }
 
-    pub fn write_units(self, reading: Option<i32>, units: crate::app::Units, out: &mut Text<8>) -> &'static str {
+    pub fn write_units(
+        self,
+        reading: Option<i32>,
+        units: crate::app::Units,
+        out: &mut Text<8>,
+    ) -> &'static str {
         let unit = match self {
-            Self::Distance => match units { crate::app::Units::Metric => "km", crate::app::Units::Imperial => "mi" },
+            Self::Distance => match units {
+                crate::app::Units::Metric => "km",
+                crate::app::Units::Imperial => "mi",
+            },
             Self::Time => "h",
-            Self::Climbed => match units { crate::app::Units::Metric => "m", crate::app::Units::Imperial => "ft" },
+            Self::Climbed => match units {
+                crate::app::Units::Metric => "m",
+                crate::app::Units::Imperial => "ft",
+            },
             Self::Np => "W",
         };
         let _ = match reading.filter(|&reading| reading >= 0) {
@@ -116,14 +127,18 @@ impl Stat {
             Some(metres) if self == Self::Distance && metres < 100_000 => {
                 let tenths = match units {
                     crate::app::Units::Metric => (metres + 50) / 100,
-                    crate::app::Units::Imperial => ((metres as u64 * 10_000 + 804_672) / 1_609_344) as i32,
+                    crate::app::Units::Imperial => {
+                        ((metres as u64 * 10_000 + 804_672) / 1_609_344) as i32
+                    }
                 };
                 write!(out, "{}.{}", tenths / 10, tenths % 10)
             }
             Some(metres) if self == Self::Distance => {
                 let whole = match units {
                     crate::app::Units::Metric => (metres + 500) / 1000,
-                    crate::app::Units::Imperial => ((metres as u64 * 100_000 + 804_672) / 1_609_344 / 1000) as i32,
+                    crate::app::Units::Imperial => {
+                        ((metres as u64 * 100_000 + 804_672) / 1_609_344 / 1000) as i32
+                    }
                 };
                 write!(out, "{whole}")
             }

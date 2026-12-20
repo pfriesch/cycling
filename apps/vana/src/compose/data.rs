@@ -350,7 +350,9 @@ impl Metric {
         match (self, units) {
             (Self::Distance | Self::ClimbDistance | Self::ToTop, Units::Imperial) => "MI",
             (Self::Speed | Self::MaxSpeed, Units::Imperial) => "MPH",
-            (Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo, Units::Imperial) => "FT",
+            (Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo, Units::Imperial) => {
+                "FT"
+            }
             _ => self.unit(),
         }
     }

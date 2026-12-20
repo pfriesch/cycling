@@ -788,7 +788,9 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     frame.last_rider = rider;
     let drawn = &ground.drawn;
     if frame.base.has_features() {
-        frame.base.draw(&at, drawn, &mut frame.base_pixels, track.plain_water);
+        frame
+            .base
+            .draw(&at, drawn, &mut frame.base_pixels, track.plain_water);
     } else {
         draw_roads(frame, &at, drawn, centre, look::look(track.light));
     }

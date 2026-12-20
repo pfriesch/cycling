@@ -1575,7 +1575,6 @@ fn the_phone_page_scripts_pass_their_tests() {
     );
 }
 
-
 #[test]
 fn the_phone_reads_and_changes_the_settings() {
     let mut journal = Journal::erased();
@@ -1652,7 +1651,12 @@ fn the_phone_reads_and_changes_the_settings() {
     );
     let (head, _) = phone.get(Method::Put, "/api/settings", "units=parsecs", &token);
     assert!(head.starts_with("HTTP/1.1 400"), "{head}");
-    let (head, _) = phone.get(Method::Put, "/api/settings", "mode_name=TooLongName", &token);
+    let (head, _) = phone.get(
+        Method::Put,
+        "/api/settings",
+        "mode_name=TooLongName",
+        &token,
+    );
     assert!(head.starts_with("HTTP/1.1 400"), "{head}");
     assert_eq!(
         phone.runtime.app_settings().units,
@@ -1660,7 +1664,6 @@ fn the_phone_reads_and_changes_the_settings() {
         "a refused request changes nothing"
     );
 }
-
 
 #[test]
 fn the_phone_manages_the_saved_sensors() {
@@ -1699,13 +1702,8 @@ fn the_phone_manages_the_saved_sensors() {
     assert!(body.contains(r#""name":"Heart rate""#), "{body}");
     assert!(body.contains(r#""active":true"#), "{body}");
     assert!(body.contains(r#""battery":null"#), "{body}");
-    let (head, _) = phone.get_with_ant(
-        &mut ant,
-        Method::Post,
-        "/api/sensors/calibrate",
-        "",
-        &token,
-    );
+    let (head, _) =
+        phone.get_with_ant(&mut ant, Method::Post, "/api/sensors/calibrate", "", &token);
     assert!(head.starts_with("HTTP/1.1 404"), "{head}");
     let (head, _) = phone.get_with_ant(
         &mut ant,

@@ -1033,7 +1033,9 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
             rear: Gears::decode(bytes[REAR_GEAR_BYTE]),
             counts: Gears::decode_counts(bytes[GEAR_COUNTS_BYTE]),
         },
-        balance: (flags & 512 != 0).then_some(bytes[BALANCE_BYTE]).filter(|value| *value <= 100),
+        balance: (flags & 512 != 0)
+            .then_some(bytes[BALANCE_BYTE])
+            .filter(|value| *value <= 100),
     })
 }
 

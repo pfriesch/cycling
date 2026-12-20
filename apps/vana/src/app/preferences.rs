@@ -403,7 +403,11 @@ impl AppSettings {
     }
 
     pub fn mode_name(&self) -> &str {
-        let len = self.mode_name.iter().position(|byte| *byte == 0).unwrap_or(self.mode_name.len());
+        let len = self
+            .mode_name
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(self.mode_name.len());
         core::str::from_utf8(&self.mode_name[..len]).unwrap_or("")
     }
 
@@ -437,8 +441,17 @@ impl AppSettings {
     }
 
     fn decode(bytes: &[u8; SETTINGS_LENGTH]) -> Option<Self> {
-        let [language, units, clock, temperature, orientation, cues, water, chainrings, sprockets] =
-            bytes[..9].try_into().ok()?;
+        let [
+            language,
+            units,
+            clock,
+            temperature,
+            orientation,
+            cues,
+            water,
+            chainrings,
+            sprockets,
+        ] = bytes[..9].try_into().ok()?;
         if !(1..=3).contains(&chainrings) || !(1..=13).contains(&sprockets) {
             return None;
         }
@@ -1034,7 +1047,10 @@ mod tests {
         let defaults = record(profile, none, Options::default());
         assert_eq!(
             encode(&defaults).as_slice(),
-            [19, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            [
+                19, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            ]
         );
         assert_eq!(decode(&encode(&defaults)), (defaults, Stored::Current));
         let mut sensors = Saved::default();
@@ -1062,7 +1078,11 @@ mod tests {
         let bytes = encode(&chosen);
         assert_eq!(
             bytes.as_slice(),
-            [19, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100, 0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            [
+                19, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
+                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 1, 0, 0, 0, 0, 0, 0,
+                1, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         // Ten sensors fit the shell application area.
@@ -1079,24 +1099,24 @@ mod tests {
 
     #[test]
     fn the_companion_settings_round_trip_and_unknown_bytes_are_damage() {
-        let mut chosen = Record::default();
-        chosen.app = AppSettings {
-            language: Language::English,
-            units: Units::Imperial,
-            clock: Clock::TwentyFourHour,
-            temperature: Temperature::Fahrenheit,
-            orientation: Orientation::NorthUp,
-            cues: CueStyle::Minimal,
-            water: false,
-            chainrings: 3,
-            sprockets: 11,
-            mode_name: [0; 8],
-            mode_color: ModeColor::Orange,
-            mode_icon: ModeIcon::Trail,
+        let mut chosen = Record {
+            app: AppSettings {
+                language: Language::English,
+                units: Units::Imperial,
+                clock: Clock::TwentyFourHour,
+                temperature: Temperature::Fahrenheit,
+                orientation: Orientation::NorthUp,
+                cues: CueStyle::Minimal,
+                water: false,
+                chainrings: 3,
+                sprockets: 11,
+                mode_name: [0; 8],
+                mode_color: ModeColor::Orange,
+                mode_icon: ModeIcon::Trail,
+            },
+            ..Default::default()
         };
         chosen.app.set_mode_name("Gravel");
-        chosen.app.mode_color = ModeColor::Orange;
-        chosen.app.mode_icon = ModeIcon::Trail;
         let bytes = encode(&chosen);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         let at = bytes.len() - SETTINGS_LENGTH;

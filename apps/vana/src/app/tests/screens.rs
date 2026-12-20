@@ -123,7 +123,10 @@ fn a_phone_changes_ride_main_and_a_restart_shows_it() {
         "{body}"
     );
     for name in ["ride/climb", "ride/workout", "ride/map"] {
-        assert!(body.contains(&std::format!(r#"{{"name":"{name}""#)), "{body}");
+        assert!(
+            body.contains(&std::format!(r#"{{"name":"{name}""#)),
+            "{body}"
+        );
     }
 
     let power = main_with(Metric::Power);
@@ -156,7 +159,12 @@ fn a_phone_changes_ride_climb_and_a_restart_keeps_it() {
     assert_eq!((status, body.as_str()), (200, r#"{"revision":1}"#));
     assert_eq!(
         device.runtime.screens().screen(climb).map(|screen| {
-            screen.tree().nodes().iter().flat_map(|node| node.bytes()).collect::<Vec<_>>()
+            screen
+                .tree()
+                .nodes()
+                .iter()
+                .flat_map(|node| node.bytes())
+                .collect::<Vec<_>>()
         }),
         Some(nodes.clone())
     );
@@ -164,7 +172,12 @@ fn a_phone_changes_ride_climb_and_a_restart_keeps_it() {
     let device = device.restarted();
     assert_eq!(
         device.runtime.screens().screen(climb).map(|screen| {
-            screen.tree().nodes().iter().flat_map(|node| node.bytes()).collect::<Vec<_>>()
+            screen
+                .tree()
+                .nodes()
+                .iter()
+                .flat_map(|node| node.bytes())
+                .collect::<Vec<_>>()
         }),
         Some(nodes)
     );

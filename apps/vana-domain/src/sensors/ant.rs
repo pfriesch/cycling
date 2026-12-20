@@ -311,10 +311,18 @@ impl Power {
     /// Other pages contain different fields and must never refresh these values.
     pub fn decode(data: [u8; 8]) -> Option<Self> {
         (data[0] == 0x10).then(|| {
-            let balance = (data[2] != 0xff).then(|| {
-                let value = data[2] & 0x7f;
-                (value <= 100).then(|| if data[2] & 0x80 != 0 { 100 - value } else { value })
-            }).flatten();
+            let balance = (data[2] != 0xff)
+                .then(|| {
+                    let value = data[2] & 0x7f;
+                    (value <= 100).then(|| {
+                        if data[2] & 0x80 != 0 {
+                            100 - value
+                        } else {
+                            value
+                        }
+                    })
+                })
+                .flatten();
             Self {
                 event_count: data[1],
                 cadence_rpm: (data[3] != 0xff).then_some(data[3]),
@@ -508,10 +516,28 @@ mod tests {
             }
         );
         assert_eq!(Power::decode([0x10, 0, 0, 0, 0, 0, 0, 0]).unwrap().watts, 0);
-        assert_eq!(Power::decode([0x10, 0, 55, 0, 0, 0, 0, 0]).unwrap().balance, Some(55));
-        assert_eq!(Power::decode([0x10, 0, 0x80 | 55, 0, 0, 0, 0, 0]).unwrap().balance, Some(45));
-        assert_eq!(Power::decode([0x10, 0, 0xff, 0, 0, 0, 0, 0]).unwrap().balance, None);
-        assert_eq!(Power::decode([0x10, 0, 0x80 | 120, 0, 0, 0, 0, 0]).unwrap().balance, None);
+        assert_eq!(
+            Power::decode([0x10, 0, 55, 0, 0, 0, 0, 0]).unwrap().balance,
+            Some(55)
+        );
+        assert_eq!(
+            Power::decode([0x10, 0, 0x80 | 55, 0, 0, 0, 0, 0])
+                .unwrap()
+                .balance,
+            Some(45)
+        );
+        assert_eq!(
+            Power::decode([0x10, 0, 0xff, 0, 0, 0, 0, 0])
+                .unwrap()
+                .balance,
+            None
+        );
+        assert_eq!(
+            Power::decode([0x10, 0, 0x80 | 120, 0, 0, 0, 0, 0])
+                .unwrap()
+                .balance,
+            None
+        );
         for page in [0x01, 0x11, 0x12, 0x20, 0x50, 0x90] {
             assert_eq!(
                 Power::decode([page, 255, 255, 255, 255, 255, 255, 255]),

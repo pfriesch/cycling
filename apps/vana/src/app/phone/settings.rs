@@ -72,7 +72,11 @@ impl Runtime {
                 _ => "saver",
             },
             options.wheel.size_mm(),
-            if options.wheel.manual { "manual" } else { "auto" },
+            if options.wheel.manual {
+                "manual"
+            } else {
+                "auto"
+            },
             app.chainrings,
             app.sprockets,
         );
@@ -212,7 +216,6 @@ impl Runtime {
     }
 }
 
-
 fn write_json_string(out: &mut heapless::String<768>, text: &str) {
     for character in text.chars() {
         match character {
@@ -238,7 +241,8 @@ fn percent_decode(value: &str, out: &mut heapless::Vec<u8, 64>) -> Option<()> {
             b'%' => {
                 let hi = *(bytes.get(at + 1)?) as char;
                 let lo = *(bytes.get(at + 2)?) as char;
-                let byte = u8::from_str_radix(&heapless::String::<2>::from_iter([hi, lo]), 16).ok()?;
+                let byte =
+                    u8::from_str_radix(&heapless::String::<2>::from_iter([hi, lo]), 16).ok()?;
                 at += 3;
                 byte
             }

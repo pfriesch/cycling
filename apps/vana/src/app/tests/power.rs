@@ -772,7 +772,10 @@ fn a_phone_notification_message_becomes_a_toast() {
             fitted: FITTED,
         },
     );
-    assert_eq!(runtime.toast(2_000).map(|toast| toast.text().to_vec()), Some(b"ALERT".to_vec()));
+    assert_eq!(
+        runtime.toast(2_000).map(|toast| toast.text().to_vec()),
+        Some(b"ALERT".to_vec())
+    );
 }
 
 #[test]

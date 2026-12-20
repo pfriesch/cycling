@@ -507,6 +507,7 @@ pub(super) fn crumbs<'a>(track: &'a Option<&'static mut RideTrack>) -> &'a [Crum
         .map_or(&[], |state| state.breadcrumb.crumbs())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn refresh_map(
     track: &mut Option<&'static mut RideTrack>,
     now: u64,
@@ -627,7 +628,6 @@ impl RideTrack {
         assert!(self.follower.following());
     }
 }
-
 
 #[cfg(test)]
 mod tests {
