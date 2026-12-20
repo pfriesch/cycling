@@ -65,7 +65,14 @@ impl Bench {
             "open" if !self.vana.companion.link.ready() => {
                 Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"not connected".to_vec() })
             }
-            "fetchCatalog" => module_reply(json!({ "text": r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"# })),
+            "fetchCatalog" => {
+                let text = if request["url"].as_str().unwrap_or("").contains("bad") {
+                    "not json"
+                } else {
+                    r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"#
+                };
+                module_reply(json!({ "text": text }))
+            }
             "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
             "testNotification" => module_reply(json!({})),
             "notifications" | "notificationSettings" => module_reply(json!({ "decision": "allow" })),
@@ -775,6 +782,34 @@ fn a_test_notification_uses_the_native_link() {
         Ok(Answer::Now(Done { ok: true, text: "Test notification sent".into() }.to_value()))
     );
     assert_eq!(bench.natives.last().unwrap()["op"], "testNotification");
+}
+
+#[test]
+fn an_empty_map_catalogue_url_is_empty_and_invalid_json_is_rejected() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("mapCatalogue", &[Value::str("")], &[]);
+    assert_eq!(answer, Ok(Answer::Now(crate::shapes::MapCatalogue { regions: Vec::new() }.to_value())));
+    assert!(bench.natives.is_empty());
+
+    let mut bench = Bench::connected();
+    let answer = bench.run("mapCatalogue", &[Value::str("https://maps.example/bad.json")], &[]);
+    assert!(answer.is_err(), "{answer:?}");
+}
+
+#[test]
+fn notification_decisions_are_worded_in_the_companion() {
+    for (decision, text) in [
+        ("allow", "iPhone notifications allowed"),
+        ("limited", "Selected iPhone apps allowed"),
+        ("deny", "Notification forwarding denied"),
+        ("undetermined", "Notification forwarding has not been decided yet"),
+        ("unknown", "Notification forwarding is unavailable"),
+    ] {
+        let mut bench = Bench::connected();
+        let outcome = module_reply(json!({ "decision": decision }));
+        let answer = bench.vana.parse(&mut bench.store, "requestNotifications", &[], outcome);
+        assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: text.into() }.to_value())));
+    }
 }
 
 #[test]
