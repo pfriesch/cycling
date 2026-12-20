@@ -314,6 +314,15 @@ fn the_catalogue_names_every_tile_with_each_setting_and_its_looks() {
         )),
         "{body}"
     );
+    for (metric, label) in [(Metric::Battery, "BATTERY"), (Metric::Radar, "RADAR")] {
+        assert!(
+            body.contains(&std::format!(
+                r#""tile":"value","id":{VALUE},"arg":{},"label":"{label}""#,
+                metric as u8
+            )),
+            "{label}: {body}"
+        );
+    }
     assert!(body.ends_with("]}]}"), "{body}");
 }
 
