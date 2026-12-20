@@ -261,7 +261,7 @@ component DayDetail
               column width=30 height=30 align-items="center" justify-content="center" flex-shrink=0
                 if it.id == "breakfast"
                   column width=22 height=22 border-radius=11 align-items="center" justify-content="center" background-color="vana.greenWash"
-                    image "symbol:checkmark" font="-exact-caption2" font-weight=700 color="vana.green"
+                    image "symbol:checkmark" font-size="min(-exact-caption2, 12px)" font-weight=700 color="vana.green"
                 else if it.id == "lunch"
                   view width=12 height=12 border-radius=6 background-color="vana.accent" box-shadow="0px 0px 0px 5px rgba(10,132,255,0.25)"
                 else
@@ -451,10 +451,10 @@ component FuelDetail
               column align-items="center" width=28
                 if m.kind == "done"
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="vana.greenWash"
-                    image "symbol:checkmark" font="-exact-caption1" color="vana.green"
+                    image "symbol:checkmark" font-size="min(-exact-caption1, 16px)" color="vana.green"
                 else if m.kind == "ride"
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="vana.power"
-                    image "symbol:sf/bicycle" font="-exact-caption1" color="vana.ground"
+                    image "symbol:sf/bicycle" font-size="min(-exact-caption1, 16px)" color="vana.ground"
                 else if m.kind == "next"
                   column width=28 height=28 box-sizing="border-box" border-radius=14 align-items="center" justify-content="center" border-width=2 border-style="solid" border-color="vana.accent"
                     view width=10 height=10 border-radius=5 background-color="vana.accent"
@@ -465,7 +465,7 @@ component FuelDetail
               column flex=1 min-width=0 gap=3 padding-bottom=10 padding-top=4
                 text m.name font="-exact-body" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") hyphens="auto"
                 text m.detail font="-exact-footnote" color="vana.secondary" hyphens="auto"
-                row gap=6 padding-top=4
+                row gap=6 padding-top=4 flex-wrap="wrap"
                   row padding="2px 8px" border-radius=999 background-color="vana.raised"
                     text `${m.carbs} g carbs` font="-exact-caption1" font-weight=600 color="vana.power" font-variant-numeric="tabular-nums"
                   if m.protein > 0
