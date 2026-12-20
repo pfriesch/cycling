@@ -136,7 +136,7 @@ component Stat
     value: string
     label: string
   view
-    column gap=2 flex=1 min-width="5rem"
+    column gap=2 flex=1 flex-basis="5rem" min-width=0
       text value font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
       text label font="-exact-caption1" color="vana.secondary"
 
@@ -169,7 +169,7 @@ component Today
           :active
             -exact-press-scale = 0.98
           column gap=12 padding="16px 18px" border-radius=24 background-color="vana.card" width="100%" box-sizing="border-box" align-items="stretch" text-align="start"
-            row gap=12 align-items="center"
+            row gap=12 align-items="center" flex-wrap="wrap"
               column width=40 height=40 border-radius=20 align-items="center" justify-content="center" background-color="vana.accentWash" flex-shrink=0
                 image "symbol:sf/fork.knife" font="-exact-body" color="vana.accent"
               column flex=1 min-width=0 gap=1
@@ -236,7 +236,7 @@ component Today
                 text "Now" font="-exact-caption2" font-size="min(-exact-caption2, 18px)" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
             row gap=14 flex-wrap="wrap"
               for m in macros() key=m.id
-                column flex=1 min-width="5rem" gap=5
+                column flex=1 flex-basis="5rem" min-width=0 gap=5
                   text m.name font="-exact-caption1" color="vana.secondary"
                   text `${m.target} ${m.unit}` font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
                   view height=4 border-radius=2 background-color="vana.raised" overflow="hidden"
@@ -463,8 +463,8 @@ component FuelDetail
                 if i < 5
                   view width=2 flex=1 min-height=12 margin-top=4 border-radius=1 background-color="vana.raised"
               column flex=1 min-width=0 gap=3 padding-bottom=10 padding-top=4
-                text m.name font="-exact-body" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white")
-                text m.detail font="-exact-footnote" color="vana.secondary"
+                text m.name font="-exact-body" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") hyphens="auto"
+                text m.detail font="-exact-footnote" color="vana.secondary" hyphens="auto"
                 row gap=6 padding-top=4
                   row padding="2px 8px" border-radius=999 background-color="vana.raised"
                     text `${m.carbs} g carbs` font="-exact-caption1" font-weight=600 color="vana.power" font-variant-numeric="tabular-nums"
