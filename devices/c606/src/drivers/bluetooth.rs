@@ -1414,10 +1414,12 @@ async fn wait_disconnected(connection: &Connection<'_, DefaultPacketPool>) -> bo
     }
 }
 
-
 /// Trim the fixed characteristic's zero padding into a notification message.
 pub(crate) fn notification_text(bytes: &[u8; 32]) -> Option<Text<32>> {
-    let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(bytes.len());
     Text::new(&bytes[..end])
 }
 
