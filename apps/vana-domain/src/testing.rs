@@ -55,6 +55,10 @@ impl Draw for Rng {
             gradient_tenths: self.option(|rng| rng.next() as i16),
             altitude: self.option(|rng| Altitude::from_dm(rng.next() as i32)),
             lap: self.one_in(4).then(|| self.lap()),
+            gears: crate::ride::log::Gears {
+                front: self.option(|rng| rng.range(1, 254) as u8),
+                rear: self.option(|rng| rng.range(1, 254) as u8),
+            },
         }
     }
 }

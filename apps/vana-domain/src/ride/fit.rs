@@ -4,6 +4,7 @@
 //! turns them into the messages Strava, Garmin Connect and other FIT readers
 //! expect from a cycling computer: `file_id`, `device_info`, timer events for
 //! the start, every pause and resume and the end, one `record` per sample,
+//! a front or rear gear-change event after the record whose gears moved,
 //! one `lap` as each lap ends, then the `session` and the `activity`.
 //!
 //! Laps: a sample marked as the first of a lap (`log::LapStart`) closes the
@@ -90,6 +91,9 @@ const EVENT_ACTIVITY: u8 = 26;
 const EVENT_TYPE_START: u8 = 0;
 const EVENT_TYPE_STOP: u8 = 1;
 const EVENT_TYPE_STOP_ALL: u8 = 4;
+const EVENT_FRONT_GEAR_CHANGE: u8 = 42;
+const EVENT_REAR_GEAR_CHANGE: u8 = 43;
+const EVENT_TYPE_MARKER: u8 = 3;
 const SPORT_CYCLING: u8 = 2;
 const SUB_SPORT_GENERIC: u8 = 0;
 const LAP_TRIGGER_MANUAL: u8 = 0;
@@ -151,6 +155,21 @@ const EVENT: Message = Message {
         Field::new(1, BaseType::Enum),
     ],
 };
+
+/// A shift: the event message with `data` as its `gear_change_data`
+/// subfield, rear gear in the low byte and front gear in the third. The
+/// tooth-count bytes stay 0, uint8z's "unknown": no sensor here reports them.
+const GEAR_CHANGE: Message = Message {
+    local: 7,
+    global: 21,
+    fields: &[
+        Field::new(253, BaseType::Uint32),
+        Field::new(0, BaseType::Enum),
+        Field::new(1, BaseType::Enum),
+        Field::new(3, BaseType::Uint32),
+    ],
+};
+const GEAR_CHANGE_RECORD: usize = 11;
 
 const RECORD: Message = Message {
     local: 3,
@@ -247,7 +266,7 @@ const ACTIVITY: Message = Message {
     ],
 };
 
-const DEFINITIONS: [&Message; 7] = [
+const DEFINITIONS: [&Message; 8] = [
     &FILE_ID,
     &DEVICE_INFO,
     &EVENT,
@@ -255,14 +274,16 @@ const DEFINITIONS: [&Message; 7] = [
     &LAP,
     &SESSION,
     &ACTIVITY,
+    &GEAR_CHANGE,
 ];
 
 const LAP_RECORD: usize = 60;
 
 /// Largest output of one [`Export::slot`] call: a resume, four records each
-/// closing a lap, and a pause. Sinks that drain between calls need at least
-/// this much room.
-pub const MAX_SLOT_OUTPUT: usize = 2 * 7 + log::SAMPLES_PER_BATCH * (31 + LAP_RECORD);
+/// closing a lap and shifting both gears, and a pause. Sinks that drain
+/// between calls need at least this much room.
+pub const MAX_SLOT_OUTPUT: usize =
+    2 * 7 + log::SAMPLES_PER_BATCH * (31 + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
 /// Output of [`Export::start`]: header, definitions, `file_id` and `device_info`.
 pub const MAX_START_OUTPUT: usize = 384;
 /// Output of [`Export::finish`]: the closing event, lap, session, activity and CRC.
@@ -357,6 +378,8 @@ pub struct Export {
     lap_climbed_from_dm: (u32, u32),
     /// The ride's distance when the current lap began.
     lap_distance_from_mm: u64,
+    /// The last gears written as gear-change events.
+    gears: log::Gears,
 }
 
 impl Export {
@@ -403,6 +426,7 @@ impl Export {
             laps_timer_ms: 0,
             lap_climbed_from_dm: (0, 0),
             lap_distance_from_mm: 0,
+            gears: log::Gears::NONE,
         };
         for message in DEFINITIONS {
             export.writer.define(out, message);
@@ -648,6 +672,35 @@ impl Export {
                 Value::U32(altitude.map(u32::from)),
             ],
         );
+        self.shifts(out, sample, ts);
+    }
+
+    /// A gear-change event for each gear that became known or moved. A gear
+    /// that goes unknown is no shift: the last known one still holds.
+    fn shifts(&mut self, out: &mut impl Sink, sample: &Sample, ts: Option<u32>) {
+        let now = log::Gears {
+            front: sample.gears.front.or(self.gears.front),
+            rear: sample.gears.rear.or(self.gears.rear),
+        };
+        let data = u32::from(now.rear.unwrap_or(0)) | u32::from(now.front.unwrap_or(0)) << 16;
+        for (event, moved) in [
+            (EVENT_REAR_GEAR_CHANGE, now.rear != self.gears.rear),
+            (EVENT_FRONT_GEAR_CHANGE, now.front != self.gears.front),
+        ] {
+            if moved {
+                self.writer.record(
+                    out,
+                    &GEAR_CHANGE,
+                    &[
+                        Value::U32(ts),
+                        Value::Enum(Some(event)),
+                        Value::Enum(Some(EVENT_TYPE_MARKER)),
+                        Value::U32(Some(data)),
+                    ],
+                );
+            }
+        }
+        self.gears = now;
     }
 
     fn write_lap(&mut self, out: &mut impl Sink, trigger: u8, timer_ms: u64) {

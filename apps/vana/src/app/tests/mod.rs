@@ -27,6 +27,7 @@ mod saved_sensors;
 mod screens;
 mod sensor_links;
 mod sheet;
+mod shifting;
 mod state;
 mod sync;
 mod touch;

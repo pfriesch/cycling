@@ -89,6 +89,13 @@ here as `--from` that export.
   time. A ride is dated once the receiver reports a dated RMC fix, before or
   during the ride. A ride with no UTC at all has no FIT until `--start-utc-ms`
   gives its start.
+- Each sample keeps the front and rear gear a shifting sensor reported (an
+  ANT+ shifting sensor, or a Shimano Di2 through its private pages). FIT
+  gets a `front_gear_change` or `rear_gear_change` event after the record
+  where a gear first becomes known or moves; a gear that goes unknown is no
+  shift. The events carry gear numbers only: no sensor here reports tooth
+  counts. While a Di2 has not said how many gears it has, VANA asks it every
+  10 s, as the vendor firmware does; the counts are not written to FIT yet.
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude

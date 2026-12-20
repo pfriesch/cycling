@@ -12,6 +12,11 @@
 //! ([`LapStart`]); 0xFF is none. Values 6 to 254 are reserved and read as
 //! none.
 //!
+//! Sample bytes 28 and 29 hold the front and rear gear a shifting sensor
+//! reported ([`Gears`]); 0xFF is none, and so is 0. Older samples left them
+//! erased and older decoders never read them, so both directions stay
+//! compatible without a version change, as with altitude and laps.
+//!
 //! Occupied invalid slots consume capacity and mark gaps; they are never free
 //! space. Scanning recovers an open ride at its last committed active duration,
 //! excluding downtime. The final slot is reserved for a terminal record.
@@ -219,6 +224,33 @@ impl LapStart {
 
 const LAP_BYTE: usize = 37;
 const NO_LAP: u8 = 0xff;
+const FRONT_GEAR_BYTE: usize = 28;
+const REAR_GEAR_BYTE: usize = 29;
+const NO_GEAR: u8 = 0xff;
+
+/// The gears a shifting sensor reported, numbered from 1 as the sensor
+/// numbers them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(not(target_os = "none"), derive(Hash))]
+pub struct Gears {
+    pub front: Option<u8>,
+    pub rear: Option<u8>,
+}
+
+impl Gears {
+    pub const NONE: Self = Self {
+        front: None,
+        rear: None,
+    };
+
+    fn encode(gear: Option<u8>) -> u8 {
+        gear.filter(|&gear| gear != 0).unwrap_or(NO_GEAR)
+    }
+
+    fn decode(byte: u8) -> Option<u8> {
+        (byte != 0 && byte != NO_GEAR).then_some(byte)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(not(target_os = "none"), derive(Hash))]
@@ -235,6 +267,7 @@ pub struct Sample {
     pub altitude: Option<Altitude>,
     /// This sample is the first of a lap; see [`LapStart`].
     pub lap: Option<LapStart>,
+    pub gears: Gears,
 }
 
 impl Default for Sample {
@@ -257,6 +290,7 @@ impl Sample {
             gradient_tenths: None,
             altitude: None,
             lap: None,
+            gears: Gears::NONE,
         }
     }
 
@@ -296,6 +330,7 @@ impl Entry {
                 gradient_tenths: None,
                 altitude: None,
                 lap: None,
+                gears: Gears::NONE,
             }; SAMPLES_PER_BATCH],
             count: 0,
         }
@@ -942,6 +977,8 @@ fn encode_sample(sample: &Sample, bytes: &mut [u8]) {
         put_u16(bytes, 46, value.0);
     }
     bytes[LAP_BYTE] = sample.lap.map_or(NO_LAP, |lap| lap as u8);
+    bytes[FRONT_GEAR_BYTE] = Gears::encode(sample.gears.front);
+    bytes[REAR_GEAR_BYTE] = Gears::encode(sample.gears.rear);
     put_u32(bytes, 16, flags);
 }
 
@@ -967,6 +1004,10 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
         gradient_tenths: (flags & 256 != 0).then(|| get_u16(bytes, 44) as i16),
         altitude: Altitude::from_code(get_u16(bytes, 46)),
         lap: LapStart::from_byte(bytes[LAP_BYTE]),
+        gears: Gears {
+            front: Gears::decode(bytes[FRONT_GEAR_BYTE]),
+            rear: Gears::decode(bytes[REAR_GEAR_BYTE]),
+        },
     })
 }
 
@@ -1103,6 +1144,25 @@ mod tests {
         let read = decode(&slot).unwrap();
         assert_eq!(read.samples[0].lap, None);
         assert_eq!(read.samples[0].power_watts, Some(215));
+    }
+
+    #[test]
+    fn gears_round_trip_and_erased_bytes_read_as_none() {
+        let mut shifted = sample(1_000);
+        shifted.gears = Gears {
+            front: Some(2),
+            rear: Some(11),
+        };
+        let mut slot = encode(&Entry::batch(1, 1, &[shifted, sample(2_000)]).unwrap());
+        assert_eq!(slot.0[HEADER_SIZE + 28..HEADER_SIZE + 30], [2, 11]);
+        assert_eq!(
+            slot.0[HEADER_SIZE + SAMPLE_SIZE + 28..HEADER_SIZE + SAMPLE_SIZE + 30],
+            [0xff, 0xff]
+        );
+        slot.0[COMMIT_OFFSET..].copy_from_slice(&commit_word().0);
+        let back = decode(&slot).unwrap();
+        assert_eq!(back.samples[0].gears, shifted.gears);
+        assert_eq!(back.samples[1].gears, Gears::NONE);
     }
 
     #[test]

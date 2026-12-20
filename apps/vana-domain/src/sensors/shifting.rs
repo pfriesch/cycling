@@ -10,6 +10,14 @@
 //! [`super::ant::Battery`] reads.
 
 use super::ant::device_type;
+use crate::ride::log::Gears;
+
+/// Di2's private request for its system info; it answers with the gear
+/// counts (page 0x11), which it sends on no other occasion. The vendor sends
+/// it as an acknowledged message to the Di2 channel.
+pub const COUNTS_REQUEST: [u8; 8] = [0x80, 0x08, 0xff, 0x00, 0xff, 0xff, 0xff, 0xff];
+/// How often the request repeats until the counts arrive, as the vendor does.
+pub const COUNTS_REQUEST_EVERY_MS: u64 = 10_000;
 
 /// ANT+ shifting data page 1, "shift system status".
 const SHIFT_SYSTEM_PAGE: u8 = 0x01;
@@ -118,11 +126,18 @@ impl Shifting {
         }
     }
 
-    /// Whether the gears changed from `before`: a shift, not the first
-    /// report or a gear going unknown.
-    pub fn shifted_from(&self, before: &Self) -> bool {
-        let moved = |now: Option<u8>, was: Option<u8>| now.is_some() && was.is_some() && now != was;
-        moved(self.front, before.front) || moved(self.rear, before.rear)
+    pub fn gears(&self) -> Gears {
+        Gears {
+            front: self.front,
+            rear: self.rear,
+        }
+    }
+
+    /// Whether to ask a Di2 for its gear counts at `now`, having last asked
+    /// at `asked_ms`: until they arrive, every [`COUNTS_REQUEST_EVERY_MS`].
+    pub fn wants_counts(&self, asked_ms: Option<u64>, now: u64) -> bool {
+        self.counts.is_none()
+            && asked_ms.is_none_or(|at| now.saturating_sub(at) >= COUNTS_REQUEST_EVERY_MS)
     }
 }
 
@@ -264,16 +279,12 @@ mod tests {
     }
 
     #[test]
-    fn a_shift_is_a_change_between_known_gears() {
-        let at = |front, rear| Shifting {
-            front,
-            rear,
-            ..Shifting::default()
-        };
-        assert!(at(Some(1), Some(6)).shifted_from(&at(Some(1), Some(5))));
-        assert!(at(Some(2), Some(5)).shifted_from(&at(Some(1), Some(5))));
-        assert!(!at(Some(1), Some(5)).shifted_from(&at(Some(1), Some(5))));
-        assert!(!at(Some(1), Some(5)).shifted_from(&at(None, None)));
-        assert!(!at(None, None).shifted_from(&at(Some(1), Some(5))));
+    fn counts_are_asked_for_every_ten_seconds_until_they_arrive() {
+        let mut shifting = Shifting::default();
+        assert!(shifting.wants_counts(None, 0));
+        assert!(!shifting.wants_counts(Some(1_000), 10_999));
+        assert!(shifting.wants_counts(Some(1_000), 11_000));
+        shifting.note(Report::Counts(Counts::new(2, 12).unwrap()));
+        assert!(!shifting.wants_counts(None, 60_000));
     }
 }

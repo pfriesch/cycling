@@ -1,5 +1,5 @@
 use super::*;
-use crate::ride::log::{LapStart, commit_word, encode};
+use crate::ride::log::{Gears, LapStart, commit_word, encode};
 use crate::ride::rider::Rider;
 use crate::testing::Draw;
 use firmware_services::fit::{FIT_EPOCH_UNIX_S, crc16};
@@ -899,6 +899,48 @@ fn a_ride_without_lap_marks_is_one_lap_of_the_whole_ride() {
 }
 
 #[test]
+fn each_gear_that_moves_or_becomes_known_is_a_gear_change_event() {
+    let gears = [
+        (None, None),
+        (Some(2), Some(5)),
+        (Some(2), Some(5)),
+        (Some(2), None),
+        (Some(2), Some(6)),
+        (Some(1), Some(6)),
+        (None, None),
+        (Some(1), Some(6)),
+    ];
+    let samples: Vec<Sample> = gears
+        .iter()
+        .enumerate()
+        .map(|(i, &(front, rear))| Sample {
+            gears: Gears { front, rear },
+            ..sample(i as u64 * 1000, true)
+        })
+        .collect();
+    let t = fit_time(T0);
+    let shifts: Vec<(u64, u64, u64, u64)> = file_for(&journal(&samples), Rider::default())
+        .iter()
+        .filter(|m| m.global == 21 && matches!(m.get(0), Some(42 | 43)))
+        .map(|m| {
+            let data = m.get(3).unwrap();
+            (
+                m.get(253).unwrap() - t,
+                m.get(0).unwrap(),
+                data & 0xff,
+                data >> 16 & 0xff,
+            )
+        })
+        .collect();
+    assert_eq!(
+        shifts,
+        [(1, 43, 5, 2), (1, 42, 5, 2), (4, 43, 6, 2), (5, 42, 6, 1)],
+        "(seconds, event, rear, front): first known gears, then each shift; \
+         a gear going unknown is none"
+    );
+}
+
+#[test]
 fn a_slot_of_four_laps_stays_within_its_bound() {
     let mut out = Counter::default();
     let mut export = Export::start(
@@ -916,6 +958,10 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
     let marked: Vec<Sample> = (5..=8)
         .map(|i| Sample {
             lap: Some(LapStart::Manual),
+            gears: Gears {
+                front: Some(i as u8 % 2 + 1),
+                rear: Some(i as u8),
+            },
             ..sample(i * 1000, true)
         })
         .collect();
@@ -923,6 +969,7 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
     export.slot(&slots[3], &mut out);
     export.slot(&slot(&Entry::batch(3, 4, &marked).unwrap()), &mut out);
     assert_eq!(LAP.record_size(), LAP_RECORD);
+    assert_eq!(GEAR_CHANGE.record_size(), GEAR_CHANGE_RECORD);
     assert_eq!(out.0 - before, MAX_SLOT_OUTPUT - 7, "all but a pause");
 }
 

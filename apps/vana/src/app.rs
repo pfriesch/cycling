@@ -55,6 +55,7 @@ pub use vana_domain::ride::current::Journals;
 mod composition;
 mod phone;
 mod sensor_links;
+mod shift_counts;
 #[cfg(test)]
 mod tests;
 mod timing;
@@ -97,6 +98,8 @@ pub struct Runtime {
     links: sensor_links::Links,
     /// The power meter zeroing in progress; live state, never stored.
     calibration: calibration::Phase,
+    /// When a Di2 was last asked for its gear counts.
+    di2_asked_ms: Option<u64>,
     /// The power meter `calibration` answers for.
     calibrated: Option<device_api::ant::Identity>,
     readings: readings::Readings,
@@ -207,6 +210,7 @@ impl Runtime {
             discovery: sensor_links::Discovery::new(),
             links: sensor_links::Links::new(),
             calibration: calibration::Phase::Idle,
+            di2_asked_ms: None,
             calibrated: None,
             readings: readings::Readings::new(),
             sensors: Client::new(Profile::Unset),
@@ -407,6 +411,7 @@ impl Runtime {
         self.tick_phone_page();
         self.receive_ant(ant, now);
         self.service_calibration(ant, now);
+        self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
         let sample = self.sample(now, ant, &observations);
         self.auto_control(now);

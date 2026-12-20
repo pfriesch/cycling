@@ -11,7 +11,7 @@ use firmware_services::why;
 use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
-use vana_domain::ride::log::{Sample, Status};
+use vana_domain::ride::log::{Gears, Sample, Status};
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
@@ -33,7 +33,8 @@ pub(super) struct Timed<T> {
 }
 
 /// ANT profiles decoded here, whose state restarts with each channel session.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 enum Decoded {
     Radar,
     Heart,
@@ -110,8 +111,9 @@ pub(super) struct Readings {
     pub(super) power_3s_watts: Option<u16>,
     pub(super) radar: Radar,
     pub(super) radar_warning: Warning,
-    /// Gears and the shifting battery from the shifting sensor.
-    shifting: Option<Timed<Shifting>>,
+    /// Gears and the shifting battery, and which of the two shifting
+    /// profiles reported them: only that one's restart forgets them.
+    shifting: Option<(Decoded, Timed<Shifting>)>,
     epochs: [Option<Epoch>; Decoded::ALL.len()],
     pub(super) battery: BatteryWatch,
     /// Time left at the rate the charge has been falling.
@@ -299,15 +301,19 @@ impl Readings {
             Decoded::Power => self.power = None,
             Decoded::Crank => self.crank.reset(),
             Decoded::Combined => self.combined_crank.reset(),
-            Decoded::Shifting | Decoded::Di2 => self.shifting = None,
+            Decoded::Shifting | Decoded::Di2 => {
+                if self.shifting.is_some_and(|(from, _)| from == decoded) {
+                    self.shifting = None;
+                }
+            }
         }
     }
 
     /// The shifting sensor's gears and battery while its reports are fresh.
     pub(super) fn shifting(&self, now: u64) -> Option<Shifting> {
         self.shifting
-            .filter(|shifting| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
-            .map(|shifting| shifting.value)
+            .filter(|(_, shifting)| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
+            .map(|(_, shifting)| shifting.value)
     }
 
     /// The ANT+ cadence sensor's cadence in tenths of rpm: the cadence-only
@@ -383,9 +389,13 @@ impl Readings {
             }
             Decoded::Shifting | Decoded::Di2 => {
                 if let Some(report) = Report::decode(kind, packet.data) {
-                    let mut value = self.shifting.map(|held| held.value).unwrap_or_default();
+                    let mut value = self
+                        .shifting
+                        .filter(|(from, _)| *from == decoded)
+                        .map(|(_, held)| held.value)
+                        .unwrap_or_default();
                     value.note(report);
-                    self.shifting = Some(Timed { value, received_ms });
+                    self.shifting = Some((decoded, Timed { value, received_ms }));
                 }
             }
         }
@@ -683,6 +693,9 @@ impl Runtime {
             gradient_tenths: readings.gradient.tenths(),
             altitude: None,
             lap: None,
+            gears: readings
+                .shifting(now)
+                .map_or(Gears::NONE, |shifting| shifting.gears()),
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;
