@@ -124,6 +124,7 @@ impl Runtime {
         let light = self.light();
         let north_up =
             self.app_settings().orientation == crate::app::preferences::Orientation::NorthUp;
+        let plain_water = !self.app_settings().water;
         super::course::refresh_map(
             &mut self.track,
             now,
@@ -132,6 +133,7 @@ impl Runtime {
             map::ground(&self.device.scaled, shown),
             light,
             north_up,
+            plain_water,
             self.micros_clock,
         );
     }

@@ -515,6 +515,7 @@ pub(super) fn refresh_map(
     ground: Ground,
     light: bool,
     north_up: bool,
+    plain_water: bool,
     clock: Option<fn() -> u64>,
 ) {
     let Some(state) = track.as_deref_mut() else {
@@ -538,6 +539,7 @@ pub(super) fn refresh_map(
         radar,
         light,
         north_up,
+        plain_water,
     };
     let started = clock.map(|clock| clock());
     if state.map.update(&drawn, ground) {

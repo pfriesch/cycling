@@ -1792,6 +1792,7 @@ mod santiago {
                 speed_mm_s: None,
                 course: &self.course,
                 north_up: false,
+                plain_water: false,
                 pan: (0.0, 0.0),
                 placement: Placement::default(),
                 ahead: Some((end, Some(self.here))),

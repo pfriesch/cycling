@@ -144,6 +144,8 @@ pub struct Track<'a> {
     pub light: bool,
     /// North is up rather than the rider's heading.
     pub north_up: bool,
+    /// The rider chose plain water: sea and water are not painted.
+    pub plain_water: bool,
 }
 
 /// What a frame was filled from: refill it only when this changes, about
@@ -167,6 +169,7 @@ pub struct Key {
     radar: bool,
     light: bool,
     north_up: bool,
+    plain_water: bool,
     roads: u32,
     base: u32,
 }
@@ -194,6 +197,7 @@ impl Track<'_> {
             radar: self.radar,
             light: self.light,
             north_up: self.north_up,
+            plain_water: self.plain_water,
             roads: 0,
             base: 0,
         }
@@ -784,7 +788,7 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     frame.last_rider = rider;
     let drawn = &ground.drawn;
     if frame.base.has_features() {
-        frame.base.draw(&at, drawn, &mut frame.base_pixels);
+        frame.base.draw(&at, drawn, &mut frame.base_pixels, track.plain_water);
     } else {
         draw_roads(frame, &at, drawn, centre, look::look(track.light));
     }

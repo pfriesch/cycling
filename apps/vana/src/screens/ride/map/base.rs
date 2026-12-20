@@ -300,7 +300,7 @@ impl BaseMap {
 
     /// Rasterise all base features into `pixels`, where row 0 is the
     /// ground's top row `top`.
-    pub fn draw(&mut self, at: &Projection, drawn: &Rect, pixels: &mut [[u8; WIDTH]; GROUND_ROWS]) {
+    pub fn draw(&mut self, at: &Projection, drawn: &Rect, pixels: &mut [[u8; WIDTH]; GROUND_ROWS], plain_water: bool) {
         let rows = drawn.height().min(GROUND_ROWS);
         for row in &mut pixels[..rows] {
             row.fill(0);
@@ -318,6 +318,9 @@ impl BaseMap {
                     if area_rank(area.class) != rank {
                         continue;
                     }
+                    if plain_water && matches!(area.class, basemap::area::SEA | basemap::area::WATER) {
+                        continue;
+                    }
                     self.fill_area(tile, &area, at, drawn, pixels);
                 }
             }
@@ -329,6 +332,9 @@ impl BaseMap {
                 for index in first..end {
                     let line = self.lines[index];
                     if line_rank(line.class) != rank {
+                        continue;
+                    }
+                    if plain_water && matches!(line.class, basemap::line::COASTLINE | basemap::line::RIVER | basemap::line::CANAL | basemap::line::STREAM) {
                         continue;
                     }
                     self.draw_line(tile, &line, at, drawn, pixels);
@@ -818,7 +824,7 @@ mod tests {
         let pose = super::super::pose::Pose::new(super::super::Reach::default(), &ground, 0);
         let projection = pose.projection((0.0, 0.0));
         let mut pixels = std::boxed::Box::new([[0u8; WIDTH]; GROUND_ROWS]);
-        base.draw(&projection, &ground.drawn, &mut pixels);
+        base.draw(&projection, &ground.drawn, &mut pixels, false);
         let mut water = 0;
         let mut road = 0;
         for row in &pixels[..ground.drawn.height()] {
@@ -832,6 +838,13 @@ mod tests {
         }
         assert!(water > 1000, "water pixels: {water}");
         assert!(road > 10, "road pixels: {road}");
+        base.draw(&projection, &ground.drawn, &mut pixels, true);
+        let water = pixels[..ground.drawn.height()]
+            .iter()
+            .flatten()
+            .filter(|&&pixel| pixel == basemap::area::WATER || pixel == basemap::area::SEA)
+            .count();
+        assert_eq!(water, 0, "plain water hides sea and water areas");
     }
 
     #[test]
