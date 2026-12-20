@@ -105,13 +105,13 @@ component WorkoutGraph
             animation=motion(still, `grow 520ms cubic-bezier(0.22, 1, 0.36, 1) ${delay + s.at * 7}ms both`)
       row position="absolute" top=14 left=0 right=0 height=0 display=(tall ? "flex" : "none")
         text "FTP" font="-exact-caption2" font-weight=600 color="vana.secondary" position="absolute" right=0 top=-14
-      row position="relative" height=22
+      row gap=8 align-items="center" flex-wrap="wrap"
         for f in [0, 42] key=f
-          row position="absolute" left=`${f * 100 / 75}%` gap=4 align-items="center" padding="2px 7px" border-radius=999 background-color="vana.raised"
+          row gap=4 align-items="center" padding="2px 7px" border-radius=999 background-color="vana.raised"
             animation=motion(still, `pop 420ms cubic-bezier(0.22, 1, 0.36, 1) ${delay + 520 + f * 7}ms both`)
             image (f == 0 ? "symbol:sf/waterbottle.fill" : "symbol:sf/bolt.heart.fill") font="-exact-caption2" color="vana.power"
             text (f == 0 ? "40 g" : "25 g") font="-exact-caption2" font-weight=600 color="vana.white" font-variant-numeric="tabular-nums"
-        text "1:15" font="-exact-caption2" color="vana.secondary" position="absolute" right=0 top=3 font-variant-numeric="tabular-nums"
+        text "1:15" font="-exact-caption2" color="vana.secondary" font-variant-numeric="tabular-nums"
 
 // Tonight's session is already on the bike computer: the phone puts it there
 // whenever VANA is in reach, so there is nothing to press.
@@ -136,7 +136,7 @@ component Stat
     value: string
     label: string
   view
-    column gap=2 flex=1 min-width=0
+    column gap=2 flex=1 min-width="5rem"
       text value font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
       text label font="-exact-caption1" color="vana.secondary"
 
@@ -234,9 +234,9 @@ component Today
                 for h in [0, 4, 8, 12, 16] key=h
                   text (h == 0 ? "06" : h == 4 ? "10" : h == 8 ? "14" : h == 12 ? "18" : "22") font="-exact-caption2" color="vana.secondary" position="absolute" left=`${h * 100 / 16}%` translate=(h == 0 ? "0px 0px" : h == 16 ? "-100% 0px" : "-50% 0px") font-variant-numeric="tabular-nums"
                 text "Now" font="-exact-caption2" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
-            row gap=14
+            row gap=14 flex-wrap="wrap"
               for m in macros() key=m.id
-                column flex=1 min-width=0 gap=5
+                column flex=1 min-width="5rem" gap=5
                   text m.name font="-exact-caption1" color="vana.secondary"
                   text `${m.target} ${m.unit}` font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
                   view height=4 border-radius=2 background-color="vana.raised" overflow="hidden"
@@ -377,7 +377,7 @@ component WorkoutDetail
         text "Two long efforts just under FTP. Hold 204 W and keep the cadence steady." font="-exact-body" color="vana.secondary"
       column background-color="vana.card" border-radius=24 padding=18 gap=16
         WorkoutGraph(still=still, tall=true, delay=120)
-        row gap=8
+        row gap=8 flex-wrap="wrap"
           Stat(value="1:15:00", label="Duration")
           Stat(value="92", label="TSS")
           Stat(value="0.86", label="IF")
@@ -432,7 +432,7 @@ component FuelDetail
           view flex=1900 background-color="vana.power" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both")
           view flex=512 background-color="vana.heart" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both")
           view flex=612 background-color="vana.speed" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 230ms both")
-        row gap=8
+        row gap=8 flex-wrap="wrap"
           Stat(value="475 g", label="Carbs · 7.2 g/kg")
           Stat(value="128 g", label="Protein · 1.9 g/kg")
           Stat(value="68 g", label="Fat · 1.0 g/kg")
@@ -447,7 +447,7 @@ component FuelDetail
           for m, i in meals() key=m.id
             row gap=12 padding="8px 16px" align-items="stretch" testId=`meal-${m.id}`
               animation=motion(still, `rise 420ms cubic-bezier(0.22, 1, 0.36, 1) ${80 + i * 45}ms both`)
-              text m.time font="-exact-subheadline" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") font-variant-numeric="tabular-nums" width="3rem" padding-top=8
+              text m.time font="-exact-subheadline" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") font-variant-numeric="tabular-nums" flex-shrink=0 padding-top=8
               column align-items="center" width=28
                 if m.kind == "done"
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="vana.greenWash"
