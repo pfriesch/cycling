@@ -66,6 +66,7 @@ impl Bench {
                 Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"not connected".to_vec() })
             }
             "fetchCatalog" => module_reply(json!({ "text": r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"# })),
+            "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -747,6 +748,49 @@ fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
     assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
     assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
     assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+}
+
+#[test]
+fn a_downloaded_map_pack_is_then_read_and_streamed() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("https://maps.example/area.terrain")];
+    let bytes = vec![9u8; 70_000];
+    let mut answer = bench.vana.answer(&mut bench.store, "downloadMap", &args);
+    let replies = [
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":70000}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"ready\",\"length\":70000}",
+    ];
+    let mut next = 0;
+    loop {
+        let Ok(Answer::Later(request)) = &answer else { break };
+        let outcome = if request.storage.is_some() {
+            Outcome::Storage(
+                json!({ "base64": B64.encode(&bytes) })
+                    .to_string()
+                    .into_bytes(),
+            )
+        } else {
+            let native: Json = serde_json::from_slice(&request.body).unwrap();
+            let reply = if native["op"] == "exchange" {
+                let reply = replies[next];
+                next += 1;
+                reply
+            } else {
+                ""
+            };
+            bench.swift(&native, reply)
+        };
+        answer = bench.vana.parse(&mut bench.store, "downloadMap", &args, outcome);
+    }
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(Done { ok: true, text: "Map pack uploaded".into() }.to_value()))
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "exchange");
+    assert_eq!(bench.heard[0]["path"], "/api/terrain/begin");
+    assert_eq!(bench.heard[3]["path"], "/api/terrain/commit");
 }
 
 #[test]
