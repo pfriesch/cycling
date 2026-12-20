@@ -664,6 +664,18 @@ mod tests {
     }
 
     #[test]
+    fn battery_and_radar_fields_format_their_percent_and_metres() {
+        let mut text = Text::<12>::new();
+        Metric::Battery.write(Some(87), &mut text);
+        assert_eq!(text.as_str(), "87");
+        assert_eq!(Metric::Battery.unit_units(Units::Imperial), "%");
+        let mut text = Text::<12>::new();
+        Metric::Radar.write(Some(42), &mut text);
+        assert_eq!(text.as_str(), "42");
+        assert_eq!(Metric::Radar.unit_units(Units::Metric), "M");
+    }
+
+    #[test]
     fn no_reading_draws_wider_than_its_extremes() {
         let roles = [
             FaceRole::Hero,
