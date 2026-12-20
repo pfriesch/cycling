@@ -58,6 +58,9 @@ impl Draw for Rng {
             gears: crate::ride::log::Gears {
                 front: self.option(|rng| rng.range(1, 254) as u8),
                 rear: self.option(|rng| rng.range(1, 254) as u8),
+                counts: self
+                    .option(|rng| (rng.range(1, 3) as u8, rng.range(1, 13) as u8))
+                    .and_then(|(front, rear)| crate::sensors::shifting::Counts::new(front, rear)),
             },
         }
     }

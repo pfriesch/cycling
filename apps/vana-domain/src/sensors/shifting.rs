@@ -47,13 +47,14 @@ pub enum Report {
 
 /// How many chainrings and sprockets a drivetrain has.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(not(target_os = "none"), derive(Hash))]
 pub struct Counts {
     pub front: u8,
     pub rear: u8,
 }
 
 impl Counts {
-    fn new(front: u8, rear: u8) -> Option<Self> {
+    pub(crate) fn new(front: u8, rear: u8) -> Option<Self> {
         ((1..=MOST_FRONT).contains(&front) && (1..=MOST_REAR).contains(&rear))
             .then_some(Self { front, rear })
     }
@@ -130,6 +131,7 @@ impl Shifting {
         Gears {
             front: self.front,
             rear: self.rear,
+            counts: self.counts,
         }
     }
 

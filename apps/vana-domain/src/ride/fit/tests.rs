@@ -82,7 +82,7 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
                     0x84 => 0xffff,
                     0x85 => 0x7fff_ffff,
                     0x86 => 0xffff_ffff,
-                    0x8c => 0,
+                    0x0a | 0x8c => 0,
                     other => panic!("base type {other:#x}"),
                 };
                 if value != invalid {
@@ -914,7 +914,11 @@ fn each_gear_that_moves_or_becomes_known_is_a_gear_change_event() {
         .iter()
         .enumerate()
         .map(|(i, &(front, rear))| Sample {
-            gears: Gears { front, rear },
+            gears: Gears {
+                front,
+                rear,
+                counts: None,
+            },
             ..sample(i as u64 * 1000, true)
         })
         .collect();
@@ -941,6 +945,32 @@ fn each_gear_that_moves_or_becomes_known_is_a_gear_change_event() {
 }
 
 #[test]
+fn gear_counts_learned_mid_ride_reach_the_bike_profile() {
+    let counts = crate::sensors::shifting::Counts::new(2, 12);
+    let samples: Vec<Sample> = (0..8u64)
+        .map(|i| Sample {
+            gears: Gears {
+                front: Some(2),
+                rear: Some(7),
+                counts: counts.filter(|_| (5..7).contains(&i)),
+            },
+            ..sample(i * 1000, true)
+        })
+        .collect();
+    let messages = file_for(&journal(&samples), Rider::default());
+    let profile = message(&messages, 6);
+    assert_eq!((profile.get(38), profile.get(40)), (Some(2), Some(12)));
+    assert_eq!(messages.iter().filter(|m| m.global == 6).count(), 1);
+
+    let unknown: Vec<Sample> = (0..8u64).map(|i| sample(i * 1000, true)).collect();
+    let messages = file_for(&journal(&unknown), Rider::default());
+    assert!(
+        messages.iter().all(|m| m.global != 6),
+        "no counts, no profile"
+    );
+}
+
+#[test]
 fn a_slot_of_four_laps_stays_within_its_bound() {
     let mut out = Counter::default();
     let mut export = Export::start(
@@ -961,6 +991,7 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
             gears: Gears {
                 front: Some(i as u8 % 2 + 1),
                 rear: Some(i as u8),
+                counts: None,
             },
             ..sample(i * 1000, true)
         })

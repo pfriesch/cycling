@@ -55,13 +55,14 @@ pub enum BaseType {
     Sint32 = 0x85,
     Uint32 = 0x86,
     String = 0x07,
+    Uint8z = 0x0a,
     Uint32z = 0x8c,
 }
 
 impl BaseType {
     const fn size(self) -> u8 {
         match self {
-            Self::Enum | Self::Sint8 | Self::Uint8 | Self::String => 1,
+            Self::Enum | Self::Sint8 | Self::Uint8 | Self::Uint8z | Self::String => 1,
             Self::Sint16 | Self::Uint16 => 2,
             Self::Sint32 | Self::Uint32 | Self::Uint32z => 4,
         }
@@ -114,7 +115,7 @@ impl Message {
     }
 
     /// Bytes of the definition record.
-    pub fn definition_size(&self) -> usize {
+    pub const fn definition_size(&self) -> usize {
         6 + 3 * self.fields.len()
     }
 }
@@ -130,6 +131,8 @@ pub enum Value<'a> {
     U32(Option<u32>),
     I32(Option<i32>),
     U32z(Option<u32>),
+    /// Zero is the invalid value, so `Some(0)` writes as none.
+    U8z(Option<u8>),
     /// Truncated to the field size, keeping a terminating zero.
     Str(&'a str),
 }
@@ -145,6 +148,7 @@ impl Value<'_> {
             Self::U32(_) => BaseType::Uint32,
             Self::I32(_) => BaseType::Sint32,
             Self::U32z(_) => BaseType::Uint32z,
+            Self::U8z(_) => BaseType::Uint8z,
             Self::Str(_) => BaseType::String,
         }
     }
@@ -273,6 +277,10 @@ impl Writer {
                     bytes.copy_from_slice(&v.unwrap_or(0).to_le_bytes());
                     &bytes
                 }
+                Value::U8z(v) => {
+                    bytes[0] = v.unwrap_or(0);
+                    &bytes[..1]
+                }
                 Value::Str(text) => {
                     let size = usize::from(field.size);
                     let text = &text.as_bytes()[..text.len().min(size.saturating_sub(1))];
@@ -328,6 +336,25 @@ mod tests {
         assert_eq!(crc16(0, &out.0), 0);
         assert_eq!(crc16(0, &out.0[..14]), 0);
         assert_eq!(crc16(0, b"123456789"), 0xbb3d);
+    }
+
+    #[test]
+    fn uint8z_writes_none_as_zero() {
+        const GEARS: Message = Message {
+            local: 0,
+            global: 6,
+            fields: &[
+                Field::new(38, BaseType::Uint8z),
+                Field::new(40, BaseType::Uint8z),
+            ],
+        };
+        let mut out = Bytes(Vec::new());
+        let mut writer = Writer::start(&mut out, 0);
+        writer.define(&mut out, &GEARS);
+        let defined = out.0.len();
+        writer.record(&mut out, &GEARS, &[Value::U8z(None), Value::U8z(Some(12))]);
+        assert_eq!(&out.0[defined - 6..defined], &[38, 1, 0x0a, 40, 1, 0x0a]);
+        assert_eq!(&out.0[defined..], &[0, 0, 12]);
     }
 
     #[test]

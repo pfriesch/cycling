@@ -13,15 +13,18 @@
 //! none.
 //!
 //! Sample bytes 28 and 29 hold the front and rear gear a shifting sensor
-//! reported ([`Gears`]); 0xFF is none, and so is 0. Older samples left them
-//! erased and older decoders never read them, so both directions stay
-//! compatible without a version change, as with altitude and laps.
+//! reported ([`Gears`]); 0xFF is none, and so is 0. Byte 30 holds its gear
+//! counts as ANT+ packs them, rear in bits 0-4 and front in bits 5-7; 0xFF
+//! or counts out of range are none. Older samples left these bytes erased
+//! and older decoders never read them, so both directions stay compatible
+//! without a version change, as with altitude and laps.
 //!
 //! Occupied invalid slots consume capacity and mark gaps; they are never free
 //! space. Scanning recovers an open ride at its last committed active duration,
 //! excluding downtime. The final slot is reserved for a terminal record.
 
 use crate::ride::load::{Effort, PowerLoad};
+use crate::sensors::shifting::Counts;
 use firmware_services::checksum::crc32;
 use firmware_services::le::{get_u16, get_u32, get_u64, put_u16, put_u32, put_u64};
 
@@ -226,6 +229,7 @@ const LAP_BYTE: usize = 37;
 const NO_LAP: u8 = 0xff;
 const FRONT_GEAR_BYTE: usize = 28;
 const REAR_GEAR_BYTE: usize = 29;
+const GEAR_COUNTS_BYTE: usize = 30;
 const NO_GEAR: u8 = 0xff;
 
 /// The gears a shifting sensor reported, numbered from 1 as the sensor
@@ -235,13 +239,23 @@ const NO_GEAR: u8 = 0xff;
 pub struct Gears {
     pub front: Option<u8>,
     pub rear: Option<u8>,
+    pub counts: Option<Counts>,
 }
 
 impl Gears {
     pub const NONE: Self = Self {
         front: None,
         rear: None,
+        counts: None,
     };
+
+    fn encode_counts(counts: Option<Counts>) -> u8 {
+        counts.map_or(NO_GEAR, |counts| counts.rear | counts.front << 5)
+    }
+
+    fn decode_counts(byte: u8) -> Option<Counts> {
+        Counts::new(byte >> 5, byte & 0x1f)
+    }
 
     fn encode(gear: Option<u8>) -> u8 {
         gear.filter(|&gear| gear != 0).unwrap_or(NO_GEAR)
@@ -979,6 +993,7 @@ fn encode_sample(sample: &Sample, bytes: &mut [u8]) {
     bytes[LAP_BYTE] = sample.lap.map_or(NO_LAP, |lap| lap as u8);
     bytes[FRONT_GEAR_BYTE] = Gears::encode(sample.gears.front);
     bytes[REAR_GEAR_BYTE] = Gears::encode(sample.gears.rear);
+    bytes[GEAR_COUNTS_BYTE] = Gears::encode_counts(sample.gears.counts);
     put_u32(bytes, 16, flags);
 }
 
@@ -1007,6 +1022,7 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
         gears: Gears {
             front: Gears::decode(bytes[FRONT_GEAR_BYTE]),
             rear: Gears::decode(bytes[REAR_GEAR_BYTE]),
+            counts: Gears::decode_counts(bytes[GEAR_COUNTS_BYTE]),
         },
     })
 }
@@ -1152,12 +1168,16 @@ mod tests {
         shifted.gears = Gears {
             front: Some(2),
             rear: Some(11),
+            counts: Counts::new(2, 12),
         };
         let mut slot = encode(&Entry::batch(1, 1, &[shifted, sample(2_000)]).unwrap());
-        assert_eq!(slot.0[HEADER_SIZE + 28..HEADER_SIZE + 30], [2, 11]);
         assert_eq!(
-            slot.0[HEADER_SIZE + SAMPLE_SIZE + 28..HEADER_SIZE + SAMPLE_SIZE + 30],
-            [0xff, 0xff]
+            slot.0[HEADER_SIZE + 28..HEADER_SIZE + 31],
+            [2, 11, 12 | 2 << 5]
+        );
+        assert_eq!(
+            slot.0[HEADER_SIZE + SAMPLE_SIZE + 28..HEADER_SIZE + SAMPLE_SIZE + 31],
+            [0xff, 0xff, 0xff]
         );
         slot.0[COMMIT_OFFSET..].copy_from_slice(&commit_word().0);
         let back = decode(&slot).unwrap();

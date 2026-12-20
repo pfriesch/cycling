@@ -171,6 +171,20 @@ const GEAR_CHANGE: Message = Message {
 };
 const GEAR_CHANGE_RECORD: usize = 11;
 
+/// The bike's gear counts, once the ride has seen them: a Di2 tells them
+/// only when asked, so they can come after the ride began, and the profile
+/// is written with the session.
+const BIKE_PROFILE: Message = Message {
+    local: 8,
+    global: 6,
+    fields: &[
+        Field::new(254, BaseType::Uint16),
+        Field::new(38, BaseType::Uint8z),
+        Field::new(40, BaseType::Uint8z),
+    ],
+};
+const BIKE_PROFILE_RECORD: usize = 5;
+
 const RECORD: Message = Message {
     local: 3,
     global: 20,
@@ -266,7 +280,7 @@ const ACTIVITY: Message = Message {
     ],
 };
 
-const DEFINITIONS: [&Message; 8] = [
+const DEFINITIONS: [&Message; 9] = [
     &FILE_ID,
     &DEVICE_INFO,
     &EVENT,
@@ -275,6 +289,7 @@ const DEFINITIONS: [&Message; 8] = [
     &SESSION,
     &ACTIVITY,
     &GEAR_CHANGE,
+    &BIKE_PROFILE,
 ];
 
 const LAP_RECORD: usize = 60;
@@ -285,9 +300,10 @@ const LAP_RECORD: usize = 60;
 pub const MAX_SLOT_OUTPUT: usize =
     2 * 7 + log::SAMPLES_PER_BATCH * (31 + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
 /// Output of [`Export::start`]: header, definitions, `file_id` and `device_info`.
-pub const MAX_START_OUTPUT: usize = 384;
-/// Output of [`Export::finish`]: the closing event, lap, session, activity and CRC.
-pub const MAX_FINISH_OUTPUT: usize = 192;
+pub const MAX_START_OUTPUT: usize = 384 + BIKE_PROFILE.definition_size();
+/// Output of [`Export::finish`]: the closing event, lap, bike profile,
+/// session, activity and CRC.
+pub const MAX_FINISH_OUTPUT: usize = 192 + BIKE_PROFILE_RECORD;
 
 /// Stretches whose clock arrives part way that a plan remembers; later
 /// ones keep the previous offset until their clock arrives.
@@ -681,6 +697,7 @@ impl Export {
         let now = log::Gears {
             front: sample.gears.front.or(self.gears.front),
             rear: sample.gears.rear.or(self.gears.rear),
+            counts: sample.gears.counts.or(self.gears.counts),
         };
         let data = u32::from(now.rear.unwrap_or(0)) | u32::from(now.front.unwrap_or(0)) << 16;
         for (event, moved) in [
@@ -787,6 +804,17 @@ impl Export {
         // The last lap takes what the others left, so the laps add up to the session.
         let rest_ms = self.active_ms.saturating_sub(self.laps_timer_ms);
         self.write_lap(out, LAP_TRIGGER_SESSION_END, rest_ms);
+        if let Some(counts) = self.gears.counts {
+            self.writer.record(
+                out,
+                &BIKE_PROFILE,
+                &[
+                    Value::U16(Some(0)),
+                    Value::U8z(Some(counts.front)),
+                    Value::U8z(Some(counts.rear)),
+                ],
+            );
+        }
         let end = self.last_ts;
         let start = self.start_ts.unwrap_or(end);
         let started = self.start_ts.or_else(|| self.stamp(0));

@@ -95,7 +95,9 @@ here as `--from` that export.
   where a gear first becomes known or moves; a gear that goes unknown is no
   shift. The events carry gear numbers only: no sensor here reports tooth
   counts. While a Di2 has not said how many gears it has, VANA asks it every
-  10 s, as the vendor firmware does; the counts are not written to FIT yet.
+  10 s, as the vendor firmware does. Samples keep the gear counts too, and
+  a ride that saw them gets a `bike_profile` with `front_gear_num` and
+  `rear_gear_num`, written with the session since they can arrive late.
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude
