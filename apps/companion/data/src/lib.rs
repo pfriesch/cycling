@@ -457,6 +457,7 @@ impl Vana {
                 self.load_secrets(store);
                 Ok(self.request_notifications())
             }
+            "notificationSettings" => Ok(self.notification_settings()),
             "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
             "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
             "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
@@ -494,7 +495,7 @@ impl Vana {
         if source == "uploadMap" {
             return self.load_map_resume(outcome);
         }
-        if source == "requestNotifications" {
+        if matches!(source, "requestNotifications" | "notificationSettings") {
             return self.request_notifications_resume(outcome);
         }
         if source == "screen" {

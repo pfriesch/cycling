@@ -133,6 +133,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             case "ack": writeAck(request, reply)
             case "exchange": exchange(request, reply)
             case "notifications": requestNotifications(reply)
+            case "notificationSettings": notificationSettings(reply)
             default: reply.fail("unknown op")
             }
         }
@@ -146,21 +147,39 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             Task { @MainActor in
                 do {
                     let decision = try await AccessoryNotificationCenter().requestForwarding(for: accessory)
-                    let value: String
-                    switch decision {
-                    case .allow: value = "allow"
-                    case .limited: value = "limited"
-                    case .deny: value = "deny"
-                    case .undetermined: value = "undetermined"
-                    @unknown default: value = "unknown"
-                    }
-                    reply.send(["decision": value])
+                    reply.send(["decision": Self.decisionName(decision)])
                 } catch {
                     reply.fail(error.localizedDescription)
                 }
             }
         } else {
             reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
+        }
+    }
+
+    private func notificationSettings(_ reply: ExactReply) {
+        if #available(iOS 26.5, *), let sheet = discovery as? SheetDiscovery, let accessory = sheet.notificationAccessory {
+            Task { @MainActor in
+                do {
+                    let decision = try await AccessoryNotificationCenter().presentSettings(for: accessory)
+                    reply.send(["decision": Self.decisionName(decision)])
+                } catch {
+                    reply.fail(error.localizedDescription)
+                }
+            }
+        } else {
+            reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
+        }
+    }
+
+    @available(iOS 26.5, *)
+    private static func decisionName(_ decision: ForwardingDecision) -> String {
+        switch decision {
+        case .allow: "allow"
+        case .limited: "limited"
+        case .deny: "deny"
+        case .undetermined: "undetermined"
+        @unknown default: "unknown"
         }
     }
 

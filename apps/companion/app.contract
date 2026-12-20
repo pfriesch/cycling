@@ -397,6 +397,7 @@ component Companion
   mutation fieldAdded as shape Outcome refreshes screen then tileDone
   mutation mapUploaded as shape Outcome then mapDone
   mutation notificationForwarding as shape Outcome
+  mutation notificationSettingsOpened as shape Outcome
   mutation settingSaved as shape Outcome refreshes appSettings
   mutation sensorsSearched as shape Outcome refreshes sensorList, nearbyList
   mutation sensorsStopped as shape Outcome refreshes sensorList, nearbyList
@@ -655,6 +656,8 @@ component Companion
       send settingSaved = saveSetting("sprockets", sprocketsDraft)
   action requestNotifications
     send notificationForwarding = requestNotifications()
+  action openNotificationSettings
+    send notificationSettingsOpened = notificationSettings()
   action chooseMap
     showPicker("map-file")
   action mapPicked(files: Picked[])
@@ -1125,10 +1128,12 @@ component Companion
                           header
                             text "Notifications"
                           row
-                            button press=requestNotifications disabled=pending(notificationForwarding) testId="request-notifications"
+                            button press=requestNotifications disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="request-notifications"
                               text "Allow iPhone Notifications"
+                            button press=openNotificationSettings disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="notification-settings"
+                              text "Settings"
                           footer
-                            text match notificationForwarding { case some(o) => o.text, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } color="-exact-secondary-label" testId="notification-note"
+                            text match notificationSettingsOpened { case some(o) => o.text, case none => match notificationForwarding { case some(o) => o.text, case none => match failure(notificationSettingsOpened) { case some(f) => f.message, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } } } color="-exact-secondary-label" testId="notification-note"
                         section
                           header
                             text "Map Pack"

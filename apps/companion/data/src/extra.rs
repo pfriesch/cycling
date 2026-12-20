@@ -336,6 +336,10 @@ impl Vana {
         crate::native(json!({ "op": "notifications" }))
     }
 
+    pub(crate) fn notification_settings(&mut self) -> Answer {
+        crate::native(json!({ "op": "notificationSettings" }))
+    }
+
     pub(crate) fn request_notifications_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let reply = self.module_reply(outcome).map_err(DataError::Unavailable)?;
         let text = match reply["decision"].as_str().unwrap_or("unknown") {
