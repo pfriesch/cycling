@@ -113,8 +113,13 @@ against a 27,648 budget without failing; not yet compared with a Linux build.
 
 - `ble-http` / `ble-security` need BlueZ; `tools/device` builds them on Linux
   only and refuses them elsewhere.
-- Device discovery in `tools/device/src/usb.rs` reads `/sys/class/tty` and
-  `ttyACM*`, which macOS does not have (its port is `/dev/cu.usbmodem*`).
-  Device ops (backup, flash, stock) are untested on macOS: do not run them
-  until that is ported and checked against the [C606 guide](../.agents/skills/c606/SKILL.md).
+- Device ops (backup, flash, rollback, stock) have not run against a C606
+  from macOS yet. The port code is ported: `tools/device/src/usb.rs` lists
+  USB serial ports through IOKit and opens the callout `/dev/cu.usbmodem*`.
+  The first backup needs `--port /dev/cu.usbmodem…`, as on Linux; later ops
+  find the port by the backup's identity. Follow the
+  [C606 guide](../.agents/skills/c606/SKILL.md), and report what the first
+  run does.
+- While another task holds the device lock, macOS cannot name it (no
+  `/proc/locks`); the wait still works.
 - The `cycling remote` USB bridge and the hand-run generators are untested.

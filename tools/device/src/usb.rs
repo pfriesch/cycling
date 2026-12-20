@@ -122,14 +122,11 @@ pub fn select_port(explicit: Option<&str>, paths: &Paths) -> Result<String> {
     {
         return Ok(port);
     }
-    discover(
-        Path::new("/sys/class/tty"),
-        &paths.device_local.join("device/manifest.json"),
-    )
-    .map(|port| port.display().to_string())
-    .map_err(|error| {
-        format!("device port discovery failed: {error}; pass --port or set CYCLING_PORT")
-    })
+    discover(&paths.device_local.join("device/manifest.json"))
+        .map(|port| port.display().to_string())
+        .map_err(|error| {
+            format!("device port discovery failed: {error}; pass --port or set CYCLING_PORT")
+        })
 }
 
 pub fn normalize_identity(value: &str) -> Option<String> {
@@ -143,55 +140,80 @@ pub fn normalize_identity(value: &str) -> Option<String> {
         .then_some(normalized)
 }
 
-pub fn discover(sysfs: &Path, manifest: &Path) -> std::result::Result<PathBuf, &'static str> {
+pub fn discover(manifest: &Path) -> std::result::Result<PathBuf, &'static str> {
     let text = std::fs::read_to_string(manifest)
         .map_err(|_| "private backup manifest is unavailable or invalid")?;
     let identity = serde_json::from_str::<serde_json::Value>(&text)
         .ok()
         .and_then(|value| value["identity"].as_str().and_then(normalize_identity))
         .ok_or("private backup manifest is unavailable or invalid")?;
-    let entries = std::fs::read_dir(sysfs).map_err(|_| "tty sysfs metadata is unavailable")?;
-    let mut matches = Vec::new();
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(number) = name.strip_prefix("ttyACM") else {
-            continue;
-        };
-        if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
-            continue;
-        }
-        let Some(usb) = entry
-            .path()
-            .canonicalize()
-            .ok()
-            .and_then(|tty| usb_device(&tty))
-        else {
-            continue;
-        };
-        if usb.vendor == 0x303a
+    the_c606(usb_ports()?, &identity)
+}
+
+/// The one port whose USB ids are the ESP32-S3's USB serial and whose serial
+/// number is the backed-up device's identity.
+fn the_c606(
+    ports: Vec<(PathBuf, UsbIds)>,
+    identity: &str,
+) -> std::result::Result<PathBuf, &'static str> {
+    let mut matches = ports.into_iter().filter(|(_, usb)| {
+        usb.vendor == 0x303a
             && usb.product == 0x1001
             && usb
                 .serial
                 .as_deref()
                 .and_then(normalize_identity)
                 .as_deref()
-                == Some(&identity)
-        {
-            matches.push(PathBuf::from("/dev").join(&name));
-        }
-    }
-    match matches.as_slice() {
-        [one] => Ok(one.clone()),
+                == Some(identity)
+    });
+    match (matches.next(), matches.next()) {
+        (Some((port, _)), None) => Ok(port),
         _ => Err("expected exactly one C606 matching the private backup manifest"),
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UsbIds {
     pub vendor: u16,
     pub product: u16,
     pub serial: Option<String>,
 }
 
+pub fn usb_ids(port: &str) -> Option<UsbIds> {
+    let wanted = opened(Path::new(port))?;
+    usb_ports()
+        .ok()?
+        .into_iter()
+        .find_map(|(path, ids)| (opened(&path).as_ref() == Some(&wanted)).then_some(ids))
+}
+
+/// The device node a path opens. macOS names each port twice: the callout
+/// `/dev/cu.*`, which opens without waiting for carrier, and `/dev/tty.*`.
+fn opened(port: &Path) -> Option<PathBuf> {
+    let path = port.canonicalize().ok()?;
+    Some(callout(&path).unwrap_or(path))
+}
+
+fn callout(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?.strip_prefix("tty.")?;
+    Some(path.with_file_name(format!("cu.{name}")))
+}
+
+/// Every USB serial port this host lists: the path to open and its USB ids.
+#[cfg(target_os = "linux")]
+fn usb_ports() -> std::result::Result<Vec<(PathBuf, UsbIds)>, &'static str> {
+    let entries =
+        std::fs::read_dir("/sys/class/tty").map_err(|_| "tty sysfs metadata is unavailable")?;
+    Ok(entries
+        .flatten()
+        .filter_map(|entry| {
+            let usb = usb_device(&entry.path().canonicalize().ok()?)?;
+            Some((Path::new("/dev").join(entry.file_name()), usb))
+        })
+        .collect())
+}
+
+#[cfg(target_os = "linux")]
 fn usb_device(tty: &Path) -> Option<UsbIds> {
     let read = |dir: &Path, name: &str| std::fs::read_to_string(dir.join(name)).ok();
     tty.ancestors().find_map(|dir| {
@@ -205,13 +227,30 @@ fn usb_device(tty: &Path) -> Option<UsbIds> {
     })
 }
 
-pub fn usb_ids(port: &str) -> Option<UsbIds> {
-    let name = Path::new(port).canonicalize().ok()?;
-    let node = Path::new("/sys/class/tty").join(name.file_name()?);
-    usb_device(&node.canonicalize().ok()?)
+/// IOKit lists each port as `/dev/cu.*` and `/dev/tty.*`; keep the callout.
+#[cfg(not(target_os = "linux"))]
+fn usb_ports() -> std::result::Result<Vec<(PathBuf, UsbIds)>, &'static str> {
+    let ports =
+        serialport::available_ports().map_err(|_| "the host's serial port list is unavailable")?;
+    Ok(ports
+        .into_iter()
+        .filter_map(|port| match port.port_type {
+            serialport::SerialPortType::UsbPort(usb) if port.port_name.starts_with("/dev/cu.") => {
+                Some((
+                    PathBuf::from(port.port_name),
+                    UsbIds {
+                        vendor: usb.vid,
+                        product: usb.pid,
+                        serial: usb.serial_number,
+                    },
+                ))
+            }
+            _ => None,
+        })
+        .collect())
 }
 
-/// A Linux tty opened raw at 115200 without modem-control changes, reset or
+/// A tty opened raw at 115200 without modem-control changes, reset or
 /// input flushing: opening it never resets the device.
 pub struct Tty {
     fd: OwnedFd,
@@ -345,4 +384,60 @@ pub fn capture(port: &Port, seconds: Duration, mut out: impl FnMut(&[u8])) -> io
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn esp(serial: &str) -> UsbIds {
+        UsbIds {
+            vendor: 0x303a,
+            product: 0x1001,
+            serial: Some(serial.into()),
+        }
+    }
+
+    #[test]
+    fn discovery_takes_the_one_port_with_the_backed_up_identity() {
+        let ports = vec![
+            (
+                PathBuf::from("/dev/cu.usbmodem1101"),
+                esp("AA:BB:CC:DD:EE:01"),
+            ),
+            (
+                PathBuf::from("/dev/cu.usbmodem2101"),
+                esp("AA:BB:CC:DD:EE:02"),
+            ),
+        ];
+        assert_eq!(
+            the_c606(ports, "aabbccddee02"),
+            Ok(PathBuf::from("/dev/cu.usbmodem2101"))
+        );
+    }
+
+    #[test]
+    fn discovery_refuses_no_match_a_stranger_and_two_matches() {
+        let other = UsbIds {
+            vendor: 0x10c4,
+            product: 0x1001,
+            ..esp("AA:BB:CC:DD:EE:01")
+        };
+        assert!(the_c606(vec![], "aabbccddee01").is_err());
+        assert!(the_c606(vec![(PathBuf::from("/dev/cu.a"), other)], "aabbccddee01").is_err());
+        let twice = vec![
+            (PathBuf::from("/dev/cu.a"), esp("AA:BB:CC:DD:EE:01")),
+            (PathBuf::from("/dev/cu.b"), esp("aa-bb-cc-dd-ee-01")),
+        ];
+        assert!(the_c606(twice, "aabbccddee01").is_err());
+    }
+
+    #[test]
+    fn a_dial_in_name_opens_as_its_callout() {
+        assert_eq!(
+            callout(Path::new("/dev/tty.usbmodem1101")),
+            Some(PathBuf::from("/dev/cu.usbmodem1101"))
+        );
+        assert_eq!(callout(Path::new("/dev/ttyACM0")), None);
+    }
 }
