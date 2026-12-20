@@ -226,3 +226,18 @@ impl Data for Gliding<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::workout::{Page, View};
+
+    #[test]
+    fn battery_and_radar_metrics_read_the_live_view_values() {
+        let mut view = View::new(Page::Ride, 0, None);
+        view.sample.battery_percent = Some(64);
+        view.radar_range_m = Some(42);
+        assert_eq!(view.metric(Metric::Battery), Some(64));
+        assert_eq!(view.metric(Metric::Radar), Some(42));
+    }
+}
