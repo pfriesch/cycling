@@ -84,6 +84,12 @@ pub fn take_battery() -> Option<BatteryLevel> {
     critical_section::with(|cs| BATTERY.borrow_ref_mut(cs).take())
 }
 
+/// The newest notification message written by the phone.
+static NOTIFICATION: Mutex<RefCell<Option<Text<32>>>> = Mutex::new(RefCell::new(None));
+pub fn take_notification() -> Option<Text<32>> {
+    critical_section::with(|cs| NOTIFICATION.borrow_ref_mut(cs).take())
+}
+
 const BATTERY_SERVICE: u16 = 0x180f;
 const BATTERY_LEVEL: u16 = 0x2a19;
 /// A battery drains over hours, so a minute-old reading is as good as a
@@ -178,6 +184,15 @@ struct SyncService {
         value = 0
     )]
     ack: u32,
+    /// One phone notification message, UTF-8, written by the companion's
+    /// Accessory Notifications transport.
+    #[characteristic(
+        uuid = "56414e41-0005-4c69-6e6b-c606c606c606",
+        write,
+        permissions(authenticated),
+        value = [0u8; 32]
+    )]
+    notification: [u8; 32],
 }
 
 struct ScanCounter;
@@ -981,9 +996,12 @@ async fn phone_link<'a>(
                 break true;
             }
             Either4::First(GattConnectionEvent::Gatt { event }) => {
-                let ack = match &event {
-                    GattEvent::Write(write) => write.handle() == server.sync.ack.handle,
-                    _ => false,
+                let (ack, notification) = match &event {
+                    GattEvent::Write(write) => (
+                        write.handle() == server.sync.ack.handle,
+                        write.handle() == server.sync.notification.handle,
+                    ),
+                    _ => (false, false),
                 };
                 if let Ok(reply) = event.accept() {
                     reply.send().await;
@@ -991,6 +1009,11 @@ async fn phone_link<'a>(
                 if ack && let Ok(acked) = server.get(&server.sync.ack) {
                     critical_section::with(|cs| *ACKED.borrow_ref_mut(cs) = Some(acked));
                     log::info!(target: "ble", "CYCLING_BLE sync_acked value={}", acked);
+                }
+                if notification && let Ok(bytes) = server.get(&server.sync.notification) {
+                    if let Some(text) = Text::new(&bytes) {
+                        critical_section::with(|cs| *NOTIFICATION.borrow_ref_mut(cs) = Some(text));
+                    }
                 }
             }
             Either4::First(GattConnectionEvent::RequestConnectionParams(request)) => {

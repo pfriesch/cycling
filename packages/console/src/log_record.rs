@@ -2,7 +2,7 @@
 use serde::Serialize;
 
 pub const RECORD_BYTES: usize = 384;
-pub const QUEUE_SLOTS: usize = 7;
+pub const QUEUE_SLOTS: usize = 6;
 
 #[derive(Clone, Copy)]
 pub struct Line {

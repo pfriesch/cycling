@@ -733,6 +733,9 @@ impl device_api::ble_transport::Ble for Notifying {
     fn take_battery(&mut self) -> Option<device_api::ble_transport::BatteryLevel> {
         None
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        None
+    }
     fn availability(&self) -> Availability {
         Availability::Ready
     }

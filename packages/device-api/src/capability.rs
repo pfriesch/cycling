@@ -309,7 +309,7 @@ mod tests {
             table.join("\n"),
             "\
 1 Ant: scanning observe, discoveries observe, request request(refreshes), capabilities observe, scan observe, send_status observe(keyed), take_diagnostic_packet take, channel derived, availability observe, channels observe, take_packet take
-2 Ble: request request(refreshes), control observe, discoveries observe, availability observe, snapshot observe, take_packet take, take_battery take
+2 Ble: request request(refreshes), control observe, discoveries observe, availability observe, snapshot observe, take_packet take, take_battery take, take_notification take
 3 Read: info observe, read media(read) [out], clock request(refreshes), recover request(refreshes)
 4 ReadWrite: owned_info request, owned_read media(read) [out], owned_write media(write) [input], entropy take
 5 Console: outside, a byte pipe for the composition's terminal task; its lines enter the world as commands

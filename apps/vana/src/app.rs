@@ -414,6 +414,10 @@ impl Runtime {
         self.service_calibration(ant, now);
         self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
+        while let Some(notification) = ble.take_notification() {
+            self.navigation
+                .toast(notification.text(), vana_draw::chrome::Tone::Info, now);
+        }
         let sample = self.sample(now, ant, &observations);
         self.auto_control(now);
         let power_status = observations

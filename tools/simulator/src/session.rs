@@ -256,6 +256,9 @@ impl Ble for BleFixture {
     fn take_battery(&mut self) -> Option<device_api::ble_transport::BatteryLevel> {
         self.battery.take()
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        None
+    }
 }
 struct UnrecordedConsolePower(device_api::power::Status);
 impl PowerControl for UnrecordedConsolePower {

@@ -134,4 +134,8 @@ pub trait Ble {
     /// Battery Service, or a transport that does not read it, yields none.
     #[take]
     fn take_battery(&mut self) -> Option<crate::ble_transport::BatteryLevel>;
+    /// The newest phone notification message since the last call, when the
+    /// transport supports accessory notifications.
+    #[take]
+    fn take_notification(&mut self) -> Option<crate::connectivity::Text<32>>;
 }
