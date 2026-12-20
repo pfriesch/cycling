@@ -722,6 +722,11 @@ impl<'a> View<'a> {
         self.extra = Extra::Home(home);
     }
 
+    /// Set the status bar clock from the rider's time format.
+    pub fn set_clock(&mut self, local: Option<Local>, clock24: bool) {
+        self.time = super::home::time(local, clock24);
+    }
+
     /// What a page finds in its body or extra: the value, or for a wrong
     /// variant a blank, after a debug assertion. Release paints the blank.
     fn shown<T>(&self, found: Option<T>, what: &str, blank: T) -> T {

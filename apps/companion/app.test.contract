@@ -281,3 +281,63 @@ test "Today names tonight's workout, already on VANA; why and fuel one tap away"
   tap "open-fuel"
   clock settle
   expect tree has "meal-lunch"
+
+test "analysis shows empty stats and opens calendar and glossary"
+  tap "tab-analysis"
+  clock data
+  expect state nav.tab == "analysis"
+  expect tree has "stats-card"
+  expect tree has "pmc"
+  expect tree has "stats-rides"
+  tap "open-calendar"
+  clock data
+  expect tree has "calendar-grid"
+  expect tree has "history-empty"
+  back
+  tap "open-glossary"
+  expect tree has "glossary-list"
+
+test "device pages open without a bike computer"
+  tap "tab-device"
+  clock data
+  tap "open-profile"
+  expect tree has "profile-list"
+  expect tree has "row-ftp"
+  back
+  tap "open-bikes"
+  expect tree has "bikes-list"
+  expect tree has "save-bike"
+  back
+  tap "open-courses"
+  expect tree has "courses-list"
+  expect tree has "choose-gpx"
+  back
+  tap "open-storage"
+  expect tree has "storage-list"
+
+test "settings and sensors screens open without a bike computer"
+  tap "tab-device"
+  clock data
+  tap "open-settings"
+  expect tree has "settings-title"
+  back
+  tap "open-sensors"
+  expect tree has "sensors-title"
+
+test "ride modes can be added and removed"
+  tap "tab-device"
+  clock data
+  tap "open-modes"
+  expect tree has "modes-list"
+  expect tree has "modes-empty"
+  type "mode-name" "Gravel"
+  tap "mode-color-orange"
+  tap "mode-icon-trail"
+  tap "save-mode"
+  clock data
+  expect tree has "mode-0-name"
+  expect tree has "mode-0-active"
+  expect state profile.activeMode == "mode-1"
+  tap "mode-0-remove"
+  clock data
+  expect tree has "modes-empty"

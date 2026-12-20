@@ -453,6 +453,7 @@ pub(super) fn refresh_map(
     radar: bool,
     ground: Ground,
     light: bool,
+    north_up: bool,
     clock: Option<fn() -> u64>,
 ) {
     let Some(state) = track.as_deref_mut() else {
@@ -474,6 +475,7 @@ pub(super) fn refresh_map(
         reach: state.zoom.reach(),
         radar,
         light,
+        north_up,
     };
     let started = clock.map(|clock| clock());
     if state.map.update(&drawn, ground) {
@@ -506,6 +508,20 @@ pub(super) fn sign_of(track: &Option<&'static mut RideTrack>, now: u64) -> Sign 
     track
         .as_deref()
         .map_or(Sign::None, |state| state.follower.shown(now).sign)
+}
+
+/// A minimal cue style keeps the map badge but drops the banners and chips
+/// on the other ride pages.
+pub(super) fn sign_for_style(
+    sign: Sign,
+    minimal: bool,
+    page: crate::screens::ride::RidePage,
+) -> Sign {
+    if minimal && page != crate::screens::ride::RidePage::Map {
+        Sign::None
+    } else {
+        sign
+    }
 }
 
 pub(super) fn course_placed(track: &Option<&'static mut RideTrack>) -> bool {
@@ -545,5 +561,21 @@ impl RideTrack {
             });
         }
         assert!(self.follower.following());
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::ride::RidePage;
+
+    #[test]
+    fn a_minimal_cue_style_keeps_only_the_map_badge() {
+        let sign = Sign::TurnAround;
+        assert_eq!(sign_for_style(sign, false, RidePage::Main), sign);
+        assert_eq!(sign_for_style(sign, true, RidePage::Main), Sign::None);
+        assert_eq!(sign_for_style(sign, true, RidePage::Climb), Sign::None);
+        assert_eq!(sign_for_style(sign, true, RidePage::Map), sign);
     }
 }

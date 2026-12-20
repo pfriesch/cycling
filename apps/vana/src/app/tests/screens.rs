@@ -54,6 +54,7 @@ impl Device {
             &mut self.radio,
             &mut self.journal,
             &mut MustNotWrite,
+            &mut super::Radio::new(),
             self.now,
         );
         self.runtime.serve_screens(&mut self.flash);

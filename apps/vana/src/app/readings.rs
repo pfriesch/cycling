@@ -12,6 +12,7 @@ use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
 use vana_domain::ride::log::{Gears, Sample, Status};
+use vana_domain::sensors::shifting::Counts;
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
@@ -693,9 +694,17 @@ impl Runtime {
             gradient_tenths: readings.gradient.tenths(),
             altitude: None,
             lap: None,
-            gears: readings
-                .shifting(now)
-                .map_or(Gears::NONE, |shifting| shifting.gears()),
+            gears: readings.shifting(now).map_or(Gears::NONE, |shifting| {
+                let mut gears = shifting.gears();
+                if gears.counts.is_none() {
+                    let app = self.preferences.app;
+                    gears.counts = Some(Counts {
+                        front: app.chainrings,
+                        rear: app.sprockets,
+                    });
+                }
+                gears
+            }),
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;

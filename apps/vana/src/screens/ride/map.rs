@@ -137,6 +137,8 @@ pub struct Track<'a> {
     /// The light look is in force: the roads' colours are mapped once, as
     /// the frame is filled.
     pub light: bool,
+    /// North is up rather than the rider's heading.
+    pub north_up: bool,
 }
 
 /// What a frame was filled from: refill it only when this changes, about
@@ -158,6 +160,7 @@ pub struct Key {
     reach: Reach,
     radar: bool,
     light: bool,
+    north_up: bool,
     roads: u32,
 }
 
@@ -182,6 +185,7 @@ impl Track<'_> {
             reach: self.reach,
             radar: self.radar,
             light: self.light,
+            north_up: self.north_up,
             roads: 0,
         }
     }
@@ -686,7 +690,11 @@ fn fill(frame: &mut Frame, track: &Track, ground: Ground) {
         frame.band_offsets = [[0; BAND_COUNT + 1]; 2];
         return;
     };
-    let heading = track.heading.unwrap_or(frame.last_pose.heading);
+    let heading = if track.north_up {
+        0
+    } else {
+        track.heading.unwrap_or(frame.last_pose.heading)
+    };
     let pose = Pose::new(track.reach, &ground, heading);
     draw(frame, track, &ground, centre, pose);
 }

@@ -59,5 +59,16 @@
     "module": {
       "package": "vana-logic"
     }
-  }
+  },
+  "file_handlers": [
+    {
+      "action": "/device/courses",
+      "name": "GPX Route",
+      "accept": {
+        "application/x-gpx": [
+          ".gpx"
+        ]
+      }
+    }
+  ]
 }

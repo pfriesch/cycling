@@ -217,6 +217,7 @@ impl Phone<'_> {
             &mut self.radio,
             self.journal,
             &mut MustNotWrite,
+            &mut super::Radio::new(),
             self.now,
         );
     }
@@ -245,6 +246,37 @@ impl Phone<'_> {
 
     pub(super) fn token(&self) -> String {
         String::from(self.runtime.phone_status().unwrap().token.text())
+    }
+
+    /// Like `get`, with a radio the test can inspect after the request.
+    pub(super) fn get_with_ant(
+        &mut self,
+        ant: &mut super::Radio,
+        method: Method,
+        path: &str,
+        query: &str,
+        session: &str,
+    ) -> (String, Vec<u8>) {
+        self.transport.ask(method, path, query, session);
+        let mut response = Vec::new();
+        for _ in 0..2000 {
+            self.now += 20;
+            self.runtime.serve_phone(
+                &mut self.transport,
+                &mut self.radio,
+                self.journal,
+                &mut MustNotWrite,
+                ant,
+                self.now,
+            );
+            response.append(&mut self.transport.pending);
+            if self.transport.finished {
+                let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                let body = response.split_off(split);
+                return (String::from_utf8(response).unwrap(), body);
+            }
+        }
+        panic!("{path} never finished");
     }
 }
 
@@ -491,6 +523,7 @@ fn a_session_does_not_open_during_a_ride() {
         &mut access_point,
         &mut journal,
         &mut MustNotWrite,
+        &mut super::Radio::new(),
         4000,
     );
     assert!(runtime.phone_status().is_none());
@@ -538,6 +571,7 @@ impl Upload {
             &mut self.radio,
             &mut self.journal,
             &mut self.files,
+            &mut self.sensors,
             self.now,
         );
     }
@@ -1539,4 +1573,157 @@ fn the_phone_page_scripts_pass_their_tests() {
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr)
     );
+}
+
+
+#[test]
+fn the_phone_reads_and_changes_the_settings() {
+    let mut journal = Journal::erased();
+    let mut radio = super::Radio::new();
+    let mut runtime = ready_runtime(&mut journal, &mut radio);
+    attach(&mut runtime);
+    runtime.open_phone(PhoneMode::Home);
+    let mut phone = Phone {
+        runtime: &mut runtime,
+        journal: &mut journal,
+        transport: Transport::default(),
+        radio: Radio2::default(),
+        now: 1_000,
+    };
+    phone.step();
+    let token = phone.token();
+    let (head, body) = phone.get(Method::Get, "/api/settings", "", &token);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let body = String::from_utf8(body).unwrap();
+    assert!(body.contains(r#""units":"metric""#), "{body}");
+    assert!(body.contains(r#""navigation":"heading""#), "{body}");
+    assert!(body.contains(r#""water":"colored""#), "{body}");
+    for query in [
+        "units=imperial&clock=24&temperature=f&navigation=north&cue_style=minimal&water=plain",
+        "language=en&theme=day&display=saver&wheel_mm=2105&wheel_mode=manual",
+        "chainrings=3&sprockets=11",
+    ] {
+        let (head, _) = phone.get(Method::Put, "/api/settings", query, &token);
+        assert!(head.starts_with("HTTP/1.1 200"), "{query}: {head}");
+    }
+    let (head, body) = phone.get(Method::Get, "/api/settings", "", &token);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let body = String::from_utf8(body).unwrap();
+    for expected in [
+        r#""units":"imperial""#,
+        r#""clock":"24""#,
+        r#""temperature":"f""#,
+        r#""navigation":"north""#,
+        r#""cue_style":"minimal""#,
+        r#""water":"plain""#,
+        r#""theme":"day""#,
+        r#""display":"saver""#,
+        r#""wheel_mm":2105"#,
+        r#""wheel_mode":"manual""#,
+        r#""language":"en""#,
+        r#""chainrings":3"#,
+        r#""sprockets":11"#,
+    ] {
+        assert!(body.contains(expected), "{expected} in {body}");
+    }
+    assert_eq!(
+        phone.runtime.app_settings().units,
+        crate::app::preferences::Units::Imperial
+    );
+    assert_eq!(
+        phone.runtime.app_settings().orientation,
+        crate::app::preferences::Orientation::NorthUp
+    );
+    assert!(phone.runtime.light());
+    assert_eq!(phone.runtime.app_settings().chainrings, 3);
+    assert_eq!(phone.runtime.app_settings().sprockets, 11);
+    let (head, _) = phone.get(Method::Put, "/api/settings", "units=parsecs", &token);
+    assert!(head.starts_with("HTTP/1.1 400"), "{head}");
+    assert_eq!(
+        phone.runtime.app_settings().units,
+        crate::app::preferences::Units::Imperial,
+        "a refused request changes nothing"
+    );
+}
+
+
+#[test]
+fn the_phone_manages_the_saved_sensors() {
+    let mut journal = Journal::erased();
+    let mut ant = super::Radio::new();
+    let mut runtime = ready_runtime(&mut journal, &mut ant);
+    attach(&mut runtime);
+    runtime.open_phone(PhoneMode::Home);
+    let mut phone = Phone {
+        runtime: &mut runtime,
+        journal: &mut journal,
+        transport: Transport::default(),
+        radio: Radio2::default(),
+        now: 1_000,
+    };
+    phone.step();
+    let token = phone.token();
+    let (head, body) = phone.get_with_ant(&mut ant, Method::Get, "/api/sensors", "", &token);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let body = String::from_utf8(body).unwrap();
+    assert!(body.contains(r#""sensors":[]"#), "{body}");
+    assert!(body.contains(r#""calibration":{"state":"idle""#), "{body}");
+    let (head, _) = phone.get_with_ant(
+        &mut ant,
+        Method::Post,
+        "/api/sensors/connect",
+        "type=120&number=4242&transmission=1",
+        &token,
+    );
+    assert!(head.starts_with("HTTP/1.1 204"), "{head}");
+    let (head, body) = phone.get_with_ant(&mut ant, Method::Get, "/api/sensors", "", &token);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let body = String::from_utf8(body).unwrap();
+    assert!(body.contains(r#""type":120"#), "{body}");
+    assert!(body.contains(r#""number":4242"#), "{body}");
+    assert!(body.contains(r#""name":"Heart rate""#), "{body}");
+    assert!(body.contains(r#""active":true"#), "{body}");
+    assert!(body.contains(r#""battery":null"#), "{body}");
+    let (head, _) = phone.get_with_ant(
+        &mut ant,
+        Method::Post,
+        "/api/sensors/calibrate",
+        "",
+        &token,
+    );
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+    let (head, _) = phone.get_with_ant(
+        &mut ant,
+        Method::Post,
+        "/api/sensors/forget",
+        "type=120&number=4242&transmission=1",
+        &token,
+    );
+    assert!(head.starts_with("HTTP/1.1 204"), "{head}");
+    let (_, body) = phone.get_with_ant(&mut ant, Method::Get, "/api/sensors", "", &token);
+    assert!(String::from_utf8(body).unwrap().contains(r#""sensors":[]"#));
+}
+
+#[test]
+fn the_phone_asks_for_confirmation_before_a_factory_reset() {
+    let mut journal = Journal::erased();
+    let mut radio = super::Radio::new();
+    let mut runtime = ready_runtime(&mut journal, &mut radio);
+    attach(&mut runtime);
+    runtime.open_phone(PhoneMode::Home);
+    let mut phone = Phone {
+        runtime: &mut runtime,
+        journal: &mut journal,
+        transport: Transport::default(),
+        radio: Radio2::default(),
+        now: 1_000,
+    };
+    phone.step();
+    let token = phone.token();
+    let (head, body) = phone.get(Method::Post, "/api/factoryreset", "", &token);
+    assert!(head.starts_with("HTTP/1.1 400"), "{head}");
+    assert_eq!(String::from_utf8(body).unwrap(), r#"{"error":"confirm"}"#);
+    let (head, body) = phone.get(Method::Post, "/api/factoryreset", "confirm=1", &token);
+    assert!(head.starts_with("HTTP/1.1 202"), "{head}");
+    assert_eq!(String::from_utf8(body).unwrap(), r#"{"reset":"accepted"}"#);
 }

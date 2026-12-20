@@ -182,6 +182,7 @@ fn home(view: &mut View<'static>) {
     view.page = Page::Home;
     view.set_home(Home {
         local: Some(MORNING),
+        clock24: false,
         sensors: heapless::Vec::new(),
         today: None,
         strip: Strip::default(),

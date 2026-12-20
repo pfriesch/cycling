@@ -122,6 +122,8 @@ impl Runtime {
             return;
         };
         let light = self.light();
+        let north_up =
+            self.app_settings().orientation == crate::app::preferences::Orientation::NorthUp;
         super::course::refresh_map(
             &mut self.track,
             now,
@@ -129,6 +131,7 @@ impl Runtime {
             radar,
             map::ground(&self.device.scaled, shown),
             light,
+            north_up,
             self.micros_clock,
         );
     }

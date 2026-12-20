@@ -438,3 +438,340 @@ fn requests_leave_in_the_order_they_were_made() {
         assert_eq!(request.http, exact_runner::HttpScheduling::Ordered, "{source}");
     }
 }
+
+#[test]
+fn status_reads_the_bike_computers_identity_battery_and_storage() {
+    let raw = ok(
+        r#"{"device":"VANA C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#,
+    );
+    let Ok(Answer::Now(v)) = ask("status", &[], &raw) else {
+        panic!()
+    };
+    let want = crate::shapes::Status {
+        device: "VANA C606".into(),
+        firmware: "0.1.0".into(),
+        serial: "Not reported".into(),
+        battery: 86.0,
+        battery_text: "86%".into(),
+        ftp: 250.0,
+        lthr: 160.0,
+        mode: "bluetooth".into(),
+        volatile: true,
+        indexing: false,
+        clear: String::new(),
+        media: vec![crate::shapes::Disk {
+            name: "internal".into(),
+            state: "ok".into(),
+            used: 3.0,
+            capacity: 64.0,
+            free: "1:00:00".into(),
+        }],
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn course_shows_the_loaded_route() {
+    let raw = ok(
+        r#"{"store":"kept","loaded":true,"name":"Morning loop","points":128,"distance_m":48312}"#,
+    );
+    let Ok(Answer::Now(v)) = ask("course", &[], &raw) else {
+        panic!()
+    };
+    let want = crate::shapes::Course {
+        loaded: true,
+        name: "Morning loop".into(),
+        distance: "48.3 km".into(),
+        points: 128.0,
+        store: "kept".into(),
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn the_profile_loads_empty_and_saves_a_rider() {
+    let mut bench = Bench::kept(None);
+    let Ok(Answer::Now(v)) = bench.run("profile", &[], &[]) else {
+        panic!()
+    };
+    assert_eq!(
+        v,
+        crate::shapes::Profile {
+            rider: Default::default(),
+            bikes: Vec::new(),
+            modes: Vec::new(),
+            active_mode: String::new(),
+        }
+        .to_value()
+    );
+    let args = [
+        Value::str("male"),
+        Value::str("1990-05-10"),
+        Value::str("180"),
+        Value::str("70"),
+        Value::str("190"),
+        Value::str("250"),
+        Value::str("160"),
+    ];
+    let Ok(Answer::Now(v)) = bench.run("saveRider", &args, &[]) else {
+        panic!()
+    };
+    let saved = bench.saved.clone().unwrap();
+    assert_eq!(saved["op"], "fs.atomicWriteFile");
+    assert_eq!(
+        bench.saved.unwrap()["args"]["path"],
+        "app:/data/profile.json"
+    );
+    let want = crate::shapes::Profile {
+        rider: crate::shapes::Rider {
+            sex: "male".into(),
+            birth: "1990-05-10".into(),
+            height: 180.0,
+            weight: 70.0,
+            max_hr: 190.0,
+            ftp: 250.0,
+            lthr: 160.0,
+        },
+        bikes: Vec::new(),
+        modes: Vec::new(),
+        active_mode: String::new(),
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn history_and_analysis_read_the_fit_files_on_the_phone() {
+    use super::sync::{Manifest, RideEntry};
+    let mut bench = Bench::kept(None);
+    let mut manifest = Manifest::default();
+    manifest.rides.insert(
+        "ride2-1795500000".into(),
+        RideEntry::Kept {
+            id: "f1-2".into(),
+            confirm: None,
+            uploaded: false,
+            retry: None,
+        },
+    );
+    bench.vana.record = super::Record::Read(manifest);
+    bench.vana.profile_loaded = true;
+    bench.vana.profile = Some(super::profile::Stored::default());
+    bench.vana.utc_offset_min = 60;
+    let fit = crate::fit::Fit {
+        t: (0..60).map(|i| i as f64).collect(),
+        power: vec![200.0; 60],
+        heart: vec![150.0; 60],
+        dist: (0..60).map(|i| i as f64 / 10.0).collect(),
+        start: Some(1_795_500_000),
+        session_timer_s: Some(60.0),
+        session_distance_km: Some(6.0),
+        ..Default::default()
+    };
+    let rider = crate::fit::Rider::default();
+    let one =
+        crate::analytics::history_ride("f1-2".into(), "ride2-1795500000".into(), &fit, rider, 60);
+    bench.vana.fits.insert("ride2-1795500000".into(), Ok(fit));
+    let Ok(Answer::Now(v)) = bench.run("history", &[], &[]) else {
+        panic!()
+    };
+    assert_eq!(v, crate::analytics::history(vec![one.clone()]).to_value());
+    let Ok(Answer::Now(detail)) = bench.run("analysis", &[Value::str("f1-2")], &[]) else {
+        panic!()
+    };
+    let fit_again = crate::fit::Fit::default();
+    let _ = fit_again;
+    assert!(matches!(detail, Value::Record(_)));
+    let Ok(Answer::Now(stats)) = bench.run(
+        "stats",
+        &[Value::str("all"), Value::Number(1_795_500_720_000.0)],
+        &[],
+    ) else {
+        panic!()
+    };
+    assert_eq!(
+        stats,
+        crate::analytics::stats("all", &[one], 1_795_500_720_000.0, 60).to_value()
+    );
+}
+
+#[test]
+fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("doc:/1/route.gpx")];
+    let gpx = "<gpx><trk><trkseg><trkpt lat=\"48.1\" lon=\"11.5\"/></trkseg></trk></gpx>";
+    let Ok(Answer::Later(read)) = bench.vana.answer(&mut bench.store, "loadCourse", &args) else {
+        panic!()
+    };
+    let payload: Json =
+        serde_json::from_slice(read.storage.as_ref().expect("a storage read")).unwrap();
+    assert_eq!(payload["op"], "fs.readFile");
+    assert_eq!(payload["args"]["path"], "doc:/1/route.gpx");
+    let stored = Outcome::Storage(
+        json!({ "base64": B64.encode(gpx) })
+            .to_string()
+            .into_bytes(),
+    );
+    let Ok(Answer::Later(exchange)) =
+        bench
+            .vana
+            .parse(&mut bench.store, "loadCourse", &args, stored)
+    else {
+        panic!()
+    };
+    let native: Json = serde_json::from_slice(&exchange.body).unwrap();
+    assert_eq!(native["op"], "exchange");
+    let reply = bench.swift(
+        &native,
+        &ok(r#"{"store":"kept","loaded":true,"name":"Route","points":2,"distance_m":100}"#),
+    );
+    let answer = bench
+        .vana
+        .parse(&mut bench.store, "loadCourse", &args, reply);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(
+            Done {
+                ok: true,
+                text: "Route loaded".into()
+            }
+            .to_value()
+        ))
+    );
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/course");
+    assert_eq!(bench.heard[0]["body"], gpx);
+}
+
+#[test]
+fn the_screen_editor_reads_the_main_page_and_replaces_a_field() {
+    let screens = ok(r#"{"version":1,"revision":0,"reset":false,"screens":[{"name":"ride/main","key":0,"override":false,"nodes":"0000000004010000"}]}"#);
+    let catalogue = ok(r#"{"version":1,"panel":[240,320],"kinds":{"row":0,"col":1,"stack":2,"leaf":4,"hero":128},"tiles":[{"tile":"field","id":0,"arg":1,"label":"CAD RPM","forms":[[1,1]]},{"tile":"field","id":0,"arg":2,"label":"PWR 3S W","forms":[[1,1]]}]}"#);
+    let replies = [screens.as_str(), catalogue.as_str()];
+    let Ok(Answer::Now(v)) = Bench::connected().run("screen", &[], &replies) else { panic!() };
+    let want = crate::shapes::Screen {
+        revision: 0.0,
+        changed: false,
+        nodes: "0000000004010000".into(),
+        row_kind: 0.0,
+        col_kind: 1.0,
+        stack_kind: 2.0,
+        leaf_kind: 4.0,
+        hero: 128.0,
+        leaves: vec![crate::shapes::ScreenLeaf {
+            index: 1.0,
+            label: "CAD RPM".into(),
+            tile: "field".into(),
+            id: 0.0,
+            arg: 1.0,
+            can_up: false,
+            can_down: false,
+        }],
+        tiles: vec![
+            crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 1.0, label: "CAD RPM".into() },
+            crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 2.0, label: "PWR 3S W".into() },
+        ],
+    };
+    assert_eq!(v, want.to_value());
+    let args = [
+        Value::Number(0.0),
+        Value::str("0000000004010000"),
+        Value::Number(4.0),
+        Value::Number(128.0),
+        Value::Number(1.0),
+        Value::Number(0.0),
+        Value::Number(2.0),
+    ];
+    let Ok(Answer::Now(saved)) = ask("saveScreen", &args, &ok(r#"{"revision":1}"#)) else { panic!() };
+    assert_eq!(saved, Done { ok: true, text: "Field updated".into() }.to_value());
+}
+
+#[test]
+fn settings_read_and_a_setting_is_saved_as_a_query() {
+    let raw = ok(r#"{"settings":{"language":"en","units":"metric","clock":"12","temperature":"c","navigation":"heading","cue_style":"full","water":"colored","theme":"night","display":"normal","wheel_mm":2155,"wheel_mode":"auto","chainrings":2,"sprockets":12}}"#);
+    let Ok(Answer::Now(v)) = ask("appSettings", &[], &raw) else { panic!() };
+    let want = crate::shapes::Settings {
+        language: "en".into(),
+        units: "metric".into(),
+        clock: "12".into(),
+        temperature: "c".into(),
+        navigation: "heading".into(),
+        cue_style: "full".into(),
+        water: "colored".into(),
+        theme: "night".into(),
+        display: "normal".into(),
+        wheel_mm: 2155.0,
+        wheel_mode: "auto".into(),
+        chainrings: 2.0,
+        sprockets: 12.0,
+    };
+    assert_eq!(v, want.to_value());
+    let mut bench = Bench::connected();
+    let args = [Value::str("units"), Value::str("imperial")];
+    let reply = ok(r#"{"settings":{}}"#);
+    let answer = bench.run("saveSetting", &args, &[&reply]);
+    assert_eq!(answer, Ok(Answer::Now(crate::shapes::Outcome { ok: true, text: "Setting saved".into() }.to_value())));
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/settings?units=imperial");
+}
+
+#[test]
+fn sensors_read_saved_children_and_nearby_results() {
+    let raw = ok(r#"{"searching":false,"calibration":{"state":"idle","offset":null,"failure":null},"sensors":[{"type":120,"number":4242,"transmission":1,"name":"Heart rate","active":true,"connection":"Live","battery":"GOOD","battery_mv":2900,"manufacturer":1,"model":2,"reading":72}]}"#);
+    let Ok(Answer::Now(v)) = ask("sensors", &[], &raw) else { panic!() };
+    let want = crate::shapes::Sensors {
+        searching: false,
+        calibration: "idle".into(),
+        calibration_offset: 0.0,
+        calibration_failure: String::new(),
+        sensors: vec![crate::shapes::Sensor {
+            kind: 120.0,
+            number: 4242.0,
+            transmission: 1.0,
+            name: "Heart rate".into(),
+            active: true,
+            connection: "Live".into(),
+            battery: "GOOD".into(),
+            battery_mv: 2900.0,
+            manufacturer: 1.0,
+            model: 2.0,
+            reading: 72.0,
+        }],
+    };
+    assert_eq!(v, want.to_value());
+    let nearby = ok(r#"{"searching":true,"sensors":[{"type":11,"number":1234,"transmission":1,"name":"Power meter","rssi":-50,"saved":false}]}"#);
+    let Ok(Answer::Now(v)) = ask("nearby", &[], &nearby) else { panic!() };
+    let want = crate::shapes::Nearby {
+        searching: true,
+        sensors: vec![crate::shapes::NearbySensor {
+            kind: 11.0,
+            number: 1234.0,
+            transmission: 1.0,
+            name: "Power meter".into(),
+            rssi: -50.0,
+            saved: false,
+        }],
+    };
+    assert_eq!(v, want.to_value());
+    let mut bench = Bench::connected();
+    let args = [Value::Number(11.0), Value::Number(1234.0), Value::Number(1.0)];
+    let answer = bench.run("connectSensor", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))));
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/sensors/connect?type=11&number=1234&transmission=1");
+}
+
+#[test]
+fn factory_reset_asks_for_confirmation_and_reports_refusals() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("factoryReset", &[], &[&ok(r#"{"reset":"accepted"}"#)]);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(crate::shapes::Outcome { ok: true, text: "Factory reset started".into() }.to_value()))
+    );
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/factoryreset?confirm=1");
+    let mut bench = Bench::connected();
+    let refused = Bench::connected().run("factoryReset", &[], &["HTTP/1.1 409 Conflict\r\n\r\n{\"error\":\"unsynced\"}"]);
+    assert!(refused.is_err(), "{refused:?}");
+    let _ = &mut bench;
+}

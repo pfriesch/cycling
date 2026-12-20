@@ -3,12 +3,21 @@ use base64::Engine;
 use exact_runner::{Answer, DataError, DataSource, HttpScheduling, Outcome, Request, Store, Value};
 use serde_json::{json, Value as Json};
 
+mod analytics;
+mod course;
 mod device;
 mod diag;
+mod extra;
+mod fit;
 mod link;
 mod pairing;
 mod pass;
+mod profile;
+mod screens;
+mod sensor;
+mod settings;
 mod state;
+mod status;
 mod sync;
 mod wifi;
 
@@ -40,6 +49,19 @@ pub struct Vana {
     /// The phone's clock as the Swift module last read it.
     now_ms: f64,
     log: diag::Log,
+    /// The rider and bike profile kept on this iPhone.
+    profile: Option<profile::Stored>,
+    profile_loaded: bool,
+    /// Profile changes waiting for their storage write.
+    pending_profiles: HashMap<String, profile::Stored>,
+    /// Parsed FIT files, by the name the phone keeps the ride under.
+    fits: HashMap<String, Result<fit::Fit, String>>,
+    /// History and analysis reads, one per source.
+    analysis_jobs: HashMap<String, extra::AnalysisJob>,
+    /// A GPX course being read and uploaded.
+    course_job: Option<extra::CourseJob>,
+    /// The screens read while the catalogue is fetched for the editor.
+    screen_head: Option<screens::Head>,
     /// The Swift module has answered this data module. Until it has, each
     /// request says `fresh`: the module outlives a data module (a dev
     /// client's Open Project, an update of the data module), and its events
@@ -292,7 +314,7 @@ impl DataSource for Vana {
     }
 
     fn grants(&self) -> &str {
-        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
+        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nfs.read doc:/\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
     }
 }
 
@@ -423,6 +445,28 @@ impl Vana {
                 Ok(first)
             }
             "fit" => self.send("GET", &format!("/api/activities/{}.fit", arg(args, 0)), "", 0, FIT_TIMEOUT_MS),
+            "status" => self.get("/api/status"),
+            "course" => self.get("/api/course"),
+            "profile" => self.profile_answer(),
+            "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
+            "loadCourse" => self.load_course(args),
+            "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
+            "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
+            "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
+            "screen" => self.screen_answer(),
+            "saveScreen" => self.save_screen(args),
+            "editScreen" => self.edit_screen(args),
+            "resetScreen" => self.reset_screen(args),
+            "appSettings" => self.get("/api/settings"),
+            "sensors" => self.get("/api/sensors"),
+            "nearby" => self.get("/api/sensors/nearby"),
+            "saveSetting" => self.save_setting(args),
+            "searchSensors" => self.sensor_request("POST", "/api/sensors/search"),
+            "stopSensors" => self.sensor_request("DELETE", "/api/sensors/search"),
+            "connectSensor" => self.sensor_peer("connect", args),
+            "forgetSensor" => self.sensor_peer("forget", args),
+            "calibrateMeter" => self.sensor_request("POST", "/api/sensors/calibrate"),
+            "factoryReset" => self.factory_reset(),
             _ => Err(DataError::UnknownSource(source.into())),
         }
     }
@@ -433,6 +477,42 @@ impl Vana {
         }
         if source == "cloud" {
             return self.step("cloud", outcome).map(cloud_settled);
+        }
+        if extra::analysis_source(source) {
+            return self.analysis_resume(source, outcome);
+        }
+        if source == "loadCourse" {
+            return self.load_course_resume(outcome);
+        }
+        if source == "screen" {
+            return self.screen_resume(outcome);
+        }
+        if matches!(source, "saveScreen" | "editScreen") {
+            return self.save_screen_resume(outcome);
+        }
+        if source == "resetScreen" {
+            return self.reset_screen_resume(outcome);
+        }
+        if source == "appSettings" {
+            return self.settings_answer(outcome);
+        }
+        if source == "sensors" {
+            return self.sensors_answer(outcome);
+        }
+        if source == "nearby" {
+            return self.nearby_answer(outcome);
+        }
+        if source == "saveSetting" {
+            return self.setting_settle(outcome);
+        }
+        if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {
+            return self.sensor_settle(outcome);
+        }
+        if source == "factoryReset" {
+            return self.factory_reset_settle(outcome);
+        }
+        if matches!(source, "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode") {
+            return self.profile_resume(source, outcome);
         }
         self.settle(store, source, args, outcome)
     }
@@ -467,6 +547,11 @@ impl Vana {
                 read.map_err(DataError::Unavailable)?
             }
             "wifi" => self.body(outcome).and_then(|body| wifi::wifi(&body)).map_err(DataError::Unavailable)?.to_value(),
+            "status" => return self.status_settle(outcome).map(Answer::Now),
+            "course" => return self.course_settle(outcome).map(Answer::Now),
+            "clearCourse" => return self.clear_course_settle(outcome).map(Answer::Now),
+            "clearRides" => return self.clear_rides_settle(outcome).map(Answer::Now),
+            "profile" => return self.profile_settle(outcome).map(Answer::Now),
             "scan" | "join" | "forget" => {
                 let mut flight = self.flights.remove(source).ok_or_else(|| DataError::Unavailable("the Wi-Fi request was lost".into()))?;
                 let next = match self.raw(outcome) {

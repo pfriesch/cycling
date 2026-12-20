@@ -43,6 +43,7 @@ use super::course::{course_changed, save_turns, upload};
 use super::pace::Touched;
 use super::sync::Confirmed;
 use core::fmt::Write;
+use device_api::ant::Ant;
 use device_api::bulk::ReadWrite;
 use device_api::connectivity::Text;
 use device_api::server::{
@@ -68,7 +69,10 @@ use vana_domain::workout::today::{self, LoadError, StoreError};
 
 mod bond;
 pub(in crate::app) mod page;
+mod reset;
 mod screens;
+mod sensors;
+mod settings;
 mod wifi;
 
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -577,6 +581,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         if self.format.holds_host_storage() {
@@ -663,7 +668,7 @@ impl Runtime {
             self.hold_for_ride(server);
         }
         self.index_step(store, bulk);
-        self.answer(server, ap, store, bulk, now);
+        self.answer(server, ap, store, bulk, ant, now);
     }
 
     fn follow_link(&mut self, server: &mut impl Server, now: u64) -> Option<Bond> {
@@ -805,6 +810,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let current = server.request();
@@ -837,7 +843,7 @@ impl Runtime {
                 session.last_request_ms = now;
                 session.status.requests += 1;
             }
-            self.route(&request, ap, bulk, now);
+            self.route(&request, ap, bulk, ant, now);
         }
         self.progress(server, store, bulk, now);
     }
@@ -868,6 +874,7 @@ impl Runtime {
         request: &Request,
         ap: &mut impl AccessPoint,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let id = request.id;
@@ -944,6 +951,13 @@ impl Runtime {
                 self.phone_forgot();
             }
             (Method::Put | Method::Post, "/api/time") => self.set_time(request, now),
+            (Method::Get | Method::Head | Method::Put | Method::Post, "/api/settings") => {
+                self.route_settings(request, now);
+            }
+            (Method::Post, "/api/factoryreset") => self.route_reset(request),
+            _ if path == "/api/sensors" || path.starts_with("/api/sensors/") => {
+                self.route_sensors(request, ant, now);
+            }
             _ if path == "/api/screens" || path.starts_with("/api/screens/") => {
                 self.route_screens(request);
             }
