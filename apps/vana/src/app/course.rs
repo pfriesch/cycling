@@ -6,6 +6,7 @@ pub use crate::screens::ride::MapFrame;
 use crate::screens::ride::map::Ground;
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
 use device_api::bulk::ReadWrite;
+use terrain::{MapKey, PackId};
 use vana_domain::kept;
 use vana_domain::kept::course::{Kept, Seen};
 use vana_domain::ride::breadcrumb::rebuild::Rebuild;
@@ -102,6 +103,7 @@ pub struct RideTrack {
     outing: Option<Outing>,
     map: MapCache<'static>,
     zoom: MapZoom,
+    drag_last: Option<(u16, u16)>,
     /// The loaded course and whether it matches the stored one.
     pub(super) course: &'static mut Course,
     /// Finds the turns of a course while it uploads.
@@ -146,6 +148,7 @@ impl RideTrack {
             outing: None,
             map: MapCache::new(map),
             zoom: MapZoom::default(),
+            drag_last: None,
             course,
             finder,
             kept: Kept::default(),
@@ -153,6 +156,63 @@ impl RideTrack {
             work: MapWork::default(),
             since_attached: MapWork::default(),
         }
+    }
+
+    /// A tap on the map steps the zoom level (and recentres at automatic).
+    pub(super) fn cycle_zoom(&mut self) {
+        self.zoom.cycle();
+    }
+
+    /// A finger moved to `(x, y)` on the map: pan by the movement since the
+    /// last drag point.
+    pub(super) fn drag_map(&mut self, x: u16, y: u16) {
+        let last = self.drag_last.replace((x, y));
+        let Some((lx, ly)) = last else {
+            return;
+        };
+        let (dx, dy) = (i32::from(x) - i32::from(lx), i32::from(y) - i32::from(ly));
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        if let Some((heading, px_per_m)) = self.map.last_pose_view() {
+            self.zoom
+                .pan_by_screen(dx as f32, dy as f32, heading, px_per_m);
+        }
+    }
+
+    pub(super) fn end_map_drag(&mut self) {
+        self.drag_last = None;
+    }
+
+    pub(super) fn base_hold(&mut self, pack: Option<PackId>) {
+        let frame = self.breadcrumb.frame();
+        self.map.base_hold(pack, frame);
+    }
+
+    pub(super) fn select_base(&mut self) {
+        if let Some(frame) = self.breadcrumb.frame() {
+            self.map.select_base(frame);
+        }
+    }
+
+    pub(super) fn base_wants(&self) -> heapless::Vec<MapKey, 16> {
+        self.map.base_wants()
+    }
+
+    pub(super) fn base_holds(&self, key: MapKey) -> bool {
+        self.map.base_holds(key)
+    }
+
+    pub(super) fn base_insert(
+        &mut self,
+        view: &[MapKey],
+        key: MapKey,
+        tile: terrain::MapTile<'_>,
+    ) -> bool {
+        let Some(frame) = self.breadcrumb.frame() else {
+            return false;
+        };
+        self.map.base_insert(view, key, tile, frame)
     }
 
     pub(super) fn fetch_roads(
@@ -251,6 +311,7 @@ impl Runtime {
             state.breadcrumb.reset();
             state.follower.handle(Input::NewRide);
             state.zoom = MapZoom::default();
+            state.drag_last = None;
             state.resume = match state.resume {
                 Resume::Waiting { medium, ride_id } if medium == self.ride.shown() => {
                     let upper = self.ride.recorder(medium).next_slot();
@@ -472,6 +533,7 @@ pub(super) fn refresh_map(
         guidance: state.follower.shown(now).guidance,
         left_m: state.follower.to_end_m(),
         reach: state.zoom.reach(),
+        pan: state.zoom.pan(),
         radar,
         light,
     };

@@ -39,6 +39,8 @@ pub enum Error {
 
 pub const MAGIC: &[u8; 16] = b"VANA-TERRAIN\0\0\0\0";
 pub const VERSION: u8 = 3;
+/// Version 4 adds the optional multi-zoom base-map tile section.
+pub const MAP_VERSION: u8 = 4;
 pub const HEADER_BYTES: usize = 512;
 pub const ENTRY_BYTES: usize = 8;
 /// How far a grid may reach from 0°, in micro-degrees: twice round the
@@ -70,6 +72,12 @@ pub struct Header {
     pub created: u64,
     pub attribution_offset: u32,
     pub attribution_len: u32,
+    /// Offset of the map level table, 0 for a terrain-only pack.
+    pub map_levels: u32,
+    pub map_level_count: u16,
+    pub map_format: u16,
+    pub map_tiles: u32,
+    pub map_crc: u32,
 }
 
 impl Header {
@@ -77,10 +85,11 @@ impl Header {
         if crate::tile::crc32(&sector[..HEADER_BYTES - 4]) != u32_at(sector, HEADER_BYTES - 4) {
             return Err(Error::Corrupt);
         }
-        if &sector[..16] != MAGIC || sector[16..18] != [VERSION, 0] {
+        let version = sector[16];
+        if &sector[..16] != MAGIC || sector[17] != 0 || !matches!(version, VERSION | MAP_VERSION) {
             return Err(Error::Unsupported);
         }
-        let header = Self {
+        let mut header = Self {
             tile: u32_at(sector, 20),
             south: u32_at(sector, 24) as i32,
             west: u32_at(sector, 28) as i32,
@@ -93,7 +102,19 @@ impl Header {
             created: u64::from(u32_at(sector, 52)) | u64::from(u32_at(sector, 56)) << 32,
             attribution_offset: u32_at(sector, 60),
             attribution_len: u32_at(sector, 64),
+            map_levels: 0,
+            map_level_count: 0,
+            map_format: 0,
+            map_tiles: 0,
+            map_crc: 0,
         };
+        if version == MAP_VERSION {
+            header.map_levels = u32_at(sector, 100);
+            header.map_level_count = u16_at(sector, 104);
+            header.map_format = u16_at(sector, 106);
+            header.map_tiles = u32_at(sector, 108);
+            header.map_crc = u32_at(sector, 124);
+        }
         let entries = u64::from(header.rows) * u64::from(header.cols) * ENTRY_BYTES as u64;
         let spans = |from: i32, tiles: u16| {
             let to = i64::from(from) + i64::from(tiles) * i64::from(header.tile);
@@ -110,6 +131,16 @@ impl Header {
             || header.data > header.total
         {
             return Err(Error::Unsupported);
+        }
+        if version == MAP_VERSION {
+            let table = u64::from(header.map_levels)
+                + u64::from(header.map_level_count) * crate::basemap::LEVEL_BYTES as u64;
+            if header.map_format != crate::basemap::MAP_FORMAT
+                || header.map_levels < header.data
+                || table > u64::from(header.total)
+            {
+                return Err(Error::Unsupported);
+            }
         }
         Ok(header)
     }

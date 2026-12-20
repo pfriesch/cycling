@@ -308,7 +308,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// CRC-32 of `bytes` with the four bytes at `at` read as zero.
-fn crc32_skipping(bytes: &[u8], at: usize) -> u32 {
+pub(crate) fn crc32_skipping(bytes: &[u8], at: usize) -> u32 {
     let value = crc_update(u32::MAX, &bytes[..at]);
     let value = crc_update(value, &[0; 4]);
     !crc_update(value, &bytes[at + 4..])

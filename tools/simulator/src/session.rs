@@ -827,7 +827,9 @@ fn terrain_block() -> &'static mut vana::app::Terrain {
         }
         None => {
             let arena = Vec::leak(vec![0u8; vana::app::TERRAIN_ARENA_BYTES]);
-            Box::leak(Box::new(vana::app::Terrain::new(arena)))
+            let map_arena = Vec::leak(vec![0u8; vana::app::MAP_ARENA_BYTES]);
+            let map = Box::leak(Box::new(vana::app::MapCache::new(map_arena)));
+            Box::leak(Box::new(vana::app::Terrain::new(arena, Some(map))))
         }
     }
 }

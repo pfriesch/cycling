@@ -31,9 +31,10 @@ mod overrides;
 pub use overrides::Overrides;
 mod pace;
 mod pass;
-pub use lookahead::{TERRAIN_ARENA_BYTES, Terrain};
+pub use lookahead::{MAP_ARENA_BYTES, TERRAIN_ARENA_BYTES, Terrain};
 pub use pace::{STANDBY_DARK_PASS_MS, WAKING_ANT_TYPE};
 pub use pass::{Handles, Point, pass};
+pub use terrain::MapCache;
 mod power;
 mod preferences;
 pub use preferences::{

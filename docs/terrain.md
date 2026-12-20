@@ -129,6 +129,18 @@ as `uv run --project tools/terrain --locked cycling-terrain <command>` and keeps
    - It checks every CRC and every index range.
    - It checks that each adjacency entry belongs to its own node.
    - It checks that every portal has a twin at the same elevation.
+8. **Base-map tiles (pack v4).** Unless `--no-map`, the same PBF is read by
+   pyosmium's area handler for water/sea, green/landuse, buildings and
+   waterway/coastline/road lines. Each feature is clipped to the tile grid,
+   filtered by its class's minimum zoom, simplified and encoded at zooms 9–17;
+   roads are included in the map tiles independently of the terrain road
+   graph. Multipolygons arrive assembled from pyosmium; polygon rings crossing
+   tiles are clipped with Sutherland-Hodgman, lines with Liang-Barsky.
+   `build --pbf FILE --bbox ...` works on any OSM extract; `--route FILE.gpx
+   --buffer-m 2000` replaces `--bbox` with the buffered bounds of a GPX
+   track/route (the intended phone/route selection size); `download --url`
+   fetches another extract instead of the default Chile one. `--no-map` writes
+   the old version 3 terrain-only pack.
 
 The sample pack (`--sample`, Farellones and route G-21, 92 KB) and a G-21
 track are committed under `packages/terrain/tests/data` for tests. So are
@@ -136,9 +148,10 @@ the 3 × 3 tiles around Plaza de Armas (`santiago-centro.terrain`, 180 KB,
 the densest roads a map draws) and a synthetic course along its streets,
 written by `cycling-terrain course` (see that folder's README).
 
-## Pack format (version 3)
+## Pack format (version 3 terrain, version 4 terrain + base map)
 
-The pack is a single opaque image. The host writes it into the `TERRAIN`
+The pack is a single opaque image (version 4 when it carries base-map tiles).
+The host writes it into the `TERRAIN`
 volume through the volume pack tooling and the device reads it by byte
 offset:
 
@@ -155,11 +168,14 @@ All integers are little-endian.
 | 512 | n × 512 | Attribution text, UTF-8 |
 | `directory` | rows × cols × 8 | Per tile, row-major from the south-west: offset u32, length u32 (0 = no roads) |
 | `data` | … | Tiles back to back |
+| `map_levels` | levels × 24 | Map level table (base-map tiles, version 4 only) |
+| `map_directories` | levels × cols × rows × 8 | Per-level Web-Mercator tile directories |
+| `map_data` | … | Map tiles back to back |
 
 Header fields, in order:
 
 - magic `VANA-TERRAIN\0\0\0\0`;
-- version u8 = 3, a zero byte, header sectors u16 (the header and its attribution);
+- version u8 = 3 or 4, a zero byte, header sectors u16 (the header and its attribution);
 - tile size µdeg u32, south i32 µdeg, west i32 µdeg;
 - rows u16, cols u16;
 - directory offset u32, data offset u32, total bytes u32, tile count u32;
@@ -167,7 +183,11 @@ Header fields, in order:
 - attribution offset u32, attribution length u32;
 - source label (32 bytes).
 
-The directory CRC32 sits at byte 120.
+The terrain directory CRC32 sits at byte 120. Version 4 adds, at byte 100:
+map level table offset u32, map level count u16, map format u16 (1), map tile
+count u32, reserved u32, and at byte 124 the CRC32 of the level table plus
+every map directory. Version 3 headers have those fields zero and no map
+section; the builder writes version 3 only for `--no-map` terrain-only packs.
 
 A tile is 1/64° square, about 1.7 × 1.4 km at Santiago. It has a 32-byte
 header:
@@ -195,6 +215,104 @@ Version rules:
 - The volume pack tag is the host's label (`CHILE-TERRAIN-V1`). The volume
   pack's CRC covers the image. The device trusts the terrain header's own
   magic and version, not the tag.
+
+### Base-map tiles (pack version 4)
+
+The map side of an area pack is a Web-Mercator tile pyramid at zooms 9–17
+(overview to about 60 km across, down to the close riding view). The builder
+clips, filters and simplifies features per zoom before encoding, so the
+device draws a tile without parsing OSM tags or choosing a generalisation.
+Tiles are independent: a phone can later keep a larger store and send only
+the tiles under a GPX route + buffer or a drawn area.
+
+- The level table has one 24-byte record per zoom: zoom u8, flags u8,
+  reserved u16, x0 u32, y0 u32, cols u32, rows u32, directory offset u32.
+  Each directory cell is offset u32, length u32 (0 = no data).
+- A tile has a 32-byte header (`VM`, version 1, zoom, x u32, y u32,
+  area count u16, line count u16, ring count u32, point count u32, CRC32 at
+  byte 24, reserved) followed by area, line, ring and point arrays:
+
+  | Record | Bytes | Fields |
+  | --- | --- | --- |
+  | Area | 8 | class, flags, ring count u16, first ring u32 |
+  | Line | 12 | class, flags, reserved u16, first point u32, point count u32 |
+  | Ring | 8 | first point u32, point count u32 |
+  | Point | 4 | x u16, y u16 in the tile's 0..=65535 square |
+
+  An area's rings are its outer ring followed by its holes, filled with the
+  even-odd rule. Feature classes are bytes: areas sea/water/wood/green/
+  farmland/urban/sand/landuse/building; lines coastline/river/canal/stream
+  and map road classes motorway..path (`packages/terrain/src/basemap.rs`
+  lists the values). A tile is at most 96 KiB.
+- Feature classes appear from their minimum zoom (e.g. buildings from 15,
+  minor paths/services from 15, primary roads from 10, water/sea/coastline
+  from 9) and geometry is simplified to about a quarter pixel at each zoom.
+- The reader is `terrain::basemap`: `Header::map_level`, `Header::map_tile_entry`,
+  `MapTile::parse` with `MapArea`/`MapRing`/`MapLine` iterators, and
+  `MapCache` for a bounded PSRAM tile cache. The app's look-ahead drives it
+  one chunk at a time in idle steps (24 pages, `MAP_ARENA_BYTES` on the
+  device; 96 KiB per tile at most).
+- The map page (`apps/vana/src/screens/ride/map/base.rs`) copies ready tiles
+  into a fixed-feature cache and rasterises areas, water, green, landuse,
+  buildings and base-map roads into the frame's class pixels. A version 4
+  pack with base features replaces the old terrain-road drawing for that
+  frame; a version 3 pack, or one whose tiles have not loaded yet, keeps the
+  terrain road graph as fallback (fetched only up to 1 km ahead). The zoom
+  level is chosen from the screen scale (zooms 9–17); tapping the map cycles
+  the manual levels (250 m to 50 km ahead, then back to automatic), and
+  dragging pans up to 60 km from the rider.
+- **Several area packs:** the TERRAIN volume can hold an area container
+  (`terrain::areas`, built by `cycling-terrain areas --out FILE PACK...`)
+  with up to 32 embedded area packs, each sector aligned with its bounds.
+  The device picks the area containing the rider's fix, nearest otherwise,
+  and resets the look-ahead/map caches when that choice changes. A plain
+  pack file is still read as one area (offset 0).
+
+### Area container (several packs in TERRAIN)
+### Phone map upload
+
+With no USB, the phone server (Wi-Fi or the paired phone's Bluetooth channel)
+can replace the TERRAIN pack by streaming it in bounded pieces. All routes
+need the normal phone session token and are refused while a ride records;
+the session itself ends when a ride starts, so an upload is done stopped.
+
+- `POST /api/terrain/begin` takes a 76-byte body: magic `VANAMAP1`, pack
+  length u64 LE, CRC32 u32 LE, stamp u64 LE, 16-byte terrain volume pack tag,
+  32-byte SHA-256 digest. It writes the pack's `writing` header and resets the
+  look-ahead and map caches (the old pack is no longer readable). 409 while an
+  upload is already active; 507 over TERRAIN capacity.
+- `POST /api/terrain/chunk?offset=N` streams a body of at most the HTTP
+  4 MiB cap into the pack. `offset` must equal the current accepted byte
+  count; otherwise 409 `{"error":"offset","offset":M}` changes nothing. The
+  response reports `offset` and `length`. Chunks may be split at any byte;
+  the device pads the pack's last sector with zeros at commit.
+- `POST /api/terrain/commit` succeeds only when every byte was accepted and
+  the pack CRC matches; it makes the pack ready. 409 `incomplete`, 422
+  `invalid` (a failed commit drops the upload).
+- `GET /api/terrain` reports `{"state":"writing","length":N,"offset":M}`
+  while an upload is in progress and `{"state":"idle","length":0,"offset":0}`
+  otherwise. A phone can reconnect while the device stays up, read the
+  offset and continue with the next chunk.
+- `DELETE /api/terrain/upload` abandons the upload (204). The pack stays
+  `writing` until a new upload commits; the previous pack is not restored.
+  After a reboot a `writing` pack likewise needs a new upload (begin again).
+
+The look-ahead reports no pack while an upload is writing, and finds the new
+pack on the next pass after commit. The upload state lives in the runtime's
+PSRAM look-ahead block (`Terrain`), not in the phone response buffer.
+
+
+`cycling-terrain areas --out FILE PACK...` writes a container that holds
+several area packs (each a v3 or v4 pack) so one TERRAIN volume can keep
+several selectable areas. Its 512-byte header has magic `VANA-AREAS\0\0\0\0\0\0`,
+version 1, area count u16, entries offset u32 (512), total bytes u32,
+directory CRC32 u32 and a header CRC32 at byte 508. Each 64-byte entry is the
+name (32 bytes, NUL-padded), pack offset u32, length u32, pack CRC32 u32,
+south/west/north/east i32 micro-degrees and reserved u32; packs are sector
+aligned after the directory. `terrain::areas` reads the header/entries and
+prefers the area containing the fix (nearest centre otherwise); the app's
+look-ahead resets its engine and map caches when the chosen area changes.
+A plain pack file (no container header) is still one area at offset 0.
 
 ## On the device
 
@@ -423,7 +541,7 @@ climb page (ux-flows, Climb).
 
 | | |
 | --- | --- |
-| PSRAM | 512 KiB tile arena |
+| PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) |
 | Internal RAM | engine state about 3 KB (match, fix history, 501-sample profile); VANA forecast about 1.1 KB, copied into the view |
 | MMC reads | at most one 2 KiB read per step; a ride across new country loads a tile every minute or two |
 | CPU | one step per main-loop pass: a match is tens of edges, a prediction at most 2,000 edges and 501 samples |

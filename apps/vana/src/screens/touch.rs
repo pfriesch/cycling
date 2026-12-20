@@ -291,6 +291,21 @@ impl Touches {
             }
             return;
         }
+        if *claim == Claim::Open
+            && hit.control == Some(Control::Map)
+            && dy.abs() >= DRAG_SLOP
+            && dy.abs() >= dx.abs()
+        {
+            if core::mem::take(pressed)
+                && let Some(control) = hit.control
+            {
+                let _ = events.push(TouchEvent::Released(control));
+            }
+            *claim = Claim::Track;
+            let _ = events.push(TouchEvent::Drag(Control::Map, *start));
+            let _ = events.push(TouchEvent::Drag(Control::Map, point));
+            return;
+        }
         let pulled = match hit.pull {
             Some(Pull::Down) => dy,
             Some(Pull::Up) => -dy,
@@ -357,6 +372,9 @@ impl Touches {
                     let _ = events.push(TouchEvent::Swipe(swipe));
                 }
             }
+            (Claim::Track, Some(Control::Map)) => {
+                let _ = events.push(TouchEvent::Released(Control::Map));
+            }
             _ => {}
         }
     }
@@ -364,11 +382,18 @@ impl Touches {
     /// The contact in progress is cancelled: its control is released.
     fn cancel_into(&mut self, events: &mut Events) {
         if let Contact::Down {
-            hit, pressed: true, ..
+            hit,
+            claim,
+            pressed,
+            ..
         } = self.contact
-            && let Some(control) = hit.control
         {
-            let _ = events.push(TouchEvent::Released(control));
+            if pressed && let Some(control) = hit.control {
+                let _ = events.push(TouchEvent::Released(control));
+            }
+            if claim == Claim::Track && hit.control == Some(Control::Map) {
+                let _ = events.push(TouchEvent::Released(Control::Map));
+            }
         }
     }
 }
@@ -408,7 +433,7 @@ mod tests {
 
     /// Land on `hit` at the first point, move through the rest over `ms`,
     /// then lift; every event in order.
-    fn contact(
+    pub(super) fn contact(
         touches: &mut Touches,
         hit: Hit,
         points: &[(u16, u16)],
@@ -768,5 +793,54 @@ mod tests {
             produce(&mut contact, &mut edges, Poll::Release, 550);
             assert_eq!(consume(&mut touches, &mut edges), [Activated(EXTEND)]);
         }
+    }
+}
+
+#[cfg(test)]
+mod map_drag_tests {
+    use super::tests::*;
+    use super::*;
+
+    #[test]
+    fn dragging_the_map_vertically_pans_it_while_a_sideways_swipe_still_pages() {
+        let mut t = Touches::default();
+        let map = Hit {
+            control: Some(Control::Map),
+            swipes: true,
+            pull: None,
+        };
+        let events = contact(&mut t, map, &[(100, 200), (104, 230), (108, 260)], 300);
+        assert!(!events.iter().any(|e| matches!(e, TouchEvent::Swipe(_))));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, TouchEvent::Drag(Control::Map, Point { x: 100, y: 200 }))),
+            "{events:?}"
+        );
+        assert_eq!(
+            events.last(),
+            Some(&TouchEvent::Released(Control::Map)),
+            "the drag ends when the finger lifts"
+        );
+        let swipe = contact(&mut t, map, &[(200, 160), (150, 160), (50, 160)], 300);
+        assert!(
+            swipe
+                .iter()
+                .any(|e| matches!(e, TouchEvent::Swipe(Swipe::Next))),
+            "{swipe:?}"
+        );
+        assert!(
+            !swipe.iter().any(|e| matches!(e, TouchEvent::Drag(..))),
+            "{swipe:?}"
+        );
+        let tap = contact(&mut t, map, &[(100, 200)], 100);
+        assert_eq!(
+            tap,
+            [
+                TouchEvent::Pressed(Control::Map),
+                TouchEvent::Released(Control::Map),
+                TouchEvent::Activated(Control::Map),
+            ]
+        );
     }
 }

@@ -231,6 +231,34 @@ fn working_memory() -> &'static mut Working {
     })
 }
 
+/// The base-map tile cache state and its arena, in PSRAM.
+#[inline(never)]
+fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
+    let map_layout = core::alloc::Layout::from_size_align(vana::app::MAP_ARENA_BYTES, 4).unwrap();
+    let map_pointer = zeroed_external(map_layout);
+    if map_pointer.is_null() {
+        log::warn!("terrain: no PSRAM for the base-map tile cache");
+        return None;
+    }
+    // SAFETY: `zeroed_external` returned `map_layout.size()` initialized bytes.
+    // The block is never deallocated and this is its only reference.
+    let arena = unsafe { core::slice::from_raw_parts_mut(map_pointer, map_layout.size()) };
+    let layout = core::alloc::Layout::new::<vana::app::MapCache<'static>>();
+    // SAFETY: the block is never freed.
+    let cache = unsafe { device::drivers::psram::allocate_external(layout) }
+        .cast::<vana::app::MapCache<'static>>();
+    if cache.is_null() {
+        log::warn!("terrain: no PSRAM for the base-map cache state");
+        return None;
+    }
+    // SAFETY: the block holds a MapCache at its alignment and is its only
+    // reference after this write.
+    Some(unsafe {
+        cache.write(vana::app::MapCache::new(arena));
+        &mut *cache
+    })
+}
+
 /// The terrain look-ahead and its tile cache. Without them the climb page
 /// says "NO MAP" and keeps to the barometer.
 fn terrain() -> Option<&'static mut vana::app::Terrain> {
@@ -243,6 +271,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // SAFETY: `zeroed_external` returned `layout.size()` initialized bytes.
     // The block is never deallocated and this is its only reference.
     let arena = unsafe { core::slice::from_raw_parts_mut(pointer, layout.size()) };
+    let map = map_cache();
     // Allocate the roughly 7 KB look-ahead state in PSRAM to conserve internal RAM. Allocation
     // failure disables terrain instead of aborting boot.
     let state = core::alloc::Layout::new::<vana::app::Terrain>();
@@ -257,7 +286,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // alignment. It is initialized by this write, never deallocated, and
     // this is its only reference.
     Some(unsafe {
-        terrain.write(vana::app::Terrain::new(arena));
+        terrain.write(vana::app::Terrain::new(arena, map));
         &mut *terrain
     })
 }

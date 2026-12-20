@@ -217,3 +217,26 @@ def test_a_course_follows_streets_and_turns_where_it_could_go_straight_on():
         if here in interior and course._turn(course._bearing([start, here]), course._bearing([here, end])) > 45
     ]
     assert turns
+
+
+def test_a_gpx_route_gives_buffered_bounds(tmp_path):
+    from cycling_terrain import route
+
+    gpx = tmp_path / 'route.gpx'
+    gpx.write_text(
+        '<gpx><trk><trkseg>'
+        '<trkpt lat="-33.4500" lon="-70.6600"/>'
+        '<trkpt lat="-33.4400" lon="-70.6500"/>'
+        '</trkseg></trk></gpx>'
+    )
+    points = route.read_track(gpx)
+    assert points == [(-33.45, -70.66), (-33.44, -70.65)]
+    south, west, north, east = route.route_bounds(gpx, 1_000)
+    assert south < -33.45 < north and west < -70.66 < east
+    assert abs((north - -33.45) - (0.01 + 1_000 / 111_195.0)) < 1e-6
+    lone = route.buffer_bounds([(-33.45, -70.66)], 0)
+    assert lone == (-33.45, -70.66, -33.45, -70.66)
+    empty = tmp_path / 'empty.gpx'
+    empty.write_text('<gpx></gpx>')
+    with pytest.raises(ValueError):
+        route.read_track(empty)

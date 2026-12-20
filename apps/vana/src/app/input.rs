@@ -240,7 +240,13 @@ impl Runtime {
     /// One event of a contact on the page it began on.
     fn touched(&mut self, event: TouchEvent, now: u64, ant: &mut impl Ant) {
         match event {
-            TouchEvent::Pressed(_) | TouchEvent::Released(_) => {}
+            TouchEvent::Pressed(_) => {}
+            TouchEvent::Released(Control::Map) => {
+                if let Some(track) = self.track.as_deref_mut() {
+                    track.end_map_drag();
+                }
+            }
+            TouchEvent::Released(_) => {}
             TouchEvent::Activated(control) => self.activate(control, now, ant),
             TouchEvent::Hold(Control::Map) => {
                 if let Some(action) = self.composed_hold() {
@@ -251,6 +257,11 @@ impl Runtime {
             TouchEvent::Swipe(swipe) => self.swiped(swipe),
             TouchEvent::Pull(Pull::Down) => self.open_sheet(),
             TouchEvent::Pull(Pull::Up) => self.close_sheet(),
+            TouchEvent::Drag(Control::Map, point) => {
+                if let Some(track) = self.track.as_deref_mut() {
+                    track.drag_map(point.x, point.y);
+                }
+            }
             TouchEvent::Drag(Control::Level { left, right }, point) => {
                 self.drag_level((left, right), point.x, now)
             }
@@ -282,7 +293,12 @@ impl Runtime {
                 self.sensors_action(action, now, ant);
             }
             Control::Sign => self.navigation.go(To::RidePage(RidePage::Map)),
-            Control::Map | Control::Level { .. } => {}
+            Control::Map => {
+                if let Some(track) = self.track.as_deref_mut() {
+                    track.cycle_zoom();
+                }
+            }
+            Control::Level { .. } => {}
         }
     }
 

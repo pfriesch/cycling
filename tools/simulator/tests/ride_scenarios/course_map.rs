@@ -406,3 +406,94 @@ fn the_badge_counts_the_next_turn_down_from_300_m_at_any_speed() {
         );
     }
 }
+
+const BASE_MAP: &[u8] = include_bytes!("../../../../packages/terrain/tests/data/base-map.terrain");
+const BASE_AREAS: &[u8] = include_bytes!("../../../../packages/terrain/tests/data/base-areas.pack");
+
+#[test]
+fn a_v4_pack_draws_its_base_map_under_the_course() {
+    let course = gpx_through("base map", &[(0.0, 0.0), (0.0, 1_200.0)]);
+    let mut sim = on_the_map_of(&course, &course, Some(BASE_AREAS), &EVERY_SENSOR);
+    ride_to(&mut sim, 250.0);
+    for _ in 0..10 {
+        sim.advance(seconds(1));
+    }
+    assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"));
+    let water = map_pixels(&sim, vana_draw::chrome::rgb(0x24, 0x3c, 0x58));
+    let green = map_pixels(&sim, vana_draw::chrome::rgb(0x1e, 0x30, 0x22));
+    let building = map_pixels(&sim, vana_draw::chrome::rgb(0x38, 0x38, 0x40));
+    let primary = map_pixels(&sim, vana_draw::chrome::rgb(0x58, 0x50, 0x48));
+    let residential = map_pixels(&sim, vana_draw::chrome::rgb(0x36, 0x36, 0x3a));
+    assert!(water > 1_000, "water {water}");
+    assert!(green > 100, "green {green}");
+    assert!(building > 20, "building {building}");
+    assert!(primary > 50, "primary {primary}");
+    assert!(residential > 20, "residential {residential}");
+    assert!(
+        course_pixels(&sim) > 500,
+        "the route stays over the base map"
+    );
+}
+
+#[test]
+fn tapping_the_map_cycles_zoom_levels_and_dragging_pans_it() {
+    let course = gpx_through("base map", &[(0.0, 0.0), (0.0, 1_200.0)]);
+    let mut sim = on_the_map_of(&course, &course, Some(BASE_MAP), &EVERY_SENSOR);
+    ride_to(&mut sim, 250.0);
+    for _ in 0..10 {
+        sim.advance(seconds(1));
+    }
+    assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"));
+    let narrow = scale(&sim.screen());
+    for _ in 0..5 {
+        sim.tap(120, 160);
+        sim.advance(seconds(1));
+    }
+    let wide = scale(&sim.screen());
+    assert_ne!(narrow, wide, "tapping the map changed the scale");
+    assert!(
+        wide.1.contains("KM"),
+        "a wide level shows a km scale: {wide:?}"
+    );
+
+    let before: Vec<u16> = sim.screen().pixels.clone();
+    sim.drag((120, 160), (124, 230), 200, 50);
+    sim.advance(seconds(1));
+    let after = sim.screen().pixels.clone();
+    assert_ne!(before, after, "dragging the map moved it");
+    assert_eq!(
+        sim.ride_page_name().as_deref(),
+        Some("ride/map"),
+        "a map drag does not swipe to another page"
+    );
+}
+
+#[test]
+fn a_container_selects_the_area_holding_the_ride() {
+    let start = Point::new(-33.40, -70.60);
+    let metres = |(east, north): (f64, f64)| {
+        (
+            Point::new(
+                start.lat + north / 111_195.0,
+                start.lon + east / (111_195.0 * start.lat.to_radians().cos()),
+            ),
+            None,
+        )
+    };
+    let points: Vec<_> = (0..=120).map(|i| metres((0.0, i as f64 * 4.0))).collect();
+    let course = shell_simulator::route::to_gpx("second area", &points);
+    let mut sim = on_the_map_of(&course, &course, Some(BASE_AREAS), &EVERY_SENSOR);
+    ride_to(&mut sim, 120.0);
+    for _ in 0..10 {
+        sim.advance(seconds(1));
+    }
+    let green = map_pixels(&sim, vana_draw::chrome::rgb(0x1e, 0x30, 0x22));
+    let building = map_pixels(&sim, vana_draw::chrome::rgb(0x38, 0x38, 0x40));
+    let water = map_pixels(&sim, vana_draw::chrome::rgb(0x24, 0x3c, 0x58));
+    assert!(green > 1_000, "second area green {green}");
+    assert!(
+        building > 10 || water == 0,
+        "second area building {building}, water {water}"
+    );
+    assert_eq!(water, 0, "the first area's water must not be chosen");
+}

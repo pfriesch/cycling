@@ -16,6 +16,9 @@ from .graph import METRES_PER_DEGREE, Grid, Tiles
 
 MAGIC = b'VANA-TERRAIN\0\0\0\0'
 VERSION = 3
+# Version 4 adds the optional multi-zoom map tile section (basemap.py).
+MAP_VERSION = 4
+MAP_FORMAT = 1
 SECTOR = 512
 TILE_MAGIC = b'VT'
 TILE_VERSION = 1
@@ -126,7 +129,7 @@ def encode_tile(grid: Grid, row: int, col: int, edges) -> bytes:
     return body
 
 
-def encode_pack(tiles: Tiles, attribution: str, source: str, created: int) -> bytes:
+def encode_pack(tiles: Tiles, attribution: str, source: str, created: int, map_tiles=None) -> bytes:
     grid = tiles.grid
     attribution_bytes = attribution.encode('utf-8')
     attribution_sectors = -(-len(attribution_bytes) // SECTOR)
@@ -142,7 +145,55 @@ def encode_pack(tiles: Tiles, attribution: str, source: str, created: int) -> by
         blob = encode_tile(grid, row, col, edges)
         struct.pack_into('<II', directory, (row * grid.cols + col) * ENTRY, data_offset + len(data), len(blob))
         data += blob
-    total = data_offset + len(data)
+    terrain_end = data_offset + len(data)
+    version = VERSION
+    map_levels_offset = 0
+    map_level_count = 0
+    map_format = 0
+    map_tile_count = 0
+    map_section = bytearray()
+    map_crc = 0
+    if map_tiles is not None and map_tiles.levels:
+        version = MAP_VERSION
+        map_format = MAP_FORMAT
+        map_levels_offset = terrain_end
+        map_level_count = len(map_tiles.levels)
+        level_table_size = map_level_count * 24
+        directory_bytes = bytearray()
+        for level in map_tiles.levels:
+            directory_bytes += bytes(level.cols * level.rows * ENTRY)
+        map_data_start = map_levels_offset + level_table_size + len(directory_bytes)
+        level_table = bytearray(level_table_size)
+        map_data = bytearray()
+        directory_at = map_levels_offset + level_table_size
+        directory_base = 0
+        for index, level in enumerate(map_tiles.levels):
+            struct.pack_into(
+                '<BBHIIIII',
+                level_table,
+                index * 24,
+                level.zoom,
+                0,
+                0,
+                level.x0,
+                level.y0,
+                level.cols,
+                level.rows,
+                directory_at,
+            )
+            for (x, y), blob in sorted(level.tiles.items(), key=lambda item: (item[0][1], item[0][0])):
+                if not (level.x0 <= x < level.x0 + level.cols and level.y0 <= y < level.y0 + level.rows):
+                    raise ValueError(f'map tile {level.zoom}/{x}/{y} outside its level bounds')
+                slot = directory_base + ((y - level.y0) * level.cols + (x - level.x0)) * ENTRY
+                struct.pack_into('<II', directory_bytes, slot, map_data_start + len(map_data), len(blob))
+                map_data += blob
+                map_tile_count += 1
+            size = level.cols * level.rows * ENTRY
+            directory_at += size
+            directory_base += size
+        map_crc = zlib.crc32(bytes(level_table) + bytes(directory_bytes))
+        map_section = level_table + directory_bytes + map_data
+    total = terrain_end + len(map_section)
     if total >= 1 << 32:
         raise ValueError('pack exceeds 4 GiB')
     header = bytearray(SECTOR)
@@ -150,7 +201,7 @@ def encode_pack(tiles: Tiles, attribution: str, source: str, created: int) -> by
         header,
         0,
         MAGIC,
-        VERSION,
+        version,
         0,
         1 + attribution_sectors,
         grid.tile,
@@ -168,9 +219,11 @@ def encode_pack(tiles: Tiles, attribution: str, source: str, created: int) -> by
         source.encode()[:32].ljust(32, b'\0'),
     )
     struct.pack_into('<I', header, 120, zlib.crc32(bytes(directory)))
+    struct.pack_into('<IHHII', header, 100, map_levels_offset, map_level_count, map_format, map_tile_count, 0)
+    struct.pack_into('<I', header, 124, map_crc)
     struct.pack_into('<I', header, SECTOR - 4, zlib.crc32(bytes(header[: SECTOR - 4])))
     attribution_block = attribution_bytes.ljust(attribution_sectors * SECTOR, b'\0')
-    return bytes(header) + attribution_block + bytes(directory) + bytes(data)
+    return bytes(header) + attribution_block + bytes(directory) + bytes(data) + bytes(map_section)
 
 
 # --- Reading and validation ---------------------------------------------------
@@ -191,6 +244,12 @@ class Header:
     attribution: str
     source: str
     directory_crc: int
+    version: int = VERSION
+    map_levels_offset: int = 0
+    map_level_count: int = 0
+    map_format: int = 0
+    map_tile_count: int = 0
+    map_crc: int = 0
 
 
 @dataclass
@@ -216,8 +275,9 @@ def read_header(blob: bytes) -> Header:
     if struct.unpack_from('<I', sector, SECTOR - 4)[0] != zlib.crc32(sector[: SECTOR - 4]):
         raise ValueError('header CRC mismatch')
     fields = HEADER.unpack_from(sector)
-    if fields[:3] != (MAGIC, VERSION, 0):
-        raise ValueError(f'not a version {VERSION} terrain pack')
+    if fields[0] != MAGIC or fields[1] not in (VERSION, MAP_VERSION) or fields[2] != 0:
+        raise ValueError(f'not a version {VERSION} or {MAP_VERSION} terrain pack')
+    version = fields[1]
     (
         _,
         _,
@@ -237,7 +297,7 @@ def read_header(blob: bytes) -> Header:
         a_len,
         src,
     ) = fields
-    return Header(
+    header = Header(
         tile,
         south,
         west,
@@ -251,7 +311,18 @@ def read_header(blob: bytes) -> Header:
         blob[a_off : a_off + a_len].decode('utf-8'),
         src.rstrip(b'\0').decode(),
         struct.unpack_from('<I', sector, 120)[0],
+        version,
     )
+    if version == MAP_VERSION:
+        (
+            header.map_levels_offset,
+            header.map_level_count,
+            header.map_format,
+            header.map_tile_count,
+            _reserved,
+        ) = struct.unpack_from('<IHHII', sector, 100)
+        header.map_crc = struct.unpack_from('<I', sector, 124)[0]
+    return header
 
 
 def read_tile(blob: bytes, offset: int, length: int) -> Tile:
@@ -336,7 +407,67 @@ def validate(blob: bytes) -> dict:
     if stats['tiles'] != header.tiles:
         raise ValueError('tile count mismatch')
     stats['portals'], stats['unmatched_portals'] = _check_portals(header, found)
+    if header.version == MAP_VERSION:
+        stats.update(_validate_map(header, blob))
     return stats
+
+
+def _validate_map(header: Header, blob: bytes) -> dict:
+    from . import basemap
+
+    if header.map_format != MAP_FORMAT:
+        raise ValueError(f'unknown map format {header.map_format}')
+    levels_offset = header.map_levels_offset
+    if levels_offset < header.data_offset or levels_offset > len(blob):
+        raise ValueError('map levels outside the pack')
+    table_end = levels_offset + header.map_level_count * 24
+    if table_end > len(blob):
+        raise ValueError('map level table outside the pack')
+    levels = [struct.unpack_from('<BBHIIIII', blob, levels_offset + i * 24) for i in range(header.map_level_count)]
+    directories = bytearray()
+    tile_count = 0
+    max_tile = 0
+    seen_zooms = set()
+    for zoom, flags, _reserved, x0, y0, cols, rows, directory_at in levels:
+        if flags != 0 or zoom > 22 or cols == 0 or rows == 0:
+            raise ValueError(f'invalid map level {zoom}')
+        if zoom in seen_zooms:
+            raise ValueError(f'duplicate map zoom {zoom}')
+        seen_zooms.add(zoom)
+        if x0 + cols > 1 << zoom or y0 + rows > 1 << zoom:
+            raise ValueError(f'map level {zoom} outside the world')
+        size = cols * rows * ENTRY
+        if directory_at < table_end or directory_at + size > len(blob):
+            raise ValueError(f'map level {zoom} directory outside the pack')
+        directories += blob[directory_at : directory_at + size]
+        for y in range(y0, y0 + rows):
+            for x in range(x0, x0 + cols):
+                offset, length = struct.unpack_from('<II', blob, directory_at + ((y - y0) * cols + (x - x0)) * ENTRY)
+                if length == 0:
+                    continue
+                if offset < table_end or offset + length > len(blob):
+                    raise ValueError(f'map tile {zoom}/{x}/{y} outside the pack')
+                if length > basemap.MAX_MAP_TILE_BYTES:
+                    raise ValueError(f'map tile {zoom}/{x}/{y} too large')
+                tile = basemap.decode_map_tile(blob[offset : offset + length])
+                if (tile.zoom, tile.x, tile.y) != (zoom, x, y):
+                    raise ValueError(f'map tile at {zoom}/{x}/{y} claims {tile.zoom}/{tile.x}/{tile.y}')
+                for _cls, rings in tile.areas:
+                    if not rings or len(rings[0]) < 3:
+                        raise ValueError(f'map tile {zoom}/{x}/{y} has an empty area')
+                    for ring in rings:
+                        if len(ring) < 3:
+                            raise ValueError(f'map tile {zoom}/{x}/{y} has a short ring')
+                for _cls, line in tile.lines:
+                    if len(line) < 2:
+                        raise ValueError(f'map tile {zoom}/{x}/{y} has a short line')
+                tile_count += 1
+                max_tile = max(max_tile, length)
+    if zlib.crc32(blob[levels_offset:table_end] + bytes(directories)) != header.map_crc:
+        raise ValueError('map directory CRC mismatch')
+    if tile_count != header.map_tile_count:
+        raise ValueError('map tile count mismatch')
+    return {'map_levels': header.map_level_count, 'map_tiles': tile_count, 'map_max_tile_bytes': max_tile}
 
 
 def neighbours(x: int, y: int, size: int):

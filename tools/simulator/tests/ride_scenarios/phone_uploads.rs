@@ -137,3 +137,117 @@ fn a_workout_added_from_the_phone_is_todays_and_ridden() {
     let (_, today) = sim.command("WORKOUT STATUS");
     assert_eq!(today, "workout=none");
 }
+
+/// A map pack streams from the phone into TERRAIN in chunks, reports its
+/// offset, resumes at the reported offset, and commits; a wrong offset and
+/// an aborted upload are refused without changing the result.
+#[test]
+fn a_map_pack_streams_from_the_phone_into_terrain() {
+    use device_api::server::Method;
+    use firmware_services::checksum::crc32;
+    use sha2::Digest;
+    const PACK: &[u8] = include_bytes!("../../../../packages/terrain/tests/data/base-map.terrain");
+    let tag: [u8; 16] = *b"PHONE-MAP-TEST\0\0";
+    let digest: [u8; 32] = sha2::Sha256::digest(PACK).into();
+    let crc = crc32(PACK);
+    let mut meta = Vec::new();
+    meta.extend_from_slice(b"VANAMAP1");
+    meta.extend_from_slice(&(PACK.len() as u64).to_le_bytes());
+    meta.extend_from_slice(&crc.to_le_bytes());
+    meta.extend_from_slice(&42u64.to_le_bytes());
+    meta.extend_from_slice(&tag);
+    meta.extend_from_slice(&digest);
+    assert_eq!(meta.len(), 76);
+
+    let mut sim = Sim::new();
+    sim.fit_bulk(Presence::Ready);
+    let mut sim = equip(sim.boot());
+    sim.init_volumes();
+    sim.connect_phone();
+
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/begin", &meta);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""state":"writing""#), "{body}");
+    assert!(body.contains(r#""offset":0"#), "{body}");
+
+    let (status, body) = sim.phone_request(Method::Get, "/api/terrain", b"");
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body.contains(r#""state":"writing","length":5124,"offset":0"#),
+        "{body}"
+    );
+
+    let first = &PACK[..2_000];
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/chunk?offset=0", first);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""offset":2000"#), "{body}");
+
+    // A wrong offset is told what offset is expected and changes nothing.
+    let (status, body) = sim.phone_request(
+        Method::Post,
+        "/api/terrain/chunk?offset=1500",
+        &PACK[1_500..2_000],
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains(r#""offset":2000"#), "{body}");
+
+    // Commit before the whole pack is refused.
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/commit", b"");
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains(r#""error":"incomplete""#), "{body}");
+
+    // Resume from the reported offset and commit.
+    let (status, body) = sim.phone_request(
+        Method::Post,
+        "/api/terrain/chunk?offset=2000",
+        &PACK[2_000..],
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""offset":5124"#), "{body}");
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/commit", b"");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""state":"ready""#), "{body}");
+    let (status, body) = sim.phone_request(Method::Get, "/api/terrain", b"");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""state":"idle""#), "{body}");
+    let (_, status) = sim.command("TERRAIN STATUS");
+    assert!(status.contains("state=ready"), "{status}");
+    assert!(status.contains("length=5124"), "{status}");
+    assert!(status.contains("crc32="), "{status}");
+    assert!(status.contains("tag=PHONE-MAP-TEST"), "{status}");
+}
+
+#[test]
+fn a_map_upload_can_be_aborted_and_a_second_begin_is_refused() {
+    use device_api::server::Method;
+    use firmware_services::checksum::crc32;
+    const PACK: &[u8] = &[0u8; 1024];
+    let mut meta = Vec::new();
+    meta.extend_from_slice(b"VANAMAP1");
+    meta.extend_from_slice(&(PACK.len() as u64).to_le_bytes());
+    meta.extend_from_slice(&crc32(PACK).to_le_bytes());
+    meta.extend_from_slice(&0u64.to_le_bytes());
+    meta.extend_from_slice(b"ABORT-MAP-TEST\0\0");
+    meta.extend_from_slice(&[0u8; 32]);
+    assert_eq!(meta.len(), 76);
+    let mut sim = Sim::new();
+    sim.fit_bulk(Presence::Ready);
+    let mut sim = equip(sim.boot());
+    sim.init_volumes();
+    sim.connect_phone();
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/begin", &meta);
+    assert_eq!(status, 200, "{body}");
+    let (status, body) =
+        sim.phone_request(Method::Post, "/api/terrain/chunk?offset=0", &PACK[..512]);
+    assert_eq!(status, 200, "{body}");
+    let (status, _) = sim.phone_request(Method::Delete, "/api/terrain/upload", b"");
+    assert_eq!(status, 204);
+    let (status, body) = sim.phone_request(Method::Get, "/api/terrain", b"");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""state":"idle""#), "{body}");
+    // A second begin while one is writing is refused.
+    let (status, _) = sim.phone_request(Method::Post, "/api/terrain/begin", &meta);
+    assert_eq!(status, 200);
+    let (status, body) = sim.phone_request(Method::Post, "/api/terrain/begin", &meta);
+    assert_eq!(status, 409, "{body}");
+}
