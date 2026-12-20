@@ -68,6 +68,7 @@ impl Bench {
             "fetchCatalog" => module_reply(json!({ "text": r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"# })),
             "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
             "testNotification" => module_reply(json!({})),
+            "notifications" | "notificationSettings" => module_reply(json!({ "decision": "allow" })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -749,6 +750,20 @@ fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
     assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
     assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
     assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+}
+
+#[test]
+fn notification_permission_and_settings_use_the_expected_native_ops() {
+    for source in ["requestNotifications", "notificationSettings"] {
+        let mut bench = Bench::connected();
+        let answer = bench.run(source, &[], &[]);
+        assert_eq!(
+            answer,
+            Ok(Answer::Now(Done { ok: true, text: "iPhone notifications allowed".into() }.to_value()))
+        );
+        let expected = if source == "requestNotifications" { "notifications" } else { "notificationSettings" };
+        assert_eq!(bench.natives.last().unwrap()["op"], expected);
+    }
 }
 
 #[test]
