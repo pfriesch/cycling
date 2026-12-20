@@ -208,10 +208,12 @@ pub enum Metric {
     RearGear,
     /// The shifting system's battery, in percent.
     ShiftBattery,
+    /// The bike computer's battery, in percent.
+    Battery,
 }
 
 impl Metric {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -239,6 +241,7 @@ impl Metric {
         Self::FrontGear,
         Self::RearGear,
         Self::ShiftBattery,
+        Self::Battery,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -283,6 +286,7 @@ impl Metric {
             Self::FrontGear => "FRONT GEAR",
             Self::RearGear => "REAR GEAR",
             Self::ShiftBattery => "DI2 BATT",
+            Self::Battery => "BATTERY",
         }
     }
 
@@ -317,7 +321,7 @@ impl Metric {
             Self::Heart => "BPM",
             Self::MaxSpeed => "KM/H",
             Self::Stress => "TSS",
-            Self::ShiftBattery => "%",
+            Self::ShiftBattery | Self::Battery => "%",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -379,7 +383,8 @@ impl Metric {
             | Self::UpToGo
             | Self::FrontGear
             | Self::RearGear
-            | Self::ShiftBattery => WHITE,
+            | Self::ShiftBattery
+            | Self::Battery => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -427,7 +432,7 @@ impl Metric {
             Self::Kcal => (0, 999_499),
             Self::Work | Self::Ascent => (0, 99_999),
             Self::FrontGear | Self::RearGear => (1, 13),
-            Self::ShiftBattery => (0, 100),
+            Self::ShiftBattery | Self::Battery => (0, 100),
         }
     }
 
@@ -540,7 +545,8 @@ impl Metric {
             | Self::UpToGo
             | Self::FrontGear
             | Self::RearGear
-            | Self::ShiftBattery => whole(out),
+            | Self::ShiftBattery
+            | Self::Battery => whole(out),
         }
     }
 }
