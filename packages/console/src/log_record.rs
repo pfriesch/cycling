@@ -2,7 +2,8 @@
 use serde::Serialize;
 
 pub const RECORD_BYTES: usize = 384;
-pub const QUEUE_SLOTS: usize = 8;
+/// Seven slots keep the queue within the C606 main stack region budget.
+pub const QUEUE_SLOTS: usize = 7;
 
 #[derive(Clone, Copy)]
 pub struct Line {
@@ -114,7 +115,7 @@ mod tests {
         for _ in 0..10 {
             q.push(record("ok"));
         }
-        for _ in 0..8 {
+        for _ in 0..QUEUE_SLOTS {
             assert!(q.pop().is_some());
         }
         assert!(q.pop().is_none());
@@ -122,7 +123,7 @@ mod tests {
         let l = q.pop().unwrap();
         let s = core::str::from_utf8(l.as_bytes()).unwrap();
         assert!(s.contains("\"seq\":10"));
-        assert!(s.contains("\"lost\":2"));
+        assert!(s.contains("\"lost\":3"));
     }
     #[test]
     fn encoder_escapes_and_never_emits_partial_record() {

@@ -6,8 +6,8 @@ use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering;
 use critical_section::Mutex;
 use firmware_console::log_record::Line;
-use firmware_console::log_record::Queue;
 use firmware_console::log_record::Record;
+use firmware_console::log_record::{QUEUE_SLOTS, Queue, RECORD_BYTES};
 
 static QUEUE: Mutex<RefCell<Queue>> = Mutex::new(RefCell::new(Queue::new()));
 static BOOT: AtomicU32 = AtomicU32::new(0);
@@ -178,12 +178,14 @@ pub fn take() -> Option<Line> {
 }
 
 pub fn metadata(recording: bool) {
-    log::info!(target: "build", "commit={} dirty={} dev={} build={} recording={} level=INFO slots=8 bytes=384",
+    log::info!(target: "build", "commit={} dirty={} dev={} build={} recording={} level=INFO slots={} bytes={}",
         option_env!("CYCLING_BUILD_COMMIT").unwrap_or("unknown"),
         option_env!("CYCLING_BUILD_DIRTY").unwrap_or("unknown"),
         option_env!("CYCLING_BUILD_DEV").unwrap_or("unknown"),
         option_env!("CYCLING_BUILD_HASH").unwrap_or("unknown"),
-        recording);
+        recording,
+        QUEUE_SLOTS,
+        RECORD_BYTES);
 }
 
 pub fn stats() -> (u32, u32, u32, u32, usize, usize) {

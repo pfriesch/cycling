@@ -53,7 +53,7 @@ impl Data for View<'_> {
                 .heart_bpm
                 .and_then(|bpm| self.rider.virtual_power_watts(bpm))
                 .map(i32::from),
-            Metric::GearRatio => self.gear_ratio,
+            Metric::GearRatio => (self.gear_ratio != 0).then_some(i32::from(self.gear_ratio)),
         }
     }
 

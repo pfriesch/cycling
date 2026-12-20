@@ -554,8 +554,8 @@ pub struct View<'a> {
     pub sun: Sun,
     /// The local time of day in minutes, or `NO_TIME`.
     pub local_minute: u16,
-    /// The current gear ratio in hundredths, once gears and teeth are known.
-    pub gear_ratio: Option<i32>,
+    /// The current gear ratio in hundredths, or 0 while unknown.
+    pub gear_ratio: u16,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -584,7 +584,7 @@ pub struct View<'a> {
     pub format: super::format::Shows,
     pub page: Page,
     /// The focused Home card.
-    pub cursor: usize,
+    pub cursor: u8,
     pub time: Text<8>,
     /// The light look is in force: the QR panel is painted inverted so the
     /// look turns it back to dark modules on light.
@@ -630,7 +630,7 @@ impl<'a> View<'a> {
             shifting: None,
             sun: Sun::NONE,
             local_minute: NO_TIME,
-            gear_ratio: None,
+            gear_ratio: 0,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,
@@ -649,7 +649,7 @@ impl<'a> View<'a> {
             training: None,
             format: super::format::Shows::Wait,
             page,
-            cursor,
+            cursor: cursor as u8,
             time,
             light: false,
             paused_secs: 0,

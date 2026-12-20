@@ -186,7 +186,9 @@ pub fn execute<D: Display, I: InputSource, P: Power, F: OwnedFlash, B: Board<She
             let dev = u8::from(dev);
             let _ = write!(
                 out,
-                "board={board} slot={slot} commit={commit} dev={dev} logging=INFO recording={recording} protocol=1 max_line=256 log_slots=8 log_bytes=384"
+                "board={board} slot={slot} commit={commit} dev={dev} logging=INFO recording={recording} protocol=1 max_line=256 log_slots={} log_bytes={}",
+                crate::log_record::QUEUE_SLOTS,
+                crate::log_record::RECORD_BYTES
             );
         }
         Command::Status => {

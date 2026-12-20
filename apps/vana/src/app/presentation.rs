@@ -272,12 +272,16 @@ impl Runtime {
         view.local_minute = now_utc_s.map_or(vana_domain::ride::sun::NO_TIME, |now| {
             (zone.local(now).of_day() / 60) as u16
         });
-        view.gear_ratio = view.shifting.and_then(|shifting| {
-            self.preferences
-                .options
-                .drivetrain
-                .ratio_hundredths(shifting.front?, shifting.rear?)
-        });
+        view.gear_ratio = view
+            .shifting
+            .and_then(|shifting| {
+                self.preferences
+                    .options
+                    .drivetrain
+                    .ratio_hundredths(shifting.front?, shifting.rear?)
+            })
+            .and_then(|ratio| u16::try_from(ratio).ok())
+            .unwrap_or(0);
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
         view.nav = super::course::sign_of(&self.track, now);
