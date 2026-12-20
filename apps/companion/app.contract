@@ -834,7 +834,7 @@ component Companion
                   list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     refresh=reloadDevice refreshing=pending(synced)
                     section
-                      row gap=12 align-items="center" role="status" aria-label=device.status testId="status"
+                      row gap=12 align-items="center" flex-wrap="wrap" role="status" aria-label=device.status testId="status"
                         text "Bike Computer" flex=1 min-width="5rem"
                         column width=8 height=8 border-radius=4 background-color=device.ink
                         text device.status color="-exact-secondary-label" testId="status-text"
@@ -1028,15 +1028,15 @@ component Companion
                         text "Add a Mode"
                       row
                         input value=modeName input=editModeName placeholder="Name" aria-label="Mode name" testId="mode-name" flex=1 min-width=0
-                      row
-                        text "Colour" flex=1
-                        row gap=4
+                      column gap=4
+                        text "Colour"
+                        row gap=4 flex-wrap="wrap"
                           for c in ["blue", "green", "orange", "purple", "red"] key=c
                             button press=setModeColor(c) testId=`mode-color-${c}`
                               text (modeColor == c ? "✓" : c)
-                      row
-                        text "Icon" flex=1
-                        row gap=4
+                      column gap=4
+                        text "Icon"
+                        row gap=4 flex-wrap="wrap"
                           for ic in ["road", "mountain", "trail", "indoor", "commute"] key=ic
                             button press=setModeIcon(ic) testId=`mode-icon-${ic}`
                               text (modeIcon == ic ? "✓" : ic)
