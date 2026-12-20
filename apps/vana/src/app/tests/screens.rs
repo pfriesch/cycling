@@ -171,6 +171,18 @@ fn a_phone_changes_ride_climb_and_a_restart_keeps_it() {
 }
 
 #[test]
+fn a_phone_changes_the_main_layout_and_a_restart_keeps_it() {
+    let mut nodes = builtin_main();
+    nodes[0] = (nodes[0] & 0x80) | 3;
+    let mut device = Device::on(JournalFlash::of(Region::Screens));
+    let (status, body) = device.request(Method::Put, "/api/screens/ride/main?base=0", &nodes);
+    assert_eq!((status, body.as_str()), (200, r#"{"revision":1}"#));
+    assert_eq!(shown_main(&device.runtime).as_deref(), Some(&nodes[..]));
+    let device = device.restarted();
+    assert_eq!(shown_main(&device.runtime).as_deref(), Some(&nodes[..]));
+}
+
+#[test]
 fn a_refused_screen_answers_422_with_the_reason_and_writes_nothing() {
     let mut device = Device::on(JournalFlash::of(Region::Screens));
     let put = |device: &mut Device, nodes: &[u8]| {
