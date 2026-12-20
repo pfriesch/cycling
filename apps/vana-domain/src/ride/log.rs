@@ -230,6 +230,7 @@ const NO_LAP: u8 = 0xff;
 const FRONT_GEAR_BYTE: usize = 28;
 const REAR_GEAR_BYTE: usize = 29;
 const GEAR_COUNTS_BYTE: usize = 30;
+const BALANCE_BYTE: usize = 31;
 const NO_GEAR: u8 = 0xff;
 
 /// The gears a shifting sensor reported, numbered from 1 as the sensor
@@ -282,6 +283,8 @@ pub struct Sample {
     /// This sample is the first of a lap; see [`LapStart`].
     pub lap: Option<LapStart>,
     pub gears: Gears,
+    /// Left power contribution in percent, from a dual-sided power meter.
+    pub balance: Option<u8>,
 }
 
 impl Default for Sample {
@@ -305,6 +308,7 @@ impl Sample {
             altitude: None,
             lap: None,
             gears: Gears::NONE,
+            balance: None,
         }
     }
 
@@ -345,6 +349,7 @@ impl Entry {
                 altitude: None,
                 lap: None,
                 gears: Gears::NONE,
+                balance: None,
             }; SAMPLES_PER_BATCH],
             count: 0,
         }
@@ -994,12 +999,16 @@ fn encode_sample(sample: &Sample, bytes: &mut [u8]) {
     bytes[FRONT_GEAR_BYTE] = Gears::encode(sample.gears.front);
     bytes[REAR_GEAR_BYTE] = Gears::encode(sample.gears.rear);
     bytes[GEAR_COUNTS_BYTE] = Gears::encode_counts(sample.gears.counts);
+    if let Some(balance) = sample.balance.filter(|value| *value <= 100) {
+        flags |= 512;
+        bytes[BALANCE_BYTE] = balance;
+    }
     put_u32(bytes, 16, flags);
 }
 
 fn decode_sample(bytes: &[u8]) -> Option<Sample> {
     let flags = get_u32(bytes, 16);
-    if flags & !0x1fb != 0 {
+    if flags & !0x3fb != 0 {
         return None;
     }
     let battery = (flags & 32 != 0).then_some(bytes[36]);
@@ -1024,6 +1033,7 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
             rear: Gears::decode(bytes[REAR_GEAR_BYTE]),
             counts: Gears::decode_counts(bytes[GEAR_COUNTS_BYTE]),
         },
+        balance: (flags & 512 != 0).then_some(bytes[BALANCE_BYTE]).filter(|value| *value <= 100),
     })
 }
 
@@ -1170,10 +1180,11 @@ mod tests {
             rear: Some(11),
             counts: Counts::new(2, 12),
         };
+        shifted.balance = Some(47);
         let mut slot = encode(&Entry::batch(1, 1, &[shifted, sample(2_000)]).unwrap());
         assert_eq!(
-            slot.0[HEADER_SIZE + 28..HEADER_SIZE + 31],
-            [2, 11, 12 | 2 << 5]
+            slot.0[HEADER_SIZE + 28..HEADER_SIZE + 32],
+            [2, 11, 12 | 2 << 5, 47]
         );
         assert_eq!(
             slot.0[HEADER_SIZE + SAMPLE_SIZE + 28..HEADER_SIZE + SAMPLE_SIZE + 31],
@@ -1183,6 +1194,8 @@ mod tests {
         let back = decode(&slot).unwrap();
         assert_eq!(back.samples[0].gears, shifted.gears);
         assert_eq!(back.samples[1].gears, Gears::NONE);
+        assert_eq!(back.samples[0].balance, Some(47));
+        assert_eq!(back.samples[1].balance, None);
     }
 
     #[test]

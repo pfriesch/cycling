@@ -705,6 +705,7 @@ impl Runtime {
                 }
                 gears
             }),
+            balance: power.and_then(|power| power.balance),
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;

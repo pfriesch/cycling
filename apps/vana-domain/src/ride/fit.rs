@@ -200,6 +200,7 @@ const RECORD: Message = Message {
         Field::new(9, BaseType::Sint16),
         Field::new(2, BaseType::Uint16),
         Field::new(78, BaseType::Uint32),
+        Field::new(30, BaseType::Uint8),
     ],
 };
 
@@ -298,7 +299,7 @@ const LAP_RECORD: usize = 60;
 /// closing a lap and shifting both gears, and a pause. Sinks that drain
 /// between calls need at least this much room.
 pub const MAX_SLOT_OUTPUT: usize =
-    2 * 7 + log::SAMPLES_PER_BATCH * (31 + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
+    2 * 7 + log::SAMPLES_PER_BATCH * (32 + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
 /// Output of [`Export::start`]: header, definitions, `file_id` and `device_info`.
 pub const MAX_START_OUTPUT: usize = 384 + BIKE_PROFILE.definition_size();
 /// Output of [`Export::finish`]: the closing event, lap, bike profile,
@@ -686,6 +687,7 @@ impl Export {
                 ),
                 Value::U16(altitude),
                 Value::U32(altitude.map(u32::from)),
+                Value::U8(sample.balance.filter(|value| *value <= 100)),
             ],
         );
         self.shifts(out, sample, ts);

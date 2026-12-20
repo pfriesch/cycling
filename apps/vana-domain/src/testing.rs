@@ -62,6 +62,7 @@ impl Draw for Rng {
                     .option(|rng| (rng.range(1, 3) as u8, rng.range(1, 13) as u8))
                     .and_then(|(front, rear)| crate::sensors::shifting::Counts::new(front, rear)),
             },
+            balance: None,
         }
     }
 }
