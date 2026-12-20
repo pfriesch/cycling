@@ -1,3 +1,4 @@
+import AccessoryNotifications
 import AccessorySetupKit
 import CoreBluetooth
 import Foundation
@@ -131,8 +132,35 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 send(reply, [:])
             case "ack": writeAck(request, reply)
             case "exchange": exchange(request, reply)
+            case "notifications": requestNotifications(reply)
             default: reply.fail("unknown op")
             }
+        }
+    }
+
+    /// Ask iOS for permission to forward system notifications to the paired
+    /// bike computer. This is Accessory Notifications, available from iOS
+    /// 26.5; the extension targets receive and transport the data separately.
+    private func requestNotifications(_ reply: ExactReply) {
+        if #available(iOS 26.5, *), let sheet = discovery as? SheetDiscovery, let accessory = sheet.notificationAccessory {
+            Task { @MainActor in
+                do {
+                    let decision = try await AccessoryNotificationCenter().requestForwarding(for: accessory)
+                    let value: String
+                    switch decision {
+                    case .allow: value = "allow"
+                    case .limited: value = "limited"
+                    case .deny: value = "deny"
+                    case .undetermined: value = "undetermined"
+                    @unknown default: value = "unknown"
+                    }
+                    reply.send(["decision": value])
+                } catch {
+                    reply.fail(error.localizedDescription)
+                }
+            }
+        } else {
+            reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
         }
     }
 
@@ -630,6 +658,9 @@ final class SheetDiscovery: Discovery {
 
     /// The Bluetooth identifier of the bike computer the sheet set up.
     private var accessory: UUID? { session.accessories.lazy.compactMap(\.bluetoothIdentifier).first }
+
+    /// The accessory object the Accessory Notifications framework asks about.
+    var notificationAccessory: ASAccessory? { session.accessories.first { $0.bluetoothIdentifier != nil } }
 
     var allowsCentral: Bool { accessory != nil }
 

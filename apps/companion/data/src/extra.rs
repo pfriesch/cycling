@@ -332,6 +332,22 @@ impl Vana {
         }
     }
 
+    pub(crate) fn request_notifications(&mut self) -> Answer {
+        crate::native(json!({ "op": "notifications" }))
+    }
+
+    pub(crate) fn request_notifications_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
+        let reply = self.module_reply(outcome).map_err(DataError::Unavailable)?;
+        let text = match reply["decision"].as_str().unwrap_or("unknown") {
+            "allow" => "iPhone notifications allowed",
+            "limited" => "Selected iPhone apps allowed",
+            "deny" => "Notification forwarding denied",
+            "undetermined" => "Notification forwarding has not been decided yet",
+            _ => "Notification forwarding is unavailable",
+        };
+        Ok(Answer::Now(Done { ok: true, text: text.into() }.to_value()))
+    }
+
     pub(crate) fn load_map(&mut self, args: &[Value]) -> Result<Answer, DataError> {
         let path = arg(args, 0);
         if path.is_empty() {

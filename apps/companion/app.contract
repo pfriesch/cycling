@@ -396,6 +396,7 @@ component Companion
   mutation fieldEdited as shape Outcome refreshes screen
   mutation fieldAdded as shape Outcome refreshes screen then tileDone
   mutation mapUploaded as shape Outcome then mapDone
+  mutation notificationForwarding as shape Outcome
   mutation settingSaved as shape Outcome refreshes appSettings
   mutation sensorsSearched as shape Outcome refreshes sensorList, nearbyList
   mutation sensorsStopped as shape Outcome refreshes sensorList, nearbyList
@@ -652,6 +653,8 @@ component Companion
   action saveSprockets
     if sprocketsDraft != ""
       send settingSaved = saveSetting("sprockets", sprocketsDraft)
+  action requestNotifications
+    send notificationForwarding = requestNotifications()
   action chooseMap
     showPicker("map-file")
   action mapPicked(files: Picked[])
@@ -1118,6 +1121,14 @@ component Companion
                               text "Save"
                           footer
                             text "Used when the shifting sensor has not reported its own gear counts."
+                        section
+                          header
+                            text "Notifications"
+                          row
+                            button press=requestNotifications disabled=pending(notificationForwarding) testId="request-notifications"
+                              text "Allow iPhone Notifications"
+                          footer
+                            text match notificationForwarding { case some(o) => o.text, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } color="-exact-secondary-label" testId="notification-note"
                         section
                           header
                             text "Map Pack"

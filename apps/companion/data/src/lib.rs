@@ -90,7 +90,7 @@ const FIT_TIMEOUT_MS: u32 = 120_000;
 const NOT_CONNECTED: &str = "Not connected to the bike computer";
 const TOPIC: &str = "vana.link";
 
-fn native(request: Json) -> Answer {
+pub(crate) fn native(request: Json) -> Answer {
     let mut request = Request::native(request.to_string().into_bytes());
     request.http = HttpScheduling::Ordered;
     Answer::Later(request)
@@ -453,6 +453,10 @@ impl Vana {
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
             "uploadMap" => self.load_map(args),
+            "requestNotifications" => {
+                self.load_secrets(store);
+                Ok(self.request_notifications())
+            }
             "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
             "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
             "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
@@ -489,6 +493,9 @@ impl Vana {
         }
         if source == "uploadMap" {
             return self.load_map_resume(outcome);
+        }
+        if source == "requestNotifications" {
+            return self.request_notifications_resume(outcome);
         }
         if source == "screen" {
             return self.screen_resume(outcome);
