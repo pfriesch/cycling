@@ -1602,6 +1602,7 @@ fn the_phone_reads_and_changes_the_settings() {
         "units=imperial&clock=24&temperature=f&navigation=north&cue_style=minimal&water=plain",
         "language=en&theme=day&display=saver&wheel_mm=2105&wheel_mode=manual",
         "chainrings=3&sprockets=11",
+        "mode_name=Gravel%20X&mode_color=orange&mode_icon=trail",
     ] {
         let (head, _) = phone.get(Method::Put, "/api/settings", query, &token);
         assert!(head.starts_with("HTTP/1.1 200"), "{query}: {head}");
@@ -1623,6 +1624,9 @@ fn the_phone_reads_and_changes_the_settings() {
         r#""language":"en""#,
         r#""chainrings":3"#,
         r#""sprockets":11"#,
+        r#""mode_name":"Gravel X""#,
+        r#""mode_color":"orange""#,
+        r#""mode_icon":"trail""#,
     ] {
         assert!(body.contains(expected), "{expected} in {body}");
     }
@@ -1637,7 +1641,18 @@ fn the_phone_reads_and_changes_the_settings() {
     assert!(phone.runtime.light());
     assert_eq!(phone.runtime.app_settings().chainrings, 3);
     assert_eq!(phone.runtime.app_settings().sprockets, 11);
+    assert_eq!(phone.runtime.app_settings().mode_name(), "Gravel X");
+    assert_eq!(
+        phone.runtime.app_settings().mode_color,
+        crate::app::preferences::ModeColor::Orange
+    );
+    assert_eq!(
+        phone.runtime.app_settings().mode_icon,
+        crate::app::preferences::ModeIcon::Trail
+    );
     let (head, _) = phone.get(Method::Put, "/api/settings", "units=parsecs", &token);
+    assert!(head.starts_with("HTTP/1.1 400"), "{head}");
+    let (head, _) = phone.get(Method::Put, "/api/settings", "mode_name=TooLongName", &token);
     assert!(head.starts_with("HTTP/1.1 400"), "{head}");
     assert_eq!(
         phone.runtime.app_settings().units,
