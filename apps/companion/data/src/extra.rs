@@ -808,7 +808,9 @@ fn reply_error(body: &str) -> String {
 }
 
 impl Vana {
-    pub(crate) fn screen_answer(&mut self) -> Result<Answer, DataError> {
+    pub(crate) fn screen_answer(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let name = arg(args, 0);
+        self.screen_name = if name.is_empty() { "ride/main".into() } else { name };
         self.screen_head = None;
         self.get("/api/screens")
     }
@@ -820,7 +822,7 @@ impl Vana {
             return Err(DataError::Unavailable(format!("The bike computer answered {} for the screen.", reply.status)));
         }
         if self.screen_head.is_none() {
-            let head = crate::screens::parse_screens(reply.body).map_err(DataError::Unavailable)?;
+            let head = crate::screens::parse_screens(reply.body, &self.screen_name).map_err(DataError::Unavailable)?;
             self.screen_head = Some(head);
             return self.get("/api/screens/catalogue");
         }
@@ -874,7 +876,7 @@ impl Vana {
             _ => Err("Unknown screen edit".to_string()),
         }
         .map_err(DataError::Unavailable)?;
-        let path = format!("/api/screens/ride/main?base={revision}");
+        let path = format!("/api/screens/{}?base={revision}", self.screen_name);
         self.exchange("PUT", &path, &bytes, 0, 15_000).map_err(DataError::Unavailable)
     }
 
@@ -890,7 +892,7 @@ impl Vana {
 
     pub(crate) fn reset_screen(&mut self, args: &[Value]) -> Result<Answer, DataError> {
         let revision = number(args.first()).round() as i64;
-        self.send("DELETE", &format!("/api/screens/ride/main?base={revision}"), "", 0, 15_000)
+        self.send("DELETE", &format!("/api/screens/{}?base={revision}", self.screen_name), "", 0, 15_000)
     }
 
     pub(crate) fn reset_screen_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {

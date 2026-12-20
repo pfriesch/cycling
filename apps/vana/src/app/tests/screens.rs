@@ -115,13 +115,16 @@ fn a_phone_changes_ride_main_and_a_restart_shows_it() {
     let mut device = Device::on(JournalFlash::of(Region::Screens));
     let (status, body) = device.request(Method::Get, "/api/screens", b"");
     assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        body,
-        std::format!(
-            r#"{{"version":{VERSION},"revision":0,"reset":false,"screens":[{{"name":"ride/main","key":{MAIN},"override":false,"nodes":"{}"}}]}}"#,
+    assert!(
+        body.starts_with(&std::format!(
+            r#"{{"version":{VERSION},"revision":0,"reset":false,"screens":[{{"name":"ride/main","key":{MAIN},"override":false,"nodes":"{}"}}"#,
             hex(&builtin_main())
-        )
+        )),
+        "{body}"
     );
+    for name in ["ride/climb", "ride/workout", "ride/map"] {
+        assert!(body.contains(&std::format!(r#"{{"name":"{name}""#)), "{body}");
+    }
 
     let power = main_with(Metric::Power);
     let (status, body) = device.request(Method::Put, "/api/screens/ride/main?base=0", &power);

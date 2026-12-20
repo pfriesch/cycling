@@ -75,13 +75,13 @@ struct TileDoc {
     forms: Vec<Vec<f64>>,
 }
 
-pub fn parse_screens(body: &str) -> Result<Head, String> {
+pub fn parse_screens(body: &str, name: &str) -> Result<Head, String> {
     let doc: ScreensDoc = serde_json::from_str(body).map_err(|e| format!("screens did not read: {e}"))?;
     let screen = doc
         .screens
         .iter()
-        .find(|s| s.name == "ride/main")
-        .ok_or_else(|| "the bike computer did not list ride/main".to_string())?;
+        .find(|s| s.name == name)
+        .ok_or_else(|| format!("the bike computer did not list {name}"))?;
     Ok(Head { revision: doc.revision, changed: screen.overridden, nodes: screen.nodes.clone() })
 }
 

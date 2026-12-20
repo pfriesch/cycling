@@ -64,6 +64,8 @@ pub struct Vana {
     map_job: Option<extra::MapJob>,
     /// The screens read while the catalogue is fetched for the editor.
     screen_head: Option<screens::Head>,
+    /// The named ride screen the editor is changing.
+    screen_name: String,
     /// The Swift module has answered this data module. Until it has, each
     /// request says `fresh`: the module outlives a data module (a dev
     /// client's Open Project, an update of the data module), and its events
@@ -462,7 +464,7 @@ impl Vana {
             "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
             "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
             "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
-            "screen" => self.screen_answer(),
+            "screen" => self.screen_answer(args),
             "saveScreen" => self.save_screen(args),
             "editScreen" => self.edit_screen(args),
             "resetScreen" => self.reset_screen(args),

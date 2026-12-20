@@ -39,10 +39,24 @@ impl Named {
     }
 }
 
-pub const NAMED: [Named; 1] = [Named {
-    name: "ride/main",
-    id: ScreenId::RideMain,
-}];
+pub const NAMED: [Named; 4] = [
+    Named {
+        name: "ride/main",
+        id: ScreenId::RideMain,
+    },
+    Named {
+        name: "ride/climb",
+        id: ScreenId::RideClimb,
+    },
+    Named {
+        name: "ride/workout",
+        id: ScreenId::RideWorkout,
+    },
+    Named {
+        name: "ride/map",
+        id: ScreenId::RideMap,
+    },
+];
 
 pub fn named(name: &str) -> Option<&'static Named> {
     NAMED.iter().find(|named| named.name == name)

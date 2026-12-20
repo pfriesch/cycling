@@ -381,7 +381,7 @@ component Companion
   resource calendar = calendar(month) with time.epochAtZero when (nav.tab == "analysis" and top(nav).name == "calendar") as shape Calendar
   resource pmc = pmc() with time.epochAtZero when nav.tab == "analysis" as shape Pmc
   resource analysis = analysis(openedRide) when openedRide != "" as shape ActivityDetail
-  resource screen = screen() when (deviceReady and top(nav).name == "page") as shape Screen
+  resource screen = screen(pageName) when (deviceReady and top(nav).name == "page") as shape Screen
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
@@ -429,6 +429,7 @@ component Companion
   state editingLeaf = -1
   state addingField = false
   state tileQuery = ""
+  state pageName = "ride/main"
   state wheelDraft = ""
   state resetMessage = ""
   state chainringsDraft = ""
@@ -752,6 +753,9 @@ component Companion
   action setLayout(kind: number)
     if current(screen)
       send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "layout", 0, kind, 0)
+  action pickPage(name: string)
+    pageName = name
+    refresh screen
   action useBike(id: string)
     send usedBike = activateBike(id)
   action dropBike(id: string)
@@ -1330,7 +1334,7 @@ component Companion
                               button press=setLayout(screen.stackKind) disabled=(screen.rootKind == screen.stackKind or pending(fieldEdited)) testId="layout-stack"
                                 text "Stack"
                             footer
-                              text "Tap a field to change it, or use Up/Down/Remove. The current firmware edits the main ride screen only; extra pages and function keys need newer firmware."
+                              text "Tap a field to change it, or use Up/Down/Remove. The four built-in ride pages are editable; custom pages and function keys need newer firmware."
                           section
                             header
                               text "Fields"
