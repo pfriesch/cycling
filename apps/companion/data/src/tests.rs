@@ -688,6 +688,68 @@ fn the_screen_editor_reads_the_main_page_and_replaces_a_field() {
 }
 
 #[test]
+fn the_ride_mode_sync_sends_the_name_colour_and_icon() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("Gravel"), Value::str("orange"), Value::str("trail")];
+    let answer = bench.run("saveModeSettings", &args, &[&ok(r#"{"settings":{}}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Setting saved".into() }.to_value())));
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/settings?mode_name=Gravel&mode_color=orange&mode_icon=trail");
+}
+
+#[test]
+fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
+    let screens = ok(r#"{"version":1,"revision":0,"reset":false,"screens":[{"name":"ride/main","key":0,"override":false,"nodes":"0000000004010000"},{"name":"ride/climb","key":1,"override":false,"nodes":"0000000004010000"}]}"#);
+    let catalogue = ok(r#"{"version":1,"panel":[240,320],"kinds":{"row":0,"col":1,"stack":2,"leaf":4,"hero":128},"tiles":[{"tile":"field","id":0,"arg":1,"label":"CAD RPM","forms":[[1,1]]}]}"#);
+    let mut bench = Bench::connected();
+    let args = [Value::str("ride/climb")];
+    let answer = bench.run("screen", &args, &[screens.as_str(), catalogue.as_str()]);
+    let Ok(Answer::Now(v)) = answer else { panic!("named screen") };
+    assert_eq!(
+        v,
+        crate::shapes::Screen {
+            revision: 0.0,
+            changed: false,
+            nodes: "0000000004010000".into(),
+            root_kind: 0.0,
+            row_kind: 0.0,
+            col_kind: 1.0,
+            stack_kind: 2.0,
+            leaf_kind: 4.0,
+            hero: 128.0,
+            leaves: vec![crate::shapes::ScreenLeaf {
+                index: 1.0,
+                label: "CAD RPM".into(),
+                tile: "field".into(),
+                id: 0.0,
+                arg: 1.0,
+                can_up: false,
+                can_down: false,
+            }],
+            tiles: vec![crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 1.0, label: "CAD RPM".into() }],
+        }
+        .to_value()
+    );
+    let edit = [
+        Value::Number(0.0),
+        Value::str("0000000004010000"),
+        Value::Number(4.0),
+        Value::Number(128.0),
+        Value::Number(0.0),
+        Value::Number(1.0),
+        Value::Number(2.0),
+        Value::str("layout"),
+        Value::Number(0.0),
+        Value::Number(2.0),
+        Value::Number(0.0),
+    ];
+    let answer = bench.run("editScreen", &edit, &[&ok(r#"{"revision":1}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
+    assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
+    assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+}
+
+#[test]
 fn settings_read_and_a_setting_is_saved_as_a_query() {
     let raw = ok(r#"{"settings":{"language":"en","units":"metric","clock":"12","temperature":"c","navigation":"heading","cue_style":"full","water":"colored","theme":"night","display":"normal","wheel_mm":2155,"wheel_mode":"auto","chainrings":2,"sprockets":12}}"#);
     let Ok(Answer::Now(v)) = ask("appSettings", &[], &raw) else { panic!() };

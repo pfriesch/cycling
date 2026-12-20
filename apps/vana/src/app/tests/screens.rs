@@ -145,6 +145,32 @@ fn a_phone_changes_ride_main_and_a_restart_shows_it() {
 }
 
 #[test]
+fn a_phone_changes_ride_climb_and_a_restart_keeps_it() {
+    let climb = ScreenId::RideClimb.key();
+    let nodes: Vec<u8> = (ScreenId::RideClimb.builtin().tree)()
+        .iter()
+        .flat_map(|node| node.bytes())
+        .collect();
+    let mut device = Device::on(JournalFlash::of(Region::Screens));
+    let (status, body) = device.request(Method::Put, "/api/screens/ride/climb?base=0", &nodes);
+    assert_eq!((status, body.as_str()), (200, r#"{"revision":1}"#));
+    assert_eq!(
+        device.runtime.screens().screen(climb).map(|screen| {
+            screen.tree().nodes().iter().flat_map(|node| node.bytes()).collect::<Vec<_>>()
+        }),
+        Some(nodes.clone())
+    );
+
+    let device = device.restarted();
+    assert_eq!(
+        device.runtime.screens().screen(climb).map(|screen| {
+            screen.tree().nodes().iter().flat_map(|node| node.bytes()).collect::<Vec<_>>()
+        }),
+        Some(nodes)
+    );
+}
+
+#[test]
 fn a_refused_screen_answers_422_with_the_reason_and_writes_nothing() {
     let mut device = Device::on(JournalFlash::of(Region::Screens));
     let put = |device: &mut Device, nodes: &[u8]| {
