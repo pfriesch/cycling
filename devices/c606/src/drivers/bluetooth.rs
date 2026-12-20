@@ -1011,11 +1011,7 @@ async fn phone_link<'a>(
                     log::info!(target: "ble", "CYCLING_BLE sync_acked value={}", acked);
                 }
                 if notification && let Ok(bytes) = server.get(&server.sync.notification) {
-                    let end = bytes
-                        .iter()
-                        .position(|byte| *byte == 0)
-                        .unwrap_or(bytes.len());
-                    if let Some(text) = Text::new(&bytes[..end]) {
+                    if let Some(text) = notification_text(&bytes) {
                         critical_section::with(|cs| *NOTIFICATION.borrow_ref_mut(cs) = Some(text));
                     }
                 }
@@ -1415,5 +1411,25 @@ async fn wait_disconnected(connection: &Connection<'_, DefaultPacketPool>) -> bo
         false
     } else {
         true
+    }
+}
+
+
+/// Trim the fixed characteristic's zero padding into a notification message.
+pub(crate) fn notification_text(bytes: &[u8; 32]) -> Option<Text<32>> {
+    let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
+    Text::new(&bytes[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_padding_is_trimmed() {
+        let mut bytes = [0; 32];
+        bytes[..5].copy_from_slice(b"HELLO");
+        assert_eq!(notification_text(&bytes).unwrap().text(), "HELLO");
+        assert!(notification_text(&[0; 32]).is_none());
     }
 }
