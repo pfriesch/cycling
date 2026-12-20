@@ -1011,7 +1011,8 @@ async fn phone_link<'a>(
                     log::info!(target: "ble", "CYCLING_BLE sync_acked value={}", acked);
                 }
                 if notification && let Ok(bytes) = server.get(&server.sync.notification) {
-                    if let Some(text) = Text::new(&bytes) {
+                    let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
+                    if let Some(text) = Text::new(&bytes[..end]) {
                         critical_section::with(|cs| *NOTIFICATION.borrow_ref_mut(cs) = Some(text));
                     }
                 }
