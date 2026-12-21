@@ -47,7 +47,10 @@ impl Action {
     /// Accept lets it go without a key path: the sheet opens only to a
     /// finger.
     pub const fn touch_only(self) -> bool {
-        matches!(self, Self::Sheet(_))
+        matches!(
+            self,
+            Self::Sheet(_) | Self::ExtendStep | Self::CourseOff | Self::Go(Go::TurnOff)
+        )
     }
 }
 
