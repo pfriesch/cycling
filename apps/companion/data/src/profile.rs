@@ -228,6 +228,9 @@ impl Stored {
             mode.color = color;
             mode.icon = icon;
         } else {
+            if self.modes.len() >= 12 {
+                return Err("A bike computer supports up to 12 riding modes.".into());
+            }
             let new_id = if id.is_empty() { self.next_mode_id() } else { id };
             if self.modes.iter().any(|m| m.id == new_id) {
                 return Err("That riding mode already exists.".into());
@@ -364,6 +367,20 @@ mod tests {
         assert!(stored
             .set_rider(&args(json!(["male", "", 180, 70, 190, "250", 160])))
             .is_ok());
+    }
+
+    #[test]
+    fn riding_modes_are_capped_at_twelve() {
+        let mut stored = Stored::default();
+        for name in 0..12 {
+            stored
+                .save_mode(&args(json!(["", format!("Mode {name}"), "blue", "road"])))
+                .unwrap();
+        }
+        assert_eq!(stored.modes.len(), 12);
+        assert!(stored
+            .save_mode(&args(json!(["", "Too many", "blue", "road"])))
+            .is_err());
     }
 
     #[test]
