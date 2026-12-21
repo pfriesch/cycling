@@ -1464,6 +1464,7 @@ fn apple_message(bytes: &[u8]) -> Option<Text<32>> {
 }
 
 pub(crate) fn notification_text(bytes: &[u8]) -> Option<Text<32>> {
+    let bytes = &bytes[..bytes.len().min(32)];
     let end = bytes
         .iter()
         .position(|byte| *byte == 0)
@@ -1477,9 +1478,11 @@ mod tests {
 
     #[test]
     fn notification_padding_is_trimmed() {
-        let mut bytes = [0; 32];
+        let mut bytes = [0; 80];
         bytes[..5].copy_from_slice(b"HELLO");
         assert_eq!(notification_text(&bytes).unwrap().text(), "HELLO");
-        assert!(notification_text(&[0; 32]).is_none());
+        assert!(notification_text(&[0; 80]).is_none());
+        let full = [b'X'; 80];
+        assert_eq!(notification_text(&full).unwrap().text().len(), 32);
     }
 }

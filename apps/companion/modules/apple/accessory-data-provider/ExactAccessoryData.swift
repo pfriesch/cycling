@@ -192,7 +192,7 @@ final class NotificationSender: NSObject, CBCentralManagerDelegate, CBPeripheral
         guard !writing, let peripheral, let characteristic, !queue.isEmpty else { return }
         let (text, continuation) = queue.removeFirst()
         var bytes = Array(text.utf8.prefix(32))
-        bytes += Array(repeating: 0, count: 32 - bytes.count)
+        bytes += Array(repeating: 0, count: 80 - bytes.count)
         writing = true
         waiting = continuation
         peripheral.writeValue(Data(bytes), for: characteristic, type: .withResponse)
