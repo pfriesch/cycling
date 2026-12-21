@@ -50,10 +50,13 @@ fn map_error(status: u16, body: String) -> String {
 pub(crate) enum CourseStage {
     Read,
     Upload,
+    ClearClimbs,
+    Climbs(usize),
 }
 
 pub(crate) struct CourseJob {
     pub(crate) stage: CourseStage,
+    pub(crate) climbs: Vec<crate::gpx_climbs::PlannedClimb>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,6 +228,7 @@ impl Vana {
         }
         self.course_job = Some(CourseJob {
             stage: CourseStage::Read,
+            climbs: Vec::new(),
         });
         Ok(pass::storage("fs.readFile", json!({ "path": path })))
     }
@@ -248,8 +252,10 @@ impl Vana {
                         "This file is over 4 MB. Simplify the course in your planner.".into(),
                     ));
                 }
+                let climbs = crate::gpx_climbs::climbs(&bytes);
                 self.course_job = Some(CourseJob {
                     stage: CourseStage::Upload,
+                    climbs,
                 });
                 self.exchange("PUT", "/api/course", &bytes, 0, 120_000)
                     .map_err(DataError::Unavailable)
@@ -257,22 +263,76 @@ impl Vana {
             CourseStage::Upload => {
                 let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
                 let reply = device::response(&raw).map_err(DataError::Unavailable)?;
-                if (200..300).contains(&reply.status) {
-                    Ok(Answer::Now(
+                if !(200..300).contains(&reply.status) {
+                    return Err(DataError::Unavailable(course_error(
+                        reply.status,
+                        reply.body,
+                    )));
+                }
+                if job.climbs.is_empty() {
+                    return Ok(Answer::Now(
                         Done {
                             ok: true,
                             text: "Route loaded".into(),
                         }
                         .to_value(),
-                    ))
-                } else {
-                    Err(DataError::Unavailable(course_error(
-                        reply.status,
-                        reply.body,
-                    )))
+                    ));
                 }
+                self.course_job = Some(CourseJob {
+                    stage: CourseStage::ClearClimbs,
+                    climbs: job.climbs,
+                });
+                self.exchange("DELETE", "/api/climbs", b"", 0, 15_000)
+                    .map_err(DataError::Unavailable)
+            }
+            CourseStage::ClearClimbs => {
+                let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
+                let reply = device::response(&raw).map_err(DataError::Unavailable)?;
+                if !(200..300).contains(&reply.status) {
+                    return Err(DataError::Unavailable(
+                        "The bike computer could not clear the old climb plan.".into(),
+                    ));
+                }
+                self.send_climb(job, 0)
+            }
+            CourseStage::Climbs(index) => {
+                let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
+                let reply = device::response(&raw).map_err(DataError::Unavailable)?;
+                if !(200..300).contains(&reply.status) {
+                    return Err(DataError::Unavailable(
+                        "The bike computer could not save the climb plan.".into(),
+                    ));
+                }
+                self.send_climb(job, index + 1)
             }
         }
+    }
+
+    fn send_climb(&mut self, job: CourseJob, index: usize) -> Result<Answer, DataError> {
+        let Some(climb) = job.climbs.get(index).cloned() else {
+            return Ok(Answer::Now(
+                Done {
+                    ok: true,
+                    text: "Route loaded".into(),
+                }
+                .to_value(),
+            ));
+        };
+        self.course_job = Some(CourseJob {
+            stage: CourseStage::Climbs(index),
+            climbs: job.climbs,
+        });
+        let path = format!(
+            "/api/climbs?name={}&lat_e7={}&lon_e7={}&length_m={}&gain_m={}&category={}",
+            crate::climbs::percent_encode(&climb.name),
+            climb.lat_e7,
+            climb.lon_e7,
+            climb.length_m,
+            climb.gain_m,
+            climb.category,
+        );
+        self.exchange("PUT", &path, b"", 0, 15_000)
+            .map_err(DataError::Unavailable)
     }
 
     pub(crate) fn clear_course_settle(&mut self, outcome: Outcome) -> Result<Value, DataError> {

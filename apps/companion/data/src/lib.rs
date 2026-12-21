@@ -6,6 +6,7 @@ use serde_json::{json, Value as Json};
 mod analytics;
 mod climbs;
 mod course;
+mod gpx_climbs;
 mod device;
 mod diag;
 mod extra;
