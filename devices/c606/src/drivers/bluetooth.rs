@@ -1420,6 +1420,13 @@ async fn wait_disconnected(connection: &Connection<'_, DefaultPacketPool>) -> bo
 }
 
 /// Trim the fixed characteristic's zero padding into a notification message.
+fn apple_envelope(bytes: &[u8]) -> bool {
+    matches!(bytes.first(), Some(1..=3))
+        && bytes
+            .get(1)
+            .is_some_and(|len| 2 + usize::from(*len) <= bytes.len())
+}
+
 fn apple_message(bytes: &[u8]) -> Option<Text<32>> {
     let kind = *bytes.first()?;
     let len = usize::from(*bytes.get(1)?);
