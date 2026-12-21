@@ -586,6 +586,10 @@ pub struct View<'a> {
     pub course: bool,
     /// The rider's chosen units for values the tiles render.
     pub units: crate::app::Units,
+    /// Ambient temperature from the barometer, hundredths of Celsius.
+    pub temperature_centi_c: Option<i16>,
+    /// The rider's temperature unit.
+    pub temperature: crate::app::Temperature,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -643,6 +647,8 @@ impl<'a> View<'a> {
             nav: Sign::None,
             course: false,
             units: crate::app::Units::Metric,
+            temperature_centi_c: None,
+            temperature: crate::app::Temperature::Celsius,
         }
     }
     /// Solve the built-ins for this view, as the runtime's composition does.
@@ -983,6 +989,25 @@ mod tests {
     use super::*;
 
     use vana_draw::chrome::{AMBER, GREEN, RAISED, Rect, STATUS_BAR, TOAST, Tone, WHITE};
+
+    #[test]
+    fn ambient_temperature_reads_in_celsius_or_fahrenheit() {
+        use crate::app::Temperature;
+        use crate::compose::data::{Data, Metric};
+        let mut view = View::new(Page::Ride, 0, None);
+        view.temperature_centi_c = Some(2_150);
+        let value = view.metric(Metric::Temperature);
+        assert_eq!(value, Some(22));
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "22");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°C");
+        view.temperature = Temperature::Fahrenheit;
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "71");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°F");
+    }
 
     #[test]
     #[cfg(debug_assertions)]

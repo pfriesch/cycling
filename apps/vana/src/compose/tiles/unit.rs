@@ -26,7 +26,7 @@ impl Tile for Unit {
         let rect = placed.rect;
         out.fit(
             &[face],
-            metric.unit_units(data.units()).as_bytes(),
+            data.unit_metric(metric).as_bytes(),
             usize::from(rect.width()),
             usize::from(rect.left),
             usize::from(rect.bottom),

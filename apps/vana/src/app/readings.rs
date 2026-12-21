@@ -112,6 +112,8 @@ pub(super) struct Readings {
     pub(super) power_3s_watts: Option<u16>,
     pub(super) radar: Radar,
     pub(super) radar_warning: Warning,
+    /// Ambient barometer temperature, in hundredths of a degree Celsius.
+    pub(super) temperature_centi_c: Option<i16>,
     /// Gears and the shifting battery, and which of the two shifting
     /// profiles reported them: only that one's restart forgets them.
     shifting: Option<(Decoded, Timed<Shifting>)>,
@@ -144,6 +146,7 @@ state!(Readings {
     power_3s_watts,
     radar,
     radar_warning,
+    temperature_centi_c,
     shifting,
     epochs,
     battery,
@@ -287,6 +290,7 @@ impl Readings {
             power_3s_watts: None,
             radar: Radar::new(),
             radar_warning: Warning::new(),
+            temperature_centi_c: None,
             shifting: None,
             epochs: [const { None }; Decoded::ALL.len()],
             battery: BatteryWatch::new(),
@@ -651,12 +655,14 @@ impl Runtime {
             Motion::Measured(_, speed) => Some(speed),
             _ => None,
         };
-        let pressure = match observations.physical.pressure {
-            Observation::Fresh { value, .. } if observations.fitted.barometer => {
-                Some(value.pressure_centi_pa)
-            }
-            _ => None,
+        let (pressure, temperature) = match observations.physical.pressure {
+            Observation::Fresh { value, .. } if observations.fitted.barometer => (
+                Some(value.pressure_centi_pa),
+                Some(value.temperature_centi_c),
+            ),
+            _ => (None, None),
         };
+        self.readings.temperature_centi_c = temperature;
         let readings = &mut self.readings;
         let step = readings.odometer.step(now, speed_mm_s);
         if step.is_some() {

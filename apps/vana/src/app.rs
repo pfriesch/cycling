@@ -38,8 +38,8 @@ pub use terrain::MapCache;
 mod power;
 mod preferences;
 pub use preferences::{
-    Record as PreferencesRecord, Stored as StoredPreferences, Units, decode as decode_preferences,
-    encode as encode_preferences,
+    Record as PreferencesRecord, Stored as StoredPreferences, Temperature, Units,
+    decode as decode_preferences, encode as encode_preferences,
 };
 mod presentation;
 mod readings;

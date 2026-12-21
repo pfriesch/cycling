@@ -247,6 +247,8 @@ impl Runtime {
         let mut view = navigation.view(local);
         let clock24 = self.preferences.app.clock == crate::app::preferences::Clock::TwentyFourHour;
         view.units = self.preferences.app.units;
+        view.temperature = self.preferences.app.temperature;
+        view.temperature_centi_c = self.readings.temperature_centi_c;
         view.set_clock(local, clock24);
         view.page = page;
         view.device = self.device;

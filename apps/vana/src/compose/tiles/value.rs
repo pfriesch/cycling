@@ -53,7 +53,7 @@ impl Tile for Value {
     fn prepare(metric: Metric, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
         let face = at.face(FACES[usize::from(placed.form)]);
         let mut text = Text::<12>::new();
-        metric.write_units(data.metric(metric), &mut text, data.units());
+        data.write_metric(metric, data.metric(metric), &mut text);
         let rect = placed.rect;
         out.fit(
             &[face],

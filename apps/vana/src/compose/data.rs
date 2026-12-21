@@ -13,6 +13,22 @@ pub trait Data {
     fn units(&self) -> Units {
         Units::Metric
     }
+    /// The rider's temperature unit.
+    fn temperature(&self) -> crate::app::Temperature {
+        crate::app::Temperature::Celsius
+    }
+    /// A metric's value in the rider's chosen units.
+    fn write_metric(&self, metric: Metric, value: Option<i32>, out: &mut Text<12>) {
+        metric.write_units(value, out, self.units());
+    }
+    /// A metric's unit in the rider's chosen units.
+    fn unit_metric(&self, metric: Metric) -> &'static str {
+        metric.unit_units(self.units())
+    }
+    /// A metric's caption in the rider's chosen units.
+    fn caption_metric(&self, metric: Metric) -> &'static str {
+        metric.caption_units(self.units())
+    }
     /// The zone, from 1, that the effort sits in.
     fn zone(&self, effort: Effort) -> Option<u8>;
     /// The sensor pages, while one shows.
@@ -212,10 +228,12 @@ pub enum Metric {
     Battery,
     /// Metres to the nearest radar target.
     Radar,
+    /// Degrees Celsius from the barometer's ambient sensor.
+    Temperature,
 }
 
 impl Metric {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -245,6 +263,7 @@ impl Metric {
         Self::ShiftBattery,
         Self::Battery,
         Self::Radar,
+        Self::Temperature,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -291,6 +310,7 @@ impl Metric {
             Self::ShiftBattery => "DI2 BATT",
             Self::Battery => "BATTERY",
             Self::Radar => "RADAR",
+            Self::Temperature => "TEMP",
         }
     }
 
@@ -327,6 +347,7 @@ impl Metric {
             Self::Stress => "TSS",
             Self::ShiftBattery | Self::Battery => "%",
             Self::Radar => "M",
+            Self::Temperature => "°C",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -390,7 +411,8 @@ impl Metric {
             | Self::RearGear
             | Self::ShiftBattery
             | Self::Battery
-            | Self::Radar => WHITE,
+            | Self::Radar
+            | Self::Temperature => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -440,6 +462,7 @@ impl Metric {
             Self::FrontGear | Self::RearGear => (1, 13),
             Self::ShiftBattery | Self::Battery => (0, 100),
             Self::Radar => (0, 999),
+            Self::Temperature => (-99, 99),
         }
     }
 
@@ -479,6 +502,7 @@ impl Metric {
         let (low, high) = self.ends();
         let value = value.map(|value| value.clamp(low, high));
         match self {
+            Self::Temperature => ride::whole(out, value),
             Self::Speed | Self::AvgSpeed | Self::MaxSpeed => match value.filter(|v| *v >= 0) {
                 Some(mm_s) => {
                     let tenths = (u64::from(mm_s as u32) * 36_000 + 804_672) / 1_609_344;
@@ -554,7 +578,8 @@ impl Metric {
             | Self::RearGear
             | Self::ShiftBattery
             | Self::Battery
-            | Self::Radar => whole(out),
+            | Self::Radar
+            | Self::Temperature => whole(out),
         }
     }
 }

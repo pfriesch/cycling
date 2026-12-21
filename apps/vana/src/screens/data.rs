@@ -3,6 +3,7 @@
 use super::ride::{ClimbRoad, GAUGE_WIDTH, Mark, Training, gauges};
 use super::workout::{Graphics, View};
 use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Shares};
+use core::fmt::Write;
 use vana_domain::ride::zones::TrainingProfile;
 
 impl Data for View<'_> {
@@ -49,6 +50,55 @@ impl Data for View<'_> {
             Metric::ShiftBattery => self.shifting.and_then(|s| s.battery_percent).map(i32::from),
             Metric::Battery => sample.battery_percent.map(i32::from),
             Metric::Radar => self.radar_range_m.map(i32::from),
+            Metric::Temperature => self.temperature_centi_c.map(|centi| {
+                let centi = i32::from(centi);
+                (centi + if centi >= 0 { 50 } else { -50 }) / 100
+            }),
+        }
+    }
+
+    fn temperature(&self) -> crate::app::Temperature {
+        self.temperature
+    }
+
+    fn write_metric(
+        &self,
+        metric: Metric,
+        value: Option<i32>,
+        out: &mut vana_draw::text::Text<12>,
+    ) {
+        if metric == Metric::Temperature {
+            let _ = match value {
+                Some(celsius) => {
+                    let shown = match self.temperature {
+                        crate::app::Temperature::Celsius => celsius,
+                        crate::app::Temperature::Fahrenheit => celsius * 9 / 5 + 32,
+                    };
+                    write!(out, "{shown}")
+                }
+                None => out.push_str("--"),
+            };
+        } else {
+            metric.write_units(value, out, self.units());
+        }
+    }
+
+    fn unit_metric(&self, metric: Metric) -> &'static str {
+        if metric == Metric::Temperature {
+            match self.temperature {
+                crate::app::Temperature::Celsius => "°C",
+                crate::app::Temperature::Fahrenheit => "°F",
+            }
+        } else {
+            metric.unit_units(self.units())
+        }
+    }
+
+    fn caption_metric(&self, metric: Metric) -> &'static str {
+        if metric == Metric::Temperature {
+            "TEMP"
+        } else {
+            metric.caption_units(self.units())
         }
     }
 
