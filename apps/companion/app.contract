@@ -27,6 +27,7 @@ routes nav
     nearby "/device/nearby"
     modes "/device/modes"
     places "/device/places"
+    climbs "/device/climbs"
 
 shape Device
   paired: bool
@@ -312,6 +313,18 @@ shape Settings
   modeColor: string
   modeIcon: string
 
+shape PlannedClimb
+  index: number
+  name: string
+  latE7: number
+  lonE7: number
+  lengthM: number
+  gainM: number
+  category: number
+
+shape ClimbPlans
+  climbs: PlannedClimb[]
+
 shape SavedPlace
   index: number
   name: string
@@ -404,6 +417,7 @@ component Companion
   resource mapCatalogue = mapCatalogue(mapCatalogueUrl) when (deviceReady and top(nav).name == "settings" and mapCatalogueUrl != "") as shape MapCatalogue
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
   resource places = places() when (deviceReady and top(nav).name == "places") as shape SavedPlaces
+  resource climbPlans = climbs() when (deviceReady and top(nav).name == "climbs") as shape ClimbPlans
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
   mutation loadingRoute as shape Outcome refreshes course then routeSettled
@@ -420,6 +434,9 @@ component Companion
   mutation placeSaved as shape Outcome refreshes places then placeDone
   mutation placeDeleted as shape Outcome refreshes places
   mutation placeUsed as shape Outcome
+  mutation climbSaved as shape Outcome refreshes climbPlans then climbDone
+  mutation climbDeleted as shape Outcome refreshes climbPlans
+  mutation climbUsed as shape Outcome
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
@@ -466,6 +483,12 @@ component Companion
   state placeLat = ""
   state placeLon = ""
   state placeKind = "saved"
+  state climbName = ""
+  state climbLat = ""
+  state climbLon = ""
+  state climbLength = ""
+  state climbGain = ""
+  state climbCategory = "1"
   state mapPath = ""
   state mapName = ""
   state mapUrl = ""
@@ -749,6 +772,35 @@ component Companion
     send placeDeleted = deletePlace(index)
   action usePlace(index: number)
     send placeUsed = usePlace(index)
+  action openClimbs
+    nav = push(nav, "/device/climbs")
+  action reloadClimbs
+    refresh climbPlans
+  action editClimbName(v: string)
+    climbName = v
+  action editClimbLat(v: string)
+    climbLat = v
+  action editClimbLon(v: string)
+    climbLon = v
+  action editClimbLength(v: string)
+    climbLength = v
+  action editClimbGain(v: string)
+    climbGain = v
+  action setClimbCategory(c: string)
+    climbCategory = c
+  action saveClimbNow
+    send climbSaved = saveClimb(climbName, climbLat, climbLon, climbLength, climbGain, climbCategory)
+  action climbDone
+    climbName = ""
+    climbLat = ""
+    climbLon = ""
+    climbLength = ""
+    climbGain = ""
+    climbCategory = "1"
+  action dropClimb(index: number)
+    send climbDeleted = deleteClimb(index)
+  action useClimb(index: number)
+    send climbUsed = useClimb(index)
   action editModeName(v: string)
     modeName = v
   action setModeColor(c: string)
@@ -946,6 +998,9 @@ component Companion
                       button press=openPlaces gap=8 align-items="center" testId="open-places"
                         text "Saved Places" flex=1
                         image "symbol:forward-chevron"
+                      button press=openClimbs gap=8 align-items="center" testId="open-climbs"
+                        text "Climb Plans" flex=1
+                        image "symbol:forward-chevron"
                       button press=openSensors gap=8 align-items="center" testId="open-sensors"
                         text "Sensors" flex=1
                         image "symbol:forward-chevron"
@@ -1046,6 +1101,61 @@ component Companion
                         text "Add Bike"
                       footer
                         text match failure(savedBike) { case some(f) => f.message, case none => "" } testId="bike-error"
+                else if e.name == "climbs"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Climb Plans" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="climbs-list"
+                    refresh=reloadClimbs refreshing=pending(climbPlans)
+                    if pending(climbPlans)
+                      section
+                        row
+                          progress aria-label="Reading climb plans"
+                    else if failed(climbPlans)
+                      section
+                        row
+                          text match failure(climbPlans) { case some(f) => f.message, case none => "Could not read climb plans." } color="vana.red"
+                    else if current(climbPlans)
+                      section
+                        header
+                          text "Planned Climbs"
+                        if climbPlans.climbs.length == 0
+                          row
+                            text "No climb plans yet. Add one below." color="-exact-secondary-label" testId="climbs-empty"
+                        for c in climbPlans.climbs key=c.index
+                          row gap=8 align-items="center" testId=`climb-${c.index}`
+                            column flex=1 min-width=0 gap=2
+                              text c.name testId=`climb-${c.index}-name`
+                              text `${c.lengthM} m · ${c.gainM} m · cat ${c.category}` font="-exact-subheadline" color="-exact-secondary-label"
+                            button press=useClimb(c.index) testId=`climb-${c.index}-use`
+                              text "Use"
+                            button press=dropClimb(c.index) testId=`climb-${c.index}-remove`
+                              text "Remove" color="vana.red"
+                  list id=`climb-form-${e.id}` appearance="auto" listStyle="inset-grouped"
+                    section
+                      header
+                        text "Add a Climb Plan"
+                      row
+                        input value=climbName input=editClimbName placeholder="Name" aria-label="Climb name" testId="climb-name" flex=1 min-width=0
+                      row
+                        text "Latitude (e7)" flex=1
+                        input value=climbLat input=editClimbLat placeholder="480000000" aria-label="Climb latitude" testId="climb-lat"
+                      row
+                        text "Longitude (e7)" flex=1
+                        input value=climbLon input=editClimbLon placeholder="115000000" aria-label="Climb longitude" testId="climb-lon"
+                      row
+                        text "Length (m)" flex=1
+                        input type="number" value=climbLength input=editClimbLength placeholder="4200" aria-label="Climb length" testId="climb-length"
+                      row
+                        text "Gain (m)" flex=1
+                        input type="number" value=climbGain input=editClimbGain placeholder="640" aria-label="Climb gain" testId="climb-gain"
+                      row gap=4 flex-wrap="wrap"
+                        for k in ["1", "2", "3", "4", "5"] key=k
+                          button press=setClimbCategory(k) testId=`climb-cat-${k}`
+                            text (climbCategory == k ? "✓" : k)
+                      button press=saveClimbNow disabled=(climbName == "" or climbLat == "" or climbLon == "" or climbLength == "" or climbGain == "" or pending(climbSaved)) testId="save-climb"
+                        text "Save Climb"
+                      footer
+                        text match failure(climbSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-error"
                 else if e.name == "places"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Saved Places" role="heading" aria-level=2

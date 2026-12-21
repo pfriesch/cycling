@@ -4,6 +4,7 @@ use exact_runner::{Answer, DataError, DataSource, HttpScheduling, Outcome, Reque
 use serde_json::{json, Value as Json};
 
 mod analytics;
+mod climbs;
 mod course;
 mod device;
 mod diag;
@@ -456,6 +457,10 @@ impl Vana {
             "savePlace" => self.save_place(args),
             "deletePlace" => self.delete_place(args),
             "usePlace" => self.use_place(args),
+            "climbs" => self.get("/api/climbs"),
+            "saveClimb" => self.save_climb(args),
+            "deleteClimb" => self.delete_climb(args),
+            "useClimb" => self.use_climb(args),
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
@@ -541,6 +546,12 @@ impl Vana {
         }
         if matches!(source, "savePlace" | "deletePlace" | "usePlace") {
             return self.place_settle(outcome);
+        }
+        if source == "climbs" {
+            return self.climbs_answer(outcome);
+        }
+        if matches!(source, "saveClimb" | "deleteClimb" | "useClimb") {
+            return self.climb_settle(outcome);
         }
         if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {
             return self.sensor_settle(outcome);
