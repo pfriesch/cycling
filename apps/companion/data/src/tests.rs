@@ -118,6 +118,39 @@ fn fly(source: &str, args: &[Value], replies: &[String]) -> (Vec<Json>, Result<A
 }
 
 #[test]
+fn saved_places_use_the_device_api() {
+    let mut bench = Bench::connected();
+    let args = [
+        Value::str("Fountain"),
+        Value::str("480000000"),
+        Value::str("115000000"),
+        Value::str("water"),
+    ];
+    let answer = bench.run("savePlace", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(
+        bench.heard[0]["path"],
+        "/api/places?name=Fountain&lat_e7=480000000&lon_e7=115000000&kind=water"
+    );
+    let answer = bench.run(
+        "usePlace",
+        &[Value::Number(2.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[1]["method"], "POST");
+    assert_eq!(bench.heard[1]["path"], "/api/places/route?index=2");
+    let answer = bench.run(
+        "deletePlace",
+        &[Value::Number(2.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[2]["method"], "DELETE");
+    assert_eq!(bench.heard[2]["path"], "/api/places?index=2");
+}
+
+#[test]
 fn a_reply_that_does_not_frame_drops_the_channel_and_the_link_stays() {
     let mut bench = Bench::connected();
     bench.vana.answer(&mut bench.store, "today", &[]).unwrap();

@@ -45,7 +45,7 @@ impl Vana {
     }
 
     pub(crate) fn use_place(&mut self, args: &[Value]) -> Result<Answer, DataError> {
-        let index = arg(args, 0);
+        let index = value_index(args);
         if index.parse::<usize>().is_err() {
             return Err(DataError::Unavailable("That saved place is not valid".into()));
         }
@@ -55,7 +55,7 @@ impl Vana {
     }
 
     pub(crate) fn delete_place(&mut self, args: &[Value]) -> Result<Answer, DataError> {
-        let index = arg(args, 0);
+        let index = value_index(args);
         if index.parse::<usize>().is_err() {
             return Err(DataError::Unavailable("That saved place is not valid".into()));
         }
@@ -82,6 +82,16 @@ impl Vana {
             )))
         }
     }
+}
+
+fn value_index(args: &[Value]) -> String {
+    args.get(0).map_or_else(String::new, |value| {
+        value
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| value.as_number().map(|number| format!("{number:.0}")))
+            .unwrap_or_default()
+    })
 }
 
 fn percent_encode(input: &str) -> String {
