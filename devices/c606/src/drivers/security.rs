@@ -24,32 +24,71 @@ pub const TAG_BYTES: usize = 16;
 /// The longest Bluetooth identifier retained for the HPKE info.
 pub const IDENTIFIER_BYTES: usize = 64;
 
-/// Open one HPKE ciphertext with the accessory's private key and the host's
-/// encapsulated key. `message` holds ciphertext followed by the 16-byte
-/// AES-GCM tag; on success it is replaced by the plaintext and its length
-/// returned. An empty AAD matches the Accessory Notifications envelope.
-pub fn open(
-    private_key: &[u8; PRIVATE_KEY_BYTES],
-    identifier: &[u8],
-    encapsulated_key: &[u8],
-    message: &mut [u8],
-) -> Option<usize> {
-    if identifier.len() > IDENTIFIER_BYTES || message.len() < TAG_BYTES {
-        return None;
+/// One live Apple notification HPKE session on the C606.
+pub struct Apple {
+    private: [u8; PRIVATE_KEY_BYTES],
+    identifier: [u8; IDENTIFIER_BYTES],
+    identifier_len: u8,
+    context: Option<hpke::aead::AeadCtxR<Aead, Kdf, Kem>>,
+}
+
+impl Apple {
+    /// Keep the private scalar and Bluetooth identifier from the extension
+    /// until the host sends its encapsulated key.
+    pub fn new(private: &[u8; PRIVATE_KEY_BYTES], identifier: &[u8]) -> Option<Self> {
+        if identifier.is_empty() || identifier.len() > IDENTIFIER_BYTES {
+            return None;
+        }
+        let mut saved = [0u8; IDENTIFIER_BYTES];
+        saved[..identifier.len()].copy_from_slice(identifier);
+        Some(Self {
+            private: *private,
+            identifier: saved,
+            identifier_len: identifier.len() as u8,
+            context: None,
+        })
     }
-    let private = <Kem as KemTrait>::PrivateKey::from_bytes(private_key).ok()?;
-    let encapsulated = <Kem as KemTrait>::EncappedKey::from_bytes(encapsulated_key).ok()?;
-    let mut info = heapless::Vec::<u8, 80>::new();
-    info.extend_from_slice(INFO_PREFIX).ok()?;
-    info.extend_from_slice(identifier).ok()?;
-    let mut context =
-        setup_receiver::<Aead, Kdf, Kem>(&OpModeR::Base, &private, &encapsulated, &info).ok()?;
-    let (body, tag) = message.split_at_mut(message.len() - TAG_BYTES);
-    let tag = AeadTag::<Aead>::from_bytes(tag).ok()?;
-    context
-        .open_inout_detached(InOutBuf::from(&mut *body), &[], &tag)
-        .ok()?;
-    Some(body.len())
+
+    /// Complete the host's HPKE key exchange with the encapsulated key.
+    pub fn exchange(&mut self, encapsulated_key: &[u8]) -> bool {
+        let Some(private) = <Kem as KemTrait>::PrivateKey::from_bytes(&self.private).ok() else {
+            return false;
+        };
+        let Some(encapsulated) = <Kem as KemTrait>::EncappedKey::from_bytes(encapsulated_key).ok()
+        else {
+            return false;
+        };
+        let mut info = heapless::Vec::<u8, 80>::new();
+        if info.extend_from_slice(INFO_PREFIX).is_err()
+            || info
+                .extend_from_slice(&self.identifier[..usize::from(self.identifier_len)])
+                .is_err()
+        {
+            return false;
+        }
+        let Ok(context) =
+            setup_receiver::<Aead, Kdf, Kem>(&OpModeR::Base, &private, &encapsulated, &info)
+        else {
+            return false;
+        };
+        self.context = Some(context);
+        true
+    }
+
+    /// Open one HPKE ciphertext (ciphertext followed by the 16-byte tag),
+    /// replacing the buffer with its plaintext and returning its length.
+    pub fn open(&mut self, message: &mut [u8]) -> Option<usize> {
+        if message.len() < TAG_BYTES {
+            return None;
+        }
+        let context = self.context.as_mut()?;
+        let (body, tag) = message.split_at_mut(message.len() - TAG_BYTES);
+        let tag = AeadTag::<Aead>::from_bytes(tag).ok()?;
+        context
+            .open_inout_detached(InOutBuf::from(&mut *body), &[], &tag)
+            .ok()?;
+        Some(body.len())
+    }
 }
 
 #[cfg(test)]
@@ -100,7 +139,10 @@ mod tests {
         sealed[5..].copy_from_slice(&tag);
         let private = recipient_private.to_bytes();
         let private: [u8; PRIVATE_KEY_BYTES] = private.as_slice().try_into().unwrap();
-        let opened = open(&private, b"device", &encapsulated.to_bytes(), &mut sealed)
+        let mut receiver = Apple::new(&private, b"device").expect("identifier fits");
+        assert!(receiver.exchange(&encapsulated.to_bytes()));
+        let opened = receiver
+            .open(&mut sealed)
             .expect("the HPKE receiver opens its sender");
         assert_eq!(&sealed[..opened], b"hello");
     }

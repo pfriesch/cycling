@@ -86,6 +86,10 @@ pub fn take_battery() -> Option<BatteryLevel> {
 
 /// The newest notification message written by the phone.
 static NOTIFICATION: Mutex<RefCell<Option<Text<32>>>> = Mutex::new(RefCell::new(None));
+/// The live Apple Accessory Notifications HPKE session, when the security
+/// extension has established one.
+static APPLE: Mutex<RefCell<Option<&'static mut crate::drivers::security::Apple>>> =
+    Mutex::new(RefCell::new(None));
 pub fn take_notification() -> Option<Text<32>> {
     critical_section::with(|cs| NOTIFICATION.borrow_ref_mut(cs).take())
 }
@@ -190,9 +194,9 @@ struct SyncService {
         uuid = "56414e41-0005-4c69-6e6b-c606c606c606",
         write,
         permissions(authenticated),
-        value = [0u8; 32]
+        value = [0u8; 80]
     )]
-    notification: [u8; 32],
+    notification: [u8; 80],
 }
 
 struct ScanCounter;
@@ -1011,7 +1015,8 @@ async fn phone_link<'a>(
                     log::info!(target: "ble", "CYCLING_BLE sync_acked value={}", acked);
                 }
                 if notification && let Ok(bytes) = server.get(&server.sync.notification) {
-                    if let Some(text) = notification_text(&bytes) {
+                    if let Some(text) = apple_message(&bytes).or_else(|| notification_text(&bytes))
+                    {
                         critical_section::with(|cs| *NOTIFICATION.borrow_ref_mut(cs) = Some(text));
                     }
                 }
@@ -1415,7 +1420,50 @@ async fn wait_disconnected(connection: &Connection<'_, DefaultPacketPool>) -> bo
 }
 
 /// Trim the fixed characteristic's zero padding into a notification message.
-pub(crate) fn notification_text(bytes: &[u8; 32]) -> Option<Text<32>> {
+fn apple_message(bytes: &[u8]) -> Option<Text<32>> {
+    let kind = *bytes.first()?;
+    let len = usize::from(*bytes.get(1)?);
+    let payload = bytes.get(2..2 + len)?;
+    match kind {
+        1 => {
+            let id_len = usize::from(*payload.first()?);
+            let identifier = payload.get(1..1 + id_len)?;
+            let private: [u8; crate::drivers::security::PRIVATE_KEY_BYTES] = payload
+                .get(1 + id_len..1 + id_len + crate::drivers::security::PRIVATE_KEY_BYTES)?
+                .try_into()
+                .ok()?;
+            let session = crate::drivers::security::Apple::new(&private, identifier)?;
+            let session = crate::drivers::psram::place(session)?;
+            critical_section::with(|cs| *APPLE.borrow_ref_mut(cs) = Some(session));
+            None
+        }
+        2 => {
+            critical_section::with(|cs| {
+                if let Some(session) = APPLE.borrow_ref_mut(cs).as_mut() {
+                    session.exchange(payload);
+                }
+            });
+            None
+        }
+        3 => {
+            let mut plaintext = [0u8; 256];
+            if payload.len() > plaintext.len() {
+                return None;
+            }
+            plaintext[..payload.len()].copy_from_slice(payload);
+            let opened = critical_section::with(|cs| {
+                APPLE
+                    .borrow_ref_mut(cs)
+                    .as_mut()?
+                    .open(&mut plaintext[..payload.len()])
+            })?;
+            Text::new(&plaintext[..opened])
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn notification_text(bytes: &[u8]) -> Option<Text<32>> {
     let end = bytes
         .iter()
         .position(|byte| *byte == 0)
