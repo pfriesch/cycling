@@ -32,6 +32,7 @@ mod matcher;
 pub mod pack;
 mod predict;
 mod roads;
+pub mod route;
 #[cfg(test)]
 mod tests;
 pub mod tile;
