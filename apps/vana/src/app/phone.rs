@@ -72,6 +72,7 @@ use vana_domain::workout::today::{self, LoadError, StoreError};
 
 mod bond;
 pub(in crate::app) mod page;
+mod places;
 mod reset;
 mod screens;
 mod sensors;
@@ -963,6 +964,15 @@ impl Runtime {
             (Method::Get, "/api/course") => self.course_reply(id),
             (Method::Put | Method::Post, "/api/course") => self.start_course(request, bulk),
             (Method::Delete, "/api/course") => self.clear_course(id, bulk),
+            (Method::Get | Method::Head, "/api/places") => {
+                if self.ensure_places(bulk) {
+                    self.places_reply(id);
+                } else {
+                    self.reply(id, 503, Some(r#"{"error":"storage"}"#));
+                }
+            }
+            (Method::Put | Method::Post, "/api/places") => self.put_place(request, bulk),
+            (Method::Delete, "/api/places") => self.delete_place(request, bulk),
             (Method::Get, "/api/workouts") => self.workouts_reply(id, bulk),
             (Method::Put | Method::Post, "/api/workouts") => self.start_workout(request),
             (Method::Delete, "/api/workouts") => self.delete_workout(request, bulk),

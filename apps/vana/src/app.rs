@@ -128,6 +128,14 @@ pub struct Runtime {
     restore_brightness: bool,
     /// Touch and buttons are ignored until BACK is held.
     screen_locked: bool,
+    /// Saved places and POIs loaded from FILES.
+    places: vana_domain::kept::places::Places,
+    places_loaded: bool,
+    /// A PLACE press is waiting for the saved-place file to load.
+    place_load_requested: bool,
+    place_cursor: usize,
+    /// A saved-place destination waiting for the next course pass.
+    place_target: Option<(i32, i32)>,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -241,6 +249,11 @@ impl Runtime {
             back_to_start: false,
             restore_brightness: false,
             screen_locked: false,
+            places: vana_domain::kept::places::Places::new(),
+            places_loaded: false,
+            place_load_requested: false,
+            place_cursor: 0,
+            place_target: None,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -315,6 +328,30 @@ impl Runtime {
             preferences::Theme::Night
         };
         self.set_options(options, now);
+        self.display.redraw();
+    }
+
+    /// Route to the next saved place, cycling through the list.
+    pub(super) fn select_next_place(&mut self, now: u64) {
+        if !self.places_loaded {
+            self.place_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.places.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO SAVED PLACES", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.place_cursor % len;
+        self.place_cursor = (index + 1) % len;
+        if let Some(place) = self.places.get(index) {
+            self.place_target = Some((place.lat_e7, place.lon_e7));
+            self.navigation
+                .toast(place.name(), vana_draw::chrome::Tone::Info, now);
+        }
         self.display.redraw();
     }
 

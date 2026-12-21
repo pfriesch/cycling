@@ -253,7 +253,25 @@ impl RideTrack {
 impl Runtime {
     /// Read the stored course when it is unread, unless an upload is
     /// replacing it.
+    /// Load saved places from FILES when needed. Returns whether they are
+    /// available in memory.
+    pub(super) fn ensure_places(&mut self, media: &mut impl ReadWrite) -> bool {
+        if self.places_loaded {
+            return true;
+        }
+        if kept::places::load(media, &mut self.places).is_ok() {
+            self.places_loaded = true;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn service_course(&mut self, media: &mut impl ReadWrite, now: u64) {
+        if !self.places_loaded && self.place_load_requested && self.ensure_places(media) {
+            self.place_load_requested = false;
+            self.select_next_place(now);
+        }
         let seen = Seen {
             ready: self.ride.bulk().status().usable(),
             uploading: self.phone_uploading(),
@@ -329,6 +347,7 @@ impl Runtime {
         if !riding {
             self.ride_start_e7 = None;
             self.back_to_start = false;
+            self.place_target = None;
             state.resume = Resume::waiting(&self.ride);
             return;
         }
@@ -401,17 +420,19 @@ impl Runtime {
         let Some(event) = event else {
             return;
         };
-        if self.back_to_start {
+        let target = if self.back_to_start {
             self.back_to_start = false;
-            if let (Some(terrain), Some(from), Some(to)) = (
-                self.lookahead.as_deref_mut(),
-                self.readings.live.location_e7,
-                self.ride_start_e7,
-            ) && route_to(state, terrain, bulk, from, to)
-            {
-                self.navigation.toast("BACK TO START", Tone::Info, now);
-                self.display.redraw();
-            }
+            self.ride_start_e7.map(|to| (to, "BACK TO START"))
+        } else {
+            self.place_target.take().map(|to| (to, "SAVED PLACE"))
+        };
+        if let Some((to, label)) = target
+            && let Some(from) = self.readings.live.location_e7
+            && let Some(terrain) = self.lookahead.as_deref_mut()
+            && route_to(state, terrain, bulk, from, to)
+        {
+            self.navigation.toast(label, Tone::Info, now);
+            self.display.redraw();
         }
         if event == Event::OffCourse
             && let Some(terrain) = self.lookahead.as_deref_mut()
