@@ -13,7 +13,8 @@ use crate::tile::{Tile, flag};
 use heapless::Vec;
 
 pub const MAX_ROUTE_POINTS: usize = 128;
-const MAX_VISITS: usize = 256;
+const MAX_VISITS: usize = 192;
+const NO_PARENT: u16 = u16::MAX;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Route {
@@ -166,26 +167,33 @@ pub fn plan_tile(
 struct CrossVisit {
     node: Point,
     cost: f32,
-    parent: Option<Point>,
+    parent: u16,
     class: u8,
     closed: bool,
+}
+
+fn heuristic(from: Point, to: Point) -> f32 {
+    let dlat = (to.lat - from.lat) as f32;
+    let dlon = (to.lon - from.lon) as f32;
+    libm::sqrtf(dlat * dlat + dlon * dlon) * 0.1
 }
 
 fn cross_visit(
     visits: &mut Vec<CrossVisit, MAX_VISITS>,
     node: Point,
     cost: f32,
-    parent: Option<Point>,
+    parent: u16,
     class: u8,
-) -> bool {
-    if let Some(existing) = visits.iter_mut().find(|visit| visit.node == node) {
-        if cost < existing.cost {
-            existing.cost = cost;
-            existing.parent = parent;
-            existing.class = class;
+) -> Option<u16> {
+    if let Some(index) = visits.iter().position(|visit| visit.node == node) {
+        if cost < visits[index].cost {
+            visits[index].cost = cost;
+            visits[index].parent = parent;
+            visits[index].class = class;
         }
-        return true;
+        return Some(index as u16);
     }
+    let index = visits.len();
     visits
         .push(CrossVisit {
             node,
@@ -194,7 +202,8 @@ fn cross_visit(
             class,
             closed: false,
         })
-        .is_ok()
+        .ok()?;
+    Some(index as u16)
 }
 
 fn load_tile(
@@ -273,20 +282,25 @@ pub fn plan(
     let start = nearby_node(source, header, cache, from)?;
     let goal = nearby_node(source, header, cache, to)?;
     let mut visits = Vec::<CrossVisit, MAX_VISITS>::new();
-    cross_visit(&mut visits, start, 0.0, None, 0);
+    cross_visit(&mut visits, start, 0.0, NO_PARENT, 0)?;
     while let Some(index) = visits
         .iter()
         .enumerate()
         .filter(|(_, visit)| !visit.closed)
-        .min_by(|(_, a), (_, b)| a.cost.total_cmp(&b.cost))
+        .min_by(|(_, a), (_, b)| {
+            (a.cost + heuristic(a.node, goal)).total_cmp(&(b.cost + heuristic(b.node, goal)))
+        })
         .map(|(index, _)| index)
     {
         if visits[index].node == goal {
             let mut points = Vec::new();
-            let mut at = Some(goal);
-            while let Some(node) = at {
-                let visit = visits.iter().find(|visit| visit.node == node)?;
-                points.push(node).ok()?;
+            let mut at = index as u16;
+            loop {
+                let visit = visits.get(usize::from(at))?;
+                points.push(visit.node).ok()?;
+                if visit.parent == NO_PARENT {
+                    break;
+                }
                 at = visit.parent;
             }
             points.reverse();
@@ -342,9 +356,7 @@ pub fn plan(
             }
         }
         for (point, cost, class) in nexts {
-            if !cross_visit(&mut visits, point, base_cost + cost, Some(node), class) {
-                return None;
-            }
+            cross_visit(&mut visits, point, base_cost + cost, index as u16, class)?;
         }
     }
     None
