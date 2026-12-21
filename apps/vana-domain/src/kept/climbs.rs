@@ -78,6 +78,10 @@ impl Climbs {
         self.items.iter().filter(|item| item.is_some()).count()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn get(&self, index: usize) -> Option<Climb> {
         self.items.get(index).copied().flatten()
     }
