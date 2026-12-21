@@ -38,24 +38,38 @@ final class NotificationHandler: NotificationsForwarding.AccessoryNotificationsH
         let title = notification.title ?? notification.sourceName
         let body = notification.body?.string ?? ""
         let line = body.isEmpty ? title : "\(title): \(body)"
-        return await sender.send(line)
+        return await forward(line)
     }
 
     func updateNotification(_ notification: AccessoryNotification) {
         let title = notification.title ?? notification.sourceName
         let body = notification.body?.string ?? ""
         let line = body.isEmpty ? title : "\(title): \(body)"
-        // Keep the direct authenticated GATT path for updates as well as adds.
-        Task { _ = await sender.send(line) }
+        Task { _ = await forward(line) }
     }
 
     func removeNotification(identifier: AccessoryNotification.Identifier) {
         // The C606 shows one line at a time; clearing is the useful update.
-        Task { _ = await sender.send("CLEAR") }
+        Task { _ = await forward("CLEAR") }
     }
 
     func removeAllNotifications() {
-        Task { _ = await sender.send("CLEAR") }
+        Task { _ = await forward("CLEAR") }
+    }
+
+    /// Prefer the system's HPKE/security transport when it is available, and
+    /// fall back to the direct authenticated GATT characteristic otherwise.
+    private func forward(_ line: String) async -> Bool {
+        if let session {
+            let message = AccessoryMessage {
+                AccessoryMessage.Payload(transport: .bluetooth, data: Data(line.utf8))
+            }
+            do {
+                try await session.send(message: message)
+                return true
+            } catch {}
+        }
+        return await sender.send(line)
     }
 
     func messageHandler(_ message: TransportMessage) {}
