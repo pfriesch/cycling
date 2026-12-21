@@ -490,7 +490,7 @@ impl Runtime {
             state.forecast.update(engine.ahead())
         };
         self.storage_worked |= media.touched;
-        self.pin_climb(fresh);
+        self.pin_climb(fresh, now);
         status
     }
 
@@ -541,7 +541,7 @@ impl Runtime {
     /// Pin the map's climb to the ride while one is recording, looking at
     /// the forecast if it is `fresh`; a ride's odometer starts over with each
     /// ride, so no pin outlives one.
-    pub(super) fn pin_climb(&mut self, fresh: bool) {
+    pub(super) fn pin_climb(&mut self, fresh: bool, now: u64) {
         let recording = self.recorder_busy();
         let odometer = self.ride.totals().distance_mm();
         let Some(state) = self.lookahead.as_deref_mut() else {
@@ -549,7 +549,14 @@ impl Runtime {
         };
         if recording {
             let forecast = fresh.then_some(&state.forecast);
+            let was_pinned = state.pinned.is_some();
             climb_ahead::follow(&mut state.pinned, forecast, odometer);
+            if !was_pinned && let Some(pin) = &state.pinned {
+                let _ = pin.summary().category();
+                self.navigation
+                    .toast("CLIMB", vana_draw::chrome::Tone::Info, now);
+                self.display.redraw();
+            }
         } else {
             state.pinned = None;
         }
