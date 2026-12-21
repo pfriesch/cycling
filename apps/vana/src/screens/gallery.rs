@@ -103,6 +103,9 @@ const PAGES: &[(&str, &str, Fill)] = &[
         ride(v, RidePage::Map, Status::Recording);
         v.show_map(None);
     }),
+    ("ride-custom", "free-ride", |v| {
+        ride(v, RidePage::Custom, Status::Recording)
+    }),
     ("paused", "free-ride", |v| {
         ride(v, RidePage::Main, Status::Paused);
         v.pause_screen = true;

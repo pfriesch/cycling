@@ -1521,7 +1521,7 @@ mod tests {
                     RidePage::Workout => view.show_workout(ride::WorkoutChart::default()),
                     RidePage::Climb => view.show_climb(ClimbLent::NONE),
                     RidePage::Map => view.show_map(None),
-                    RidePage::Main => {}
+                    RidePage::Main | RidePage::Custom => {}
                 }
                 view.compose_main();
                 view.prepare();

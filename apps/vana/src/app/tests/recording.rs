@@ -217,7 +217,8 @@ fn ending_a_ride_needs_a_pause_then_an_answer_to_end_ride() {
     for (at, page) in [
         (2200, RidePage::Climb),
         (2600, RidePage::Map),
-        (3000, RidePage::Main),
+        (3000, RidePage::Custom),
+        (3400, RidePage::Main),
     ] {
         runtime.input_received(press(Role::Move), at, at, &mut radio);
         assert!(runtime.navigation.page() == Page::Ride);
@@ -618,20 +619,22 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
     runtime.input_received(press(Role::Move), 4200, 4200, &mut radio);
     assert_eq!(runtime.navigation.ride_page(), RidePage::Map);
     runtime.input_received(press(Role::Move), 4600, 4600, &mut radio);
+    assert_eq!(runtime.navigation.ride_page(), RidePage::Custom);
+    runtime.input_received(press(Role::Move), 5000, 5000, &mut radio);
     assert!(
         !runtime.navigation.pause_hidden(),
         "back to the paused screen"
     );
     // Paging on goes round every page again, starting at the first.
     let mut seen = std::vec::Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         runtime.next_ride_page();
         let navigation = &runtime.navigation;
         seen.push(navigation.pause_hidden().then_some(navigation.ride_page()));
     }
     let pages = RidePage::ALL.map(Some);
-    assert_eq!(seen[..3], pages, "every page");
-    assert_eq!(seen[3], None, "then the paused screen");
+    assert_eq!(seen[..4], pages, "every page");
+    assert_eq!(seen[4], None, "then the paused screen");
     // A swipe back from the paused screen shows the last page.
     runtime.navigation.go(To::RidePage(RidePage::Main));
     runtime.navigation.go(To::LeavePause {
@@ -645,7 +648,7 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
             runtime.navigation.pause_hidden(),
             runtime.navigation.ride_page()
         ),
-        (true, RidePage::Map)
+        (true, RidePage::Custom)
     );
 }
 

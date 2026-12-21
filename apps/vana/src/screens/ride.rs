@@ -160,13 +160,22 @@ pub enum RidePage {
     Workout,
     /// The ride's own track as a breadcrumb, with the rider on it.
     Map,
+    /// An extra page the rider can shape from the companion; its built-in
+    /// travels with the Stats page until changed.
+    Custom,
 }
 
 impl RidePage {
     /// The pages of a free ride.
-    pub const ALL: [Self; 3] = [Self::Main, Self::Climb, Self::Map];
+    pub const ALL: [Self; 4] = [Self::Main, Self::Climb, Self::Map, Self::Custom];
     /// The pages while a workout is chosen or running.
-    pub const TRAINING: [Self; 4] = [Self::Workout, Self::Main, Self::Climb, Self::Map];
+    pub const TRAINING: [Self; 5] = [
+        Self::Workout,
+        Self::Main,
+        Self::Climb,
+        Self::Map,
+        Self::Custom,
+    ];
 
     /// The page as a trace names it.
     pub const fn name(self) -> &'static str {
@@ -175,6 +184,7 @@ impl RidePage {
             Self::Climb => "ride/climb",
             Self::Workout => "ride/workout",
             Self::Map => "ride/map",
+            Self::Custom => "ride/custom",
         }
     }
 
@@ -192,6 +202,7 @@ impl RidePage {
             Self::Climb => ScreenId::RideClimb,
             Self::Workout => ScreenId::RideWorkout,
             Self::Map => return Some(READINGS.into_iter().filter(|&r| r == "dist").collect()),
+            Self::Custom => ScreenId::RideCustom,
         };
         tree_readings(id)
     }
@@ -392,7 +403,7 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
         }
     }
     match page {
-        RidePage::Main => {}
+        RidePage::Main | RidePage::Custom => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
         RidePage::Climb => climb::chart_parts(scene.climb(), parts),
         RidePage::Map => {
@@ -959,17 +970,19 @@ mod tests {
         assert_eq!(RidePage::default(), RidePage::Main);
         assert_eq!(free.next(RidePage::Main), Some(RidePage::Climb));
         assert_eq!(free.next(RidePage::Climb), Some(RidePage::Map));
-        assert_eq!(free.next(RidePage::Map), None);
-        assert_eq!(free.following(RidePage::Map), RidePage::Main);
-        assert_eq!(free.preceding(RidePage::Main), RidePage::Map);
+        assert_eq!(free.next(RidePage::Map), Some(RidePage::Custom));
+        assert_eq!(free.next(RidePage::Custom), None);
+        assert_eq!(free.following(RidePage::Map), RidePage::Custom);
+        assert_eq!(free.preceding(RidePage::Main), RidePage::Custom);
         assert_eq!(free.preceding(RidePage::Climb), RidePage::Main);
         let training = Deck::new(true);
         assert_eq!(training.pages(), RidePage::TRAINING);
         assert_eq!(training.first(), RidePage::Workout);
         assert_eq!(training.following(RidePage::Workout), RidePage::Main);
         assert_eq!(training.following(RidePage::Climb), RidePage::Map);
-        assert_eq!(training.following(RidePage::Map), RidePage::Workout);
-        assert_eq!(training.preceding(RidePage::Workout), RidePage::Map);
+        assert_eq!(training.following(RidePage::Map), RidePage::Custom);
+        assert_eq!(training.following(RidePage::Custom), RidePage::Workout);
+        assert_eq!(training.preceding(RidePage::Workout), RidePage::Custom);
         assert_eq!(training.position(RidePage::Main), 1);
         assert_eq!(free.position(RidePage::Workout), 0);
         for deck in [free, training] {

@@ -41,6 +41,7 @@ pub enum ScreenId {
     RideClimb,
     RideWorkout,
     RideMap,
+    RideCustom,
     RidePaused,
     RideEnd,
     Home,
@@ -91,6 +92,7 @@ impl ScreenId {
         Self::RideClimb,
         Self::RideWorkout,
         Self::RideMap,
+        Self::RideCustom,
         Self::RidePaused,
         Self::RideEnd,
         Self::Home,
@@ -132,6 +134,7 @@ impl ScreenId {
                 RidePage::Climb => Self::RideClimb,
                 RidePage::Workout => Self::RideWorkout,
                 RidePage::Map => Self::RideMap,
+                RidePage::Custom => Self::RideCustom,
             },
             Page::EndRide => Self::RideEnd,
             Page::Done => Self::RideDone,
@@ -167,6 +170,7 @@ impl ScreenId {
             Self::RideMain
                 | Self::RideClimb
                 | Self::RideWorkout
+                | Self::RideCustom
                 | Self::Sensors
                 | Self::SensorsNearby
                 | Self::SensorDetail
@@ -189,7 +193,7 @@ impl ScreenId {
     pub const fn deck(self) -> bool {
         matches!(
             self,
-            Self::RideMain | Self::RideClimb | Self::RideWorkout | Self::RideMap
+            Self::RideMain | Self::RideClimb | Self::RideWorkout | Self::RideMap | Self::RideCustom
         )
     }
 
@@ -202,6 +206,8 @@ impl ScreenId {
             Self::RideWorkout => ride_workout::BUILTIN,
 
             Self::RideMap => ride_map::BUILTIN,
+
+            Self::RideCustom => ride_main::BUILTIN,
 
             Self::RidePaused => ride_paused::BUILTIN,
 
