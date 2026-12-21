@@ -136,6 +136,10 @@ pub struct Runtime {
     place_cursor: usize,
     /// A saved-place destination waiting for the next course pass.
     place_target: Option<(i32, i32)>,
+    /// Climb planning files loaded from FILES.
+    climbs: vana_domain::kept::climbs::Climbs,
+    climbs_loaded: bool,
+    climbs_load_requested: bool,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -254,6 +258,9 @@ impl Runtime {
             place_load_requested: false,
             place_cursor: 0,
             place_target: None,
+            climbs: vana_domain::kept::climbs::Climbs::new(),
+            climbs_loaded: false,
+            climbs_load_requested: false,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,

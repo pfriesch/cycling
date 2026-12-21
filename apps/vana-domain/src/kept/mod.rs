@@ -1,3 +1,4 @@
+pub mod climbs;
 pub mod course;
 pub mod places;
 

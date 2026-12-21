@@ -255,6 +255,18 @@ impl Runtime {
     /// replacing it.
     /// Load saved places from FILES when needed. Returns whether they are
     /// available in memory.
+    pub(super) fn ensure_climbs(&mut self, media: &mut impl ReadWrite) -> bool {
+        if self.climbs_loaded {
+            return true;
+        }
+        if kept::climbs::load(media, &mut self.climbs).is_ok() {
+            self.climbs_loaded = true;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn ensure_places(&mut self, media: &mut impl ReadWrite) -> bool {
         if self.places_loaded {
             return true;
@@ -271,6 +283,9 @@ impl Runtime {
         if !self.places_loaded && self.place_load_requested && self.ensure_places(media) {
             self.place_load_requested = false;
             self.select_next_place(now);
+        }
+        if !self.climbs_loaded && self.climbs_load_requested && self.ensure_climbs(media) {
+            self.climbs_load_requested = false;
         }
         let seen = Seen {
             ready: self.ride.bulk().status().usable(),
