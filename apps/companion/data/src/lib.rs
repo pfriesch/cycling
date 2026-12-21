@@ -12,6 +12,7 @@ mod fit;
 mod link;
 mod pairing;
 mod pass;
+mod places;
 mod profile;
 mod screens;
 mod sensor;
@@ -451,6 +452,9 @@ impl Vana {
             "fit" => self.send("GET", &format!("/api/activities/{}.fit", arg(args, 0)), "", 0, FIT_TIMEOUT_MS),
             "status" => self.get("/api/status"),
             "course" => self.get("/api/course"),
+            "places" => self.get("/api/places"),
+            "savePlace" => self.save_place(args),
+            "deletePlace" => self.delete_place(args),
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
@@ -530,6 +534,12 @@ impl Vana {
         }
         if matches!(source, "saveSetting" | "saveModeSettings") {
             return self.setting_settle(outcome);
+        }
+        if source == "places" {
+            return self.places_answer(outcome);
+        }
+        if matches!(source, "savePlace" | "deletePlace") {
+            return self.place_settle(outcome);
         }
         if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {
             return self.sensor_settle(outcome);

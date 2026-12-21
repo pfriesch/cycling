@@ -26,6 +26,7 @@ routes nav
     sensors "/device/sensors"
     nearby "/device/nearby"
     modes "/device/modes"
+    places "/device/places"
 
 shape Device
   paired: bool
@@ -311,6 +312,16 @@ shape Settings
   modeColor: string
   modeIcon: string
 
+shape SavedPlace
+  index: number
+  name: string
+  latE7: number
+  lonE7: number
+  kind: number
+
+shape SavedPlaces
+  places: SavedPlace[]
+
 shape Sensor
   kind: number
   number: number
@@ -392,6 +403,7 @@ component Companion
   resource screen = screen(pageName) when (deviceReady and top(nav).name == "page") as shape Screen
   resource mapCatalogue = mapCatalogue(mapCatalogueUrl) when (deviceReady and top(nav).name == "settings" and mapCatalogueUrl != "") as shape MapCatalogue
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
+  resource places = places() when (deviceReady and top(nav).name == "places") as shape SavedPlaces
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
   mutation loadingRoute as shape Outcome refreshes course then routeSettled
@@ -405,6 +417,8 @@ component Companion
   mutation usedMode as shape Profile refreshes profile
   mutation modeSynced as shape Outcome
   mutation removedMode as shape Profile refreshes profile
+  mutation placeSaved as shape Outcome refreshes places then placeDone
+  mutation placeDeleted as shape Outcome refreshes places
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
@@ -447,6 +461,10 @@ component Companion
   state modeName = ""
   state modeColor = "blue"
   state modeIcon = "road"
+  state placeName = ""
+  state placeLat = ""
+  state placeLon = ""
+  state placeKind = "saved"
   state mapPath = ""
   state mapName = ""
   state mapUrl = ""
@@ -707,6 +725,27 @@ component Companion
     mapUrl = ""
   action openModes
     nav = push(nav, "/device/modes")
+  action openPlaces
+    nav = push(nav, "/device/places")
+  action reloadPlaces
+    refresh places
+  action editPlaceName(v: string)
+    placeName = v
+  action editPlaceLat(v: string)
+    placeLat = v
+  action editPlaceLon(v: string)
+    placeLon = v
+  action setPlaceKind(k: string)
+    placeKind = k
+  action savePlaceNow
+    send placeSaved = savePlace(placeName, placeLat, placeLon, placeKind)
+  action placeDone
+    placeName = ""
+    placeLat = ""
+    placeLon = ""
+    placeKind = "saved"
+  action dropPlace(index: number)
+    send placeDeleted = deletePlace(index)
   action editModeName(v: string)
     modeName = v
   action setModeColor(c: string)
@@ -901,6 +940,9 @@ component Companion
                         text "Ride Modes" flex=1
                         text (profile.activeMode == "" ? "None" : profile.modes.filter(m => m.id == profile.activeMode).map(m => m.name).join("")) color="-exact-secondary-label"
                         image "symbol:forward-chevron"
+                      button press=openPlaces gap=8 align-items="center" testId="open-places"
+                        text "Saved Places" flex=1
+                        image "symbol:forward-chevron"
                       button press=openSensors gap=8 align-items="center" testId="open-sensors"
                         text "Sensors" flex=1
                         image "symbol:forward-chevron"
@@ -1001,6 +1043,53 @@ component Companion
                         text "Add Bike"
                       footer
                         text match failure(savedBike) { case some(f) => f.message, case none => "" } testId="bike-error"
+                else if e.name == "places"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Saved Places" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="places-list"
+                    refresh=reloadPlaces refreshing=pending(places)
+                    if pending(places)
+                      section
+                        row
+                          progress aria-label="Reading saved places"
+                    else if failed(places)
+                      section
+                        row
+                          text match failure(places) { case some(f) => f.message, case none => "Could not read saved places." } color="vana.red"
+                    else if current(places)
+                      section
+                        header
+                          text "Saved on the Bike Computer"
+                        if places.places.length == 0
+                          row
+                            text "No saved places yet. Add one below." color="-exact-secondary-label" testId="places-empty"
+                        for p in places.places key=p.index
+                          row gap=8 align-items="center" testId=`place-${p.index}`
+                            column flex=1 min-width=0 gap=2
+                              text p.name testId=`place-${p.index}-name`
+                              text `${p.latE7 / 10000000}, ${p.lonE7 / 10000000} · ${p.kind}` font="-exact-subheadline" color="-exact-secondary-label"
+                            button press=dropPlace(p.index) testId=`place-${p.index}-remove`
+                              text "Remove" color="vana.red"
+                  list id=`place-form-${e.id}` appearance="auto" listStyle="inset-grouped"
+                    section
+                      header
+                        text "Add a Saved Place"
+                      row
+                        input value=placeName input=editPlaceName placeholder="Name" aria-label="Place name" testId="place-name" flex=1 min-width=0
+                      row
+                        text "Latitude (e7)" flex=1
+                        input value=placeLat input=editPlaceLat placeholder="480000000" aria-label="Latitude" testId="place-lat"
+                      row
+                        text "Longitude (e7)" flex=1
+                        input value=placeLon input=editPlaceLon placeholder="115000000" aria-label="Longitude" testId="place-lon"
+                      row gap=4 flex-wrap="wrap"
+                        for k in ["saved", "water", "food", "repair", "other"] key=k
+                          button press=setPlaceKind(k) testId=`place-kind-${k}`
+                            text (placeKind == k ? "✓" : k)
+                      button press=savePlaceNow disabled=(placeName == "" or placeLat == "" or placeLon == "" or pending(placeSaved)) testId="save-place"
+                        text "Save Place"
+                      footer
+                        text match failure(placeSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="place-error"
                 else if e.name == "modes"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Ride Modes" role="heading" aria-level=2
