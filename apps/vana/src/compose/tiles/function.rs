@@ -1,0 +1,117 @@
+//! Function-key widgets for a ride page: a small labelled tile that runs a
+//! ride action when it has the focus. These are the first three actions the
+//! C606 already knows; light controls need a connected light transport.
+use crate::compose::data::Data;
+use crate::compose::input::{Action, Go};
+use crate::compose::solve::Placed;
+use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
+use device_api::input::Role;
+use firmware_shell::rendering::font::FaceRole;
+use vana_draw::canvas::Canvas;
+use vana_draw::chrome::{ACCENT, Align, SECONDARY};
+use vana_draw::scaled::Scaled;
+
+/// The action a function-key widget runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Function {
+    Lap,
+    Pause,
+    Page,
+}
+
+impl Arg for Function {
+    fn decode(raw: u8) -> Option<Self> {
+        match raw {
+            0 => Some(Self::Lap),
+            1 => Some(Self::Pause),
+            2 => Some(Self::Page),
+            _ => None,
+        }
+    }
+
+    fn encode(self) -> u8 {
+        match self {
+            Self::Lap => 0,
+            Self::Pause => 1,
+            Self::Page => 2,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Lap => "LAP",
+            Self::Pause => "PAUSE",
+            Self::Page => "PAGE",
+        }
+    }
+}
+
+pub struct FunctionKey;
+
+impl Tile for FunctionKey {
+    type Arg = Function;
+    const NAME: &'static str = "function";
+
+    fn forms(function: Function, at: &Scaled) -> Forms {
+        let face = at.face(FaceRole::Caption);
+        forms(&[Form::text(face, function.label().as_bytes())])
+    }
+
+    fn prepare(function: Function, placed: &Placed, at: &Scaled, _: &dyn Data, out: &mut Canvas) {
+        let face = at.face(FaceRole::Caption);
+        let rect = placed.rect;
+        out.fit(
+            &[face],
+            function.label().as_bytes(),
+            usize::from(rect.width()),
+            usize::from(rect.left),
+            usize::from(rect.bottom),
+            Align::Left,
+            SECONDARY,
+        );
+    }
+
+    fn focused(function: Function, placed: &Placed, at: &Scaled, _: &dyn Data, out: &mut Canvas) {
+        let face = at.face(FaceRole::Caption);
+        let rect = placed.rect;
+        out.fit(
+            &[face],
+            function.label().as_bytes(),
+            usize::from(rect.width()),
+            usize::from(rect.left),
+            usize::from(rect.bottom),
+            Align::Left,
+            ACCENT,
+        );
+    }
+
+    fn action(function: Function) -> Option<Action> {
+        Some(match function {
+            Function::Lap => Action::Ride(Role::Back),
+            Function::Pause => Action::Ride(Role::Act),
+            Function::Page => Action::Go(Go::Next),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_function_key_runs_the_named_ride_action() {
+        assert_eq!(
+            FunctionKey::action(Function::Lap),
+            Some(Action::Ride(Role::Back))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Pause),
+            Some(Action::Ride(Role::Act))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Page),
+            Some(Action::Go(Go::Next))
+        );
+        assert_eq!(Function::Lap.label(), "LAP");
+    }
+}

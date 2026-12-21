@@ -1,6 +1,7 @@
 pub mod caption;
 pub mod chip;
 pub mod effort;
+pub mod function;
 pub mod gauge;
 pub mod home;
 pub mod icon;
