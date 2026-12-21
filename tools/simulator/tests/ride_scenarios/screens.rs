@@ -164,3 +164,19 @@ fn bare_runs_on_buttons_alone() {
     assert_eq!(report.first, None, "{:?}", report.counts);
     assert_eq!(first_difference(&capture, &replayed.trace()), None);
 }
+
+#[test]
+fn the_custom_ride_page_is_reachable_and_shows_the_stats_default() {
+    let mut sim = rider();
+    sim.pair(&["HEART RATE", "POWER METER", "SPEED/CAD"]);
+    sim.start_ride();
+    sim.ride_at(28.0, 210.0, 142.0, 88.0);
+    sim.advance(seconds(20));
+    sim.ride_page("ride/custom");
+    sim.advance(seconds(1));
+    assert_eq!(sim.ride_page_name().as_deref(), Some("ride/custom"));
+    sim.expect_text("PWR");
+    sim.expect_text("HEART");
+    sim.expect_text("DIST");
+    sim.checkpoint("custom ride page");
+}
