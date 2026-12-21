@@ -1324,22 +1324,22 @@ component Companion
                   if not deviceReady
                     EmptyState(symbol="symbol:sf/rectangle.3.group", title="Not Connected", message="Connect the bike computer to edit its ride screen.")
                   else
-                    section
-                      header
-                        text "Page"
-                      row gap=6
-                        button press=pickPage("ride/main") testId="pick-ride-main"
-                          text (pageName == "ride/main" ? "✓ Main" : "Main")
-                        button press=pickPage("ride/climb") testId="pick-ride-climb"
-                          text (pageName == "ride/climb" ? "✓ Climb" : "Climb")
-                        button press=pickPage("ride/workout") testId="pick-ride-workout"
-                          text (pageName == "ride/workout" ? "✓ Workout" : "Workout")
-                        button press=pickPage("ride/map") testId="pick-ride-map"
-                          text (pageName == "ride/map" ? "✓ Map" : "Map")
-                        button press=pickPage("ride/custom") testId="pick-ride-custom"
-                          text (pageName == "ride/custom" ? "✓ Custom" : "Custom")
                     list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="page-list"
                       refresh=reloadScreen refreshing=pending(screen)
+                      section
+                        header
+                          text "Page"
+                        row gap=6
+                          button press=pickPage("ride/main") testId="pick-ride-main"
+                            text (pageName == "ride/main" ? "✓ Main" : "Main")
+                          button press=pickPage("ride/climb") testId="pick-ride-climb"
+                            text (pageName == "ride/climb" ? "✓ Climb" : "Climb")
+                          button press=pickPage("ride/workout") testId="pick-ride-workout"
+                            text (pageName == "ride/workout" ? "✓ Workout" : "Workout")
+                          button press=pickPage("ride/map") testId="pick-ride-map"
+                            text (pageName == "ride/map" ? "✓ Map" : "Map")
+                          button press=pickPage("ride/custom") testId="pick-ride-custom"
+                            text (pageName == "ride/custom" ? "✓ Custom" : "Custom")
                       if pending(screen)
                         section
                           row
