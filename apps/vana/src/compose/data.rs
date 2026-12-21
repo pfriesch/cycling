@@ -234,10 +234,15 @@ pub enum Metric {
     MaxPower,
     /// Highest heart rate recorded.
     MaxHeart,
+    /// Mean cadence while pedalling.
+    AvgCadence,
 }
 
 impl Metric {
-    pub const ALL: [Self; 32] = [
+    pub const COUNT: usize = 33;
+
+    #[cfg(test)]
+    pub const ALL: [Self; Self::COUNT] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -270,13 +275,45 @@ impl Metric {
         Self::Temperature,
         Self::MaxPower,
         Self::MaxHeart,
+        Self::AvgCadence,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
-        if (id as usize) < Self::ALL.len() {
-            Some(Self::ALL[id as usize])
-        } else {
-            None
+        match id {
+            0 => Some(Self::Cadence),
+            1 => Some(Self::Distance),
+            2 => Some(Self::NormalizedPower),
+            3 => Some(Self::AvgPower),
+            4 => Some(Self::AvgHeart),
+            5 => Some(Self::AvgSpeed),
+            6 => Some(Self::Kcal),
+            7 => Some(Self::Work),
+            8 => Some(Self::Ascent),
+            9 => Some(Self::Speed),
+            10 => Some(Self::Power),
+            11 => Some(Self::Heart),
+            12 => Some(Self::Elapsed),
+            13 => Some(Self::Grade),
+            14 => Some(Self::Moving),
+            15 => Some(Self::MaxSpeed),
+            16 => Some(Self::Intensity),
+            17 => Some(Self::Stress),
+            18 => Some(Self::Paused),
+            19 => Some(Self::Altitude),
+            20 => Some(Self::ClimbDistance),
+            21 => Some(Self::ClimbGain),
+            22 => Some(Self::ToTop),
+            23 => Some(Self::UpToGo),
+            24 => Some(Self::FrontGear),
+            25 => Some(Self::RearGear),
+            26 => Some(Self::ShiftBattery),
+            27 => Some(Self::Battery),
+            28 => Some(Self::Radar),
+            29 => Some(Self::Temperature),
+            30 => Some(Self::MaxPower),
+            31 => Some(Self::MaxHeart),
+            32 => Some(Self::AvgCadence),
+            _ => None,
         }
     }
 
@@ -319,6 +356,7 @@ impl Metric {
             Self::Temperature => "TEMP",
             Self::MaxPower => "MAX POWER",
             Self::MaxHeart => "MAX HEART",
+            Self::AvgCadence => "AVG CAD",
         }
     }
 
@@ -358,6 +396,7 @@ impl Metric {
             Self::Temperature => "°C",
             Self::MaxPower => "W",
             Self::MaxHeart => "BPM",
+            Self::AvgCadence => "RPM",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -424,7 +463,8 @@ impl Metric {
             | Self::Radar
             | Self::Temperature
             | Self::MaxPower
-            | Self::MaxHeart => WHITE,
+            | Self::MaxHeart
+            | Self::AvgCadence => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -475,7 +515,7 @@ impl Metric {
             Self::ShiftBattery | Self::Battery => (0, 100),
             Self::Radar => (0, 999),
             Self::Temperature => (-99, 99),
-            Self::MaxPower | Self::MaxHeart => (0, 999),
+            Self::MaxPower | Self::MaxHeart | Self::AvgCadence => (0, 999),
         }
     }
 
@@ -594,7 +634,8 @@ impl Metric {
             | Self::Radar
             | Self::Temperature
             | Self::MaxPower
-            | Self::MaxHeart => whole(out),
+            | Self::MaxHeart
+            | Self::AvgCadence => whole(out),
         }
     }
 }

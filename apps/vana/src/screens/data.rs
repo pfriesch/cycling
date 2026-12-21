@@ -56,6 +56,7 @@ impl Data for View<'_> {
             }),
             Metric::MaxPower => totals.max_power().map(i32::from),
             Metric::MaxHeart => totals.max_heart_bpm().map(i32::from),
+            Metric::AvgCadence => totals.avg_cadence_rpm().map(i32::from),
         }
     }
 

@@ -26,10 +26,7 @@ pub struct Celled {
     pub centre: bool,
 }
 
-const _: () = assert!(
-    Metric::ALL.len() <= 64,
-    "a cell keeps six bits for its metric"
-);
+const _: () = assert!(Metric::COUNT <= 64, "a cell keeps six bits for its metric");
 
 impl Celled {
     pub const fn byte(self) -> u8 {
