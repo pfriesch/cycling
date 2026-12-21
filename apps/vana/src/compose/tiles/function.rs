@@ -182,4 +182,23 @@ mod tests {
         );
         assert_eq!(Function::Lap.label(), "LAP");
     }
+
+    #[test]
+    fn every_function_key_is_accepted_on_a_ride_page() {
+        use crate::compose::builtin::ScreenId;
+        use crate::compose::input::Controls;
+        use crate::compose::node::{Node, Size};
+        use crate::compose::parse::Screen;
+        use crate::compose::registry::FUNCTION;
+        use vana_draw::scaled::BASE;
+
+        for raw in 0..=10u8 {
+            let controls =
+                Controls::new(ScreenId::RideMain.builtin().buttons, vana_draw::C606.keys);
+            let node = Node::leaf(FUNCTION, raw, Size::CONTENT);
+            let bytes = node.bytes();
+            Screen::parse(0, &bytes, &BASE, controls)
+                .unwrap_or_else(|why| panic!("function {raw}: {why}"));
+        }
+    }
 }
