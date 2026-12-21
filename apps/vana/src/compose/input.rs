@@ -25,6 +25,8 @@ pub enum Action {
     ExtendStep,
     /// Stop following the course.
     CourseOff,
+    /// Route back to where the current ride started.
+    BackToStart,
     Page(OnPage),
     /// What the buttons or a finger do to the list shown, which its owner
     /// carries out on the item it keeps focused.
@@ -49,7 +51,11 @@ impl Action {
     pub const fn touch_only(self) -> bool {
         matches!(
             self,
-            Self::Sheet(_) | Self::ExtendStep | Self::CourseOff | Self::Go(Go::TurnOff)
+            Self::Sheet(_)
+                | Self::ExtendStep
+                | Self::CourseOff
+                | Self::BackToStart
+                | Self::Go(Go::TurnOff)
         )
     }
 }
@@ -113,6 +119,7 @@ pub trait Owners {
     fn ride(&mut self, role: Role);
     fn extend_step(&mut self);
     fn course_off(&mut self);
+    fn back_to_start(&mut self);
     fn page(&mut self, act: OnPage);
     fn list(&mut self, act: ListAct);
     fn sheet(&mut self, act: SheetAct);
@@ -126,6 +133,7 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::Ride(role) => owners.ride(role),
         Action::ExtendStep => owners.extend_step(),
         Action::CourseOff => owners.course_off(),
+        Action::BackToStart => owners.back_to_start(),
         Action::Page(act) => owners.page(act),
         Action::List(act) => owners.list(act),
         Action::Sheet(act) => owners.sheet(act),
@@ -768,6 +776,10 @@ pub(super) mod tests {
 
         fn course_off(&mut self) {
             self.0.push(("course", Action::CourseOff));
+        }
+
+        fn back_to_start(&mut self) {
+            self.0.push(("course", Action::BackToStart));
         }
 
         fn page(&mut self, act: OnPage) {

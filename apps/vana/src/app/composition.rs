@@ -342,6 +342,10 @@ impl<A: Ant> Owners for Carried<'_, A> {
         self.runtime.stop_following_from_map(self.now);
     }
 
+    fn back_to_start(&mut self) {
+        self.runtime.request_back_to_start();
+    }
+
     fn page(&mut self, act: OnPage) {
         let (runtime, held) = (&mut *self.runtime, self.held);
         if runtime.power.view().is_some() {

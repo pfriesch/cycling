@@ -118,6 +118,10 @@ pub struct Runtime {
     marks: mark::Marks,
     /// The look-ahead's state lives in the block composition gives it.
     lookahead: Option<&'static mut lookahead::Terrain>,
+    /// Where the current ride started, for offline back-to-start.
+    ride_start_e7: Option<(i32, i32)>,
+    /// The rider asked to route back to the start.
+    back_to_start: bool,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -227,6 +231,8 @@ impl Runtime {
             cues: cues::Cues::new(),
             marks: mark::Marks::new(),
             lookahead: None,
+            ride_start_e7: None,
+            back_to_start: false,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,

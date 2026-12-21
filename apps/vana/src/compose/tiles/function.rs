@@ -25,6 +25,7 @@ pub enum Function {
     Sensors,
     Phone,
     Power,
+    BackToStart,
 }
 
 impl Arg for Function {
@@ -41,6 +42,7 @@ impl Arg for Function {
             8 => Some(Self::Sensors),
             9 => Some(Self::Phone),
             10 => Some(Self::Power),
+            11 => Some(Self::BackToStart),
             _ => None,
         }
     }
@@ -58,6 +60,7 @@ impl Arg for Function {
             Self::Sensors => 8,
             Self::Phone => 9,
             Self::Power => 10,
+            Self::BackToStart => 11,
         }
     }
 
@@ -74,6 +77,7 @@ impl Arg for Function {
             Self::Sensors => "SENSORS",
             Self::Phone => "PHONE",
             Self::Power => "POWER",
+            Self::BackToStart => "BACK",
         }
     }
 }
@@ -130,6 +134,7 @@ impl Tile for FunctionKey {
             Function::Sensors => Action::Sheet(SheetAct::Sensors),
             Function::Phone => Action::Sheet(SheetAct::Phone),
             Function::Power => Action::Go(Go::TurnOff),
+            Function::BackToStart => Action::BackToStart,
         })
     }
 }
@@ -180,6 +185,10 @@ mod tests {
             FunctionKey::action(Function::Power),
             Some(Action::Go(Go::TurnOff))
         );
+        assert_eq!(
+            FunctionKey::action(Function::BackToStart),
+            Some(Action::BackToStart)
+        );
         assert_eq!(Function::Lap.label(), "LAP");
     }
 
@@ -192,7 +201,7 @@ mod tests {
         use crate::compose::registry::FUNCTION;
         use vana_draw::scaled::BASE;
 
-        for raw in 0..=10u8 {
+        for raw in 0..=11u8 {
             let controls =
                 Controls::new(ScreenId::RideMain.builtin().buttons, vana_draw::C606.keys);
             let node = Node::leaf(FUNCTION, raw, Size::CONTENT);

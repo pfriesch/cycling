@@ -309,6 +309,7 @@ impl Runtime {
         let outing = self.ride.outing();
         let riding = outing.is_some();
         if riding && outing != state.outing {
+            self.ride_start_e7 = self.readings.live.location_e7;
             state.breadcrumb.reset();
             state.follower.handle(Input::NewRide);
             state.zoom = MapZoom::default();
@@ -326,8 +327,13 @@ impl Runtime {
         }
         state.outing = outing;
         if !riding {
+            self.ride_start_e7 = None;
+            self.back_to_start = false;
             state.resume = Resume::waiting(&self.ride);
             return;
+        }
+        if self.ride_start_e7.is_none() {
+            self.ride_start_e7 = self.readings.live.location_e7;
         }
         if let Resume::Reading {
             medium,
@@ -395,6 +401,18 @@ impl Runtime {
         let Some(event) = event else {
             return;
         };
+        if self.back_to_start {
+            self.back_to_start = false;
+            if let (Some(terrain), Some(from), Some(to)) = (
+                self.lookahead.as_deref_mut(),
+                self.readings.live.location_e7,
+                self.ride_start_e7,
+            ) && route_to(state, terrain, bulk, from, to)
+            {
+                self.navigation.toast("BACK TO START", Tone::Info, now);
+                self.display.redraw();
+            }
+        }
         if event == Event::OffCourse
             && let Some(terrain) = self.lookahead.as_deref_mut()
         {
@@ -413,6 +431,11 @@ impl Runtime {
         };
         self.cue(cue, now);
         self.display.redraw();
+    }
+
+    /// Ask the next course pass to route back to this ride's start.
+    pub(super) fn request_back_to_start(&mut self) {
+        self.back_to_start = true;
     }
 
     pub(super) fn following(&self) -> bool {
@@ -499,13 +522,31 @@ fn reroute_track(
     }) else {
         return false;
     };
+    route_to(
+        track,
+        terrain,
+        media,
+        (lat_e7, lon_e7),
+        (target.lat_e7, target.lon_e7),
+    )
+}
+
+/// Replace the followed course with a terrain-graph route from `from` to
+/// `to`, both 1e-7 degrees, then rejoin. Returns whether a new course was set.
+fn route_to(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> bool {
     let from = terrain::Point {
-        lat: lat_e7 / 10,
-        lon: lon_e7 / 10,
+        lat: from.0 / 10,
+        lon: from.1 / 10,
     };
     let to = terrain::Point {
-        lat: target.lat_e7 / 10,
-        lon: target.lon_e7 / 10,
+        lat: to.0 / 10,
+        lon: to.1 / 10,
     };
     let Some(route) = terrain.route(media, from, to) else {
         return false;
