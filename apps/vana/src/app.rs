@@ -126,6 +126,8 @@ pub struct Runtime {
     back_to_start: bool,
     /// Auto brightness was just turned off; restore the saved manual level.
     restore_brightness: bool,
+    /// Touch and buttons are ignored until BACK is held.
+    screen_locked: bool,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -238,6 +240,7 @@ impl Runtime {
             ride_start_e7: None,
             back_to_start: false,
             restore_brightness: false,
+            screen_locked: false,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -312,6 +315,21 @@ impl Runtime {
             preferences::Theme::Night
         };
         self.set_options(options, now);
+        self.display.redraw();
+    }
+
+    /// Toggle the screen lock and tell the rider how to unlock it.
+    pub(super) fn toggle_screen_lock(&mut self, now: u64) {
+        self.screen_locked = !self.screen_locked;
+        self.navigation.toast(
+            if self.screen_locked {
+                "SCREEN LOCKED"
+            } else {
+                "SCREEN UNLOCKED"
+            },
+            vana_draw::chrome::Tone::Info,
+            now,
+        );
         self.display.redraw();
     }
 

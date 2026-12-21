@@ -29,6 +29,8 @@ pub enum Action {
     BackToStart,
     /// Toggle automatic backlight adjustment from ambient light.
     AutoBrightness,
+    /// Lock the screen until BACK is held.
+    LockScreen,
     Page(OnPage),
     /// What the buttons or a finger do to the list shown, which its owner
     /// carries out on the item it keeps focused.
@@ -58,6 +60,7 @@ impl Action {
                 | Self::CourseOff
                 | Self::BackToStart
                 | Self::AutoBrightness
+                | Self::LockScreen
                 | Self::Go(Go::TurnOff)
         )
     }
@@ -124,6 +127,7 @@ pub trait Owners {
     fn course_off(&mut self);
     fn back_to_start(&mut self);
     fn auto_brightness(&mut self);
+    fn lock_screen(&mut self);
     fn page(&mut self, act: OnPage);
     fn list(&mut self, act: ListAct);
     fn sheet(&mut self, act: SheetAct);
@@ -139,6 +143,7 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::CourseOff => owners.course_off(),
         Action::BackToStart => owners.back_to_start(),
         Action::AutoBrightness => owners.auto_brightness(),
+        Action::LockScreen => owners.lock_screen(),
         Action::Page(act) => owners.page(act),
         Action::List(act) => owners.list(act),
         Action::Sheet(act) => owners.sheet(act),
@@ -789,6 +794,10 @@ pub(super) mod tests {
 
         fn auto_brightness(&mut self) {
             self.0.push(("display", Action::AutoBrightness));
+        }
+
+        fn lock_screen(&mut self) {
+            self.0.push(("display", Action::LockScreen));
         }
 
         fn page(&mut self, act: OnPage) {

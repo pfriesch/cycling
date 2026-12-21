@@ -321,6 +321,24 @@ fn ambient_light_maps_to_a_conservative_backlight() {
     assert_eq!(crate::app::auto_brightness(Light(500)), 100);
 }
 
+#[test]
+fn screen_lock_ignores_input_until_back_is_held() {
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    let page = runtime.navigation.page();
+    runtime.toggle_screen_lock(0);
+    assert!(runtime.screen_locked);
+    runtime.input_received(press(Role::Act), 100, 100, &mut radio);
+    assert_eq!(runtime.navigation.page(), page, "locked input is ignored");
+    runtime.input_received(press(Role::Back), 200, 200, &mut radio);
+    assert!(
+        runtime.screen_locked,
+        "the first BACK press only asks for a hold"
+    );
+    runtime.input_received(press(Role::Back), 300, 300, &mut radio);
+    assert!(!runtime.screen_locked, "a held BACK unlocks the screen");
+}
+
 fn tick(runtime: &mut Runtime, store: &mut impl RideStorage, radio: &mut Radio, now: u64) {
     runtime.tick(
         store,
