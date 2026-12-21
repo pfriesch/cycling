@@ -1140,3 +1140,33 @@ fn a_route_follows_the_tile_road_between_two_points() {
     assert!(route.length_m > 100.0, "{}", route.length_m);
     assert_eq!(route.road_class, class::SECONDARY);
 }
+
+#[test]
+fn a_cached_route_planner_finds_a_single_tile_path() {
+    let roads = [
+        road(&[(-300.0, 0.0, 0.0), (0.0, 0.0, 0.0)], class::PRIMARY, 0),
+        road(&[(0.0, 0.0, 0.0), (100.0, 100.0, 0.0)], class::SECONDARY, 1),
+    ];
+    let pack = pack(&roads);
+    let header = Header::parse(pack[..HEADER_BYTES].try_into().unwrap()).unwrap();
+    let mut arena = vec![0u8; PAGE_BYTES * 8];
+    let mut cache = Cache::new(&mut arena);
+    let mut source: &[u8] = &pack;
+    let point = |east: f64, north: f64| {
+        let (x, y) = local(east, north);
+        Point {
+            lat: SOUTH + i32::from(y),
+            lon: WEST + i32::from(x),
+        }
+    };
+    let route = crate::route::plan(
+        &mut source,
+        &header,
+        &mut cache,
+        point(-295.0, 0.0),
+        point(95.0, 95.0),
+    )
+    .expect("the cached planner finds the two-road path");
+    assert!(route.points.len() >= 3, "{:?}", route.points);
+    assert!(route.length_m > 100.0, "{}", route.length_m);
+}

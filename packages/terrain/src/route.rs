@@ -6,8 +6,9 @@
 //! bounded; crossing tile boundaries and the full C606 reroute integration
 //! come next.
 
+use crate::cache::{Cache, Lookup};
 use crate::geo::Point;
-use crate::pack::Header;
+use crate::pack::{Header, Source, TileKey};
 use crate::tile::{Tile, flag};
 use heapless::Vec;
 
@@ -154,6 +155,194 @@ pub fn plan_tile(
             let cost = visits[index].cost + edge_length(tile, header, key, &edge);
             let parent = Some(node);
             if !visit(&mut visits, next, cost, parent) {
+                return None;
+            }
+        }
+    }
+    None
+}
+
+#[derive(Clone, Copy)]
+struct CrossVisit {
+    node: Point,
+    cost: f32,
+    parent: Option<Point>,
+    class: u8,
+    closed: bool,
+}
+
+fn cross_visit(
+    visits: &mut Vec<CrossVisit, MAX_VISITS>,
+    node: Point,
+    cost: f32,
+    parent: Option<Point>,
+    class: u8,
+) -> bool {
+    if let Some(existing) = visits.iter_mut().find(|visit| visit.node == node) {
+        if cost < existing.cost {
+            existing.cost = cost;
+            existing.parent = parent;
+            existing.class = class;
+        }
+        return true;
+    }
+    visits
+        .push(CrossVisit {
+            node,
+            cost,
+            parent,
+            class,
+            closed: false,
+        })
+        .is_ok()
+}
+
+fn load_tile(
+    source: &mut impl Source,
+    header: &Header,
+    cache: &mut Cache<'_>,
+    key: TileKey,
+) -> bool {
+    loop {
+        match cache.load(source, header, key) {
+            Ok(true) => return true,
+            Ok(false) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+fn nearby_node(
+    source: &mut impl Source,
+    header: &Header,
+    cache: &mut Cache<'_>,
+    target: Point,
+) -> Option<Point> {
+    let base = header.key(target.lat, target.lon)?;
+    let mut best: Option<(f32, Point)> = None;
+    for dr in -1..=1 {
+        for dc in -1..=1 {
+            let Some(key) = header.checked(i64::from(base.row) + dr, i64::from(base.col) + dc)
+            else {
+                continue;
+            };
+            if !load_tile(source, header, cache, key) {
+                continue;
+            }
+            let Lookup::Ready(tile) = cache.get(key) else {
+                continue;
+            };
+            let (south, west) = header.origin(key);
+            let (teast, tnorth) = target.metres_from(
+                Point {
+                    lat: south,
+                    lon: west,
+                },
+                tile.lon_um,
+            );
+            for index in 0..tile.node_count() {
+                let point = Point::of(header, key, tile.node(index as u16));
+                let (east, north) = point.metres_from(
+                    Point {
+                        lat: south,
+                        lon: west,
+                    },
+                    tile.lon_um,
+                );
+                let cost = (east - teast) * (east - teast) + (north - tnorth) * (north - tnorth);
+                if best.is_none_or(|(best, _)| cost < best) {
+                    best = Some((cost, point));
+                }
+            }
+        }
+    }
+    best.map(|(_, point)| point)
+}
+
+/// Plan a route across the loaded terrain tiles. The search is bounded by
+/// `MAX_VISITS` and `MAX_ROUTE_POINTS` and loads tiles through the supplied
+/// cache/source; it returns `None` if the bounded tables fill or no road
+/// path connects the endpoints.
+pub fn plan(
+    source: &mut impl Source,
+    header: &Header,
+    cache: &mut Cache<'_>,
+    from: Point,
+    to: Point,
+) -> Option<Route> {
+    let start = nearby_node(source, header, cache, from)?;
+    let goal = nearby_node(source, header, cache, to)?;
+    let mut visits = Vec::<CrossVisit, MAX_VISITS>::new();
+    cross_visit(&mut visits, start, 0.0, None, 0);
+    while let Some(index) = visits
+        .iter()
+        .enumerate()
+        .filter(|(_, visit)| !visit.closed)
+        .min_by(|(_, a), (_, b)| a.cost.total_cmp(&b.cost))
+        .map(|(index, _)| index)
+    {
+        if visits[index].node == goal {
+            let mut points = Vec::new();
+            let mut at = Some(goal);
+            while let Some(node) = at {
+                let visit = visits.iter().find(|visit| visit.node == node)?;
+                points.push(node).ok()?;
+                at = visit.parent;
+            }
+            points.reverse();
+            let class = visits[index].class;
+            let length_m = visits[index].cost;
+            return Some(Route {
+                points,
+                length_m,
+                road_class: class,
+            });
+        }
+        visits[index].closed = true;
+        let (node, base_cost) = (visits[index].node, visits[index].cost);
+        let Some(base) = header.key(node.lat, node.lon) else {
+            continue;
+        };
+        let mut nexts = Vec::<(Point, f32, u8), 64>::new();
+        for dr in -1..=1 {
+            for dc in -1..=1 {
+                let Some(key) = header.checked(i64::from(base.row) + dr, i64::from(base.col) + dc)
+                else {
+                    continue;
+                };
+                if !load_tile(source, header, cache, key) {
+                    return None;
+                }
+                let Lookup::Ready(tile) = cache.get(key) else {
+                    continue;
+                };
+                let (south, west) = header.origin(key);
+                let x = node.lon - west;
+                let y = node.lat - south;
+                if x < 0 || y < 0 || x > header.tile as i32 || y > header.tile as i32 {
+                    continue;
+                }
+                let Some(local) = tile.node_at(x as u16, y as u16) else {
+                    continue;
+                };
+                for (edge_index, ends) in tile.incident(local) {
+                    let edge = tile.edge(edge_index);
+                    if edge.has(flag::ONEWAY) && ends {
+                        continue;
+                    }
+                    let next = if edge.from == local {
+                        edge.to
+                    } else {
+                        edge.from
+                    };
+                    let point = Point::of(header, key, tile.node(next));
+                    let cost = edge_length(tile, header, key, &edge);
+                    let _ = nexts.push((point, cost, edge.class));
+                }
+            }
+        }
+        for (point, cost, class) in nexts {
+            if !cross_visit(&mut visits, point, base_cost + cost, Some(node), class) {
                 return None;
             }
         }
