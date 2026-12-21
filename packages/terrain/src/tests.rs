@@ -1170,3 +1170,28 @@ fn a_cached_route_planner_finds_a_single_tile_path() {
     assert!(route.points.len() >= 3, "{:?}", route.points);
     assert!(route.length_m > 100.0, "{}", route.length_m);
 }
+
+#[test]
+fn a_oneway_road_routes_only_in_its_direction() {
+    let mut one = road(&[(-200.0, 0.0, 0.0), (200.0, 0.0, 0.0)], class::PRIMARY, 0);
+    one.flags = flag::ONEWAY;
+    let pack = pack(&[one]);
+    let header = Header::parse(pack[..HEADER_BYTES].try_into().unwrap()).unwrap();
+    let key = TileKey { row: 0, col: 0 };
+    let mut arena = vec![0u8; PAGE_BYTES * 4];
+    let mut cache = Cache::new(&mut arena);
+    let mut source: &[u8] = &pack;
+    while !cache.load(&mut source, &header, key).unwrap() {}
+    let crate::cache::Lookup::Ready(tile) = cache.get(key) else {
+        panic!("the synthetic tile is readable");
+    };
+    let point = |east: f64| {
+        let (x, y) = local(east, 0.0);
+        Point {
+            lat: SOUTH + i32::from(y),
+            lon: WEST + i32::from(x),
+        }
+    };
+    assert!(crate::route::plan_tile(&header, key, tile, point(-190.0), point(190.0)).is_some());
+    assert!(crate::route::plan_tile(&header, key, tile, point(190.0), point(-190.0)).is_none());
+}
