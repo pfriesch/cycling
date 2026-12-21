@@ -536,19 +536,33 @@ fn reroute_track(
         return false;
     };
     let points = track.course.points();
-    let Some(target) = points.iter().min_by_key(|point| {
+    let Some((target_index, target)) = points.iter().enumerate().min_by_key(|(_, point)| {
         let dlat = i64::from(point.lat_e7 - lat_e7);
         let dlon = i64::from(point.lon_e7 - lon_e7);
         dlat * dlat + dlon * dlon
     }) else {
         return false;
     };
-    route_to(
+    let target = *target;
+    let mut tail = [course::Point {
+        lat_e7: 0,
+        lon_e7: 0,
+    }; 128];
+    let mut tail_len = 0;
+    for point in points.iter().skip(target_index + 1) {
+        if tail_len == tail.len() {
+            break;
+        }
+        tail[tail_len] = *point;
+        tail_len += 1;
+    }
+    route_to_continued(
         track,
         terrain,
         media,
         (lat_e7, lon_e7),
         (target.lat_e7, target.lon_e7),
+        &tail[..tail_len],
     )
 }
 
@@ -560,6 +574,17 @@ fn route_to(
     media: &mut impl ReadWrite,
     from: (i32, i32),
     to: (i32, i32),
+) -> bool {
+    route_to_continued(track, terrain, media, from, to, &[])
+}
+
+fn route_to_continued(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    from: (i32, i32),
+    to: (i32, i32),
+    tail: &[course::Point],
 ) -> bool {
     let from = terrain::Point {
         lat: from.0 / 10,
@@ -586,7 +611,15 @@ fn route_to(
         };
         replacement[index] = point;
     }
-    track.course.replace(&replacement[..n]);
+    let mut total = n;
+    for point in tail {
+        if total == replacement.len() {
+            break;
+        }
+        replacement[total] = *point;
+        total += 1;
+    }
+    track.course.replace(&replacement[..total]);
     reroute_course(track, media);
     true
 }
