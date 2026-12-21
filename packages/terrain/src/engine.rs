@@ -249,6 +249,17 @@ impl<'a> Lookahead<'a> {
         self.heading.map(|(bearing, _)| bearing)
     }
 
+    /// Plan a route between two pack points using the loaded terrain tiles.
+    pub fn route(
+        &mut self,
+        source: &mut impl Source,
+        from: Point,
+        to: Point,
+    ) -> Option<crate::route::Route> {
+        let header = *self.header()?;
+        crate::route::plan(source, &header, &mut self.cache, from, to)
+    }
+
     /// A new fix. Fixes that do not change do nothing.
     pub fn fix(&mut self, fix: Fix) {
         if self

@@ -140,3 +140,24 @@ fn a_route_plans_between_two_streets_in_central_santiago() {
         .collect();
     assert!(keys.len() > 1, "the route cross-tile: {keys:?}");
 }
+
+#[test]
+fn the_lookahead_exposes_the_route_planner_for_the_loaded_pack() {
+    let mut arena = vec![0u8; 64 * PAGE_BYTES];
+    let mut engine = Lookahead::new(&mut arena, 10_000.0);
+    let mut source: &[u8] = PACK;
+    assert_eq!(engine.step(&mut source), Status::Working);
+    let from = Point {
+        lat: -33_437_800,
+        lon: -70_650_500,
+    };
+    let to = Point {
+        lat: -33_437_800 + 2_000,
+        lon: -70_650_500 + 2_000,
+    };
+    let route = engine
+        .route(&mut source, from, to)
+        .expect("the loaded central Santiago pack routes");
+    assert!(route.points.len() >= 2, "{:?}", route.points);
+    assert!(route.length_m > 10.0, "{}", route.length_m);
+}
