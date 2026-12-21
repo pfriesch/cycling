@@ -100,6 +100,17 @@ fn on_the_map_with(course: &[(f64, f64)], route: &[(f64, f64)], sensors: &[&str]
     on_the_map_of(&course, &route, Some(SANTIAGO), sensors)
 }
 
+/// Off-course behaviour without a terrain pack: the map keeps saying TURN
+/// BACK instead of the on-device router replacing the course.
+fn on_the_map_without_terrain(
+    course: &[(f64, f64)],
+    route: &[(f64, f64)],
+    sensors: &[&str],
+) -> Sim {
+    let (course, route) = (gpx_through("course", course), gpx_through("route", route));
+    on_the_map_of(&course, &route, None, sensors)
+}
+
 fn on_the_map_of(course: &str, route: &str, pack: Option<&[u8]>, sensors: &[&str]) -> Sim {
     let mut sim = Sim::new();
     sim.fit_bulk(Presence::Ready);
@@ -235,7 +246,7 @@ fn the_puck_holds_one_pixel_on_every_fix_on_course_and_off() {
         } else {
             (120, 223)
         };
-        let mut sim = on_the_map_with(&course, &route, paired);
+        let mut sim = on_the_map_without_terrain(&course, &route, paired);
         let mut seen = std::collections::BTreeMap::new();
         let mut off = false;
         for (kmh, until_m) in [(40.0, 700.0), (12.0, 1_000.0), (28.0, 2_300.0)] {
@@ -293,7 +304,7 @@ fn far_off_course_the_chevrons_still_point_back_to_the_junction() {
     let sensors = ["HEART RATE", "POWER METER", "SPEED/CAD", "RADAR"];
     for radar in [false, true] {
         let paired = if radar { &sensors[..] } else { &sensors[..3] };
-        let mut sim = on_the_map_with(&course, &[(0.0, 0.0), (0.0, 12_000.0)], paired);
+        let mut sim = on_the_map_without_terrain(&course, &[(0.0, 0.0), (0.0, 12_000.0)], paired);
         for (ridden, back) in [(3_200.0, "1.7"), (5_000.0, "3.5"), (11_500.0, "10")] {
             ride_to(&mut sim, ridden);
             assert_eq!(badge(&sim), [back, "KM", "TURN BACK"]);
@@ -496,4 +507,26 @@ fn a_container_selects_the_area_holding_the_ride() {
         "second area building {building}, water {water}"
     );
     assert_eq!(water, 0, "the first area's water must not be chosen");
+}
+
+#[test]
+fn off_course_with_a_terrain_pack_reroutes_onto_the_course() {
+    let course = [
+        (0.0, 0.0),
+        (0.0, 1_500.0),
+        (600.0, 1_500.0),
+        (600.0, 5_000.0),
+    ];
+    let mut sim = on_the_map_with(&course, &[(0.0, 0.0), (0.0, 12_000.0)], &EVERY_SENSOR);
+    ride_to(&mut sim, 3_200.0);
+    let shown = badge(&sim);
+    assert!(
+        !shown.contains(&"TURN BACK".to_string()),
+        "the C606 should reroute instead of only turning back: {shown:?}"
+    );
+    assert!(
+        sim.screen().contains("TURN") || sim.screen().contains("M"),
+        "a route/map page should still be shown: {}",
+        sim.screen().text()
+    );
 }

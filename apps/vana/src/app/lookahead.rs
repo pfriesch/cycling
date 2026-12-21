@@ -126,6 +126,29 @@ impl Terrain {
 }
 
 impl Terrain {
+    /// Plan a reroute between two micro-degree points through the loaded
+    /// terrain pack. Uses the same bounded cache as the look-ahead; the next
+    /// look-ahead pass rebuilds its match if the route search evicted tiles.
+    pub fn route(
+        &mut self,
+        media: &mut impl ReadWrite,
+        from: terrain::Point,
+        to: terrain::Point,
+    ) -> Option<terrain::route::Route> {
+        if self.upload.is_some() {
+            return None;
+        }
+        let mounted = self.mounted.as_ref()?;
+        let mut source = PackSource {
+            volume: Volume::new(media, mounted.extent),
+            pack: &mounted.pack,
+            sector: &mut self.sector,
+            base: mounted.base,
+            length: mounted.length,
+        };
+        self.engine.route(&mut source, from, to)
+    }
+
     fn begin_upload(
         &mut self,
         media: &mut impl ReadWrite,

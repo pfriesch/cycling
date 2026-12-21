@@ -128,6 +128,17 @@ impl Course {
         self.len == 0
     }
 
+    /// Replace the points with a reroute, keeping the name. A reroute with
+    /// fewer than two points is ignored.
+    pub fn replace(&mut self, points: &[Point]) {
+        if points.len() < 2 {
+            return;
+        }
+        let n = points.len().min(POINTS);
+        self.points[..n].copy_from_slice(&points[..n]);
+        self.len = n as u32;
+    }
+
     pub fn name(&self) -> &str {
         core::str::from_utf8(&self.name[..self.name_len as usize]).unwrap_or("")
     }

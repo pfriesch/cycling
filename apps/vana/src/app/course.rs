@@ -2,6 +2,7 @@
 //! cut off reads the stored course back.
 use super::Runtime;
 use super::cues::Cue;
+use super::lookahead::Terrain;
 pub use crate::screens::ride::MapFrame;
 use crate::screens::ride::map::Ground;
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
@@ -394,6 +395,11 @@ impl Runtime {
         let Some(event) = event else {
             return;
         };
+        if event == Event::OffCourse
+            && let Some(terrain) = self.lookahead.as_deref_mut()
+        {
+            let _ = reroute_track(state, terrain, bulk, self.readings.live.location_e7);
+        }
         if event == Event::Following {
             let toast = Toast::new("FOLLOWING COURSE", Tone::Good);
             self.navigation.show(toast, NUDGE_MS, now);
@@ -430,6 +436,14 @@ impl Runtime {
 /// it is placed, its turns are those stored beside it on `media`, or
 /// found by the scan when none of its own are there.
 pub(super) fn course_changed(track: &mut RideTrack, media: &mut impl ReadWrite) {
+    apply_course(track, media, false);
+}
+
+fn reroute_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
+    apply_course(track, media, true);
+}
+
+fn apply_course(track: &mut RideTrack, media: &mut impl ReadWrite, reroute: bool) {
     let course = &*track.course;
     let mut read =
         |turns: &mut [Turn]| match kept::course::load_turns(media, course::key(course), turns) {
@@ -451,11 +465,68 @@ pub(super) fn course_changed(track: &mut RideTrack, media: &mut impl ReadWrite) 
                 None
             }
         };
-    track.follower.handle(Input::Course {
-        points: course.points(),
-        frame: track.breadcrumb.frame(),
-        read: &mut read,
-    });
+    if reroute {
+        track.follower.handle(Input::Reroute {
+            points: course.points(),
+            frame: track.breadcrumb.frame(),
+            read: &mut read,
+        });
+    } else {
+        track.follower.handle(Input::Course {
+            points: course.points(),
+            frame: track.breadcrumb.frame(),
+            read: &mut read,
+        });
+    }
+}
+
+/// Replace the followed course with a terrain-graph route to its nearest
+/// point, then rejoin. Returns whether a new course was set.
+fn reroute_track(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    fix: Option<(i32, i32)>,
+) -> bool {
+    let Some((lat_e7, lon_e7)) = fix else {
+        return false;
+    };
+    let points = track.course.points();
+    let Some(target) = points.iter().min_by_key(|point| {
+        let dlat = i64::from(point.lat_e7 - lat_e7);
+        let dlon = i64::from(point.lon_e7 - lon_e7);
+        dlat * dlat + dlon * dlon
+    }) else {
+        return false;
+    };
+    let from = terrain::Point {
+        lat: lat_e7 / 10,
+        lon: lon_e7 / 10,
+    };
+    let to = terrain::Point {
+        lat: target.lat_e7 / 10,
+        lon: target.lon_e7 / 10,
+    };
+    let Some(route) = terrain.route(media, from, to) else {
+        return false;
+    };
+    if route.points.len() < 2 {
+        return false;
+    }
+    let mut replacement = [course::Point {
+        lat_e7: 0,
+        lon_e7: 0,
+    }; 128];
+    let n = route.points.len().min(replacement.len());
+    for (index, point) in route.points.iter().take(n).enumerate() {
+        let Some(point) = course::Point::new(point.lat * 10, point.lon * 10) else {
+            return false;
+        };
+        replacement[index] = point;
+    }
+    track.course.replace(&replacement[..n]);
+    reroute_course(track, media);
+    true
 }
 
 fn place_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
