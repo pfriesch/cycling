@@ -140,6 +140,7 @@ pub struct Runtime {
     climbs: vana_domain::kept::climbs::Climbs,
     climbs_loaded: bool,
     climbs_load_requested: bool,
+    climb_cursor: usize,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -261,6 +262,7 @@ impl Runtime {
             climbs: vana_domain::kept::climbs::Climbs::new(),
             climbs_loaded: false,
             climbs_load_requested: false,
+            climb_cursor: 0,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -358,6 +360,30 @@ impl Runtime {
             self.place_target = Some((place.lat_e7, place.lon_e7));
             self.navigation
                 .toast(place.name(), vana_draw::chrome::Tone::Info, now);
+        }
+        self.display.redraw();
+    }
+
+    /// Route to the next planned climb, cycling through the plan file.
+    pub(super) fn select_next_climb(&mut self, now: u64) {
+        if !self.climbs_loaded {
+            self.climbs_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.climbs.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO CLIMB PLANS", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.climb_cursor % len;
+        self.climb_cursor = (index + 1) % len;
+        if let Some(climb) = self.climbs.get(index) {
+            self.place_target = Some((climb.lat_e7, climb.lon_e7));
+            self.navigation
+                .toast(climb.name(), vana_draw::chrome::Tone::Info, now);
         }
         self.display.redraw();
     }

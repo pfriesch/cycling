@@ -286,6 +286,7 @@ impl Runtime {
         }
         if !self.climbs_loaded && self.climbs_load_requested && self.ensure_climbs(media) {
             self.climbs_load_requested = false;
+            self.select_next_climb(now);
         }
         let seen = Seen {
             ready: self.ride.bulk().status().usable(),

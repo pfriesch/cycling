@@ -33,6 +33,8 @@ pub enum Action {
     LockScreen,
     /// Route to the next saved place or POI.
     NextPlace,
+    /// Route to the next planned climb.
+    NextClimb,
     Page(OnPage),
     /// What the buttons or a finger do to the list shown, which its owner
     /// carries out on the item it keeps focused.
@@ -64,6 +66,7 @@ impl Action {
                 | Self::AutoBrightness
                 | Self::LockScreen
                 | Self::NextPlace
+                | Self::NextClimb
                 | Self::Go(Go::TurnOff)
         )
     }
@@ -132,6 +135,7 @@ pub trait Owners {
     fn auto_brightness(&mut self);
     fn lock_screen(&mut self);
     fn next_place(&mut self);
+    fn next_climb(&mut self);
     fn page(&mut self, act: OnPage);
     fn list(&mut self, act: ListAct);
     fn sheet(&mut self, act: SheetAct);
@@ -149,6 +153,7 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::AutoBrightness => owners.auto_brightness(),
         Action::LockScreen => owners.lock_screen(),
         Action::NextPlace => owners.next_place(),
+        Action::NextClimb => owners.next_climb(),
         Action::Page(act) => owners.page(act),
         Action::List(act) => owners.list(act),
         Action::Sheet(act) => owners.sheet(act),
@@ -807,6 +812,10 @@ pub(super) mod tests {
 
         fn next_place(&mut self) {
             self.0.push(("course", Action::NextPlace));
+        }
+
+        fn next_climb(&mut self) {
+            self.0.push(("course", Action::NextClimb));
         }
 
         fn page(&mut self, act: OnPage) {

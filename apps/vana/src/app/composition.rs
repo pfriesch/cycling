@@ -358,6 +358,10 @@ impl<A: Ant> Owners for Carried<'_, A> {
         self.runtime.select_next_place(self.now);
     }
 
+    fn next_climb(&mut self) {
+        self.runtime.select_next_climb(self.now);
+    }
+
     fn page(&mut self, act: OnPage) {
         let (runtime, held) = (&mut *self.runtime, self.held);
         if runtime.power.view().is_some() {
