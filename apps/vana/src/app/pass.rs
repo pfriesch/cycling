@@ -78,6 +78,7 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
         mut wifi,
     } = handles;
     let position = seen.position;
+    let ambient = seen.light;
     app.set_startup_status(startup);
     shell.set_app_active(app.input_active());
     shell.tick(now);
@@ -100,6 +101,7 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
         &mut ble,
         seen,
     );
+    app.apply_auto_brightness(shell, ambient);
     app.service_format(shell, &mut bulk, now);
     at(Point::VanaTick, shell);
     // One bounded look-ahead step a pass (a tile chunk, a match or a

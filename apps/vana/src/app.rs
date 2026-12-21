@@ -83,6 +83,8 @@ pub struct Observations<'a, P, I> {
     pub input: &'a I,
     /// Companion sensors, including barometric pressure.
     pub physical: Snapshot,
+    /// Ambient light, when the fitted light sensor reports it.
+    pub light: device_api::observation::Observation<device_api::sensors::Light>,
     /// The onboard sensors the device has fitted. Without a barometer,
     /// pressure is never read, so there is no grade.
     pub fitted: device_api::sensors::SensorSet,
@@ -122,6 +124,8 @@ pub struct Runtime {
     ride_start_e7: Option<(i32, i32)>,
     /// The rider asked to route back to the start.
     back_to_start: bool,
+    /// Auto brightness was just turned off; restore the saved manual level.
+    restore_brightness: bool,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -233,6 +237,7 @@ impl Runtime {
             lookahead: None,
             ride_start_e7: None,
             back_to_start: false,
+            restore_brightness: false,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -308,6 +313,50 @@ impl Runtime {
         };
         self.set_options(options, now);
         self.display.redraw();
+    }
+
+    /// Toggle automatic backlight and persist the choice.
+    pub(super) fn toggle_auto_brightness(&mut self, now: u64) {
+        let mut options = self.preferences.options;
+        options.auto_brightness = !options.auto_brightness;
+        self.restore_brightness = !options.auto_brightness;
+        self.set_options(options, now);
+        self.display.redraw();
+    }
+
+    /// Apply the ambient-light backlight choice, or restore the manual one.
+    pub(super) fn apply_auto_brightness<D, I, P, B>(
+        &mut self,
+        shell: &mut firmware_shell::shell::Shell<D, I, P, B>,
+        light: device_api::observation::Observation<device_api::sensors::Light>,
+    ) where
+        D: device_api::display::Display,
+        I: device_api::input::InputSource,
+        P: device_api::power::Power,
+        B: device_api::storage::OwnedFlash,
+    {
+        let target = if self.preferences.options.auto_brightness {
+            match light {
+                device_api::observation::Observation::Fresh { value, .. } => {
+                    Some(auto_brightness(value))
+                }
+                _ => None,
+            }
+        } else if self.restore_brightness {
+            Some(self.preferences.display.brightness)
+        } else {
+            None
+        };
+        let Some(target) = target else {
+            return;
+        };
+        self.restore_brightness = false;
+        if shell.settings.brightness != target
+            && let Some(settings) = shell.settings.with_brightness(target)
+        {
+            shell.settings = settings;
+            self.display.redraw();
+        }
     }
 
     /// Supply the monotonic clock that times synchronous work within a pass:
@@ -484,5 +533,15 @@ impl Runtime {
         self.service_course(bulk, now);
         self.observe_track(store, bulk, now);
         self.storage_worked = store.touched || bulk.touched;
+    }
+}
+
+/// Map the companion light unit to a conservative rider-visible backlight.
+const fn auto_brightness(light: device_api::sensors::Light) -> u8 {
+    match light.0 {
+        0..=20 => 20,
+        21..=80 => 40,
+        81..=200 => 70,
+        _ => 100,
     }
 }

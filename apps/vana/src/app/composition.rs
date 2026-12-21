@@ -346,6 +346,10 @@ impl<A: Ant> Owners for Carried<'_, A> {
         self.runtime.request_back_to_start();
     }
 
+    fn auto_brightness(&mut self) {
+        self.runtime.toggle_auto_brightness(self.now);
+    }
+
     fn page(&mut self, act: OnPage) {
         let (runtime, held) = (&mut *self.runtime, self.held);
         if runtime.power.view().is_some() {

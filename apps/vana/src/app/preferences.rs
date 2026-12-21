@@ -29,6 +29,7 @@ const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH 
 const DEBOUNCE_MS: u64 = 2_000;
 const AUTO_PAUSE: u8 = 1 << 0;
 const SOUNDS: u8 = 1 << 1;
+const AUTO_BRIGHTNESS: u8 = 1 << 2;
 /// The longest automatic lap a record may hold.
 pub const AUTO_LAP_MAX_KM: u8 = 100;
 const AUTO_LAP_AT_START: u8 = 255;
@@ -491,6 +492,8 @@ pub struct Options {
     pub auto_pause: bool,
     /// Ride cues and battery warnings sound; safety alerts always do.
     pub sounds: bool,
+    /// Adjust the backlight from the ambient light sensor.
+    pub auto_brightness: bool,
     pub auto_lap: AutoLap,
     pub theme: Theme,
     pub zone: Zone,
@@ -513,6 +516,7 @@ impl Options {
         Self {
             auto_pause: true,
             sounds: true,
+            auto_brightness: false,
             auto_lap: AutoLap::Every(5),
             theme: Theme::Night,
             zone: Zone::Chile,
@@ -530,6 +534,9 @@ impl Options {
         }
         if self.sounds {
             flags |= SOUNDS;
+        }
+        if self.auto_brightness {
+            flags |= AUTO_BRIGHTNESS;
         }
         let mut bytes = [0; OPTIONS_LENGTH];
         let mut at = 0;
@@ -551,7 +558,7 @@ impl Options {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; OPTIONS_LENGTH] = bytes.try_into().ok()?;
         let (&[flags, auto_lap], rest) = bytes.split_first_chunk()?;
-        if flags & !(AUTO_PAUSE | SOUNDS) != 0 {
+        if flags & !(AUTO_PAUSE | SOUNDS | AUTO_BRIGHTNESS) != 0 {
             return None;
         }
         let (&alerts, rest) = rest.split_first_chunk::<ALERTS_LENGTH>()?;
@@ -565,6 +572,7 @@ impl Options {
         Some(Self {
             auto_pause: flags & AUTO_PAUSE != 0,
             sounds: flags & SOUNDS != 0,
+            auto_brightness: flags & AUTO_BRIGHTNESS != 0,
             auto_lap: auto_lap_from_byte(auto_lap)?,
             theme: Theme::from_byte(theme)?,
             zone: Zone::decode(zone)?,
@@ -940,10 +948,14 @@ impl Runtime {
     ) -> bool {
         let preferences = &mut self.preferences;
         let Some(edit) = &mut preferences.display_edit else {
-            preferences.display = DisplayChoice {
-                brightness: system.settings.brightness,
-                dim_secs: system.settings.dim_timeout_secs,
-            };
+            if preferences.options.auto_brightness {
+                preferences.display.dim_secs = system.settings.dim_timeout_secs;
+            } else {
+                preferences.display = DisplayChoice {
+                    brightness: system.settings.brightness,
+                    dim_secs: system.settings.dim_timeout_secs,
+                };
+            }
             return true;
         };
         if !edit.applied {
@@ -1041,6 +1053,17 @@ mod tests {
     }
 
     #[test]
+    fn auto_brightness_is_a_round_trip_option() {
+        let options = Options {
+            auto_brightness: true,
+            ..Options::default()
+        };
+        let bytes = options.encode();
+        assert_eq!(Options::decode(&bytes), Some(options));
+        assert_ne!(bytes[0] & AUTO_BRIGHTNESS, 0);
+    }
+
+    #[test]
     fn the_layout_is_pinned() {
         let profile = TrainingProfile::new(0x0102, 170).unwrap();
         let none = Saved::default();
@@ -1063,6 +1086,7 @@ mod tests {
         let options = Options {
             auto_pause: false,
             sounds: true,
+            auto_brightness: false,
             auto_lap: AutoLap::Every(10),
             theme: Theme::Day,
             zone: Zone::utc(-3),
@@ -1389,6 +1413,7 @@ mod tests {
         let options = Options {
             auto_pause: rng.one_in(2),
             sounds: rng.one_in(2),
+            auto_brightness: rng.one_in(2),
             auto_lap: match rng.below(4) {
                 0 => AutoLap::Off,
                 1 => AutoLap::AtStart,

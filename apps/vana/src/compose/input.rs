@@ -27,6 +27,8 @@ pub enum Action {
     CourseOff,
     /// Route back to where the current ride started.
     BackToStart,
+    /// Toggle automatic backlight adjustment from ambient light.
+    AutoBrightness,
     Page(OnPage),
     /// What the buttons or a finger do to the list shown, which its owner
     /// carries out on the item it keeps focused.
@@ -55,6 +57,7 @@ impl Action {
                 | Self::ExtendStep
                 | Self::CourseOff
                 | Self::BackToStart
+                | Self::AutoBrightness
                 | Self::Go(Go::TurnOff)
         )
     }
@@ -120,6 +123,7 @@ pub trait Owners {
     fn extend_step(&mut self);
     fn course_off(&mut self);
     fn back_to_start(&mut self);
+    fn auto_brightness(&mut self);
     fn page(&mut self, act: OnPage);
     fn list(&mut self, act: ListAct);
     fn sheet(&mut self, act: SheetAct);
@@ -134,6 +138,7 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::ExtendStep => owners.extend_step(),
         Action::CourseOff => owners.course_off(),
         Action::BackToStart => owners.back_to_start(),
+        Action::AutoBrightness => owners.auto_brightness(),
         Action::Page(act) => owners.page(act),
         Action::List(act) => owners.list(act),
         Action::Sheet(act) => owners.sheet(act),
@@ -780,6 +785,10 @@ pub(super) mod tests {
 
         fn back_to_start(&mut self) {
             self.0.push(("course", Action::BackToStart));
+        }
+
+        fn auto_brightness(&mut self) {
+            self.0.push(("display", Action::AutoBrightness));
         }
 
         fn page(&mut self, act: OnPage) {

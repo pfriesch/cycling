@@ -312,6 +312,15 @@ fn no_physical_sensors() -> device_api::sensors::Snapshot {
     }
 }
 
+#[test]
+fn ambient_light_maps_to_a_conservative_backlight() {
+    use device_api::sensors::Light;
+    assert_eq!(crate::app::auto_brightness(Light(0)), 20);
+    assert_eq!(crate::app::auto_brightness(Light(20)), 20);
+    assert_eq!(crate::app::auto_brightness(Light(100)), 70);
+    assert_eq!(crate::app::auto_brightness(Light(500)), 100);
+}
+
 fn tick(runtime: &mut Runtime, store: &mut impl RideStorage, radio: &mut Radio, now: u64) {
     runtime.tick(
         store,
@@ -324,6 +333,7 @@ fn tick(runtime: &mut Runtime, store: &mut impl RideStorage, radio: &mut Radio, 
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

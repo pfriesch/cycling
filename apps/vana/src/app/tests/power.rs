@@ -98,6 +98,7 @@ fn tick_with(
             network_time: Default::default(),
             input,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -389,6 +390,7 @@ fn sensor_data_and_usb_power_keep_vana_on() {
             network_time: Default::default(),
             input: &Plugged,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -769,6 +771,7 @@ fn a_phone_notification_message_becomes_a_toast() {
             network_time: Default::default(),
             input: &Plugged,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -822,6 +825,7 @@ fn a_ble_cadence_sensor_reports_its_first_live_data() {
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

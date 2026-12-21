@@ -2123,7 +2123,7 @@ impl Session {
             }
         };
         let record: &RefCell<TraceRecorder> = &self.trace.recorder;
-        let (physical, _light, fitted) = {
+        let (physical, light, fitted) = {
             use device_api::sensors::Sensors as _;
             let sensed = Sensed {
                 startup,
@@ -2184,6 +2184,7 @@ impl Session {
                 network_time,
                 input: &companion,
                 physical,
+                light,
                 fitted,
             },
             now,
