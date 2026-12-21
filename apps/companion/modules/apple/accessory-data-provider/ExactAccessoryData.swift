@@ -42,29 +42,20 @@ final class NotificationHandler: NotificationsForwarding.AccessoryNotificationsH
     }
 
     func updateNotification(_ notification: AccessoryNotification) {
-        guard let session else { return }
-        let data = encode(notification)
-        let message = AccessoryMessage {
-            AccessoryMessage.Payload(transport: .bluetooth, data: data)
-        }
-        Task { try? await session.send(message: message) }
+        let title = notification.title ?? notification.sourceName
+        let body = notification.body?.string ?? ""
+        let line = body.isEmpty ? title : "\(title): \(body)"
+        // Keep the direct authenticated GATT path for updates as well as adds.
+        Task { _ = await sender.send(line) }
     }
 
     func removeNotification(identifier: AccessoryNotification.Identifier) {
-        guard let session else { return }
-        let data = Data("remove\u{1f}\(identifier.sourceIdentifier)\u{1f}\(identifier.notificationIdentifier)".utf8)
-        let message = AccessoryMessage {
-            AccessoryMessage.Payload(transport: .bluetooth, data: data)
-        }
-        Task { try? await session.send(message: message) }
+        // The C606 shows one line at a time; clearing is the useful update.
+        Task { _ = await sender.send("CLEAR") }
     }
 
     func removeAllNotifications() {
-        guard let session else { return }
-        let message = AccessoryMessage {
-            AccessoryMessage.Payload(transport: .bluetooth, data: Data("clear\u{1f}".utf8))
-        }
-        Task { try? await session.send(message: message) }
+        Task { _ = await sender.send("CLEAR") }
     }
 
     func messageHandler(_ message: TransportMessage) {}
