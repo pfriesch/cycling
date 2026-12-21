@@ -22,6 +22,9 @@ pub enum Function {
     ExtendStep,
     Dimmer,
     Brighter,
+    Sensors,
+    Phone,
+    Power,
 }
 
 impl Arg for Function {
@@ -35,6 +38,9 @@ impl Arg for Function {
             5 => Some(Self::ExtendStep),
             6 => Some(Self::Dimmer),
             7 => Some(Self::Brighter),
+            8 => Some(Self::Sensors),
+            9 => Some(Self::Phone),
+            10 => Some(Self::Power),
             _ => None,
         }
     }
@@ -49,6 +55,9 @@ impl Arg for Function {
             Self::ExtendStep => 5,
             Self::Dimmer => 6,
             Self::Brighter => 7,
+            Self::Sensors => 8,
+            Self::Phone => 9,
+            Self::Power => 10,
         }
     }
 
@@ -62,6 +71,9 @@ impl Arg for Function {
             Self::ExtendStep => "EXTEND",
             Self::Dimmer => "DIM",
             Self::Brighter => "BRIGHT",
+            Self::Sensors => "SENSORS",
+            Self::Phone => "PHONE",
+            Self::Power => "POWER",
         }
     }
 }
@@ -115,6 +127,9 @@ impl Tile for FunctionKey {
             Function::ExtendStep => Action::ExtendStep,
             Function::Dimmer => Action::Sheet(SheetAct::Dimmer),
             Function::Brighter => Action::Sheet(SheetAct::Brighter),
+            Function::Sensors => Action::Sheet(SheetAct::Sensors),
+            Function::Phone => Action::Sheet(SheetAct::Phone),
+            Function::Power => Action::Go(Go::TurnOff),
         })
     }
 }
@@ -152,6 +167,18 @@ mod tests {
         assert_eq!(
             FunctionKey::action(Function::Brighter),
             Some(Action::Sheet(SheetAct::Brighter))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Sensors),
+            Some(Action::Sheet(SheetAct::Sensors))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Phone),
+            Some(Action::Sheet(SheetAct::Phone))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Power),
+            Some(Action::Go(Go::TurnOff))
         );
         assert_eq!(Function::Lap.label(), "LAP");
     }
