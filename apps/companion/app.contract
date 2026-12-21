@@ -419,6 +419,7 @@ component Companion
   mutation removedMode as shape Profile refreshes profile
   mutation placeSaved as shape Outcome refreshes places then placeDone
   mutation placeDeleted as shape Outcome refreshes places
+  mutation placeUsed as shape Outcome
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
@@ -746,6 +747,8 @@ component Companion
     placeKind = "saved"
   action dropPlace(index: number)
     send placeDeleted = deletePlace(index)
+  action usePlace(index: number)
+    send placeUsed = usePlace(index)
   action editModeName(v: string)
     modeName = v
   action setModeColor(c: string)
@@ -1068,6 +1071,8 @@ component Companion
                             column flex=1 min-width=0 gap=2
                               text p.name testId=`place-${p.index}-name`
                               text `${p.latE7 / 10000000}, ${p.lonE7 / 10000000} · ${p.kind}` font="-exact-subheadline" color="-exact-secondary-label"
+                            button press=usePlace(p.index) testId=`place-${p.index}-use`
+                              text "Use"
                             button press=dropPlace(p.index) testId=`place-${p.index}-remove`
                               text "Remove" color="vana.red"
                   list id=`place-form-${e.id}` appearance="auto" listStyle="inset-grouped"

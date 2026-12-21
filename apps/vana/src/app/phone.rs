@@ -973,6 +973,7 @@ impl Runtime {
             }
             (Method::Put | Method::Post, "/api/places") => self.put_place(request, bulk),
             (Method::Delete, "/api/places") => self.delete_place(request, bulk),
+            (Method::Put | Method::Post, "/api/places/route") => self.route_place(request, bulk),
             (Method::Get, "/api/workouts") => self.workouts_reply(id, bulk),
             (Method::Put | Method::Post, "/api/workouts") => self.start_workout(request),
             (Method::Delete, "/api/workouts") => self.delete_workout(request, bulk),

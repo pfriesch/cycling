@@ -44,6 +44,16 @@ impl Vana {
             .map_err(DataError::Unavailable)
     }
 
+    pub(crate) fn use_place(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let index = arg(args, 0);
+        if index.parse::<usize>().is_err() {
+            return Err(DataError::Unavailable("That saved place is not valid".into()));
+        }
+        let path = format!("/api/places/route?index={index}");
+        self.exchange("POST", &path, b"", 0, 15_000)
+            .map_err(DataError::Unavailable)
+    }
+
     pub(crate) fn delete_place(&mut self, args: &[Value]) -> Result<Answer, DataError> {
         let index = arg(args, 0);
         if index.parse::<usize>().is_err() {

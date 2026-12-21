@@ -455,6 +455,7 @@ impl Vana {
             "places" => self.get("/api/places"),
             "savePlace" => self.save_place(args),
             "deletePlace" => self.delete_place(args),
+            "usePlace" => self.use_place(args),
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
@@ -538,7 +539,7 @@ impl Vana {
         if source == "places" {
             return self.places_answer(outcome);
         }
-        if matches!(source, "savePlace" | "deletePlace") {
+        if matches!(source, "savePlace" | "deletePlace" | "usePlace") {
             return self.place_settle(outcome);
         }
         if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {

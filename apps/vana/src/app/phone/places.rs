@@ -70,6 +70,30 @@ impl Runtime {
         }
     }
 
+    pub(super) fn route_place(&mut self, request: &Request, bulk: &mut impl ReadWrite) {
+        let id = request.id;
+        if !self.ensure_places(bulk) {
+            self.reply(id, 503, Some(r#"{"error":"storage"}"#));
+            return;
+        }
+        if self.ride.outing().is_none() {
+            self.reply(id, 409, Some(r#"{"error":"ride"}"#));
+            return;
+        }
+        let Some(index) = query_value(request.query.as_str(), "index")
+            .and_then(|value| value.parse::<usize>().ok())
+        else {
+            self.reply(id, 422, Some(r#"{"error":"index"}"#));
+            return;
+        };
+        let Some(place) = self.places.get(index) else {
+            self.reply(id, 404, Some(r#"{"error":"place"}"#));
+            return;
+        };
+        self.place_target = Some((place.lat_e7, place.lon_e7));
+        self.reply(id, 204, None);
+    }
+
     pub(super) fn delete_place(&mut self, request: &Request, bulk: &mut impl ReadWrite) {
         let id = request.id;
         if !self.ensure_places(bulk) {
