@@ -62,7 +62,10 @@ final class NotificationHandler: NotificationsForwarding.AccessoryNotificationsH
     private func forward(_ line: String) async -> Bool {
         if let session {
             let message = AccessoryMessage {
-                AccessoryMessage.Payload(transport: .bluetooth, data: Data(line.utf8))
+                AccessoryMessage.Payload(
+                    transport: .bluetooth,
+                    data: Data(line.utf8.prefix(32))
+                )
             }
             do {
                 try await session.send(message: message)

@@ -1457,7 +1457,7 @@ fn apple_message(bytes: &[u8]) -> Option<Text<32>> {
                     .as_mut()?
                     .open(&mut plaintext[..payload.len()])
             })?;
-            Text::new(&plaintext[..opened])
+            Text::new(&plaintext[..opened.min(32)])
         }
         _ => None,
     }
