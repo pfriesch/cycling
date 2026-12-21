@@ -20,6 +20,8 @@ pub enum Function {
     Theme,
     CourseOff,
     ExtendStep,
+    Dimmer,
+    Brighter,
 }
 
 impl Arg for Function {
@@ -31,6 +33,8 @@ impl Arg for Function {
             3 => Some(Self::Theme),
             4 => Some(Self::CourseOff),
             5 => Some(Self::ExtendStep),
+            6 => Some(Self::Dimmer),
+            7 => Some(Self::Brighter),
             _ => None,
         }
     }
@@ -43,6 +47,8 @@ impl Arg for Function {
             Self::Theme => 3,
             Self::CourseOff => 4,
             Self::ExtendStep => 5,
+            Self::Dimmer => 6,
+            Self::Brighter => 7,
         }
     }
 
@@ -54,6 +60,8 @@ impl Arg for Function {
             Self::Theme => "THEME",
             Self::CourseOff => "COURSE",
             Self::ExtendStep => "EXTEND",
+            Self::Dimmer => "DIM",
+            Self::Brighter => "BRIGHT",
         }
     }
 }
@@ -105,6 +113,8 @@ impl Tile for FunctionKey {
             Function::Theme => Action::Sheet(SheetAct::DayNight),
             Function::CourseOff => Action::CourseOff,
             Function::ExtendStep => Action::ExtendStep,
+            Function::Dimmer => Action::Sheet(SheetAct::Dimmer),
+            Function::Brighter => Action::Sheet(SheetAct::Brighter),
         })
     }
 }
@@ -134,6 +144,14 @@ mod tests {
         assert_eq!(
             FunctionKey::action(Function::ExtendStep),
             Some(Action::ExtendStep)
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Dimmer),
+            Some(Action::Sheet(SheetAct::Dimmer))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::Brighter),
+            Some(Action::Sheet(SheetAct::Brighter))
         );
         assert_eq!(Function::Lap.label(), "LAP");
     }
