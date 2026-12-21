@@ -2,7 +2,7 @@
 //! ride action when it has the focus. These are the first three actions the
 //! C606 already knows; light controls need a connected light transport.
 use crate::compose::data::Data;
-use crate::compose::input::{Action, Go};
+use crate::compose::input::{Action, Go, SheetAct};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use device_api::input::Role;
@@ -17,6 +17,9 @@ pub enum Function {
     Lap,
     Pause,
     Page,
+    Theme,
+    CourseOff,
+    ExtendStep,
 }
 
 impl Arg for Function {
@@ -25,6 +28,9 @@ impl Arg for Function {
             0 => Some(Self::Lap),
             1 => Some(Self::Pause),
             2 => Some(Self::Page),
+            3 => Some(Self::Theme),
+            4 => Some(Self::CourseOff),
+            5 => Some(Self::ExtendStep),
             _ => None,
         }
     }
@@ -34,6 +40,9 @@ impl Arg for Function {
             Self::Lap => 0,
             Self::Pause => 1,
             Self::Page => 2,
+            Self::Theme => 3,
+            Self::CourseOff => 4,
+            Self::ExtendStep => 5,
         }
     }
 
@@ -42,6 +51,9 @@ impl Arg for Function {
             Self::Lap => "LAP",
             Self::Pause => "PAUSE",
             Self::Page => "PAGE",
+            Self::Theme => "THEME",
+            Self::CourseOff => "COURSE",
+            Self::ExtendStep => "EXTEND",
         }
     }
 }
@@ -90,6 +102,9 @@ impl Tile for FunctionKey {
             Function::Lap => Action::Ride(Role::Back),
             Function::Pause => Action::Ride(Role::Act),
             Function::Page => Action::Go(Go::Next),
+            Function::Theme => Action::Sheet(SheetAct::DayNight),
+            Function::CourseOff => Action::CourseOff,
+            Function::ExtendStep => Action::ExtendStep,
         })
     }
 }
@@ -111,6 +126,14 @@ mod tests {
         assert_eq!(
             FunctionKey::action(Function::Page),
             Some(Action::Go(Go::Next))
+        );
+        assert_eq!(
+            FunctionKey::action(Function::CourseOff),
+            Some(Action::CourseOff)
+        );
+        assert_eq!(
+            FunctionKey::action(Function::ExtendStep),
+            Some(Action::ExtendStep)
         );
         assert_eq!(Function::Lap.label(), "LAP");
     }
