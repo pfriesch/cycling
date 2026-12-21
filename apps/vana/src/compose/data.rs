@@ -230,10 +230,14 @@ pub enum Metric {
     Radar,
     /// Degrees Celsius from the barometer's ambient sensor.
     Temperature,
+    /// Highest power recorded.
+    MaxPower,
+    /// Highest heart rate recorded.
+    MaxHeart,
 }
 
 impl Metric {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -264,6 +268,8 @@ impl Metric {
         Self::Battery,
         Self::Radar,
         Self::Temperature,
+        Self::MaxPower,
+        Self::MaxHeart,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -311,6 +317,8 @@ impl Metric {
             Self::Battery => "BATTERY",
             Self::Radar => "RADAR",
             Self::Temperature => "TEMP",
+            Self::MaxPower => "MAX POWER",
+            Self::MaxHeart => "MAX HEART",
         }
     }
 
@@ -348,6 +356,8 @@ impl Metric {
             Self::ShiftBattery | Self::Battery => "%",
             Self::Radar => "M",
             Self::Temperature => "°C",
+            Self::MaxPower => "W",
+            Self::MaxHeart => "BPM",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -412,7 +422,9 @@ impl Metric {
             | Self::ShiftBattery
             | Self::Battery
             | Self::Radar
-            | Self::Temperature => WHITE,
+            | Self::Temperature
+            | Self::MaxPower
+            | Self::MaxHeart => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -463,6 +475,7 @@ impl Metric {
             Self::ShiftBattery | Self::Battery => (0, 100),
             Self::Radar => (0, 999),
             Self::Temperature => (-99, 99),
+            Self::MaxPower | Self::MaxHeart => (0, 999),
         }
     }
 
@@ -579,7 +592,9 @@ impl Metric {
             | Self::ShiftBattery
             | Self::Battery
             | Self::Radar
-            | Self::Temperature => whole(out),
+            | Self::Temperature
+            | Self::MaxPower
+            | Self::MaxHeart => whole(out),
         }
     }
 }

@@ -54,6 +54,8 @@ impl Data for View<'_> {
                 let centi = i32::from(centi);
                 (centi + if centi >= 0 { 50 } else { -50 }) / 100
             }),
+            Metric::MaxPower => totals.max_power().map(i32::from),
+            Metric::MaxHeart => totals.max_heart_bpm().map(i32::from),
         }
     }
 
