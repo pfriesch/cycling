@@ -25,6 +25,8 @@ pub enum Action {
     ExtendStep,
     /// Stop following the course.
     CourseOff,
+    /// Ring the bike bell.
+    Bell,
     /// Route back to where the current ride started.
     BackToStart,
     /// Toggle automatic backlight adjustment from ambient light.
@@ -62,6 +64,7 @@ impl Action {
             Self::Sheet(_)
                 | Self::ExtendStep
                 | Self::CourseOff
+                | Self::Bell
                 | Self::BackToStart
                 | Self::AutoBrightness
                 | Self::LockScreen
@@ -131,6 +134,7 @@ pub trait Owners {
     fn ride(&mut self, role: Role);
     fn extend_step(&mut self);
     fn course_off(&mut self);
+    fn bell(&mut self);
     fn back_to_start(&mut self);
     fn auto_brightness(&mut self);
     fn lock_screen(&mut self);
@@ -149,6 +153,7 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::Ride(role) => owners.ride(role),
         Action::ExtendStep => owners.extend_step(),
         Action::CourseOff => owners.course_off(),
+        Action::Bell => owners.bell(),
         Action::BackToStart => owners.back_to_start(),
         Action::AutoBrightness => owners.auto_brightness(),
         Action::LockScreen => owners.lock_screen(),
@@ -798,6 +803,10 @@ pub(super) mod tests {
             self.0.push(("course", Action::CourseOff));
         }
 
+        fn bell(&mut self) {
+            self.0.push(("sound", Action::Bell));
+        }
+
         fn back_to_start(&mut self) {
             self.0.push(("course", Action::BackToStart));
         }
@@ -847,6 +856,7 @@ pub(super) mod tests {
             ("ride", Action::Ride(Role::Move)),
             ("workout", Action::ExtendStep),
             ("course", Action::CourseOff),
+            ("sound", Action::Bell),
             ("page", Action::Page(OnPage::Item(2))),
             ("page", Action::Page(OnPage::Answer(true))),
             ("page", Action::Page(OnPage::Answer(false))),

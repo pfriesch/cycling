@@ -102,6 +102,13 @@ impl Runtime {
             }
             return self.radar_command(operation, now, output);
         }
+        if domain == Some("BELL") {
+            if named.is_some() || operation.is_some() || argument.is_some() || bound.is_some() {
+                return "INVALID";
+            }
+            self.ring_bell(now);
+            return "OK";
+        }
         let stored = named.unwrap_or(Medium::Internal);
         if (domain, operation, argument) == (Some("RIDE"), Some("CLEAR"), Some("CONFIRM")) {
             let Some(bound) = bound.and_then(|value| value.parse::<usize>().ok()) else {

@@ -596,12 +596,14 @@ it for every note. Rising runs mean go, falling ones stop.
 | Nearest vehicle passing (under 15 m or 2 s), repeating every 0.5 s | high, once |
 | Road empty for 2 s after vehicles (ALL CLEAR setting) | low, high |
 | The rider marks a moment (MOVE held 1.5 s) | middle, middle, middle |
+| The rider rings the bike bell (BELL) | high, high |
 
 Each note waits for the previous one's guard. A newer cue replaces one that
 waits or sounds, and a cue that cannot start within 1 s of its event is
 dropped. The radar's cues for vehicles are safety cues: while one waits or
 sounds, every other cue is dropped, and only another radar cue replaces it.
-SOUNDS OFF mutes every cue but those.
+SOUNDS OFF mutes every cue but those and the rider's own bell: a BELL
+function key or the `BELL` command rings even with sounds off.
 
 Navigation cues (off course, back on course, the turn ahead, the beep at a
 turn and the end of the course) wait apart instead. One of each kind waits

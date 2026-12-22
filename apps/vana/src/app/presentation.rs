@@ -182,6 +182,12 @@ impl Runtime {
         self.cues.raise(cue, !self.preferences.options.sounds, now);
     }
 
+    /// Ring the rider's bell. The rider asked for it, so it sounds even with
+    /// `OPTION SOUNDS` off.
+    pub(super) fn ring_bell(&mut self, now: u64) {
+        self.cues.raise(Cue::Bell, false, now);
+    }
+
     pub fn set_startup_status(&mut self, status: Startup) {
         if self.startup != Some(status) {
             self.startup = Some(status);

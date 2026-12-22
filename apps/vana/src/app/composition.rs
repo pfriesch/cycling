@@ -342,6 +342,10 @@ impl<A: Ant> Owners for Carried<'_, A> {
         self.runtime.stop_following_from_map(self.now);
     }
 
+    fn bell(&mut self) {
+        self.runtime.ring_bell(self.now);
+    }
+
     fn back_to_start(&mut self) {
         self.runtime.request_back_to_start();
     }

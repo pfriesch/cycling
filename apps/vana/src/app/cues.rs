@@ -56,6 +56,8 @@ pub enum Cue {
     /// The end of a followed course.
     Arrived,
     Mark,
+    /// The rider rang the bell.
+    Bell,
 }
 
 #[derive(Clone, Copy)]
@@ -97,6 +99,8 @@ impl Cue {
             Self::TurnNow => &[High],
             Self::Arrived => &[Middle, High],
             Self::Mark => &[Middle, Middle, Middle],
+            // Two high notes: a short ring, distinct from the one-note cues.
+            Self::Bell => &[High, High],
         }
     }
 
@@ -125,6 +129,7 @@ impl Cue {
             Self::TurnNow => "turn_now",
             Self::Arrived => "arrived",
             Self::Mark => "mark",
+            Self::Bell => "bell",
         }
     }
 
@@ -402,6 +407,7 @@ mod tests {
         assert_eq!(ids(Cue::TurnNow), [10]);
         assert_eq!(ids(Cue::Arrived), ids(Cue::Start));
         assert_eq!(ids(Cue::Mark), [0, 0, 0]);
+        assert_eq!(ids(Cue::Bell), [10, 10]);
         // One pattern stands for every note; none leaves cues silent.
         let single = [pattern(4, 3000, 100)];
         assert_eq!(resolve(&single, Cue::Saved).to_vec(), [4, 4, 4]);

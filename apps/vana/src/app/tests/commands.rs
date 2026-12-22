@@ -107,6 +107,23 @@ fn malformed_commands_are_invalid_without_side_effects() {
 }
 
 #[test]
+fn bell_rings_even_when_sounds_are_off_and_takes_no_arguments() {
+    let mut journal = Journal::erased();
+    let mut radio = Radio::new();
+    let mut runtime = ready_runtime(&mut journal, &mut radio);
+    runtime.preferences.options.sounds = false;
+    assert_eq!(
+        run(&mut runtime, &mut journal, 0, "BELL"),
+        ("OK", String::new())
+    );
+    assert!(runtime.cues.busy(), "the bell waits for the buzzer");
+    assert_eq!(
+        run(&mut runtime, &mut journal, 0, "BELL NOW"),
+        ("INVALID", String::new())
+    );
+}
+
+#[test]
 fn export_returns_checksummed_slots_within_the_journal() {
     let mut journal = Journal::erased();
     let mut radio = Radio::new();

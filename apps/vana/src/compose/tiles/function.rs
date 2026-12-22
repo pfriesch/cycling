@@ -30,6 +30,7 @@ pub enum Function {
     Lock,
     Place,
     Climb,
+    Bell,
 }
 
 impl Arg for Function {
@@ -51,6 +52,7 @@ impl Arg for Function {
             13 => Some(Self::Lock),
             14 => Some(Self::Place),
             15 => Some(Self::Climb),
+            16 => Some(Self::Bell),
             _ => None,
         }
     }
@@ -73,6 +75,7 @@ impl Arg for Function {
             Self::Lock => 13,
             Self::Place => 14,
             Self::Climb => 15,
+            Self::Bell => 16,
         }
     }
 
@@ -94,6 +97,7 @@ impl Arg for Function {
             Self::Lock => "LOCK",
             Self::Place => "PLACE",
             Self::Climb => "CLIMB",
+            Self::Bell => "BELL",
         }
     }
 }
@@ -155,6 +159,7 @@ impl Tile for FunctionKey {
             Function::Lock => Action::LockScreen,
             Function::Place => Action::NextPlace,
             Function::Climb => Action::NextClimb,
+            Function::Bell => Action::Bell,
         })
     }
 }
@@ -225,7 +230,9 @@ mod tests {
             FunctionKey::action(Function::Climb),
             Some(Action::NextClimb)
         );
+        assert_eq!(FunctionKey::action(Function::Bell), Some(Action::Bell));
         assert_eq!(Function::Lap.label(), "LAP");
+        assert_eq!(Function::Bell.label(), "BELL");
     }
 
     #[test]
@@ -237,7 +244,7 @@ mod tests {
         use crate::compose::registry::FUNCTION;
         use vana_draw::scaled::BASE;
 
-        for raw in 0..=15u8 {
+        for raw in 0..=16u8 {
             let controls =
                 Controls::new(ScreenId::RideMain.builtin().buttons, vana_draw::C606.keys);
             let node = Node::leaf(FUNCTION, raw, Size::CONTENT);

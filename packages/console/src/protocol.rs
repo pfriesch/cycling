@@ -198,19 +198,9 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
             Command::Harness(firmware_shell::harness::parse(&mut words).ok_or(Error::Invalid)?)
         }
         "RIDE" | "EXPORT" | "RADAR" | "PROFILE" | "OPTION" | "WORKOUT" | "PHONE" | "FORMAT" => {
-            let text = &line[line.find(verb).ok_or(Error::Invalid)?..];
-            let mut bytes = [0; 128];
-            if text.len() > bytes.len() {
-                return Err(Error::Overlong);
-            }
-            bytes[..text.len()].copy_from_slice(text.as_bytes());
-            for _ in words.by_ref() {}
-            Command::Domain {
-                bytes,
-                length: text.len(),
-                unbounded: verb == "FORMAT",
-            }
+            domain(verb, line, &mut words)?
         }
+        "BELL" => domain(verb, line, &mut words)?,
         "ANT" => match words.next() {
             None => Command::Ant,
             Some("SCAN") => {
@@ -477,6 +467,26 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         return Err(Error::Invalid);
     }
     Ok(Request { id, command })
+}
+
+/// A VANA domain command carried as its trimmed text in a bounded buffer.
+fn domain(
+    verb: &str,
+    line: &str,
+    words: &mut core::str::SplitAsciiWhitespace<'_>,
+) -> Result<Command, Error> {
+    let text = &line[line.find(verb).ok_or(Error::Invalid)?..];
+    let mut bytes = [0; 128];
+    if text.len() > bytes.len() {
+        return Err(Error::Overlong);
+    }
+    bytes[..text.len()].copy_from_slice(text.as_bytes());
+    for _ in words.by_ref() {}
+    Ok(Command::Domain {
+        bytes,
+        length: text.len(),
+        unbounded: verb == "FORMAT",
+    })
 }
 
 /// Whether a command runs while power work is not ready. The rest are
