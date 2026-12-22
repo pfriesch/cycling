@@ -630,13 +630,16 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
     }
     /// Bring the panel to `picture`: send the bands whose parts changed
     /// since the panel showed them. A panel that shows something else, or a
-    /// frame something waits for (`frame_wanted`), takes the whole picture.
+    /// harness capture, takes the whole picture. A routed press still gets a
+    /// frame to answer its latency, but loses no damage information.
     pub fn draw<F: Picture>(&mut self, picture: &F, now: u64) -> Drawn {
         let parts = Parts::of(picture);
         let height = self.display.geometry().height;
         let changed = self.shown.map(|shown| shown.changed(&parts));
         let rows = match changed {
-            _ if self.frame_wanted(now) => Rows::all(height),
+            _ if self.harness.capture_due(now) => Rows::all(height),
+            Some(changed) if !changed.is_empty() => changed,
+            _ if self.pressed_at.is_some() => Rows::all(height),
             Some(changed) => changed,
             None => Rows::all(height),
         };
