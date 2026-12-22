@@ -60,7 +60,8 @@ const PARTNERS: [(&str, Partner); 15] = [
 const HELPER_PACER: usize = 0;
 const HELPER_ALTITUDE: usize = 1;
 const HELPER_WEATHER: usize = 2;
-const HELPERS: usize = 4;
+const HELPER_SUNSET: usize = 3;
+const HELPERS: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Altitude {
@@ -299,7 +300,8 @@ impl Runtime {
             }
             HELPER_ALTITUDE => self.setup.level = Level::Altitude(0),
             HELPER_WEATHER => self.trip.set_weather(!self.trip.weather_on()),
-            _ => self.trip.set_sunset(!self.trip.sunset_on()),
+            HELPER_SUNSET => self.trip.set_sunset(!self.trip.sunset_on()),
+            _ => self.trip.set_wind(!self.trip.winds.on()),
         }
     }
 
@@ -449,6 +451,7 @@ impl Runtime {
                     ("Altitude", altitude),
                     ("Weather", on(self.trip.weather_on())),
                     ("Sunset", on(self.trip.sunset_on())),
+                    ("Wind", on(self.trip.winds.on())),
                 ];
                 for (index, (row, (name, note))) in shown.rows.iter_mut().zip(rows).enumerate() {
                     let focused = index == focus;

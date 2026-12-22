@@ -6,18 +6,19 @@ use crate::app::trip::Refused;
 use core::fmt::Write;
 use device_api::server::Request;
 
-const NAMES: [(&str, &str); 5] = [
+const NAMES: [(&str, &str); 6] = [
     ("sea_level", "SEA_LEVEL"),
     ("altitude", "ALTITUDE"),
     ("pacer", "PACER"),
     ("weather", "WEATHER"),
     ("sunset", "SUNSET"),
+    ("wind", "WIND"),
 ];
 
 impl Runtime {
     pub(super) fn trip_reply(&mut self, id: u32) {
-        let mut pairs = heapless::String::<384>::new();
-        let mut json = heapless::String::<512>::new();
+        let mut pairs = heapless::String::<512>::new();
+        let mut json = heapless::String::<704>::new();
         let written = self.trip_status(&mut pairs).is_ok() && {
             let mut separator = '{';
             let wrote = pairs

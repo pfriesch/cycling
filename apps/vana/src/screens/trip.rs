@@ -1,7 +1,8 @@
 //! What the ride helpers show in fields: vertical speed, the climb rate off
-//! the climb pages, the pacer's gap and the altimeter setting.
+//! the climb pages, the pacer's gap, the altimeter setting and the wind.
 use vana_domain::ride::pacer::Gap;
 use vana_domain::ride::sun::Sun;
+use vana_domain::ride::wind::Met;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Trip {
@@ -14,6 +15,8 @@ pub struct Trip {
     pub altitude_shift_dm: i32,
     /// Today's sunrise, sunset and last light at the last position.
     pub sun: Sun,
+    /// The forecast wind here and now; none without a forecast for it.
+    pub wind: Option<Met>,
 }
 
 impl Trip {
@@ -23,5 +26,6 @@ impl Trip {
         gap: None,
         altitude_shift_dm: 0,
         sun: Sun::NONE,
+        wind: None,
     };
 }

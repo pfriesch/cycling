@@ -10,7 +10,7 @@ use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
 use core::fmt::Write;
-use firmware_shell::rendering::font::{FaceRole, SPILL};
+use firmware_shell::rendering::font::{Face, FaceRole, SPILL};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::Align;
 use vana_draw::icons::{StaticIcon, Symbol};
@@ -75,6 +75,24 @@ impl Spec {
         self.title
     }
 
+    /// The title over `value`: a reading whose sign is a way is named by it.
+    pub(super) fn title_for(&self, value: Option<i32>) -> &'static str {
+        match (self.metric.ways(), value) {
+            (Some([ahead, _]), Some(1..)) => ahead,
+            (Some([_, behind]), Some(..=-1)) => behind,
+            _ => self.title,
+        }
+    }
+
+    /// The columns its widest title takes in `face`.
+    pub(super) fn title_fit(&self, face: &Face) -> usize {
+        let ways = self.metric.ways().into_iter().flatten();
+        ways.chain([self.title])
+            .map(|title| face.fit_width(title.as_bytes()))
+            .max()
+            .unwrap_or(0)
+    }
+
     pub(super) fn write(&self, value: Option<i32>, out: &mut Text<12>) {
         self.digits.write(self.metric, value, out);
     }
@@ -108,7 +126,8 @@ impl Digits {
 }
 
 specs! {
-    /// A ride-grid field. Ids: Ride 0–31, Climb 32–63, Workout 64–95.
+    /// A ride-grid field. Ids: Ride 0–31 and 104–127,
+    /// Climb 32–63, Workout 64–95.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -542,6 +561,46 @@ specs! {
             slot: "188",
             ladder: Ladder::Small,
         },
+        Headwind = 104 => Spec {
+            title: "HEADWIND",
+            symbol: None,
+            metric: Metric::Headwind,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        Crosswind = 105 => Spec {
+            title: "CROSSWIND",
+            symbol: None,
+            metric: Metric::Crosswind,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        WindSpeed = 106 => Spec {
+            title: "WIND KM/H",
+            symbol: None,
+            metric: Metric::WindSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        WindGust = 107 => Spec {
+            title: "GUST KM/H",
+            symbol: None,
+            metric: Metric::WindGust,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
     }
 }
 
@@ -657,7 +716,7 @@ fn title_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
         }
         _ => 0,
     };
-    symbol + tag_face.fit_width(spec.title.as_bytes()) + zone
+    symbol + spec.title_fit(tag_face) + zone
 }
 
 fn zone_beside_number(spec: &Spec, look: Look, at: &Scaled) -> usize {
@@ -785,7 +844,7 @@ impl Tile for FieldTile {
         }
         let mut title_right = right;
         let mut number_right = right;
-        let title = spec.title.as_bytes();
+        let title = spec.title_for(data.metric(spec.metric)).as_bytes();
         let beside = tag_face.width(title) + px(at, space.tight);
         if let Some(zone) = zone.filter(|_| filled.is_some()) {
             let tag = tag(zone);

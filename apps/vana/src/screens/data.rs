@@ -67,6 +67,10 @@ impl Data for View<'_> {
             }
             Metric::PacerTime => self.trip.gap.map(|gap| gap.seconds),
             Metric::PacerGap => self.trip.gap.map(|gap| gap.metres),
+            Metric::Headwind => self.trip.wind?.head.map(i32::from),
+            Metric::Crosswind => self.trip.wind?.cross.map(i32::from),
+            Metric::WindSpeed => self.trip.wind.map(|wind| i32::from(wind.speed)),
+            Metric::WindGust => self.trip.wind.map(|wind| i32::from(wind.gust)),
             Metric::NextGrade
             | Metric::TopIn
             | Metric::ClimbLength

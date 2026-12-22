@@ -63,6 +63,11 @@ struct Bike {
     /// Rides whose FIT file takes longer than a wake: the channel ends under
     /// the download unless the app is on screen.
     too_long: Vec<&'static str>,
+    /// The places it lacks a wind forecast for, and the forecast it was sent.
+    wind_wanted: Vec<(f64, f64)>,
+    wind: Option<Vec<u8>>,
+    /// What `/api/wind` answers instead, by method.
+    wind_status: HashMap<&'static str, &'static str>,
 }
 
 fn reply(status: &str, headers: &[(&str, String)], body: &[u8]) -> Vec<u8> {
@@ -142,6 +147,13 @@ impl Bike {
             }
             ("GET", "/api/workouts") if self.garbled_today => reply("200 OK", &[], b"{\"store\":"),
             ("GET", "/api/workouts") => reply("200 OK", &[], br#"{"store":"ok","workout":{"name":"Threshold 2x20","minutes":70,"steps":5}}"#),
+            (method, "/api/wind") if self.wind_status.contains_key(method) => reply(self.wind_status[method], &[], b"{\"error\":\"no\"}"),
+            ("GET", "/api/wind") => reply("200 OK", &[], json!({ "want": self.wind_wanted }).to_string().as_bytes()),
+            ("PUT", "/api/wind") => {
+                self.wind = Some(body);
+                self.wind_wanted.clear();
+                reply("204 No Content", &[], b"")
+            }
             _ => panic!("{method} {path}"),
         }
     }
@@ -198,6 +210,9 @@ struct Phone {
     shown: bool,
     /// How much the bike had heard each time the cloud was asked.
     heard_at_cloud: Vec<usize>,
+    /// The forecasts asked for, and what their server answers: `None` as offline.
+    forecasts: Vec<Request>,
+    forecast: Option<(u16, Json)>,
 }
 
 fn ok(v: Json) -> Outcome {
@@ -232,6 +247,8 @@ impl Phone {
             clock: NOW_MS,
             shown: false,
             heard_at_cloud: Vec::new(),
+            forecasts: Vec::new(),
+            forecast: None,
             store: Store::new(Vana::default().grants(), secrets),
             vana: Vana::default(),
             bike,
@@ -461,6 +478,14 @@ impl Phone {
         })
     }
 
+    fn weather(&mut self, request: &Request) -> Outcome {
+        self.forecasts.push(request.clone());
+        match &self.forecast {
+            Some((status, body)) => Outcome::Response(Response { status: *status, headers: Vec::new(), body: body.to_string().into_bytes() }),
+            None => Outcome::Failed { kind: FailureKind::Network, message: "The Internet connection appears to be offline.".into() },
+        }
+    }
+
     fn put(&mut self, request: &Request) -> Outcome {
         assert!(request.body.is_empty() && request.timeout_ms.is_some());
         let file = request.body_from.as_ref().expect("a ride goes up from its file");
@@ -508,6 +533,8 @@ impl Phone {
             } else {
                 self.swift(&body)
             }
+        } else if request.url.starts_with("https://api.open-meteo.com/") {
+            self.weather(request)
         } else {
             self.cloud(request)
         }
@@ -1890,4 +1917,73 @@ fn a_pass_sends_each_upload_directly_once() {
     phone.drive("pass", &wake, answer).unwrap();
     assert_eq!(kept(&phone.manifest(), "ride16-1795400000"), (None, false), "the screen's pass brings it");
     assert_eq!(phone.puts[before..], [RIDE17, RIDE16], "the late ride goes directly; the one that failed waits for the next pass");
+}
+
+/// Two hours of a west wind for each of `places`, as Open-Meteo answers.
+fn west_wind(places: usize) -> Json {
+    let hourly = json!({
+        "time": [1_795_500_000, 1_795_503_600], "wind_speed_10m": [18.2, 20.0], "wind_gusts_10m": [30.0, 33.0], "wind_direction_10m": [270, 270],
+    });
+    let one = json!({ "latitude": 48.12, "longitude": 11.58, "hourly": hourly });
+    if places == 1 { one } else { Json::Array(vec![one; places]) }
+}
+
+fn lacks_wind(places: &[(f64, f64)]) -> Phone {
+    let mut phone = Phone::new(Bike { wind_wanted: places.to_vec(), ..two_rides() }, true);
+    phone.forecast = Some((200, west_wind(places.len())));
+    phone
+}
+
+#[test]
+fn a_pass_brings_the_wind_for_the_places_the_bike_computer_names() {
+    let mut phone = lacks_wind(&[(48.1, 11.6), (48.4, 11.6)]);
+    let v = phone.near().pass();
+    let [asked] = &phone.forecasts[..] else { panic!("{:?}", phone.forecasts) };
+    assert!(asked.url.contains("latitude=48.1,48.4&longitude=11.6,11.6&"), "{}", asked.url);
+    assert!(asked.headers.is_empty() && asked.body.is_empty() && asked.timeout_ms.is_some(), "nothing but the places goes out: {asked:?}");
+    let wind = phone.bike.wind.as_ref().expect("the forecast went over");
+    assert_eq!((&wind[..5], wind[9], wind[10]), (&b"WIND\x01"[..], 2, 2));
+    let at = |what: &str| phone.bike.heard.iter().position(|h| h.starts_with(what)).unwrap();
+    assert!(at("GET /api/activities/f12-17.fit") < at("GET /api/wind"), "the rides come first: {:?}", phone.bike.heard);
+    assert_eq!(phone.bike.acked, Some(phone.bike.revision));
+    assert!(!v.failed);
+
+    phone.ride_ends().pass();
+    assert_eq!(phone.heard("GET /api/wind"), 2);
+    assert_eq!(phone.forecasts.len(), 1, "a forecast that will do is not fetched again");
+}
+
+#[test]
+fn a_forecast_that_does_not_come_fails_nothing() {
+    let refused = json!({ "error": true, "reason": "too many requests" });
+    for forecast in [None, Some((429, refused.clone())), Some((200, refused)), Some((200, west_wind(2)))] {
+        let mut phone = lacks_wind(&[(48.1, 11.6)]);
+        phone.forecast = forecast;
+        let v = phone.near().pass();
+        assert_eq!((v.line.as_str(), v.failed), ("Synced 06:12", false));
+        assert_eq!(phone.heard("PUT /api/wind"), 0);
+        assert_eq!(phone.bike.acked, Some(phone.bike.revision), "the device asks again on its own schedule");
+        assert_eq!(phone.cloud_gets, 1, "the pass goes on");
+    }
+}
+
+#[test]
+fn a_bike_computer_that_takes_no_forecast_still_syncs() {
+    for (method, status, fetched) in [("GET", "404 Not Found", 0), ("PUT", "422 Unprocessable Entity", 1)] {
+        let mut phone = lacks_wind(&[(48.1, 11.6)]);
+        phone.bike.wind_status.insert(method, status);
+        let v = phone.near().pass();
+        assert_eq!((v.line.as_str(), v.failed), ("Synced 06:12", false), "{method} {status}");
+        assert_eq!(phone.forecasts.len(), fetched);
+        assert_eq!(phone.bike.acked, Some(phone.bike.revision));
+    }
+}
+
+#[test]
+fn a_ride_that_starts_leaves_the_forecast_for_its_end() {
+    let mut phone = lacks_wind(&[(48.1, 11.6)]);
+    phone.bike.ride_from = Some("GET /api/wind");
+    phone.near().pass();
+    assert!(phone.forecasts.is_empty() && phone.bike.wind.is_none());
+    assert_eq!(phone.bike.acked, None, "the ride's end brings the next pass");
 }

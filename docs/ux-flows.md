@@ -158,7 +158,7 @@ From the terminal, `OPTION PAGE_CLIMB`, `PAGE_CLIMB_MAP`, `PAGE_LAP` and
 
 ### Ride helpers
 
-Helpers, under Pages in the settings, holds four rows. The terminal reports
+Helpers, under Pages in the settings, holds five rows. The terminal reports
 them with `TRIP` and sets one with `TRIP NAME VALUE`; the phone reads them with
 `GET /api/trip` and sets any of them at once, all or none, with a PUT such as
 `/api/trip?sea_level=1018.2&pacer=28`. They are kept in
@@ -182,11 +182,45 @@ them with `TRIP` and sets one with `TRIP NAME VALUE`; the phone reads them with
 - **Sunset** (`TRIP SUNSET ON` or `OFF`) tells an hour before sunset, half an
   hour before last light (the end of civil twilight), and once when the course
   followed would end after last light at the ride's average speed.
+- **Wind** (`TRIP WIND ON` or `OFF`) reads the wind from a forecast the phone
+  brings before the ride. See [Wind](#wind).
 
 Without a setting a toast also closes each climb with its height and climb
 rate, and each descent of 20 m or more with its loss. A descent starts at 400
 m an hour of falling. Climb rate, Vertical speed, Descended, Last light and
 Time to dark are fields for the Ride page.
+
+### Wind
+
+The C606 has no wind sensor. Four fields read the wind from the forecast for
+where the rider is and the time, and from the way they ride:
+
+- **Headwind** in km/h, titled HEADWIND against the rider and TAILWIND from
+  behind.
+- **Crosswind** in km/h, titled LEFT WIND or RIGHT WIND by the side it comes
+  from.
+- **Wind** and **Gusts** in km/h, the speed whichever way the rider goes.
+
+It is a forecast, not a measurement: the mean wind 10 m above open ground.
+Near the road, and more so between trees or houses, there is usually less.
+
+The C606 names up to eight places, rounded to a tenth of a degree: where it is
+and points along the course followed, or some 33 km out each way without one.
+The phone asks [Open-Meteo](https://open-meteo.com/) for the next 24 hours
+there and sends them back (`GET` and `PUT /api/wind`). It does so as it syncs,
+and the C606 asks for a new forecast once its own is three hours old, ends
+within twelve hours or lacks a place it needs. While a ride is recorded the
+phone is held off, so a ride runs on the forecast that came before it.
+
+The fields show `--` without a forecast, more than 60 km from every place in
+it, or past its last hour; Headwind and Crosswind also until GPS knows which way
+the rider goes. The forecast is not kept over a power-off: the phone brings
+another. With Wind OFF, no place is named to the phone and nothing is asked of
+Open-Meteo.
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is
+for non-commercial use.
 
 ### Climb
 

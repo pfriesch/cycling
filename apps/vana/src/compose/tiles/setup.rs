@@ -325,6 +325,10 @@ impl Data for Example<'_> {
             Metric::Descent => 365,
             Metric::PacerTime => 24,
             Metric::PacerGap => 180,
+            Metric::Headwind => 14,
+            Metric::Crosswind => -9,
+            Metric::WindSpeed => 17,
+            Metric::WindGust => 31,
             _ => return self.0.metric(metric),
         })
     }
