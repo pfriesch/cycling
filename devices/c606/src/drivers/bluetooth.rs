@@ -571,10 +571,10 @@ where
         active: true,
         phys: PhySet::M1,
         interval: Duration::from_millis(100),
-        // A quarter-second receiver window still catches an advertiser
-        // quickly, including the saved sensor's reconnect retries, at half
-        // the scan radio duty of a 50 ms window.
-        window: Duration::from_millis(25),
+        // A fifth of each 100 ms interval is enough to catch an advertiser,
+        // including the saved sensor's reconnect retries, at lower scan
+        // radio duty than a quarter-second window.
+        window: Duration::from_millis(20),
         ..Default::default()
     };
     let success = match scanner.scan(&scan_config).await {
