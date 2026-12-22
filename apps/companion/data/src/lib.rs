@@ -63,6 +63,7 @@ pub struct Vana {
     analysis_jobs: HashMap<String, extra::AnalysisJob>,
     /// A GPX course being read and uploaded.
     course_job: Option<extra::CourseJob>,
+    plan_job: Option<extra::PlanJob>,
     /// A map pack being read and uploaded.
     map_job: Option<extra::MapJob>,
     /// The screens read while the catalogue is fetched for the editor.
@@ -461,6 +462,7 @@ impl Vana {
             "climbs" => self.get("/api/climbs"),
             "saveClimb" => self.save_climb(args),
             "deleteClimb" => self.delete_climb(args),
+            "downloadClimbPlan" => self.download_climb_plan(args),
             "useClimb" => self.use_climb(args),
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
@@ -508,6 +510,9 @@ impl Vana {
         }
         if source == "loadCourse" {
             return self.load_course_resume(outcome);
+        }
+        if source == "downloadClimbPlan" {
+            return self.load_plan_resume(outcome);
         }
         if matches!(source, "uploadMap" | "downloadMap") {
             return self.load_map_resume(outcome);

@@ -437,6 +437,7 @@ component Companion
   mutation climbSaved as shape Outcome refreshes climbPlans then climbDone
   mutation climbDeleted as shape Outcome refreshes climbPlans
   mutation climbUsed as shape Outcome
+  mutation climbPlanDownloaded as shape Outcome refreshes climbPlans
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
@@ -489,6 +490,7 @@ component Companion
   state climbLength = ""
   state climbGain = ""
   state climbCategory = "1"
+  state climbUrl = ""
   state mapPath = ""
   state mapName = ""
   state mapUrl = ""
@@ -801,6 +803,11 @@ component Companion
     send climbDeleted = deleteClimb(index)
   action useClimb(index: number)
     send climbUsed = useClimb(index)
+  action editClimbUrl(v: string)
+    climbUrl = v
+  action downloadClimbPlanNow
+    if climbUrl != ""
+      send climbPlanDownloaded = downloadClimbPlan(climbUrl)
   action editModeName(v: string)
     modeName = v
   action setModeColor(c: string)
@@ -1156,6 +1163,15 @@ component Companion
                         text "Save Climb"
                       footer
                         text match failure(climbSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-error"
+                    section
+                      header
+                        text "Download a GPX Plan"
+                      row
+                        input value=climbUrl input=editClimbUrl placeholder="https://…/plan.gpx" aria-label="Climb plan URL" testId="climb-url" flex=1 min-width=0
+                      button press=downloadClimbPlanNow disabled=(climbUrl == "" or pending(climbPlanDownloaded)) testId="download-climb-plan"
+                        text "Download Plan"
+                      footer
+                        text match failure(climbPlanDownloaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-plan-error"
                 else if e.name == "places"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Saved Places" role="heading" aria-level=2

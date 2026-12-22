@@ -59,6 +59,19 @@ pub(crate) struct CourseJob {
     pub(crate) climbs: Vec<crate::gpx_climbs::PlannedClimb>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PlanStage {
+    Download,
+    Read,
+    Clear,
+    Climbs(usize),
+}
+
+pub(crate) struct PlanJob {
+    pub(crate) stage: PlanStage,
+    pub(crate) climbs: Vec<crate::gpx_climbs::PlannedClimb>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MapStage {
     Download,
@@ -320,6 +333,105 @@ impl Vana {
         };
         self.course_job = Some(CourseJob {
             stage: CourseStage::Climbs(index),
+            climbs: job.climbs,
+        });
+        let path = format!(
+            "/api/climbs?name={}&lat_e7={}&lon_e7={}&length_m={}&gain_m={}&category={}",
+            crate::climbs::percent_encode(&climb.name),
+            climb.lat_e7,
+            climb.lon_e7,
+            climb.length_m,
+            climb.gain_m,
+            climb.category,
+        );
+        self.exchange("PUT", &path, b"", 0, 15_000)
+            .map_err(DataError::Unavailable)
+    }
+
+    pub(crate) fn download_climb_plan(&mut self, args: &[Value]) -> Result<Answer, DataError> {
+        let url = arg(args, 0);
+        if url.is_empty() {
+            return Err(DataError::Unavailable("Enter a climb plan URL.".into()));
+        }
+        self.plan_job = Some(PlanJob {
+            stage: PlanStage::Download,
+            climbs: Vec::new(),
+        });
+        Ok(crate::native(json!({ "op": "downloadMap", "url": url })))
+    }
+
+    pub(crate) fn load_plan_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
+        let Some(job) = self.plan_job.take() else {
+            return Err(DataError::Unavailable("The climb plan request was lost.".into()));
+        };
+        match job.stage {
+            PlanStage::Download => {
+                let reply = self.module_reply(outcome).map_err(DataError::Unavailable)?;
+                let path = reply["path"]
+                    .as_str()
+                    .ok_or_else(|| DataError::Unavailable("The climb plan download returned no file.".into()))?
+                    .to_string();
+                self.plan_job = Some(PlanJob {
+                    stage: PlanStage::Read,
+                    climbs: job.climbs,
+                });
+                Ok(pass::storage("fs.readFile", json!({ "path": path })))
+            }
+            PlanStage::Read => {
+                let bytes = stored_bytes(outcome).map_err(|why| {
+                    DataError::Unavailable(format!("Could not read that climb plan: {why}"))
+                })?;
+                if bytes.is_empty() || bytes.len() > COURSE_MAX {
+                    return Err(DataError::Unavailable("This climb plan is empty or over 4 MB.".into()));
+                }
+                let climbs = crate::gpx_climbs::climbs(&bytes);
+                if climbs.is_empty() {
+                    return Err(DataError::Unavailable(
+                        "This GPX has no climbs of at least 80 m of gain.".into(),
+                    ));
+                }
+                self.plan_job = Some(PlanJob {
+                    stage: PlanStage::Clear,
+                    climbs,
+                });
+                self.exchange("DELETE", "/api/climbs", b"", 0, 15_000)
+                    .map_err(DataError::Unavailable)
+            }
+            PlanStage::Clear => {
+                let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
+                let reply = device::response(&raw).map_err(DataError::Unavailable)?;
+                if !(200..300).contains(&reply.status) {
+                    return Err(DataError::Unavailable(
+                        "The bike computer could not clear the old climb plan.".into(),
+                    ));
+                }
+                self.send_plan_climb(job, 0)
+            }
+            PlanStage::Climbs(index) => {
+                let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
+                let reply = device::response(&raw).map_err(DataError::Unavailable)?;
+                if !(200..300).contains(&reply.status) {
+                    return Err(DataError::Unavailable(
+                        "The bike computer could not save the climb plan.".into(),
+                    ));
+                }
+                self.send_plan_climb(job, index + 1)
+            }
+        }
+    }
+
+    fn send_plan_climb(&mut self, job: PlanJob, index: usize) -> Result<Answer, DataError> {
+        let Some(climb) = job.climbs.get(index).cloned() else {
+            return Ok(Answer::Now(
+                Done {
+                    ok: true,
+                    text: "Climb plan loaded".into(),
+                }
+                .to_value(),
+            ));
+        };
+        self.plan_job = Some(PlanJob {
+            stage: PlanStage::Climbs(index),
             climbs: job.climbs,
         });
         let path = format!(
