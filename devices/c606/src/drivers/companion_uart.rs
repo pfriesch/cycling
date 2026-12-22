@@ -55,7 +55,6 @@ static STATE: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State {
         other_errors: 0,
     },
 }));
-
 pub fn init(uart: UART2<'static>, rx: GPIO41<'static>, tx: GPIO42<'static>) -> Result<usize, ()> {
     let config = Config::default()
         .with_baudrate(115200)
@@ -174,4 +173,5 @@ fn interrupt_handler() {
             uart.clear_interrupts(pending);
         }
     });
+    crate::capabilities::io::wake();
 }

@@ -1,4 +1,7 @@
 //! UART/DMA acquisition progresses independently of terminal, display and rides.
+//! The DMA fills its buffer by itself; the task drains it on the cadence
+//! `firmware_services::positioning::drain_rest_ms` sets, and at once after a
+//! stream boundary.
 use core::cell::RefCell;
 use device_api::positioning::Snapshot;
 use embassy_sync::blocking_mutex::Mutex;
@@ -41,10 +44,14 @@ pub async fn run(mut receiver: crate::drivers::gps_uart::Receiver) {
     let mut state = Acquisition::default();
     let published = state.clone();
     LATEST.lock(|latest| *latest.borrow_mut() = Some(published));
-    log::info!(target: "position", "acquisition started poll_ms=10 batch=2048 state_bytes={}", core::mem::size_of::<Acquisition>());
+    log::info!(target: "position", "acquisition started drain_ms={}/{}/{} batch=2048 state_bytes={}",
+        firmware_services::positioning::BURST_DRAIN_MS, firmware_services::positioning::LIVE_DRAIN_MS,
+        firmware_services::positioning::QUIET_DRAIN_MS, core::mem::size_of::<Acquisition>());
     let mut previous = state.snapshot(Instant::now().as_millis());
     #[cfg(feature = "scripted-gnss")]
     let mut script = crate::scripted::Script::new(Instant::now().as_millis());
+    // When the receiver last sent a byte or its stream last paused or resumed.
+    let mut heard = Instant::now().as_millis();
     loop {
         let now = Instant::now().as_millis();
         if SLEEP_BOUNDARY.swap(false, core::sync::atomic::Ordering::AcqRel) {
@@ -54,17 +61,29 @@ pub async fn run(mut receiver: crate::drivers::gps_uart::Receiver) {
             state.control_boundary();
             let published = state.clone();
             LATEST.lock(|latest| *latest.borrow_mut() = Some(published));
+            heard = now;
         }
         let mut bytes = [0u8; 2048];
-        let drained = receiver.drain(&mut bytes);
-        #[cfg(feature = "scripted-gnss")]
-        let drained = (script.sentences(now, &mut bytes), 0, 0);
-        let (count, dma_losses, uart_errors) = drained;
-        if state.ingest(now, &bytes[..count], dma_losses, uart_errors) {
+        let (mut drained, mut changed) = (0, false);
+        loop {
+            #[cfg(feature = "scripted-gnss")]
+            let (count, dma_losses, uart_errors) = (script.sentences(now, &mut bytes), 0, 0);
+            #[cfg(not(feature = "scripted-gnss"))]
+            let (count, dma_losses, uart_errors) = receiver.drain(&mut bytes);
+            changed |= state.ingest(now, &bytes[..count], dma_losses, uart_errors);
+            drained += count;
+            if count < bytes.len() {
+                break;
+            }
+        }
+        if changed {
             // Parsing stays outside the lock. Copy the bounded parser state only
-            // on received bytes or changed fault counters, never on idle polls.
+            // on received bytes or changed fault counters, never on idle drains.
             let published = state.clone();
             LATEST.lock(|latest| *latest.borrow_mut() = Some(published));
+        }
+        if drained > 0 {
+            heard = now;
         }
         let current = state.snapshot(now);
         if (current.transport, current.gps.state) != (previous.transport, previous.gps.state) {
@@ -72,6 +91,8 @@ pub async fn run(mut receiver: crate::drivers::gps_uart::Receiver) {
                 current.transport.name(), current.gps.state.name(), current.gps.overflows, current.gps.uart_errors);
         }
         previous = current;
-        Timer::after_millis(10).await;
+        let rest =
+            firmware_services::positioning::drain_rest_ms(drained, now.saturating_sub(heard));
+        Timer::after_millis(rest).await;
     }
 }
