@@ -36,6 +36,9 @@ opt-level = 3
 [profile.firmware.package.vana-draw]
 opt-level = 3
 
+[profile.firmware.package.vana-domain]
+opt-level = 3
+
 # Without LTO, GNU ld links the unpruned crates slower than thin LTO does.
 [profile.firmware-dev]
 inherits = "firmware"
