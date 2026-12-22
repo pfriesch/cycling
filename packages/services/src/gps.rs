@@ -83,6 +83,8 @@ struct Decoder {
     satellites_epoch: Option<Epoch>,
     /// HDOP in tenths and the epoch it describes (ms of the UTC day).
     hdop: Option<(u16, u32)>,
+    /// Height above the sea in decimetres and the epoch it describes.
+    altitude: Option<(i32, u32)>,
     /// Ground speed in mm/s and the epoch it describes (ms of the UTC day).
     speed: Option<(u32, u32)>,
     utc: Option<[u8; 6]>,
@@ -130,6 +132,7 @@ impl Default for Parser {
                 satellites_at: None,
                 satellites_epoch: None,
                 hdop: None,
+                altitude: None,
                 speed: None,
                 utc: None,
                 current_epoch: None,
@@ -158,6 +161,7 @@ impl Parser {
         self.decoder.satellites_at = None;
         self.decoder.satellites_epoch = None;
         self.decoder.hdop = None;
+        self.decoder.altitude = None;
         self.decoder.speed = None;
         self.decoder.current_epoch = None;
         self.decoder.clock = None;
@@ -324,6 +328,11 @@ impl Parser {
                 .hdop
                 .filter(|(_, epoch)| of_fix(*epoch))
                 .map(|(hdop, _)| hdop),
+            altitude_dm: self
+                .decoder
+                .altitude
+                .filter(|(_, epoch)| of_fix(*epoch))
+                .map(|(altitude, _)| altitude),
             speed_mm_s: self
                 .decoder
                 .speed
@@ -393,7 +402,7 @@ impl Decoder {
             b"GGA" => {
                 let parsed = self.gga(&values[..n], now);
                 if parsed {
-                    self.gga_hdop(&values[..n]);
+                    self.gga_quality(&values[..n]);
                 }
                 parsed
             }
@@ -521,9 +530,16 @@ impl Decoder {
         }
     }
 
-    /// The HDOP of a GGA, for its epoch. Out of line for the same reason.
+    /// The HDOP and altitude of a GGA, for its epoch. Out of line for the same reason.
     #[inline(never)]
-    fn gga_hdop(&mut self, f: &[&[u8]]) {
+    fn gga_quality(&mut self, f: &[&[u8]]) {
+        self.altitude = f
+            .get(8)
+            .and_then(|metres| match metres.strip_prefix(b"-") {
+                Some(below) => decimal_milli(below).map(|milli| -(milli as i32 / 100)),
+                None => decimal_milli(metres).map(|milli| milli as i32 / 100),
+            })
+            .zip(parse_epoch(f[0]).map(Epoch::ms_of_day));
         self.hdop = f
             .get(7)
             .and_then(|hdop| decimal_milli(hdop))
@@ -951,6 +967,7 @@ mod tests {
         );
         let gga = parser.snapshot(0);
         assert_eq!(gga.hdop_tenths, Some(12));
+        assert_eq!(gga.altitude_dm, Some(5_454));
         assert_eq!(gga.speed_mm_s, None);
         assert_eq!(gga.epoch_ms, Some(3_723_000));
         // 10 knots over ground in the same epoch.
@@ -987,6 +1004,7 @@ mod tests {
         );
         assert_eq!(parser.snapshot(1000).speed_mm_s, None);
         assert_eq!(parser.snapshot(1000).hdop_tenths, None);
+        assert_eq!(parser.snapshot(1000).altitude_dm, None);
         // No fix: nothing is exposed.
         body(&mut parser, b"GNGGA,010205.00,,,,,0,00,99.9,,M,,M,,", 2000);
         let lost = parser.snapshot(2000);

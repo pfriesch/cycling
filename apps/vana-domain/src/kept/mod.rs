@@ -1,4 +1,5 @@
 pub mod course;
+pub mod trip;
 
 pub const RETRY_MS: u64 = 5_000;
 

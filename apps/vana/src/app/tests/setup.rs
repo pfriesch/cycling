@@ -117,7 +117,9 @@ fn act_turns_a_page_off_and_on_and_move_passes_the_workout() {
     assert_eq!((settings.row("Lap").0, off(&settings)), (Note::On, false));
     settings.step_to("Map");
     settings.press(Role::Move);
-    assert!(settings.row("Ride").1, "Workout has nothing to set");
+    assert!(settings.row("Helpers").1, "Workout has nothing to set");
+    settings.press(Role::Move);
+    assert!(settings.row("Ride").1);
     settings.press(Role::Back);
     assert_eq!(settings.runtime.navigation.page(), Page::Home);
 }
@@ -164,6 +166,43 @@ fn a_field_takes_another_reading_at_once_and_after_a_restart() {
     assert_eq!(again.fields(), SHIPPED);
     let screens = again.runtime.screens();
     assert!(screens.screen(ScreenId::RideMain.key()).is_none());
+}
+
+#[test]
+fn the_helpers_are_set_from_their_lists() {
+    let mut settings = Settings::opened();
+    settings.step_to("Helpers");
+    settings.press(Role::Act);
+    assert_eq!(settings.title(), Title::Helpers);
+    assert_eq!(settings.row("Pacer"), (Note::Off, true));
+    settings.press(Role::Act);
+    assert_eq!(settings.title(), Title::Pacer);
+    assert_eq!(settings.row("Off"), (Note::Chosen, true));
+    settings.step_to("28 km/h");
+    settings.press(Role::Act);
+    assert_eq!(settings.title(), Title::Helpers, "a choice goes back up");
+    assert_eq!(settings.row("Pacer"), (Note::Speed(280), true));
+    settings.press(Role::Act);
+    assert_eq!(settings.row("28 km/h"), (Note::Chosen, true));
+    settings.press(Role::Back);
+
+    settings.step_to("Sunset");
+    settings.press(Role::Act);
+    assert_eq!(settings.row("Sunset"), (Note::Off, true));
+    settings.press(Role::Act);
+    assert_eq!(settings.row("Sunset"), (Note::On, true));
+
+    settings.step_to("Altitude");
+    settings.press(Role::Act);
+    assert_eq!(settings.title(), Title::Altitude);
+    settings.press(Role::Act);
+    let toast = settings.runtime.navigation.toast_shown();
+    assert!(toast.is_some(), "no fix to set it from");
+    settings.press(Role::Back);
+    assert_eq!(settings.title(), Title::Helpers);
+    settings.press(Role::Back);
+    assert_eq!(settings.title(), Title::Pages);
+    assert!(settings.row("Helpers").1);
 }
 
 #[test]

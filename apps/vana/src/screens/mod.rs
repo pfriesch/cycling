@@ -16,6 +16,7 @@ pub mod setup;
 pub mod sheet;
 pub mod sign;
 pub mod touch;
+pub mod trip;
 pub mod workout;
 
 #[cfg(test)]

@@ -23,7 +23,8 @@ pub struct Home {
 }
 
 /// The course loaded, which the ride will follow.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 pub struct Course {
     pub name: Text<{ vana_domain::ride::course::NAME }>,
     pub length_m: u32,

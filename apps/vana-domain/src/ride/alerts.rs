@@ -13,7 +13,10 @@
 //!
 //! The rider's choices are `Settings`, stored with the VANA preferences.
 //! 0 turns a limit off.
+use crate::ride::current::Hill;
 use crate::ride::log::{Sample, Status};
+use crate::ride::pacer::Lead;
+use crate::ride::weather::News;
 use crate::sensors::radar::{self, Snapshot};
 
 /// A reading must stay outside its band this long to alert, and back inside
@@ -130,6 +133,8 @@ pub enum Cue {
     RadarClear,
     /// The battery may not last the ride.
     Battery,
+    /// Something to know, not to act on at once.
+    Notice,
 }
 
 /// One alert to play and show.
@@ -144,6 +149,14 @@ pub enum Alert {
     /// The battery may not last: the minutes it should.
     BatteryLeft(u16),
     RadarClear,
+    Hill(Hill),
+    Weather(News),
+    /// Minutes to sunset, and to the end of its twilight.
+    Sunset(u16),
+    LastLight(u16),
+    /// At this pace the course ends after last light.
+    DarkFinish,
+    Pacer(Lead),
 }
 
 impl Alert {
@@ -153,6 +166,12 @@ impl Alert {
             Self::Fuel => Some(Cue::Fuel),
             Self::RadarClear => Some(Cue::RadarClear),
             Self::BatteryLeft(_) => Some(Cue::Battery),
+            Self::Hill(_) => None,
+            Self::Weather(_)
+            | Self::Sunset(_)
+            | Self::LastLight(_)
+            | Self::DarkFinish
+            | Self::Pacer(_) => Some(Cue::Notice),
             _ => Some(Cue::Band),
         }
     }
@@ -174,6 +193,23 @@ impl Alert {
                 crate::ride::battery_life::about(minutes)
             ),
             Self::RadarClear => write!(text, "ALL CLEAR"),
+            Self::Hill(Hill::Climb(climb)) => {
+                let metres = (climb.gain_dm + 5) / 10;
+                match climb.vam_m_h() {
+                    Some(vam) => write!(text, "CLIMB {metres}M {vam}M/H"),
+                    None => write!(text, "CLIMB {metres}M"),
+                }
+            }
+            Self::Hill(Hill::Descent(descent)) => {
+                write!(text, "DESCENT {}M", (descent.loss_dm + 5) / 10)
+            }
+            Self::Weather(News::Changing) => write!(text, "WEATHER CHANGING"),
+            Self::Weather(News::Storm) => write!(text, "STORM RISK"),
+            Self::Sunset(minutes) => write!(text, "SUNSET IN {minutes} MIN"),
+            Self::LastLight(minutes) => write!(text, "LAST LIGHT IN {minutes} MIN"),
+            Self::DarkFinish => write!(text, "DARK BEFORE FINISH"),
+            Self::Pacer(Lead::Ahead) => write!(text, "AHEAD OF THE PACER"),
+            Self::Pacer(Lead::Behind) => write!(text, "BEHIND THE PACER"),
         };
         text
     }
@@ -380,6 +416,18 @@ impl Alerts {
             None => self.fuel_at_ms = active_ms,
         }
         Some(alert)
+    }
+
+    /// Whether an alert from elsewhere may speak now; if so it counts as
+    /// spoken, and the ones after it keep their distance.
+    pub fn take_turn(&mut self, now: u64) -> bool {
+        let free = self
+            .last
+            .is_none_or(|last| now.saturating_sub(last) >= SPACING_MS);
+        if free {
+            self.last = Some(now);
+        }
+        free
     }
 
     /// Once per ride, warn that the battery may not last: its estimated

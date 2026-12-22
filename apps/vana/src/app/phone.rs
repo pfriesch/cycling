@@ -73,6 +73,7 @@ mod bond;
 pub(in crate::app) mod page;
 mod screens;
 mod terrain;
+mod trip;
 mod wifi;
 
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -975,6 +976,8 @@ impl Runtime {
                 self.phone_forgot();
             }
             (Method::Put | Method::Post, "/api/time") => self.set_time(request, now),
+            (Method::Get, "/api/trip") => self.trip_reply(id),
+            (Method::Put | Method::Post, "/api/trip") => self.set_trip(request),
             _ if path == "/api/screens" || path.starts_with("/api/screens/") => {
                 self.route_screens(request);
             }

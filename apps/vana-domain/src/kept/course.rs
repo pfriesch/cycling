@@ -9,7 +9,7 @@ use firmware_services::{files, volume};
 const FILE: &str = "course.dat";
 const TURNS_FILE: &str = "course-turns.dat";
 
-fn error(error: files::Error) -> StoreError {
+pub(super) fn error(error: files::Error) -> StoreError {
     use device_api::bulk::Error as Media;
     match error {
         files::Error::Media(Media::Failed) | files::Error::Stale => StoreError::Media,
@@ -19,7 +19,7 @@ fn error(error: files::Error) -> StoreError {
     }
 }
 
-fn open<'a, M: ReadWrite>(
+pub(super) fn open<'a, M: ReadWrite>(
     media: &'a mut M,
     sector: &mut files::Sector,
 ) -> Result<volume::Volume<'a, M>, StoreError> {
@@ -68,7 +68,7 @@ pub fn save(media: &mut impl ReadWrite, course: &Course) -> Result<(), StoreErro
 
 /// Write the file `encode` gives, twice: once for its length and CRC, then
 /// to the store.
-fn write(
+pub(super) fn write(
     media: &mut impl ReadWrite,
     name: &files::Name,
     encode: impl Fn(&mut dyn FnMut(&[u8])),

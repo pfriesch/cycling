@@ -523,7 +523,11 @@ Only one toast shows at a time. From highest priority to lowest:
    40% charge, and is silent when unknown, stale or above 95%. It restarts on
    charging, a rise of 2 steps that holds or a fall of over 20 points; a one
    point flicker is ignored and a smaller fall counts as one moment. A battery
-   level toast keeps it back for 30 s. It rarely shows without a ride or an
+   level toast keeps it back for 30 s. The [ride helpers](ux-flows.md#ride-helpers)
+   say CLIMB 84M 820M/H, DESCENT 120M, SUNSET IN 60 MIN and LAST LIGHT IN 30
+   MIN (`Info`), WEATHER CHANGING, STORM RISK, DARK BEFORE FINISH and BEHIND
+   THE PACER (`Warn`), and AHEAD OF THE PACER (`Good`); each waits up to a
+   minute for its turn. The battery estimate's toast rarely shows without a ride or an
    hour of use behind it, since nothing is stored between boots. Limits
    and reminders keep 3 s apart; the radar's beeps never wait.
 4. On ride pages only, sticky storage faults: STORAGE ERROR, then STORAGE

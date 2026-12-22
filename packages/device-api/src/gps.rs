@@ -46,6 +46,9 @@ pub struct Snapshot {
     /// Horizontal dilution of precision of the exposed fix, in tenths, when
     /// the receiver reported it for that fix's epoch.
     pub hdop_tenths: Option<u16>,
+    /// Height above mean sea level of the exposed fix, in decimetres, when
+    /// the receiver reported it for that fix's epoch. It wanders by metres.
+    pub altitude_dm: Option<i32>,
     /// Receiver ground speed (Doppler) for the exposed fix's epoch, in mm/s.
     /// Absent when the receiver sends no speed for that epoch.
     pub speed_mm_s: Option<u32>,
@@ -134,6 +137,7 @@ impl Default for Snapshot {
             longitude_e7: None,
             satellites: None,
             hdop_tenths: None,
+            altitude_dm: None,
             speed_mm_s: None,
             epoch_ms: None,
             utc: None,

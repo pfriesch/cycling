@@ -215,7 +215,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
             for _ in words.by_ref() {}
             domain(line, verb)?
         }
-        "BIKE" => {
+        "BIKE" | "TRIP" => {
             for _ in words.by_ref() {}
             domain(line, verb)?
         }

@@ -148,12 +148,45 @@ ride is open, and a ride that starts closes them.
 - **Field n** lists the readings, the one in use ticked. ACT or a tap picks
   one, saves it and goes back to Edit Ride. A reading the field has no room
   for says CAN'T SHOW THAT.
+- **Helpers** opens the [ride helpers](#ride-helpers).
 
 BACK goes one level up, and from Pages to Home. The settings are kept over a
 restart. A page the phone laid out in a way the C606 cannot edit says EDIT IN
 THE APP. How many fields Ride has is also changed in the app.
 From the terminal, `OPTION PAGE_CLIMB`, `PAGE_CLIMB_MAP`, `PAGE_LAP` and
 `PAGE_MAP` take ON or OFF.
+
+### Ride helpers
+
+Helpers, under Pages in the settings, holds four rows. The terminal reports
+them with `TRIP` and sets one with `TRIP NAME VALUE`; the phone reads them with
+`GET /api/trip` and sets any of them at once, all or none, with a PUT such as
+`/api/trip?sea_level=1018.2&pacer=28`. They are kept in
+[`trip.dat`](ride-recording.md#ride-helpers).
+
+- **Pacer** (`TRIP PACER OFF`, `LAST` or a speed of 5 to 80 km/h) is a rider at
+  an even speed, or the last ride of a kilometre or more. The fields Pacer
+  time and Pacer distance say how far ahead (+) or behind (-) the rider is. A
+  toast tells when the lead changes hands by more than 10 s. The last ride is
+  compared by distance alone, so it is a fair partner only on the same road.
+- **Altitude** (`TRIP ALTITUDE 545`, `TRIP ALTITUDE GPS`, `TRIP SEA_LEVEL
+  1018.2` or `STANDARD`) corrects the barometer for the day's weather: from
+  half a minute of good fixes, by steps to an elevation the rider knows, or
+  from the pressure at sea level. The fields change at once. A ride's recorded
+  altitude keeps the setting it started with, so that a correction is no climb.
+- **Weather** (`TRIP WEATHER ON` or `OFF`) tells once that the weather is
+  changing, or that a storm is a risk, from pressure that falls faster than
+  the road explains and air that cools with it. It needs GPS altitude and half
+  an hour of readings. The thresholds are not tuned on rides yet, and it is no
+  forecast.
+- **Sunset** (`TRIP SUNSET ON` or `OFF`) tells an hour before sunset, half an
+  hour before last light (the end of civil twilight), and once when the course
+  followed would end after last light at the ride's average speed.
+
+Without a setting a toast also closes each climb with its height and climb
+rate, and each descent of 20 m or more with its loss. A descent starts at 400
+m an hour of falling. Climb rate, Vertical speed, Descended, Last light and
+Time to dark are fields for the Ride page.
 
 ### Climb
 
@@ -637,6 +670,7 @@ it for every note. Rising runs mean go, falling ones stop.
 | Workout step begins, workout ends or a test measures FTP (in place of the lap chime) | high, high |
 | A limit broken (HR, power or cadence) | high, high |
 | EAT AND DRINK | middle, middle |
+| Weather changing, sunset or last light near, or the pacer passed | middle, low |
 | Following a course, or back on it | low, high |
 | A course's turn 300 m ahead | low, middle |
 | 30 m before the course's turn | high |

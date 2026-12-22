@@ -25,6 +25,7 @@ use vana_domain::ride::alerts::{Alert, Cue as AlertSound};
 use vana_domain::ride::current::Request;
 use vana_domain::ride::log::Status;
 use vana_domain::ride::medium::Medium;
+use vana_domain::ride::pacer::Lead;
 use vana_domain::sensors::ant::device_type;
 use vana_domain::sensors::radar::Beep;
 use vana_domain::workout::shape::Shape;
@@ -147,6 +148,14 @@ impl Runtime {
                     after_news,
                 )
             });
+            // The helpers' news can wait for the rider's own alerts.
+            let alert = alert.or_else(|| {
+                let news = self.trip.waiting(now)?;
+                self.alerts.take_turn(now).then(|| {
+                    self.trip.said();
+                    news
+                })
+            });
             if let Some(alert) = alert {
                 self.ride_alert(alert, now);
             }
@@ -163,6 +172,8 @@ impl Runtime {
         let tone = match alert {
             Alert::Fuel => Tone::Info,
             Alert::RadarClear => Tone::Good,
+            Alert::Hill(_) | Alert::Sunset(_) | Alert::LastLight(_) => Tone::Info,
+            Alert::Pacer(Lead::Ahead) => Tone::Good,
             _ => Tone::Warn,
         };
         self.navigation
@@ -172,6 +183,7 @@ impl Runtime {
             Some(AlertSound::Fuel) => Cue::Fuel,
             Some(AlertSound::RadarClear) => Cue::RadarClear,
             Some(AlertSound::Battery) => Cue::LowBattery,
+            Some(AlertSound::Notice) => Cue::Notice,
             None => return,
         };
         self.cue(cue, now);
@@ -248,15 +260,6 @@ impl Runtime {
             .and_then(|p| p.gps.utc_ms)
             .map(|ms| ms / 1000)
             .or_else(|| self.shown.live().utc_ms.map(|ms| ms / 1000));
-        let sun = match (
-            now_utc_s,
-            gps.and_then(|p| p.gps.latitude_e7.zip(p.gps.longitude_e7)),
-        ) {
-            (Some(now), Some((lat, lon))) => {
-                vana_domain::ride::sun::today(now, zone.offset_s(now as i64), lat, lon)
-            }
-            _ => vana_domain::ride::sun::Sun::NONE,
-        };
         let mut view = navigation.view(local);
         view.page = page;
         view.device = self.device;
@@ -273,7 +276,6 @@ impl Runtime {
             .iter()
             .any(|sensor| sensor.kind == device_type::POWER);
         view.shifting = self.readings.shifting(now);
-        view.sun = sun;
         view.local_minute = now_utc_s.map_or(vana_domain::ride::sun::NO_TIME, |now| {
             (zone.local(now).of_day() / 60) as u16
         });
@@ -296,6 +298,7 @@ impl Runtime {
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
         let outlook = readout.outlook;
         view.totals = readout.totals;
+        view.trip = &readout.trip;
         view.zone_time = readout.zone_time;
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
@@ -625,6 +628,7 @@ impl Runtime {
                 live: self.readings.live,
                 power_3s_watts: self.readings.power_3s_watts,
                 totals: *ride.totals(),
+                trip: self.trip_shown(),
                 zone_time: *ride.zone_time(),
                 climbing: ride.climbs().climbing(),
                 outlook: Outlook {
@@ -677,6 +681,7 @@ pub(super) struct Readout {
     live: vana_domain::ride::log::Sample,
     power_3s_watts: Option<u16>,
     totals: vana_domain::ride::totals::Totals,
+    trip: crate::screens::trip::Trip,
     zone_time: vana_domain::ride::zones::ZoneTime,
     climbing: Option<vana_domain::ride::climb::Summary>,
     outlook: Outlook,
@@ -691,6 +696,7 @@ impl Readout {
             live: vana_domain::ride::log::Sample::new(),
             power_3s_watts: None,
             totals: vana_domain::ride::totals::Totals::new(),
+            trip: crate::screens::trip::Trip::NONE,
             zone_time: vana_domain::ride::zones::ZoneTime::new(),
             climbing: None,
             outlook: Outlook::NONE,
