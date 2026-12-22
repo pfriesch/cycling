@@ -11,13 +11,13 @@ pub const BURST_DRAIN_MS: u64 = 10;
 /// readers up to this late; its 1 Hz epochs, `SILENT_MS` and the parser's
 /// clock tolerance are far coarser. The bytes of an epoch wait in the
 /// receive buffer meanwhile, so one epoch's burst must fit in it.
-pub const LIVE_DRAIN_MS: u64 = 100;
+pub const LIVE_DRAIN_MS: u64 = 250;
 /// After this long without a byte or a stream boundary (a pause or resume)
 /// the receiver is paused or gone. It is longer than the 5 s a resumed
 /// stream may take to talk again.
 pub const LISTEN_MS: u64 = 6_000;
 /// A paused or gone receiver is drained this often.
-pub const QUIET_DRAIN_MS: u64 = 500;
+pub const QUIET_DRAIN_MS: u64 = 1_000;
 
 /// The rest before the next drain, after one that found `drained` bytes
 /// `unheard_ms` after the receiver last sent a byte or its stream last
