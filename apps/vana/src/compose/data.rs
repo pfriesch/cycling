@@ -236,10 +236,31 @@ pub enum Metric {
     MaxHeart,
     /// Mean cadence while pedalling.
     AvgCadence,
+    /// Metres of barometric descent.
+    Descent,
+}
+
+/// The C706-style data-item categories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    Speed,
+    Distance,
+    Time,
+    Power,
+    Heart,
+    Cadence,
+    Elevation,
+    Temperature,
+    Navigation,
+    Gears,
+    Battery,
+    Radar,
+    Workout,
+    Training,
 }
 
 impl Metric {
-    pub const COUNT: usize = 33;
+    pub const COUNT: usize = 34;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -276,6 +297,7 @@ impl Metric {
         Self::MaxPower,
         Self::MaxHeart,
         Self::AvgCadence,
+        Self::Descent,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -313,6 +335,7 @@ impl Metric {
             30 => Some(Self::MaxPower),
             31 => Some(Self::MaxHeart),
             32 => Some(Self::AvgCadence),
+            33 => Some(Self::Descent),
             _ => None,
         }
     }
@@ -357,6 +380,37 @@ impl Metric {
             Self::MaxPower => "MAX POWER",
             Self::MaxHeart => "MAX HEART",
             Self::AvgCadence => "AVG CAD",
+            Self::Descent => "DESCENT",
+        }
+    }
+
+    /// The C706-style category this metric belongs to.
+    pub const fn category(self) -> Category {
+        match self {
+            Self::Speed | Self::AvgSpeed | Self::MaxSpeed => Category::Speed,
+            Self::Distance => Category::Distance,
+            Self::Elapsed | Self::Moving | Self::Paused => Category::Time,
+            Self::NormalizedPower | Self::AvgPower | Self::Power | Self::MaxPower => {
+                Category::Power
+            }
+            Self::AvgHeart | Self::Heart | Self::MaxHeart => Category::Heart,
+            Self::Cadence | Self::AvgCadence | Self::FrontGear | Self::RearGear => {
+                Category::Cadence
+            }
+            Self::ClimbDistance
+            | Self::ClimbGain
+            | Self::ToTop
+            | Self::UpToGo
+            | Self::Ascent
+            | Self::Altitude
+            | Self::Descent => Category::Elevation,
+            Self::Temperature => Category::Temperature,
+            Self::Grade => Category::Navigation,
+            Self::ShiftBattery => Category::Gears,
+            Self::Battery => Category::Battery,
+            Self::Radar => Category::Radar,
+            Self::Kcal | Self::Work => Category::Workout,
+            Self::Intensity | Self::Stress => Category::Training,
         }
     }
 
@@ -397,6 +451,7 @@ impl Metric {
             Self::MaxPower => "W",
             Self::MaxHeart => "BPM",
             Self::AvgCadence => "RPM",
+            Self::Descent => "M",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -464,7 +519,8 @@ impl Metric {
             | Self::Temperature
             | Self::MaxPower
             | Self::MaxHeart
-            | Self::AvgCadence => WHITE,
+            | Self::AvgCadence
+            | Self::Descent => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -516,6 +572,7 @@ impl Metric {
             Self::Radar => (0, 999),
             Self::Temperature => (-99, 99),
             Self::MaxPower | Self::MaxHeart | Self::AvgCadence => (0, 999),
+            Self::Descent => (0, 99_999),
         }
     }
 
@@ -635,7 +692,8 @@ impl Metric {
             | Self::Temperature
             | Self::MaxPower
             | Self::MaxHeart
-            | Self::AvgCadence => whole(out),
+            | Self::AvgCadence
+            | Self::Descent => whole(out),
         }
     }
 }
