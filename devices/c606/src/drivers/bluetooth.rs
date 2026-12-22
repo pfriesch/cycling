@@ -19,6 +19,7 @@ use embassy_futures::select::select3;
 use embassy_futures::select::select4;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
+use embassy_sync::signal::Signal;
 use embassy_time::Duration;
 use embassy_time::Instant;
 use embassy_time::Timer;
@@ -54,12 +55,19 @@ type BlePeripheral<'s> = Peripheral<'s, BleController, DefaultPacketPool>;
 /// Power, command admission and discoveries. Cancelled connects and failed
 /// disconnects mark it uncertain for the rest of the boot; see `radio_control`.
 static CONTROL: Shared<BleOperation, Discovery> = Shared::new();
+/// Raised for the peripheral role when the phone's bond, pairing window or
+/// radio power changes. Kept apart from `CONTROL`'s single owner wake.
+static PHONE_WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 pub fn power_status() -> PeripheralState {
     CONTROL.with(|c| c.power())
 }
 pub fn power_request(suspend: bool) -> Result<(), Error> {
-    CONTROL.power_request(suspend, || {})
+    let result = CONTROL.power_request(suspend, || {});
+    if result.is_ok() {
+        PHONE_WAKE.signal(());
+    }
+    result
 }
 pub fn control() -> ControlStatus {
     CONTROL.with(|c| c.status())
@@ -69,7 +77,7 @@ pub fn discoveries() -> [Option<Discovery>; DISCOVERIES] {
 }
 /// The application changed its phone bond or pairing window.
 pub fn phone_changed() {
-    CONTROL.notify();
+    PHONE_WAKE.signal(());
 }
 pub fn request(operation: BleOperation) -> Result<(), Error> {
     let _access = crate::capabilities::power::ACCESS.enter()?;
@@ -866,8 +874,8 @@ async fn peripheral_role(stack: &BleStack<'_>, server: &Server<'_>) {
             exchange::set_link(PhoneLink::Off);
             ROLE_QUIET.store(true, Ordering::Relaxed);
             // No bond, no pairing window, or the radio is suspended: wait
-            // for a phone-state, power or command change instead of polling.
-            CONTROL.changed().await;
+            // for a phone-state or power change instead of polling.
+            PHONE_WAKE.wait().await;
             continue;
         }
         ROLE_QUIET.store(false, Ordering::Relaxed);
@@ -1149,14 +1157,28 @@ fn converge(stack: &BleStack<'_>, link: Option<bonding::Pairing>) -> bonding::Ou
     step.outcome
 }
 
-/// The first converge outcome other than `Hold`, a step every 200 ms.
+/// The first converge outcome other than `Hold`, woken by phone state or a
+/// pairing deadline rather than polling.
 async fn converged(stack: &BleStack<'_>, link: Option<bonding::Pairing>) -> bonding::Outcome {
     loop {
         let outcome = converge(stack, link);
         if outcome != bonding::Outcome::Hold {
             return outcome;
         }
-        Timer::after_millis(200).await;
+        match link {
+            Some(bonding::Pairing::Unproven { deadline }) => {
+                let now = Instant::now().as_millis();
+                if now >= deadline {
+                    continue;
+                }
+                let _ = embassy_futures::select::select(
+                    PHONE_WAKE.wait(),
+                    Timer::at(Instant::from_millis(deadline)),
+                )
+                .await;
+            }
+            _ => PHONE_WAKE.wait().await,
+        }
     }
 }
 
