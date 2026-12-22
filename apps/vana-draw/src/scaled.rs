@@ -42,6 +42,11 @@ impl Scale {
     pub const fn factor(self) -> f32 {
         self.0 as f32 / 4.0
     }
+
+    /// The step in quarters, from 3 to 6.
+    pub const fn quarters(self) -> u8 {
+        self.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

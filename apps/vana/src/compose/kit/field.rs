@@ -8,6 +8,7 @@ use super::{px, specs};
 use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
+use core::sync::atomic::{AtomicU16, Ordering};
 use firmware_shell::rendering::font::{FaceRole, SPILL};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::Align;
@@ -48,6 +49,10 @@ pub enum Ladder {
     Large,
     Medium,
 }
+
+/// Per panel scale (3..=6 quarters) and ladder: the width of the widest
+/// field, zero until computed.
+static WIDTH_CACHE: [[AtomicU16; 2]; 4] = [const { [const { AtomicU16::new(0) }; 2] }; 4];
 
 #[derive(Debug)]
 pub struct Spec {
@@ -420,15 +425,25 @@ impl Ladder {
     }
 
     /// The width every field of the ladder asks for, so fields that share
-    /// a row or a column share it evenly and a grid's rules line up.
+    /// a row or a column share it evenly and a grid's rules line up. The
+    /// answer depends only on the ladder and the panel scale, so remember
+    /// it instead of formatting every field's extremes on each frame.
     fn width(self, at: &Scaled) -> usize {
-        Field::ALL
+        let scale = usize::from(at.scale.quarters().saturating_sub(3)).min(3);
+        let slot = &WIDTH_CACHE[scale][self as usize];
+        let cached = slot.load(Ordering::Relaxed);
+        if cached != 0 {
+            return usize::from(cached);
+        }
+        let width = Field::ALL
             .iter()
             .map(|field| field.spec())
             .filter(|spec| spec.ladder == self)
             .map(|spec| size(spec, LEAST, at).0)
             .max()
-            .unwrap_or(0)
+            .unwrap_or(0);
+        slot.store(width as u16, Ordering::Relaxed);
+        width
     }
 }
 
