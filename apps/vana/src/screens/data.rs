@@ -62,6 +62,17 @@ impl Data for View<'_> {
                 ((u64::from(totals.ascent_dm()) * 1_000_000) / totals.distance_mm())
                     .min(i32::MAX as u64) as i32
             }),
+            Metric::Vam => {
+                let moving = totals.moving_ms();
+                (moving != 0).then(|| {
+                    ((u64::from(totals.ascent_dm()) * 3_600_000) / (moving * 10))
+                        .min(i32::MAX as u64) as i32
+                })
+            }
+            Metric::Wkg => totals
+                .avg_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
         }
     }
 
