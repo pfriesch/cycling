@@ -101,6 +101,14 @@ here as `--from` that export.
   A `GEAR RATIO` field uses the front and rear tooth counts configured with
   `OPTION CHAINRINGS` and `OPTION CASSETTE`; the gears and battery show for
   both ANT+ shifting (including SRAM eTap) and Di2.
+- Each sample keeps how the rider pedals, as the ANT+ power meter tells it:
+  the right leg's share of the power, and either torque effectiveness or pedal
+  smoothness, in turn from a meter that sends both. Records carry them in
+  FIT's own fields (`left_right_balance`, `left_torque_effectiveness`,
+  `combined_pedal_smoothness` and the rest). Laps and session average them
+  over the samples with power, the share weighted by it. Firmware from before
+  this reads the slots that hold effectiveness or smoothness as invalid, so
+  such a ride has gaps there; it does not erase them.
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude

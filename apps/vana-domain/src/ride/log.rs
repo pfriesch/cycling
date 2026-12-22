@@ -19,11 +19,18 @@
 //! and older decoders never read them, so both directions stay compatible
 //! without a version change, as with altitude and laps.
 //!
+//! Sample byte 31 holds the pedals' balance as the power meter and FIT code
+//! it; 0xFF is none. Flag bits 9 and 10 say what bits 16 to 31 hold, in half
+//! percents with 0xFF for none: 1 each leg's torque effectiveness, 2 each
+//! leg's pedal smoothness (left in the low byte), 3 one smoothness for both.
+//! A decoder from before these flags reads such a slot as invalid.
+//!
 //! Occupied invalid slots consume capacity and mark gaps; they are never free
 //! space. Scanning recovers an open ride at its last committed active duration,
 //! excluding downtime. The final slot is reserved for a terminal record.
 
 use crate::ride::load::{Effort, PowerLoad};
+use crate::sensors::pedals::{Balance, Legs, Pedals, Smoothness, Stroke};
 use crate::sensors::shifting::Counts;
 use firmware_services::checksum::crc32;
 use firmware_services::le::{get_u16, get_u32, get_u64, put_u16, put_u32, put_u64};
@@ -231,6 +238,39 @@ const FRONT_GEAR_BYTE: usize = 28;
 const REAR_GEAR_BYTE: usize = 29;
 const GEAR_COUNTS_BYTE: usize = 30;
 const NO_GEAR: u8 = 0xff;
+const BALANCE_BYTE: usize = 31;
+const NO_SHARE: u8 = 0xff;
+const FLAGS: u32 = 0x1fb;
+const EFFECTIVENESS: u32 = 1 << 9;
+const SMOOTHNESS: u32 = 2 << 9;
+const COMBINED_SMOOTHNESS: u32 = 3 << 9;
+const STROKE_KIND: u32 = 3 << 9;
+const STROKE_VALUES: u32 = 0xffff << 16;
+
+fn encode_stroke(stroke: Option<Stroke>) -> u32 {
+    let share = |value: Option<u8>| u32::from(value.unwrap_or(NO_SHARE));
+    let values = |legs: Legs| share(legs.left()) << 16 | share(legs.right()) << 24;
+    match stroke {
+        None => 0,
+        Some(Stroke::Effectiveness(legs)) => EFFECTIVENESS | values(legs),
+        Some(Stroke::Smoothness(Smoothness::Legs(legs))) => SMOOTHNESS | values(legs),
+        Some(Stroke::Smoothness(Smoothness::Combined(both))) => {
+            COMBINED_SMOOTHNESS | u32::from(both) << 16
+        }
+    }
+}
+
+fn decode_stroke(flags: u32) -> Option<Stroke> {
+    let legs = Legs::new(Some((flags >> 16) as u8), Some((flags >> 24) as u8));
+    match flags & STROKE_KIND {
+        EFFECTIVENESS => legs.map(Stroke::Effectiveness),
+        SMOOTHNESS => legs.map(|legs| Stroke::Smoothness(Smoothness::Legs(legs))),
+        COMBINED_SMOOTHNESS => legs?
+            .left()
+            .map(|both| Stroke::Smoothness(Smoothness::Combined(both))),
+        _ => None,
+    }
+}
 
 /// The gears a shifting sensor reported, numbered from 1 as the sensor
 /// numbers them.
@@ -282,6 +322,7 @@ pub struct Sample {
     /// This sample is the first of a lap; see [`LapStart`].
     pub lap: Option<LapStart>,
     pub gears: Gears,
+    pub pedals: Pedals,
 }
 
 impl Default for Sample {
@@ -305,6 +346,7 @@ impl Sample {
             altitude: None,
             lap: None,
             gears: Gears::NONE,
+            pedals: Pedals::NONE,
         }
     }
 
@@ -345,6 +387,7 @@ impl Entry {
                 altitude: None,
                 lap: None,
                 gears: Gears::NONE,
+                pedals: Pedals::NONE,
             }; SAMPLES_PER_BATCH],
             count: 0,
         }
@@ -953,7 +996,7 @@ impl Scanner {
 fn encode_sample(sample: &Sample, bytes: &mut [u8]) {
     bytes.fill(0xff);
     put_u64(bytes, 0, sample.active_ms);
-    let mut flags = 0u32;
+    let mut flags = encode_stroke(sample.pedals.stroke);
     if let Some(value) = sample.utc_ms {
         flags |= 1;
         put_u64(bytes, 8, value);
@@ -994,12 +1037,19 @@ fn encode_sample(sample: &Sample, bytes: &mut [u8]) {
     bytes[FRONT_GEAR_BYTE] = Gears::encode(sample.gears.front);
     bytes[REAR_GEAR_BYTE] = Gears::encode(sample.gears.rear);
     bytes[GEAR_COUNTS_BYTE] = Gears::encode_counts(sample.gears.counts);
+    bytes[BALANCE_BYTE] = sample.pedals.balance.map_or(NO_SHARE, Balance::code);
     put_u32(bytes, 16, flags);
 }
 
 fn decode_sample(bytes: &[u8]) -> Option<Sample> {
     let flags = get_u32(bytes, 16);
-    if flags & !0x1fb != 0 {
+    let stroke = decode_stroke(flags);
+    let pedalled = if stroke.is_some() {
+        STROKE_KIND | STROKE_VALUES
+    } else {
+        0
+    };
+    if flags & !(FLAGS | pedalled) != 0 {
         return None;
     }
     let battery = (flags & 32 != 0).then_some(bytes[36]);
@@ -1023,6 +1073,10 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
             front: Gears::decode(bytes[FRONT_GEAR_BYTE]),
             rear: Gears::decode(bytes[REAR_GEAR_BYTE]),
             counts: Gears::decode_counts(bytes[GEAR_COUNTS_BYTE]),
+        },
+        pedals: Pedals {
+            balance: Balance::from_code(bytes[BALANCE_BYTE]),
+            stroke,
         },
     })
 }
@@ -1183,6 +1237,30 @@ mod tests {
         let back = decode(&slot).unwrap();
         assert_eq!(back.samples[0].gears, shifted.gears);
         assert_eq!(back.samples[1].gears, Gears::NONE);
+    }
+
+    #[test]
+    fn pedalling_round_trips_and_a_sample_without_it_is_as_before() {
+        let legs = |left, right| Legs::new(left, right).unwrap();
+        let strokes = [
+            Stroke::Effectiveness(legs(Some(0), Some(200))),
+            Stroke::Smoothness(Smoothness::Legs(legs(None, Some(44)))),
+            Stroke::Smoothness(Smoothness::Combined(45)),
+        ];
+        let mut samples = [sample(1_000); 4];
+        for (sample, stroke) in samples.iter_mut().zip(strokes) {
+            sample.pedals = Pedals {
+                balance: Balance::from_code(0x80 | 52),
+                stroke: Some(stroke),
+            };
+        }
+        let entry = Entry::batch(1, 1, &samples).unwrap();
+        let slot = committed(&entry);
+        assert_eq!(slot.0[HEADER_SIZE + BALANCE_BYTE], 0xb4);
+        assert_eq!(decode(&slot), Some(entry));
+        let plain = HEADER_SIZE + 3 * SAMPLE_SIZE;
+        assert_eq!(slot.0[plain + BALANCE_BYTE], 0xff);
+        assert_eq!(get_u32(&slot.0, plain + 16) & !FLAGS, 0);
     }
 
     #[test]

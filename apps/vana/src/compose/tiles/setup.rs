@@ -325,6 +325,9 @@ impl Data for Example<'_> {
             Metric::Descent => 365,
             Metric::PacerTime => 24,
             Metric::PacerGap => 180,
+            Metric::Balance => 52,
+            Metric::Smoothness => 23,
+            Metric::Effectiveness => 84,
             _ => return self.0.metric(metric),
         })
     }

@@ -69,7 +69,11 @@ pub const fn leads(field: Field) -> bool {
     !matches!(
         field,
         Field::HeartTag | Field::PwrTag | Field::SpdUnderPower | Field::LapTime | Field::LapDist
-    ) && (field as u8) < 32
+    ) && ((field as u8) < 32
+        || matches!(
+            field,
+            Field::Balance | Field::Smoothness | Field::Effectiveness
+        ))
 }
 
 /// The average beside a reading that has one.

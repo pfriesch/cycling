@@ -6,6 +6,7 @@
 //! crate's property tests through that crate's `testing` feature.
 
 use crate::ride::log::{Altitude, LapStart, Sample};
+use crate::sensors::pedals::{Balance, Legs, Pedals, Smoothness, Stroke};
 use device_api::bulk::{self, Error as MediaError, OwnedInfo, ReadWrite, SECTOR_SIZE};
 use firmware_services::{files, volume};
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ pub const PRODUCT: crate::Product = crate::Product {
 /// Ride-shaped draws on the shared generator.
 pub trait Draw {
     fn lap(&mut self) -> LapStart;
+    fn pedals(&mut self) -> Pedals;
     fn sample(&mut self) -> Sample;
 }
 
@@ -34,6 +36,23 @@ impl Draw for Rng {
             LapStart::Step,
             LapStart::DistanceStep,
         ])
+    }
+
+    fn pedals(&mut self) -> Pedals {
+        let legs = Legs::new(
+            self.option(|rng| rng.range(0, 200) as u8),
+            self.option(|rng| rng.range(0, 200) as u8),
+        );
+        let both = Smoothness::Combined(self.range(0, 200) as u8);
+        Pedals {
+            balance: self.option(Self::byte).and_then(Balance::from_code),
+            stroke: self.pick(&[
+                None,
+                legs.map(Stroke::Effectiveness),
+                legs.map(|legs| Stroke::Smoothness(Smoothness::Legs(legs))),
+                Some(Stroke::Smoothness(both)),
+            ]),
+        }
     }
 
     /// Any reading a sensor or the GPS can report, at any active time.
@@ -62,6 +81,7 @@ impl Draw for Rng {
                     .option(|rng| (rng.range(1, 3) as u8, rng.range(1, 13) as u8))
                     .and_then(|(front, rear)| crate::sensors::shifting::Counts::new(front, rear)),
             },
+            pedals: self.pedals(),
         }
     }
 }

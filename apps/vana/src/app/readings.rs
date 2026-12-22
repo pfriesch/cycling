@@ -16,6 +16,7 @@ use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
+use vana_domain::sensors::pedals::{Pedals, Technique};
 use vana_domain::sensors::radar::{Radar, Warning};
 use vana_domain::sensors::shifting::{Report, Shifting};
 
@@ -103,6 +104,7 @@ pub(super) struct Readings {
     gradient: Gradient,
     pub(super) heart: Option<Timed<HeartRate>>,
     pub(super) power: Option<Timed<Power>>,
+    technique: Option<Timed<Technique>>,
     /// Crank cadence from the cadence-only sensor and from the combined one.
     crank: Cadence,
     combined_crank: Cadence,
@@ -137,6 +139,7 @@ state!(Readings {
     gradient,
     heart,
     power,
+    technique,
     crank,
     combined_crank,
     power_3s,
@@ -280,6 +283,7 @@ impl Readings {
             gradient: Gradient::new(),
             heart: None,
             power: None,
+            technique: None,
             crank: Cadence::new(),
             combined_crank: Cadence::new(),
             power_3s: Power3s::new(),
@@ -298,7 +302,10 @@ impl Readings {
         match decoded {
             Decoded::Radar => self.radar.reset(),
             Decoded::Heart => self.heart = None,
-            Decoded::Power => self.power = None,
+            Decoded::Power => {
+                self.power = None;
+                self.technique = None;
+            }
             Decoded::Crank => self.crank.reset(),
             Decoded::Combined => self.combined_crank.reset(),
             Decoded::Shifting | Decoded::Di2 => {
@@ -314,6 +321,14 @@ impl Readings {
         self.shifting
             .filter(|(_, shifting)| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
             .map(|(_, shifting)| shifting.value)
+    }
+
+    /// The power meter's torque effectiveness and smoothness while fresh.
+    pub(super) fn technique(&self, now: u64) -> Technique {
+        self.technique
+            .filter(|technique| now.saturating_sub(technique.received_ms) <= READING_FRESH_MS)
+            .map(|technique| technique.value)
+            .unwrap_or_default()
     }
 
     /// The ANT+ cadence sensor's cadence in tenths of rpm: the cadence-only
@@ -376,6 +391,8 @@ impl Readings {
             Decoded::Power => {
                 if let Some(value) = Power::decode(packet.data) {
                     self.power = Some(Timed { value, received_ms });
+                } else if let Some(value) = Technique::decode(packet.data) {
+                    self.technique = Some(Timed { value, received_ms });
                 }
             }
             Decoded::Crank | Decoded::Combined => {
@@ -700,6 +717,10 @@ impl Runtime {
             gears: readings
                 .shifting(now)
                 .map_or(Gears::NONE, |shifting| shifting.gears()),
+            pedals: Pedals {
+                balance: power.and_then(|power| power.balance),
+                stroke: readings.technique(now).stroke(now / 1000),
+            },
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;

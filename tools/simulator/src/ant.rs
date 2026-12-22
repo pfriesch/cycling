@@ -13,6 +13,7 @@ use device_api::ant::{
 };
 use device_api::observation::Availability;
 use firmware_services::ant::Channels;
+use vana_domain::sensors::pedals::{Balance, Technique};
 
 pub mod device_type {
     pub const POWER: u8 = 11;
@@ -57,6 +58,8 @@ pub enum ZeroReply {
 
 /// One page in this many is a battery page, as the profiles send theirs.
 const BATTERY_EVERY: u32 = 32;
+/// The profile asks for page 0x13 at least once in five messages.
+const TECHNIQUE_EVERY: u32 = 4;
 
 /// What a sensor says about its battery.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,6 +99,11 @@ pub struct AntSensor {
     /// Reports its battery now and then, in place of one page in
     /// `BATTERY_EVERY`; silent about it when `None`.
     pub battery: Option<BatteryReport>,
+    /// How the rider pedals: the legs' balance on every power page, and the
+    /// technique in place of one page in `TECHNIQUE_EVERY`. A meter with
+    /// neither says so on its power pages.
+    pub balance: Option<Balance>,
+    pub technique: Option<Technique>,
     /// How it answers a manual zero request; only power meters are asked.
     pub zero: ZeroReply,
     model: Model,
@@ -135,6 +143,8 @@ impl AntSensor {
             discovery_ms: 400 + u64::from(device_number % 7) * 250,
             wheel_mm: WHEEL_MM,
             battery: None,
+            balance: None,
+            technique: None,
             zero: ZeroReply::Offset(512),
             model: Model::default(),
             next_page_ms: 0,
@@ -210,6 +220,11 @@ impl AntSensor {
             }
             device_type::POWER => {
                 let watts = world.power_w.round().clamp(0.0, 65_534.0) as u16;
+                if let Some(technique) = self.technique
+                    && model.messages.is_multiple_of(TECHNIQUE_EVERY)
+                {
+                    return technique.page(model.power_events);
+                }
                 model.power_events = model.power_events.wrapping_add(1);
                 model.accumulated_power = model.accumulated_power.wrapping_add(watts);
                 let cadence = world.cadence_rpm.round().clamp(0.0, 254.0) as u8;
@@ -218,7 +233,7 @@ impl AntSensor {
                 [
                     0x10,
                     model.power_events,
-                    0xff,
+                    self.balance.map_or(0xff, Balance::code),
                     cadence,
                     accumulated_lo,
                     accumulated_hi,
