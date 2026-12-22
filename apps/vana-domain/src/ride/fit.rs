@@ -44,6 +44,12 @@
 //! they are invalid. The session steps through the journal as the saved
 //! ride's summary does (`log::Timeline`), so the two agree.
 //!
+//! Each record also carries what surrounded the rider (`log::Surroundings`)
+//! for the phone's light map and ride story. FIT has a whole-degree
+//! `temperature` field; the light, the half-degree temperature and the radar's
+//! vehicle count have none, so they are developer fields, each named and
+//! given its unit by a `field_description` as the protocol asks.
+//!
 //! What the journal does not have stays out: no distance without a
 //! recorded speed (wheel or GPS), so readers fall back to GPS for distance.
 //! Other totals use the ride page's rules too (`Totals`, and `Lap` for each
@@ -201,8 +207,53 @@ const RECORD: Message = Message {
         Field::new(2, BaseType::Uint16),
         Field::new(78, BaseType::Uint32),
         Field::new(30, BaseType::Uint8),
+        Field::new(13, BaseType::Sint8),
+        Field::developer(LIGHT_FIELD, BaseType::Uint16),
+        Field::developer(TEMPERATURE_FIELD, BaseType::Sint16),
+        Field::developer(VEHICLES_FIELD, BaseType::Uint8),
     ],
 };
+
+const LIGHT_FIELD: u8 = 0;
+const TEMPERATURE_FIELD: u8 = 1;
+const VEHICLES_FIELD: u8 = 2;
+
+const UNITS: u8 = 8;
+
+/// Each developer field: number, base type, name and units.
+const DEVELOPER_FIELDS: [(u8, BaseType, &str, &str); 3] = [
+    (LIGHT_FIELD, BaseType::Uint16, "light", "raw"),
+    (TEMPERATURE_FIELD, BaseType::Sint16, "temperature", "0.1 C"),
+    (VEHICLES_FIELD, BaseType::Uint8, "vehicles", "count"),
+];
+
+/// Names this firmware as the owner of its developer fields: a random UUID.
+const APPLICATION_ID: [u8; 16] = [
+    0x6b, 0x1f, 0x3c, 0x92, 0x5e, 0x0d, 0x4a, 0x77, 0x9c, 0x28, 0xd4, 0x61, 0xaf, 0x53, 0x0e, 0xb8,
+];
+
+const DEVELOPER_DATA_ID: Message = Message {
+    local: 9,
+    global: 207,
+    fields: &[
+        Field::bytes(1, 16),
+        Field::new(3, BaseType::Uint8),
+        Field::new(4, BaseType::Uint32),
+    ],
+};
+
+const FIELD_DESCRIPTION: Message = Message {
+    local: 10,
+    global: 206,
+    fields: &[
+        Field::new(0, BaseType::Uint8),
+        Field::new(1, BaseType::Uint8),
+        Field::new(2, BaseType::Uint8),
+        Field::string(3, NAME),
+        Field::string(8, UNITS),
+    ],
+};
+const FIELD_DESCRIPTION_RECORD: usize = 28;
 
 const LAP: Message = Message {
     local: 4,
@@ -281,27 +332,35 @@ const ACTIVITY: Message = Message {
     ],
 };
 
-const DEFINITIONS: [&Message; 9] = [
+/// `RECORD` is defined apart from these: its developer fields have to be
+/// described first.
+const DEFINITIONS: [&Message; 10] = [
     &FILE_ID,
     &DEVICE_INFO,
     &EVENT,
-    &RECORD,
     &LAP,
     &SESSION,
     &ACTIVITY,
     &GEAR_CHANGE,
     &BIKE_PROFILE,
+    &DEVELOPER_DATA_ID,
+    &FIELD_DESCRIPTION,
 ];
 
 const LAP_RECORD: usize = 60;
+const RECORD_SIZE: usize = 38;
 
 /// Largest output of one [`Export::slot`] call: a resume, four records each
 /// closing a lap and shifting both gears, and a pause. Sinks that drain
 /// between calls need at least this much room.
 pub const MAX_SLOT_OUTPUT: usize =
-    2 * 7 + log::SAMPLES_PER_BATCH * (32 + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
+    2 * 7 + log::SAMPLES_PER_BATCH * (RECORD_SIZE + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
 /// Output of [`Export::start`]: header, definitions, `file_id` and `device_info`.
-pub const MAX_START_OUTPUT: usize = 384 + BIKE_PROFILE.definition_size();
+pub const MAX_START_OUTPUT: usize = 416
+    + BIKE_PROFILE.definition_size()
+    + DEVELOPER_DATA_ID.definition_size()
+    + FIELD_DESCRIPTION.definition_size()
+    + DEVELOPER_FIELDS.len() * FIELD_DESCRIPTION_RECORD;
 /// Output of [`Export::finish`]: the closing event, lap, bike profile,
 /// session, activity and CRC.
 pub const MAX_FINISH_OUTPUT: usize = 192 + BIKE_PROFILE_RECORD;
@@ -473,6 +532,29 @@ impl Export {
                 Value::Str(product.name),
             ],
         );
+        export.writer.record(
+            out,
+            &DEVELOPER_DATA_ID,
+            &[
+                Value::Bytes(&APPLICATION_ID),
+                Value::U8(Some(fit::DEVELOPER_INDEX)),
+                Value::U32(Some(u32::from(SOFTWARE_VERSION))),
+            ],
+        );
+        for (number, base, name, units) in DEVELOPER_FIELDS {
+            export.writer.record(
+                out,
+                &FIELD_DESCRIPTION,
+                &[
+                    Value::U8(Some(fit::DEVELOPER_INDEX)),
+                    Value::U8(Some(number)),
+                    Value::U8(Some(base as u8)),
+                    Value::Str(name),
+                    Value::Str(units),
+                ],
+            );
+        }
+        export.writer.define(out, &RECORD);
         export
     }
 
@@ -655,6 +737,8 @@ impl Export {
         }
         self.samples += 1;
         let altitude = sample.altitude.map(log::Altitude::fit);
+        let around = sample.surroundings;
+        let deci_c = around.temperature.map(log::Temperature::deci_c);
         let ts = self.advance(sample.active_ms);
         self.writer.record(
             out,
@@ -688,6 +772,10 @@ impl Export {
                 Value::U16(altitude),
                 Value::U32(altitude.map(u32::from)),
                 Value::U8(sample.balance.filter(|value| *value <= 100)),
+                Value::I8(deci_c.map(|deci| (deci + 5).div_euclid(10) as i8)),
+                Value::U16(around.light),
+                Value::I16(deci_c),
+                Value::U8(around.vehicles),
             ],
         );
         self.shifts(out, sample, ts);

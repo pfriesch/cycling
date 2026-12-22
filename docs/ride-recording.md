@@ -98,6 +98,13 @@ here as `--from` that export.
   10 s, as the vendor firmware does. Samples keep the gear counts too, and
   a ride that saw them gets a `bike_profile` with `front_gear_num` and
   `rear_gear_num`, written with the session since they can arrive late.
+- Each sample keeps what surrounded the rider: the light sensor's reading in
+  its own uncalibrated unit, the barometer's temperature in half degrees, and
+  how many vehicles the radar tracks. A record carries the temperature as
+  FIT's whole-degree `temperature`, and all three as developer fields: `light`
+  (0), `temperature` (1, tenths of a degree) and `vehicles` (2). The sensors
+  sit in the device's case, so sun on it reads warmer than the air. The
+  phone's light map and ride story read these fields.
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude

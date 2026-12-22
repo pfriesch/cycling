@@ -19,6 +19,13 @@
 //! and older decoders never read them, so both directions stay compatible
 //! without a version change, as with altitude and laps.
 //!
+//! Slot bytes 224..240, past the last sample, hold what each of the four
+//! samples saw around the rider ([`Surroundings`]), one kind after another:
+//! ambient light (u16, 0xFFFF for none), temperature (0.5 degree steps from
+//! -40 °C, 0xFF for none) and vehicles the radar saw (0xFF for no radar).
+//! The CRC covers these bytes; older slots left them erased and older
+//! decoders never read them.
+//!
 //! Occupied invalid slots consume capacity and mark gaps; they are never free
 //! space. Scanning recovers an open ride at its last committed active duration,
 //! excluding downtime. The final slot is reserved for a terminal record.
@@ -267,6 +274,63 @@ impl Gears {
     }
 }
 
+const LIGHT_OFFSET: usize = HEADER_SIZE + SAMPLES_PER_BATCH * SAMPLE_SIZE;
+const TEMPERATURE_OFFSET: usize = LIGHT_OFFSET + 2 * SAMPLES_PER_BATCH;
+const VEHICLES_OFFSET: usize = TEMPERATURE_OFFSET + SAMPLES_PER_BATCH;
+const _: () = assert!(VEHICLES_OFFSET + SAMPLES_PER_BATCH <= COMMIT_OFFSET);
+
+/// What the device's own sensors and the radar saw around the rider. The
+/// ride pages never read it: the phone's light map and ride story do.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(not(target_os = "none"), derive(Hash))]
+pub struct Surroundings {
+    /// Ambient light in the sensor's own unit; larger is brighter.
+    pub light: Option<u16>,
+    pub temperature: Option<Temperature>,
+    /// Vehicles the radar tracks; `None` without a working radar.
+    pub vehicles: Option<u8>,
+}
+
+impl Surroundings {
+    pub const NONE: Self = Self {
+        light: None,
+        temperature: None,
+        vehicles: None,
+    };
+
+    fn encode(self, slot: &mut [u8], index: usize) {
+        put_u16(slot, LIGHT_OFFSET + 2 * index, self.light.unwrap_or(0xffff));
+        slot[TEMPERATURE_OFFSET + index] = self.temperature.map_or(0xff, |value| value.0);
+        slot[VEHICLES_OFFSET + index] = self.vehicles.unwrap_or(0xff);
+    }
+
+    fn decode(slot: &[u8], index: usize) -> Self {
+        let byte = |offset: usize| Some(slot[offset + index]).filter(|&byte| byte != 0xff);
+        Self {
+            light: Some(get_u16(slot, LIGHT_OFFSET + 2 * index)).filter(|&light| light != 0xffff),
+            temperature: byte(TEMPERATURE_OFFSET).map(Temperature),
+            vehicles: byte(VEHICLES_OFFSET),
+        }
+    }
+}
+
+/// The device's temperature as the journal keeps it: 0.5 °C steps from
+/// -40 to 87 °C. 0xFF, which means none, cannot be held.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(not(target_os = "none"), derive(Hash))]
+pub struct Temperature(u8);
+
+impl Temperature {
+    /// The nearest step to `centi_c` hundredths of a degree, clamped to the range.
+    pub fn from_centi_c(centi_c: i16) -> Self {
+        Self(((i32::from(centi_c) + 4_000 + 25).div_euclid(50)).clamp(0, 0xfe) as u8)
+    }
+
+    pub fn deci_c(self) -> i16 {
+        i16::from(self.0) * 5 - 400
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(not(target_os = "none"), derive(Hash))]
 pub struct Sample {
@@ -285,6 +349,7 @@ pub struct Sample {
     pub gears: Gears,
     /// Left power contribution in percent, from a dual-sided power meter.
     pub balance: Option<u8>,
+    pub surroundings: Surroundings,
 }
 
 impl Default for Sample {
@@ -309,6 +374,7 @@ impl Sample {
             lap: None,
             gears: Gears::NONE,
             balance: None,
+            surroundings: Surroundings::NONE,
         }
     }
 
@@ -350,6 +416,7 @@ impl Entry {
                 lap: None,
                 gears: Gears::NONE,
                 balance: None,
+                surroundings: Surroundings::NONE,
             }; SAMPLES_PER_BATCH],
             count: 0,
         }
@@ -384,6 +451,7 @@ pub fn encode(entry: &Entry) -> Slot {
             sample,
             &mut slot.0[HEADER_SIZE + index * SAMPLE_SIZE..][..SAMPLE_SIZE],
         );
+        sample.surroundings.encode(&mut slot.0, index);
     }
     let crc = crc32(&slot.0[..COMMIT_OFFSET]);
     put_u32(&mut slot.0, 28, crc);
@@ -423,6 +491,7 @@ pub fn decode(slot: &Slot) -> Option<Entry> {
     let mut samples = [Sample::default(); SAMPLES_PER_BATCH];
     for (index, sample) in samples[..count].iter_mut().enumerate() {
         *sample = decode_sample(&slot.0[HEADER_SIZE + index * SAMPLE_SIZE..][..SAMPLE_SIZE])?;
+        sample.surroundings = Surroundings::decode(&slot.0, index);
     }
     let active_ms = get_u64(&slot.0, 16);
     if kind == Kind::Samples && samples[count - 1].active_ms != active_ms {
@@ -1036,6 +1105,7 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
         balance: (flags & 512 != 0)
             .then_some(bytes[BALANCE_BYTE])
             .filter(|value| *value <= 100),
+        surroundings: Surroundings::NONE,
     })
 }
 
@@ -1198,6 +1268,40 @@ mod tests {
         assert_eq!(back.samples[1].gears, Gears::NONE);
         assert_eq!(back.samples[0].balance, Some(47));
         assert_eq!(back.samples[1].balance, None);
+    }
+
+    #[test]
+    fn surroundings_round_trip_past_the_samples_and_erased_bytes_read_as_none() {
+        let seen = Sample {
+            surroundings: Surroundings {
+                light: Some(1557),
+                temperature: Some(Temperature::from_centi_c(2_130)),
+                vehicles: Some(0),
+            },
+            ..sample(1_000)
+        };
+        let slot = committed(&Entry::batch(1, 1, &[seen, sample(2_000)]).unwrap());
+        assert_eq!(slot.0[224..228], [0x15, 0x06, 0xff, 0xff]);
+        assert_eq!(slot.0[232..234], [123, 0xff], "21.3 is nearest 21.5 °C");
+        assert_eq!(slot.0[236..238], [0, 0xff], "no vehicle is not no radar");
+        assert!(slot.0[240..252].iter().all(|byte| *byte == 0xff));
+        let entry = decode(&slot).unwrap();
+        assert_eq!(entry.samples[0], seen);
+        assert_eq!(entry.samples[1].surroundings, Surroundings::NONE);
+    }
+
+    #[test]
+    fn temperature_keeps_half_degrees_within_its_range() {
+        for (centi_c, deci_c) in [
+            (0, 0),
+            (24, 0),
+            (25, 5),
+            (-1_234, -125),
+            (-6_000, -400),
+            (10_000, 870),
+        ] {
+            assert_eq!(Temperature::from_centi_c(centi_c).deci_c(), deci_c);
+        }
     }
 
     #[test]

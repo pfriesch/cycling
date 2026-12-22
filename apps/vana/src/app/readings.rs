@@ -11,12 +11,12 @@ use firmware_services::why;
 use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
-use vana_domain::ride::log::{Gears, Sample, Status};
+use vana_domain::ride::log::{Gears, Sample, Status, Surroundings, Temperature};
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
-use vana_domain::sensors::radar::{Radar, Warning};
+use vana_domain::sensors::radar::{self, Radar, Warning};
 use vana_domain::sensors::shifting::Counts;
 use vana_domain::sensors::shifting::{Report, Shifting};
 
@@ -712,6 +712,16 @@ impl Runtime {
                 gears
             }),
             balance: power.and_then(|power| power.balance),
+            surroundings: Surroundings {
+                light: match observations.light {
+                    Observation::Fresh { value, .. } if observations.fitted.light => {
+                        Some(value.0.min(u16::MAX - 1))
+                    }
+                    _ => None,
+                },
+                temperature: temperature.map(Temperature::from_centi_c),
+                vehicles: vehicles(readings.radar.snapshot(now)),
+            },
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;
@@ -740,6 +750,12 @@ impl Runtime {
         self.readings.reported = reported;
         sample
     }
+}
+
+/// How many vehicles a working radar tracks. A page with an undefined threat
+/// value is not an all clear, so it counts as no reading.
+fn vehicles(radar: radar::Snapshot) -> Option<u8> {
+    (radar.status == radar::Status::Ready).then(|| radar.targets.iter().flatten().count() as u8)
 }
 
 fn utc_ms(clock: network_time::Snapshot, receiver: Option<u64>) -> Option<u64> {

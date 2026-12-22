@@ -1,5 +1,5 @@
 use super::*;
-use crate::ride::log::{Gears, LapStart, commit_word, encode};
+use crate::ride::log::{Gears, LapStart, Surroundings, Temperature, commit_word, encode};
 use crate::ride::rider::Rider;
 use crate::testing::Draw;
 use firmware_services::fit::{FIT_EPOCH_UNIX_S, crc16};
@@ -19,6 +19,8 @@ impl Sink for Bytes {
 struct Decoded {
     global: u16,
     fields: BTreeMap<u8, u64>,
+    /// Developer fields, by number.
+    developed: BTreeMap<u8, u64>,
 }
 
 impl Decoded {
@@ -27,7 +29,9 @@ impl Decoded {
     }
 }
 
-type Definition = (u16, Vec<(u8, u8, u8)>);
+/// Global number, then each field's number, size, base type and whether it is
+/// a developer field.
+type Definition = (u16, Vec<(u8, u8, u8, bool)>);
 
 /// An independent minimal reader: checks both CRCs and the declared size,
 /// and returns every data message with its valid fields.
@@ -39,7 +43,8 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
     assert_eq!(bytes.len(), 14 + size + 2, "declared size");
     assert_eq!(crc16(0, bytes), 0, "file CRC");
     let mut definitions: BTreeMap<u8, Definition> = BTreeMap::new();
-    let mut messages = Vec::new();
+    let mut described: BTreeMap<u8, u8> = BTreeMap::new();
+    let mut messages: Vec<Decoded> = Vec::new();
     let mut at = 14;
     while at < 14 + size {
         let header = bytes[at];
@@ -47,29 +52,40 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
         assert_eq!(header & 0x80, 0, "no compressed timestamps");
         let local = header & 0xf;
         if header & 0x40 != 0 {
-            assert_eq!(header & 0x20, 0, "no developer data");
             assert_eq!(bytes[at + 1], 0, "little endian");
             let global = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
             let count = usize::from(bytes[at + 4]);
             at += 5;
-            let fields = (0..count)
+            let mut fields: Vec<_> = (0..count)
                 .map(|i| {
                     (
                         bytes[at + 3 * i],
                         bytes[at + 3 * i + 1],
                         bytes[at + 3 * i + 2],
+                        false,
                     )
                 })
                 .collect();
             at += 3 * count;
+            if header & 0x20 != 0 {
+                let count = usize::from(bytes[at]);
+                at += 1;
+                for _ in 0..count {
+                    assert_eq!(bytes[at + 2], 0, "the one developer data index");
+                    let base = described[&bytes[at]];
+                    fields.push((bytes[at], bytes[at + 1], base, true));
+                    at += 3;
+                }
+            }
             definitions.insert(local, (global, fields));
         } else {
             let (global, fields) = definitions.get(&local).expect("defined local message");
             let mut values = BTreeMap::new();
-            for &(number, size, base) in fields {
+            let mut developed = BTreeMap::new();
+            for &(number, size, base, developer) in fields {
                 let raw = &bytes[at..at + usize::from(size)];
                 at += usize::from(size);
-                if base == 0x07 {
+                if matches!(base, 0x07 | 0x0d) {
                     continue;
                 }
                 let mut wide = [0u8; 8];
@@ -86,12 +102,19 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
                     other => panic!("base type {other:#x}"),
                 };
                 if value != invalid {
-                    values.insert(number, value);
+                    match developer {
+                        true => developed.insert(number, value),
+                        false => values.insert(number, value),
+                    };
                 }
+            }
+            if *global == 206 {
+                described.insert(values[&1] as u8, values[&2] as u8);
             }
             messages.push(Decoded {
                 global: *global,
                 fields: values,
+                developed,
             });
         }
     }
@@ -323,6 +346,33 @@ fn stream_bounds_hold() {
         out.0 - before
     );
     assert!(start > 0);
+}
+
+#[test]
+fn records_carry_the_light_temperature_and_vehicles_around_the_rider() {
+    let samples = [
+        Sample {
+            surroundings: Surroundings {
+                light: Some(1557),
+                temperature: Some(Temperature::from_centi_c(-1_250)),
+                vehicles: Some(0),
+            },
+            ..sample(0, true)
+        },
+        sample(1_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let records: Vec<&Decoded> = messages.iter().filter(|m| m.global == 20).collect();
+    let developed = |record: &Decoded, field: u8| record.developed.get(&field).copied();
+    assert_eq!(records[0].get(13), Some(u64::from(-12i8 as u8)));
+    assert_eq!(developed(records[0], LIGHT_FIELD), Some(1557));
+    assert_eq!(
+        developed(records[0], TEMPERATURE_FIELD),
+        Some(u64::from(-125i16 as u16))
+    );
+    assert_eq!(developed(records[0], VEHICLES_FIELD), Some(0));
+    assert_eq!(records[1].get(13), None);
+    assert!(records[1].developed.is_empty());
 }
 
 #[test]
@@ -1000,6 +1050,8 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
     export.slot(&slots[3], &mut out);
     export.slot(&slot(&Entry::batch(3, 4, &marked).unwrap()), &mut out);
     assert_eq!(LAP.record_size(), LAP_RECORD);
+    assert_eq!(RECORD.record_size(), RECORD_SIZE);
+    assert_eq!(FIELD_DESCRIPTION.record_size(), FIELD_DESCRIPTION_RECORD);
     assert_eq!(GEAR_CHANGE.record_size(), GEAR_CHANGE_RECORD);
     assert_eq!(out.0 - before, MAX_SLOT_OUTPUT - 7, "all but a pause");
 }

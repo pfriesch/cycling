@@ -26,6 +26,7 @@ pub(super) const SAMPLE: Sample = Sample {
     lap: None,
     gears: crate::ride::log::Gears::NONE,
     balance: None,
+    surroundings: crate::ride::log::Surroundings::NONE,
 };
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

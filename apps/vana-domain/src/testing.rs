@@ -63,6 +63,12 @@ impl Draw for Rng {
                     .and_then(|(front, rear)| crate::sensors::shifting::Counts::new(front, rear)),
             },
             balance: None,
+            surroundings: crate::ride::log::Surroundings {
+                light: self.option(|rng| rng.range(0, 0xfffe) as u16),
+                temperature: self
+                    .option(|rng| crate::ride::log::Temperature::from_centi_c(rng.next() as i16)),
+                vehicles: self.option(|rng| rng.range(0, 8) as u8),
+            },
         }
     }
 }
