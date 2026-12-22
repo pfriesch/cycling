@@ -97,8 +97,9 @@ impl Task {
     }
 }
 
-/// Tasks counted apart; one spawned beyond them counts in none.
-const SLOTS: usize = 24;
+/// Tasks counted apart; one spawned beyond them counts in none. Composition
+/// spawns fifteen named tasks, leaving six spare slots.
+const SLOTS: usize = 21;
 const UNNAMED: u8 = u8::MAX;
 /// Cycle counts fold into units of this many cycles, so a counter wraps
 /// after 2^52 cycles rather than 18 s.
