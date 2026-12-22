@@ -284,6 +284,18 @@ pub enum Metric {
     AvgPowerFtpPercent,
     /// Kilojoules of work per kilogram of rider weight.
     WorkPerKg,
+    /// Paused time as a percentage of elapsed time.
+    PausedPercent,
+    /// Average power divided by average heart rate, in hundredths.
+    PowerPerHeart,
+    /// Kilocalories per kilogram of rider weight.
+    KcalPerKg,
+    /// Metres travelled per kilocalorie.
+    DistancePerKcal,
+    /// Maximum power as a percentage of FTP.
+    MaxPowerFtpPercent,
+    /// Training stress per kilogram of rider weight.
+    StressPerKg,
 }
 
 /// The C706-style data-item categories.
@@ -306,7 +318,7 @@ pub enum Category {
 }
 
 impl Metric {
-    pub const COUNT: usize = 57;
+    pub const COUNT: usize = 63;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -367,6 +379,12 @@ impl Metric {
         Self::MaxHeartPercent,
         Self::AvgPowerFtpPercent,
         Self::WorkPerKg,
+        Self::PausedPercent,
+        Self::PowerPerHeart,
+        Self::KcalPerKg,
+        Self::DistancePerKcal,
+        Self::MaxPowerFtpPercent,
+        Self::StressPerKg,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -428,6 +446,12 @@ impl Metric {
             54 => Some(Self::MaxHeartPercent),
             55 => Some(Self::AvgPowerFtpPercent),
             56 => Some(Self::WorkPerKg),
+            57 => Some(Self::PausedPercent),
+            58 => Some(Self::PowerPerHeart),
+            59 => Some(Self::KcalPerKg),
+            60 => Some(Self::DistancePerKcal),
+            61 => Some(Self::MaxPowerFtpPercent),
+            62 => Some(Self::StressPerKg),
             _ => None,
         }
     }
@@ -496,6 +520,12 @@ impl Metric {
             Self::MaxHeartPercent => "MAX HR%",
             Self::AvgPowerFtpPercent => "AVG FTP%",
             Self::WorkPerKg => "KJ/KG",
+            Self::PausedPercent => "PAUSED",
+            Self::PowerPerHeart => "W/BPM",
+            Self::KcalPerKg => "KCAL/KG",
+            Self::DistancePerKcal => "M/KCAL",
+            Self::MaxPowerFtpPercent => "MAX FTP%",
+            Self::StressPerKg => "TSS/KG",
         }
     }
 
@@ -506,7 +536,11 @@ impl Metric {
                 Category::Speed
             }
             Self::Distance => Category::Distance,
-            Self::Elapsed | Self::Moving | Self::Paused | Self::MovingPercent => Category::Time,
+            Self::Elapsed
+            | Self::Moving
+            | Self::Paused
+            | Self::MovingPercent
+            | Self::PausedPercent => Category::Time,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -514,7 +548,9 @@ impl Metric {
             | Self::Wkg
             | Self::MaxWkg
             | Self::NpWkg
-            | Self::AvgPowerFtpPercent => Category::Power,
+            | Self::AvgPowerFtpPercent
+            | Self::PowerPerHeart
+            | Self::MaxPowerFtpPercent => Category::Power,
             Self::AvgHeart
             | Self::Heart
             | Self::MaxHeart
@@ -548,10 +584,14 @@ impl Metric {
             | Self::WorkPerKm
             | Self::KcalPerMin
             | Self::WorkPerMin
-            | Self::WorkPerKg => Category::Workout,
-            Self::Intensity | Self::Stress | Self::StressPerHour | Self::StressPerKm => {
-                Category::Training
-            }
+            | Self::WorkPerKg
+            | Self::KcalPerKg
+            | Self::DistancePerKcal => Category::Workout,
+            Self::Intensity
+            | Self::Stress
+            | Self::StressPerHour
+            | Self::StressPerKm
+            | Self::StressPerKg => Category::Training,
         }
     }
 
@@ -613,6 +653,12 @@ impl Metric {
             Self::MaxHeartPercent => "%",
             Self::AvgPowerFtpPercent => "%",
             Self::WorkPerKg => "KJ/KG",
+            Self::PausedPercent => "%",
+            Self::PowerPerHeart => "W/BPM",
+            Self::KcalPerKg => "KCAL/KG",
+            Self::DistancePerKcal => "M/KCAL",
+            Self::MaxPowerFtpPercent => "%",
+            Self::StressPerKg => "TSS/KG",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -705,11 +751,17 @@ impl Metric {
             | Self::AvgHeartPercent
             | Self::MaxHeartPercent
             | Self::AvgPowerFtpPercent
-            | Self::WorkPerKg => WHITE,
+            | Self::WorkPerKg
+            | Self::PausedPercent
+            | Self::KcalPerKg
+            | Self::DistancePerKcal
+            | Self::MaxPowerFtpPercent
+            | Self::StressPerKg => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
             | Self::Intensity
+            | Self::PowerPerHeart
             | Self::Stress => POWER,
             Self::AvgHeart | Self::Heart => HEART,
             Self::AvgSpeed | Self::Speed | Self::MaxSpeed => SPEED,
@@ -774,6 +826,9 @@ impl Metric {
             Self::KcalPerMin | Self::WorkPerMin => (0, 999),
             Self::AvgHeartPercent | Self::MaxHeartPercent | Self::AvgPowerFtpPercent => (0, 999),
             Self::WorkPerKg => (0, 99_999),
+            Self::PausedPercent => (0, 100),
+            Self::PowerPerHeart | Self::MaxPowerFtpPercent => (0, 999),
+            Self::KcalPerKg | Self::DistancePerKcal | Self::StressPerKg => (0, 99_999),
         }
     }
 
@@ -885,7 +940,7 @@ impl Metric {
                     let _ = out.push_str("--");
                 }
             },
-            Self::Intensity => hundredths(out, unsigned),
+            Self::Intensity | Self::PowerPerHeart => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
             Self::Cadence
             | Self::NormalizedPower
@@ -925,7 +980,12 @@ impl Metric {
             | Self::AvgHeartPercent
             | Self::MaxHeartPercent
             | Self::AvgPowerFtpPercent
-            | Self::WorkPerKg => whole(out),
+            | Self::WorkPerKg
+            | Self::PausedPercent
+            | Self::KcalPerKg
+            | Self::DistancePerKcal
+            | Self::MaxPowerFtpPercent
+            | Self::StressPerKg => whole(out),
         }
     }
 }

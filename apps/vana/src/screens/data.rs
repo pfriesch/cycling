@@ -173,6 +173,27 @@ impl Data for View<'_> {
                 .work_kj()
                 .zip(self.rider.weight_kg())
                 .map(|(kj, kg)| (kj / u32::from(kg)) as i32),
+            Metric::PausedPercent => (self.active_secs != 0)
+                .then(|| (u64::from(self.paused_secs) * 100 / self.active_secs).min(100) as i32),
+            Metric::PowerPerHeart => totals
+                .avg_power()
+                .zip(totals.avg_heart_bpm())
+                .map(|(watts, bpm)| (u32::from(watts) * 100 / u32::from(bpm)) as i32),
+            Metric::KcalPerKg => totals
+                .kcal_for(self.rider)
+                .zip(self.rider.weight_kg())
+                .map(|(kcal, kg)| (kcal / u32::from(kg)) as i32),
+            Metric::DistancePerKcal => totals
+                .kcal_for(self.rider)
+                .filter(|&kcal| kcal != 0)
+                .map(|kcal| (totals.distance_mm() / (u64::from(kcal) * 1000)) as i32),
+            Metric::MaxPowerFtpPercent => totals
+                .max_power()
+                .map(|watts| (u32::from(watts) * 100 / u32::from(self.profile.ftp_watts)) as i32),
+            Metric::StressPerKg => totals
+                .stress_score(self.profile.ftp_watts)
+                .zip(self.rider.weight_kg())
+                .map(|(score, kg)| (score / u32::from(kg)) as i32),
         }
     }
 
