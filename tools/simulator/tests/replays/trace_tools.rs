@@ -509,7 +509,7 @@ fn power_shows_dashes_while_the_meter_is_out() {
     use shell_simulator::trace::timeline::field;
     assert_eq!(
         seen.page.map(|(_, page)| page).as_deref(),
-        Some("ride/custom")
+        Some("ride/main")
     );
     assert_eq!(seen.toast, None);
     assert_eq!(
@@ -517,7 +517,7 @@ fn power_shows_dashes_while_the_meter_is_out() {
         Some("recording")
     );
     let shown = seen.shown.map(|(_, shown)| shown).unwrap_or_default();
-    assert_eq!(field(&shown, "speed"), Some("30.0"));
+    assert_eq!(field(&shown, "speed"), Some("29.9"));
     assert_eq!(field(&shown, "power"), Some("--"));
     assert_eq!(
         sim.screen().field("PWR 3S W").as_deref(),

@@ -556,7 +556,8 @@ pub struct View<'a> {
     pub(super) body: Body,
     /// What the shown ride page prepared besides its body.
     pub(super) extra: Extra<'a>,
-    pub zone_time: ZoneTime,
+    /// Lent: the shown readout keeps it.
+    pub zone_time: Option<&'a ZoneTime>,
     pub profile: TrainingProfile,
     /// Weight, age and sex, for the calories.
     pub rider: Rider,
@@ -630,7 +631,7 @@ impl<'a> View<'a> {
             laids: None,
             body: Body::Blank,
             extra: Extra::None,
-            zone_time: ZoneTime::default(),
+            zone_time: None,
             profile: TrainingProfile::default(),
             rider: Rider::default(),
             marks: Marks::default(),
@@ -1521,10 +1522,12 @@ mod tests {
                     phase: 2,
                 });
                 view.gps = Gps::Searching;
+                let mut zone_time = ZoneTime::new();
                 for _ in 0..600 {
                     view.totals.add(1000, 8333, &sample, None);
-                    view.zone_time.add(1000, &sample, &view.profile);
+                    zone_time.add(1000, &sample, &view.profile);
                 }
+                view.zone_time = Some(std::boxed::Box::leak(std::boxed::Box::new(zone_time)));
                 for (slot, (range_mm, threat)) in [
                     (40_000, radar::Threat::Approach),
                     (41_500, radar::Threat::FastApproach),
@@ -1598,10 +1601,12 @@ mod tests {
             view.gps = Gps::Fixed;
             view.active_secs = 3725;
             view.paused_secs = 42;
+            let mut zone_time = ZoneTime::new();
             for _ in 0..600 {
                 view.totals.add(1000, 8333, &sample, None);
-                view.zone_time.add(1000, &sample, &view.profile);
+                zone_time.add(1000, &sample, &view.profile);
             }
+            view.zone_time = Some(std::boxed::Box::leak(std::boxed::Box::new(zone_time)));
             view
         };
         for auto in [false, true] {

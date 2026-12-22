@@ -190,10 +190,15 @@ fn fit_lap_triggers(bytes: &[u8]) -> Vec<u8> {
         if header & 0x40 != 0 {
             let global = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
             let count = usize::from(bytes[at + 4]);
-            let fields: Vec<(u8, usize)> = (0..count)
+            let mut fields: Vec<(u8, usize)> = (0..count)
                 .map(|i| (bytes[at + 5 + 3 * i], usize::from(bytes[at + 6 + 3 * i])))
                 .collect();
             at += 5 + 3 * count;
+            if header & 0x20 != 0 {
+                let count = usize::from(bytes[at]);
+                fields.extend((0..count).map(|i| (0, usize::from(bytes[at + 2 + 3 * i]))));
+                at += 1 + 3 * count;
+            }
             definitions.insert(local, (global, fields));
             continue;
         }

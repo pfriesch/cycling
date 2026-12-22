@@ -321,7 +321,7 @@ impl Data for View<'_> {
     }
 
     fn zone_time(&self, effort: Effort) -> Option<Shares> {
-        let time = &self.zone_time;
+        let time = self.zone_time?;
         match effort {
             Effort::Power => shares(&time.power_ms),
             Effort::Heart => shares(&time.heart_ms),

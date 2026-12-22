@@ -290,7 +290,7 @@ impl Runtime {
         let readout = self.shown.readout();
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
         view.totals = readout.totals;
-        view.zone_time = readout.zone_time;
+        view.zone_time = Some(&readout.zone_time);
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
         view.light = light;
