@@ -515,16 +515,19 @@ fn number_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
 }
 
 /// The box `look` of `spec` needs: its width and height.
-fn size(spec: &Spec, look: Look, at: &Scaled) -> (usize, usize) {
+fn height(look: Look, at: &Scaled) -> usize {
     let space = &LAYOUT.space;
     let digits = at.face(look.digits);
-    let (left, right) = insets(look, at);
-    let inner = title_width(spec, look, at).max(number_width(spec, look, at));
-    let height = 2 * px(at, space.pad)
+    2 * px(at, space.pad)
         + at.face(LAYOUT.face.tag).fit_height()
         + px(at, space.gap)
-        + digits.fit_height();
-    (left + inner + right, height)
+        + digits.fit_height()
+}
+
+fn size(spec: &Spec, look: Look, at: &Scaled) -> (usize, usize) {
+    let (left, right) = insets(look, at);
+    let inner = title_width(spec, look, at).max(number_width(spec, look, at));
+    (left + inner + right, height(look, at))
 }
 
 impl Tile for FieldTile {
@@ -540,7 +543,7 @@ impl Tile for FieldTile {
         let shown = |shows: bool| u8::from(shows);
         forms(&[Form {
             width: spec.ladder.width(at) as u16,
-            height: size(spec, spec.ladder.asks(), at).1 as u16,
+            height: height(spec.ladder.asks(), at) as u16,
             shapes: shown(!matches!(spec.fill, Fill::None)) + shown(spec.symbol.is_some()),
             runs: 2 + shown(matches!(spec.fill, Fill::Zone(_))) + shown(spec.percent()),
         }])
