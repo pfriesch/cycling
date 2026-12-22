@@ -97,6 +97,47 @@ impl Data for View<'_> {
                         ((u64::from(kcal) * 3_600_000) / moving).min(i32::MAX as u64) as i32
                     })
             }
+            Metric::AvgPace => (totals.distance_mm() != 0).then(|| {
+                ((totals.moving_ms() * 1_000_000) / totals.distance_mm()).min(i32::MAX as u64)
+                    as i32
+            }),
+            Metric::MovingPercent => (self.active_secs != 0)
+                .then(|| ((totals.moving_ms() * 100) / (self.active_secs * 1000)).min(100) as i32),
+            Metric::AscentPerKm => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.ascent_dm()) * 100_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
+            Metric::DescentPerKm => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.descent_dm()) * 100_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
+            Metric::KcalPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.kcal_for(self.rider))
+                .flatten()
+                .map(|kcal| {
+                    ((u64::from(kcal) * 1_000_000) / totals.distance_mm()).min(i32::MAX as u64)
+                        as i32
+                }),
+            Metric::WorkPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.work_kj())
+                    .flatten()
+                    .map(|kj| ((u64::from(kj) * 3_600_000) / moving).min(i32::MAX as u64) as i32)
+            }
+            Metric::NpWkg => totals
+                .normalized_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
+            Metric::StressPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.stress_score(self.profile.ftp_watts))
+                    .flatten()
+                    .map(|score| {
+                        ((u64::from(score) * 3_600_000) / moving).min(i32::MAX as u64) as i32
+                    })
+            }
         }
     }
 

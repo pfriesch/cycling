@@ -252,6 +252,22 @@ pub enum Metric {
     DescentRate,
     /// Kilocalories per moving hour.
     KcalPerHour,
+    /// Average pace in seconds per kilometre.
+    AvgPace,
+    /// Moving time as a percentage of elapsed time.
+    MovingPercent,
+    /// Ascent metres per kilometre.
+    AscentPerKm,
+    /// Descent metres per kilometre.
+    DescentPerKm,
+    /// Kilocalories per kilometre.
+    KcalPerKm,
+    /// Kilojoules of work per moving hour.
+    WorkPerHour,
+    /// Normalized power per kilogram in tenths.
+    NpWkg,
+    /// Training stress per moving hour.
+    StressPerHour,
 }
 
 /// The C706-style data-item categories.
@@ -274,7 +290,7 @@ pub enum Category {
 }
 
 impl Metric {
-    pub const COUNT: usize = 41;
+    pub const COUNT: usize = 49;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -319,6 +335,14 @@ impl Metric {
         Self::MaxWkg,
         Self::DescentRate,
         Self::KcalPerHour,
+        Self::AvgPace,
+        Self::MovingPercent,
+        Self::AscentPerKm,
+        Self::DescentPerKm,
+        Self::KcalPerKm,
+        Self::WorkPerHour,
+        Self::NpWkg,
+        Self::StressPerHour,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -364,6 +388,14 @@ impl Metric {
             38 => Some(Self::MaxWkg),
             39 => Some(Self::DescentRate),
             40 => Some(Self::KcalPerHour),
+            41 => Some(Self::AvgPace),
+            42 => Some(Self::MovingPercent),
+            43 => Some(Self::AscentPerKm),
+            44 => Some(Self::DescentPerKm),
+            45 => Some(Self::KcalPerKm),
+            46 => Some(Self::WorkPerHour),
+            47 => Some(Self::NpWkg),
+            48 => Some(Self::StressPerHour),
             _ => None,
         }
     }
@@ -416,21 +448,32 @@ impl Metric {
             Self::MaxWkg => "MAX W/KG",
             Self::DescentRate => "DESCENT RATE",
             Self::KcalPerHour => "KCAL/H",
+            Self::AvgPace => "AVG PACE",
+            Self::MovingPercent => "MOVING",
+            Self::AscentPerKm => "ASCENT/KM",
+            Self::DescentPerKm => "DESCENT/KM",
+            Self::KcalPerKm => "KCAL/KM",
+            Self::WorkPerHour => "KJ/H",
+            Self::NpWkg => "NP W/KG",
+            Self::StressPerHour => "TSS/H",
         }
     }
 
     /// The C706-style category this metric belongs to.
     pub const fn category(self) -> Category {
         match self {
-            Self::Speed | Self::AvgSpeed | Self::MaxSpeed | Self::Pace => Category::Speed,
+            Self::Speed | Self::AvgSpeed | Self::MaxSpeed | Self::Pace | Self::AvgPace => {
+                Category::Speed
+            }
             Self::Distance => Category::Distance,
-            Self::Elapsed | Self::Moving | Self::Paused => Category::Time,
+            Self::Elapsed | Self::Moving | Self::Paused | Self::MovingPercent => Category::Time,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
             | Self::MaxPower
             | Self::Wkg
-            | Self::MaxWkg => Category::Power,
+            | Self::MaxWkg
+            | Self::NpWkg => Category::Power,
             Self::AvgHeart | Self::Heart | Self::MaxHeart => Category::Heart,
             Self::Cadence | Self::AvgCadence | Self::FrontGear | Self::RearGear => {
                 Category::Cadence
@@ -444,14 +487,18 @@ impl Metric {
             | Self::Descent
             | Self::AvgGrade
             | Self::Vam
-            | Self::DescentRate => Category::Elevation,
+            | Self::DescentRate
+            | Self::AscentPerKm
+            | Self::DescentPerKm => Category::Elevation,
             Self::Temperature => Category::Temperature,
             Self::Grade => Category::Navigation,
             Self::ShiftBattery => Category::Gears,
             Self::Battery => Category::Battery,
             Self::Radar => Category::Radar,
-            Self::Kcal | Self::Work | Self::KcalPerHour => Category::Workout,
-            Self::Intensity | Self::Stress => Category::Training,
+            Self::Kcal | Self::Work | Self::KcalPerHour | Self::KcalPerKm | Self::WorkPerHour => {
+                Category::Workout
+            }
+            Self::Intensity | Self::Stress | Self::StressPerHour => Category::Training,
         }
     }
 
@@ -498,6 +545,13 @@ impl Metric {
             Self::Pace => "/KM",
             Self::DescentRate => "M/H",
             Self::KcalPerHour => "KCAL/H",
+            Self::AvgPace => "/KM",
+            Self::MovingPercent => "%",
+            Self::AscentPerKm | Self::DescentPerKm => "M/KM",
+            Self::KcalPerKm => "KCAL/KM",
+            Self::WorkPerHour => "KJ/H",
+            Self::NpWkg => "W/KG",
+            Self::StressPerHour => "TSS/H",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -574,7 +628,15 @@ impl Metric {
             | Self::MaxWkg
             | Self::Pace
             | Self::DescentRate
-            | Self::KcalPerHour => WHITE,
+            | Self::KcalPerHour
+            | Self::AvgPace
+            | Self::MovingPercent
+            | Self::AscentPerKm
+            | Self::DescentPerKm
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::NpWkg
+            | Self::StressPerHour => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -632,6 +694,13 @@ impl Metric {
             Self::Wkg | Self::MaxWkg => (0, 999),
             Self::Pace => (0, 9999),
             Self::DescentRate | Self::KcalPerHour => (0, 99_999),
+            Self::AvgPace => (0, 9999),
+            Self::MovingPercent => (0, 100),
+            Self::AscentPerKm | Self::DescentPerKm => (0, 9999),
+            Self::KcalPerKm => (0, 99_999),
+            Self::WorkPerHour => (0, 99_999),
+            Self::NpWkg => (0, 999),
+            Self::StressPerHour => (0, 9999),
         }
     }
 
@@ -729,7 +798,7 @@ impl Metric {
                 None => whole(out),
             },
             Self::Grade | Self::AvgGrade => ride::grade(out, value),
-            Self::Wkg | Self::MaxWkg => match value {
+            Self::Wkg | Self::MaxWkg | Self::NpWkg => match value {
                 Some(wkg) => {
                     let _ = write!(out, "{}.{}", wkg / 10, wkg % 10);
                 }
@@ -737,7 +806,7 @@ impl Metric {
                     let _ = out.push_str("--");
                 }
             },
-            Self::Pace => match value {
+            Self::Pace | Self::AvgPace => match value {
                 Some(seconds) => ride::lap_time(out, seconds.max(0) as u64),
                 None => {
                     let _ = out.push_str("--");
@@ -769,7 +838,13 @@ impl Metric {
             | Self::Vam
             | Self::Descent
             | Self::DescentRate
-            | Self::KcalPerHour => whole(out),
+            | Self::KcalPerHour
+            | Self::MovingPercent
+            | Self::AscentPerKm
+            | Self::DescentPerKm
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::StressPerHour => whole(out),
         }
     }
 }
