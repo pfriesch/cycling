@@ -58,6 +58,10 @@ impl Data for View<'_> {
             Metric::MaxHeart => totals.max_heart_bpm().map(i32::from),
             Metric::AvgCadence => totals.avg_cadence_rpm().map(i32::from),
             Metric::Descent => Some(int(u64::from((totals.descent_dm() + 5) / 10))),
+            Metric::AvgGrade => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.ascent_dm()) * 1_000_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
         }
     }
 

@@ -238,6 +238,8 @@ pub enum Metric {
     AvgCadence,
     /// Metres of barometric descent.
     Descent,
+    /// Average grade in tenths of a percent.
+    AvgGrade,
 }
 
 /// The C706-style data-item categories.
@@ -260,7 +262,7 @@ pub enum Category {
 }
 
 impl Metric {
-    pub const COUNT: usize = 34;
+    pub const COUNT: usize = 35;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -298,6 +300,7 @@ impl Metric {
         Self::MaxHeart,
         Self::AvgCadence,
         Self::Descent,
+        Self::AvgGrade,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -336,6 +339,7 @@ impl Metric {
             31 => Some(Self::MaxHeart),
             32 => Some(Self::AvgCadence),
             33 => Some(Self::Descent),
+            34 => Some(Self::AvgGrade),
             _ => None,
         }
     }
@@ -381,6 +385,7 @@ impl Metric {
             Self::MaxHeart => "MAX HEART",
             Self::AvgCadence => "AVG CAD",
             Self::Descent => "DESCENT",
+            Self::AvgGrade => "AVG GRADE",
         }
     }
 
@@ -403,7 +408,8 @@ impl Metric {
             | Self::UpToGo
             | Self::Ascent
             | Self::Altitude
-            | Self::Descent => Category::Elevation,
+            | Self::Descent
+            | Self::AvgGrade => Category::Elevation,
             Self::Temperature => Category::Temperature,
             Self::Grade => Category::Navigation,
             Self::ShiftBattery => Category::Gears,
@@ -454,6 +460,7 @@ impl Metric {
             Self::Descent => "M",
             Self::Elapsed
             | Self::Grade
+            | Self::AvgGrade
             | Self::Moving
             | Self::Intensity
             | Self::Paused
@@ -520,7 +527,8 @@ impl Metric {
             | Self::MaxPower
             | Self::MaxHeart
             | Self::AvgCadence
-            | Self::Descent => WHITE,
+            | Self::Descent
+            | Self::AvgGrade => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -573,6 +581,7 @@ impl Metric {
             Self::Temperature => (-99, 99),
             Self::MaxPower | Self::MaxHeart | Self::AvgCadence => (0, 999),
             Self::Descent => (0, 99_999),
+            Self::AvgGrade => (-999, 999),
         }
     }
 
@@ -669,7 +678,7 @@ impl Metric {
                 Some(seconds) => ride::lap_time(out, u64::from(seconds)),
                 None => whole(out),
             },
-            Self::Grade => ride::grade(out, value),
+            Self::Grade | Self::AvgGrade => ride::grade(out, value),
             Self::Intensity => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
             Self::Cadence
