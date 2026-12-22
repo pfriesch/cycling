@@ -32,9 +32,11 @@ panic = "abort"
 # small. The frame and stack budgets still gate the result.
 [profile.firmware.package.firmware-shell]
 opt-level = 3
+overflow-checks = false
 
 [profile.firmware.package.vana-draw]
 opt-level = 3
+overflow-checks = false
 
 [profile.firmware.package.vana-domain]
 opt-level = 3
