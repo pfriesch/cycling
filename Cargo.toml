@@ -59,6 +59,9 @@ opt-level = 3
 [profile.firmware.package.embassy-net]
 opt-level = 3
 
+[profile.firmware.package.embassy-futures]
+opt-level = 3
+
 [profile.firmware.package.terrain]
 opt-level = 3
 
