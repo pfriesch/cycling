@@ -31,7 +31,7 @@ pub const STILL_REST_MS: u64 = 50;
 /// A dark charging screen has nothing to animate; one pass a second keeps
 /// time and station status current without waking the application core five
 /// times as often. An input edge still ends the rest immediately.
-pub const STANDBY_DARK_PASS_MS: u64 = 1000;
+pub const STANDBY_DARK_PASS_MS: u64 = 2000;
 /// The ANT+ device type whose pages end a rest, so a vehicle closing from
 /// behind sounds and shows at once.
 pub const WAKING_ANT_TYPE: u8 = device_type::RADAR;
