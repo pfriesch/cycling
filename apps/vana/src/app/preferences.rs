@@ -7,6 +7,7 @@ use device_api::power::Power;
 use device_api::storage::OwnedFlash;
 use firmware_shell::preferences::{AppPreferences, Settings, Source};
 use firmware_shell::shell::Shell;
+use terrain::route::{Preferences as Routing, Surface, Traffic};
 use vana_domain::kept::RETRY_MS;
 use vana_domain::ride::laps::AutoLap;
 use vana_domain::ride::rider::{self, Rider};
@@ -356,6 +357,39 @@ impl ModeIcon {
     }
 }
 
+/// The map-water byte: bit 0 is the water, bits 1 to 4 the routing. The
+/// record of a full sensor list fills the store, so the routing has no bytes
+/// of its own; its defaults are all zero, as every record before it reads.
+const fn map_byte(water: bool, routing: Routing) -> u8 {
+    let surface = match routing.surface {
+        Surface::Paved => 0,
+        Surface::Gravel => 1,
+        Surface::Any => 2,
+    };
+    let any_traffic = matches!(routing.traffic, Traffic::Any);
+    water as u8 | surface << 1 | (any_traffic as u8) << 3 | (routing.cycleways as u8) << 4
+}
+
+const fn map_from_byte(byte: u8) -> Option<(bool, Routing)> {
+    if byte >> 5 != 0 {
+        return None;
+    }
+    let routing = Routing {
+        surface: match byte >> 1 & 0b11 {
+            0 => Surface::Paved,
+            1 => Surface::Gravel,
+            2 => Surface::Any,
+            _ => return None,
+        },
+        traffic: match byte & 1 << 3 {
+            0 => Traffic::Quiet,
+            _ => Traffic::Any,
+        },
+        cycleways: byte & 1 << 4 != 0,
+    };
+    Some((byte & 1 != 0, routing))
+}
+
 /// The companion app's settings: what the rider picks on the phone and the
 /// bike stores and reports. The existing ride options (theme, display mode,
 /// wheel, rider and alerts) stay in `Options`, where their editors are.
@@ -377,6 +411,8 @@ pub struct AppSettings {
     pub mode_name: [u8; 8],
     pub mode_color: ModeColor,
     pub mode_icon: ModeIcon,
+    /// Which roads a planned route prefers.
+    pub routing: Routing,
 }
 
 impl Default for AppSettings {
@@ -400,6 +436,11 @@ impl AppSettings {
             mode_name: [0; 8],
             mode_color: ModeColor::Blue,
             mode_icon: ModeIcon::Road,
+            routing: Routing {
+                surface: Surface::Paved,
+                traffic: Traffic::Quiet,
+                cycleways: false,
+            },
         }
     }
 
@@ -431,7 +472,7 @@ impl AppSettings {
             self.temperature.byte(),
             self.orientation.byte(),
             self.cues.byte(),
-            u8::from(self.water),
+            map_byte(self.water, self.routing),
             self.chainrings,
             self.sprockets,
         ]);
@@ -449,7 +490,7 @@ impl AppSettings {
             temperature,
             orientation,
             cues,
-            water,
+            map,
             chainrings,
             sprockets,
         ] = bytes[..9].try_into().ok()?;
@@ -464,6 +505,7 @@ impl AppSettings {
         {
             return None;
         }
+        let (water, routing) = map_from_byte(map)?;
         Some(Self {
             language: Language::from_byte(language)?,
             units: Units::from_byte(units)?,
@@ -471,16 +513,13 @@ impl AppSettings {
             temperature: Temperature::from_byte(temperature)?,
             orientation: Orientation::from_byte(orientation)?,
             cues: CueStyle::from_byte(cues)?,
-            water: match water {
-                0 => false,
-                1 => true,
-                _ => return None,
-            },
+            water,
             chainrings,
             sprockets,
             mode_name,
             mode_color: ModeColor::from_byte(bytes[17])?,
             mode_icon: ModeIcon::from_byte(bytes[18])?,
+            routing,
         })
     }
 }
@@ -1137,6 +1176,11 @@ mod tests {
                 mode_name: [0; 8],
                 mode_color: ModeColor::Orange,
                 mode_icon: ModeIcon::Trail,
+                routing: Routing {
+                    surface: Surface::Gravel,
+                    traffic: Traffic::Any,
+                    cycleways: true,
+                },
             },
             ..Default::default()
         };
@@ -1151,7 +1195,8 @@ mod tests {
             (3, 2),
             (4, 2),
             (5, 2),
-            (6, 2),
+            (6, 0b110),
+            (6, 1 << 5),
             (7, 0),
             (7, 4),
             (8, 0),

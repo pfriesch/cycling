@@ -859,7 +859,7 @@ fn climb_on_the_map(runtime: &mut Runtime, foot: f64) {
     let arena = std::vec![0u8; crate::app::TERRAIN_ARENA_BYTES].leak();
     let map_arena = std::vec![0u8; crate::app::MAP_ARENA_BYTES].leak();
     let map = std::boxed::Box::leak(std::boxed::Box::new(crate::app::MapCache::new(map_arena)));
-    let terrain = std::boxed::Box::new(crate::app::Terrain::new(arena, Some(map)));
+    let terrain = std::boxed::Box::new(crate::app::Terrain::new(arena, Some(map), None));
     runtime.attach_terrain(std::boxed::Box::leak(terrain));
     let road = move |m: f64| (m - foot).clamp(0.0, 1000.0) * 0.05;
     map_says(runtime, 1, road);

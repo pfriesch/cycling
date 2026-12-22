@@ -1602,6 +1602,7 @@ fn the_phone_reads_and_changes_the_settings() {
         "language=en&theme=day&display=saver&wheel_mm=2105&wheel_mode=manual",
         "chainrings=3&sprockets=11",
         "mode_name=Gravel%20X&mode_color=orange&mode_icon=trail",
+        "route_surface=gravel&route_traffic=any&route_cycleways=prefer",
     ] {
         let (head, _) = phone.get(Method::Put, "/api/settings", query, &token);
         assert!(head.starts_with("HTTP/1.1 200"), "{query}: {head}");
@@ -1626,6 +1627,9 @@ fn the_phone_reads_and_changes_the_settings() {
         r#""mode_name":"Gravel X""#,
         r#""mode_color":"orange""#,
         r#""mode_icon":"trail""#,
+        r#""route_surface":"gravel""#,
+        r#""route_traffic":"any""#,
+        r#""route_cycleways":"prefer""#,
     ] {
         assert!(body.contains(expected), "{expected} in {body}");
     }

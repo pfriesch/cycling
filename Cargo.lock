@@ -3599,7 +3599,6 @@ dependencies = [
 name = "terrain"
 version = "0.1.0"
 dependencies = [
- "heapless 0.9.3",
  "libm",
 ]
 

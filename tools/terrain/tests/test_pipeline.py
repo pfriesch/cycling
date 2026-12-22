@@ -35,6 +35,22 @@ def test_classify_keeps_rideable_roads_with_their_flags():
     assert flags & osm.LINK and flags & osm.BRIDGE and not flags & osm.TUNNEL
 
 
+def test_a_way_signed_for_bicycles_is_a_cycleway():
+    cycleway = osm.CLASSES['cycleway']
+    assert osm.classify({'highway': 'path', 'bicycle': 'designated'})[0] == cycleway
+    assert osm.classify({'highway': 'footway', 'bicycle': 'designated'})[0] == cycleway
+    assert osm.classify({'highway': 'path', 'bicycle': 'yes'})[0] == osm.CLASSES['path']
+
+
+def test_a_surface_comes_from_its_tag_then_the_track_grade():
+    assert osm.surface_of({'surface': 'asphalt'}) == osm.SMOOTH
+    assert osm.surface_of({'surface': 'cobblestone'}) == osm.ROUGH
+    assert osm.surface_of({'surface': 'fine_gravel', 'tracktype': 'grade5'}) == osm.GRAVEL
+    assert osm.surface_of({'surface': 'sand'}) == osm.LOOSE
+    assert osm.surface_of({'highway': 'track', 'tracktype': 'grade1'}) == osm.SMOOTH
+    assert osm.surface_of({'highway': 'residential'}) == osm.SURFACE_UNKNOWN
+
+
 def test_a_road_keeps_one_group_by_ref_then_name():
     assert osm.road_group({'ref': 'G-21', 'name': 'Camino a Farellones'}) == osm.road_group({'ref': ' g-21 '})
     assert osm.road_group({'ref': 'G-21'}) == trace.group_of('G-21')
@@ -77,6 +93,16 @@ def test_roads_across_tiles_meet_at_matching_portals():
     assert stats['unmatched_portals'] == 0
     header = pack.read_header(blob)
     assert header.attribution.startswith('test attribution')
+
+
+def test_a_roads_surface_reaches_every_tile_it_crosses():
+    grid = Grid.around(-33.4, -70.5, -33.35, -70.44, TILE)
+    road = edge([(grid.south + 7_000, grid.west + 3_000, 900.0), (grid.south + 7_100, grid.west + 40_000, 950.0)])
+    road.surface = osm.GRAVEL
+    blob = pack.encode_pack(cut_into_tiles([road], grid), 'a', 'b', 0)
+    surfaces = [cut[7] for _, _, tile in pack.tiles(blob) if tile for cut in tile.edges]
+    assert len(surfaces) >= 2
+    assert set(surfaces) == {osm.GRAVEL}
 
 
 def test_a_corrupt_tile_is_rejected():

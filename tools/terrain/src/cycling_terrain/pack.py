@@ -90,7 +90,16 @@ def encode_tile(grid: Grid, row: int, col: int, edges) -> bytes:
         incident[end].append(number << 1 | 1)
         interior = edge.points[1:-1]
         edge_bytes += struct.pack(
-            '<HHIHBBHH', start, end, vertex_count, len(interior), edge.road_class, edge.flags, edge.group, 0
+            '<HHIHBBHBB',
+            start,
+            end,
+            vertex_count,
+            len(interior),
+            edge.road_class,
+            edge.flags,
+            edge.group,
+            edge.surface,
+            0,
         )
         for point in interior:
             x, y = local(point)
@@ -341,7 +350,7 @@ def read_tile(blob: bytes, offset: int, length: int) -> Tile:
     at += node_count * NODE
     adjacency = [struct.unpack_from('<H', data, at + i * ADJ)[0] for i in range(2 * edge_count)]
     at += 2 * edge_count * ADJ
-    edges = [struct.unpack_from('<HHIHBBHH', data, at + i * EDGE)[:7] for i in range(edge_count)]
+    edges = [struct.unpack_from('<HHIHBBHBx', data, at + i * EDGE) for i in range(edge_count)]
     at += edge_count * EDGE
     vertices = [struct.unpack_from('<HHH', data, at + i * VERTEX) for i in range(vertex_count)]
     at += vertex_count * VERTEX

@@ -38,6 +38,7 @@ mod replay;
 mod replay_inputs;
 mod ride_lifecycle;
 mod riding;
+mod route_planning;
 mod saver_mode;
 mod screens;
 mod sensor_batteries;

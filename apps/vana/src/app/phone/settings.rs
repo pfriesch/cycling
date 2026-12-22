@@ -13,6 +13,7 @@ use crate::app::preferences::{
 use core::fmt::Write;
 use device_api::server::{Method, Request};
 use firmware_services::http::query_value;
+use terrain::route::{Surface, Traffic};
 use vana_domain::ride::wheel_size::PLAUSIBLE_MM;
 
 impl Runtime {
@@ -83,9 +84,23 @@ impl Runtime {
         write_json_string(&mut json, app.mode_name());
         let _ = write!(
             json,
-            r#"","mode_color":"{}","mode_icon":"{}"}}}}"#,
+            r#"","mode_color":"{}","mode_icon":"{}","route_surface":"{}","route_traffic":"{}","route_cycleways":"{}"}}}}"#,
             app.mode_color.name(),
             app.mode_icon.name(),
+            match app.routing.surface {
+                Surface::Paved => "paved",
+                Surface::Gravel => "gravel",
+                Surface::Any => "any",
+            },
+            match app.routing.traffic {
+                Traffic::Quiet => "quiet",
+                Traffic::Any => "any",
+            },
+            if app.routing.cycleways {
+                "prefer"
+            } else {
+                "any"
+            },
         );
         self.reply(id, 200, Some(json.as_str()));
     }
@@ -137,6 +152,25 @@ impl Runtime {
             "plain" | "off" => false,
             _ => return Err("water"),
         });
+        setting!("route_surface", |value| app.routing.surface = match value {
+            "paved" => Surface::Paved,
+            "gravel" => Surface::Gravel,
+            "any" => Surface::Any,
+            _ => return Err("route_surface"),
+        });
+        setting!("route_traffic", |value| app.routing.traffic = match value {
+            "quiet" => Traffic::Quiet,
+            "any" => Traffic::Any,
+            _ => return Err("route_traffic"),
+        });
+        setting!(
+            "route_cycleways",
+            |value| app.routing.cycleways = match value {
+                "prefer" => true,
+                "any" => false,
+                _ => return Err("route_cycleways"),
+            }
+        );
         setting!("theme", |value| options.theme = match value {
             "day" => Theme::Day,
             "night" => Theme::Night,

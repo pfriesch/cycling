@@ -259,6 +259,20 @@ fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
     })
 }
 
+/// The route planner's memory (112 KiB), in PSRAM. Without it no route is
+/// planned.
+fn plan_work() -> Option<&'static mut vana::app::PlanWork> {
+    let work = zeroed_external(core::alloc::Layout::new::<vana::app::PlanWork>());
+    if work.is_null() {
+        log::warn!("terrain: no PSRAM for the route planner");
+        return None;
+    }
+    // SAFETY: the block holds a `PlanWork` at its alignment, all zero bytes,
+    // which is a valid `PlanWork`. It is never deallocated and this is its
+    // only reference.
+    Some(unsafe { &mut *work.cast::<vana::app::PlanWork>() })
+}
+
 /// The terrain look-ahead and its tile cache. Without them the climb page
 /// says "NO MAP" and keeps to the barometer.
 fn terrain() -> Option<&'static mut vana::app::Terrain> {
@@ -272,6 +286,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // The block is never deallocated and this is its only reference.
     let arena = unsafe { core::slice::from_raw_parts_mut(pointer, layout.size()) };
     let map = map_cache();
+    let plans = plan_work();
     // Allocate the roughly 7 KB look-ahead state in PSRAM to conserve internal RAM. Allocation
     // failure disables terrain instead of aborting boot.
     let state = core::alloc::Layout::new::<vana::app::Terrain>();
@@ -286,7 +301,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // alignment. It is initialized by this write, never deallocated, and
     // this is its only reference.
     Some(unsafe {
-        terrain.write(vana::app::Terrain::new(arena, map));
+        terrain.write(vana::app::Terrain::new(arena, map, plans));
         &mut *terrain
     })
 }

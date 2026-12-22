@@ -205,8 +205,15 @@ a u16 of 0.2 m steps from −500 m (up to 12,607 m; the builder refuses anything
 | --- | --- | --- |
 | Node | 8 | x, y, z, first adjacency index; sorted by (y, x) for binary search |
 | Adjacency | 2 | edge << 1 \| (1 if the edge ends here) |
-| Edge | 16 | from, to, first vertex u32, vertex count u16, class, flags, group u16, reserved |
+| Edge | 16 | from, to, first vertex u32, vertex count u16, class, flags, group u16, surface, reserved |
 | Vertex | 6 | x, y, z of interior shape points |
+
+The surface byte is 0 unknown, 1 smooth (asphalt, concrete, paving), 2 rough
+(setts, cobbles, wood, metal), 3 gravel or 4 loose (dirt, sand, grass), from the way's
+`surface`, else its `tracktype`. The byte was reserved and zero before, so an
+older pack still reads: its roads are all of unknown surface, and the route
+planner goes by the UNPAVED flag and the class. Rebuild a map to give it
+surfaces.
 
 Version rules:
 
@@ -422,6 +429,30 @@ The device finds the ready pack in the `TERRAIN` volume, through
 new, rewritten or removed pack resets the engine, as does a pack the engine
 gave up on after read errors.
 
+### Planning a route
+
+`terrain::route` plans a route over the same tiles: back to the start, to a
+saved place or a planned climb, or back onto a course the rider left. It is an
+A* search in which a metre of road costs more the less the rider wants to ride
+it. The rider chooses in the iPhone app's settings (`/api/settings`), and the
+choices are kept with the device's other settings:
+
+| Setting | Values | Effect |
+| --- | --- | --- |
+| `route_surface` | `paved` (default), `gravel`, `any` | `paved` makes cobbles, gravel and dirt cost more; `gravel` seeks gravel and makes asphalt and dirt cost a little more |
+| `route_traffic` | `quiet` (default), `any` | `quiet` makes a road cost more the more major it is, from tertiary up to trunk |
+| `route_cycleways` | `any` (default), `prefer` | `prefer` makes every road that is not a cycleway cost more |
+
+`Preferences::factor` holds the prices. They are prices, not bans: a disliked
+road is still taken where the way round it costs more. Oneways are obeyed.
+
+The search holds 4,096 junctions in 112 KiB of PSRAM. A route that needs more
+starts over leaning harder on the straight line to the goal, up to three times
+over, then reports NO ROUTE FOUND. The planner shares the tile cache, so
+the climb forecast waits while it works. Each main-loop pass takes up to four
+steps, each a tile chunk or 32 junctions. A route to a course puts the way
+back before the rest of the course.
+
 ### Roads for the map
 
 The map page draws the cached tiles' roads. `packages/terrain/src/roads.rs`
@@ -541,7 +572,7 @@ climb page (ux-flows, Climb).
 
 | | |
 | --- | --- |
-| PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) |
+| PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) + 112 KiB route planner |
 | Internal RAM | engine state about 3 KB (match, fix history, 501-sample profile); VANA forecast about 1.1 KB, copied into the view |
 | MMC reads | at most one 2 KiB read per step; a ride across new country loads a tile every minute or two |
 | CPU | one step per main-loop pass: a match is tens of edges, a prediction at most 2,000 edges and 501 samples |

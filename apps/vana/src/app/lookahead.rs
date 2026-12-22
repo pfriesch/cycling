@@ -12,6 +12,7 @@ use super::Runtime;
 use device_api::bulk::ReadWrite;
 use firmware_services::pack::{self, Pack};
 use firmware_services::volume::{self, Extent, Sector, TERRAIN, Volume};
+use terrain::route::{Planner, Preferences, Progress, Summary, Work};
 use vana_domain::ride::climb_ahead::{self, Forecast, Pinned};
 
 /// A fix older than this stops the look-ahead (the rider is in a tunnel or
@@ -26,6 +27,9 @@ pub const MAP_ARENA_BYTES: usize = 24 * terrain::PAGE_BYTES;
 /// How often the volume is looked at again for a new or rewritten pack
 /// (four sector reads).
 const RECHECK_MS: u64 = 10_000;
+/// Steps of a route plan a pass takes: up to four tile chunks or 128
+/// junctions.
+const PLAN_STEPS: usize = 4;
 /// How far ahead the road is predicted, metres.
 const HORIZON_M: f32 = 10_000.0;
 /// The forecast without a map.
@@ -55,6 +59,7 @@ struct Upload {
 pub struct Terrain {
     engine: terrain::Lookahead<'static>,
     map: Option<&'static mut terrain::MapCache<'static>>,
+    planner: Option<Planner<'static>>,
     mounted: Option<Mounted>,
     checked_ms: Option<u64>,
     sector: Sector,
@@ -84,15 +89,18 @@ state!(Terrain {
 });
 
 impl Terrain {
-    /// The look-ahead around a tile cache (`TERRAIN_ARENA_BYTES`) and the
-    /// base-map tile cache (`MAP_ARENA_BYTES`).
+    /// The look-ahead around a tile cache (`TERRAIN_ARENA_BYTES`), the
+    /// base-map tile cache (`MAP_ARENA_BYTES`) and the route planner's
+    /// memory. Without the last no route is planned.
     pub fn new(
         arena: &'static mut [u8],
         map: Option<&'static mut terrain::MapCache<'static>>,
+        plans: Option<&'static mut Work>,
     ) -> Self {
         Self {
             engine: terrain::Lookahead::new(arena, HORIZON_M),
             map,
+            planner: plans.map(Planner::new),
             mounted: None,
             checked_ms: None,
             sector: [0; 512],
@@ -113,6 +121,7 @@ impl Terrain {
         if let Some(map) = self.map.as_deref_mut() {
             map.clear();
         }
+        self.drop_plan();
         self.mounted = None;
         self.checked_ms = None;
         self.forecast.forget();
@@ -126,27 +135,37 @@ impl Terrain {
 }
 
 impl Terrain {
-    /// Plan a reroute between two micro-degree points through the loaded
-    /// terrain pack. Uses the same bounded cache as the look-ahead; the next
-    /// look-ahead pass rebuilds its match if the route search evicted tiles.
-    pub fn route(
+    /// Plan a route between two micro-degree points over the terrain pack,
+    /// dropping any plan under way. `look_ahead` works on it from its next
+    /// pass. False without a pack or the planner's memory.
+    pub(super) fn plan(
         &mut self,
-        media: &mut impl ReadWrite,
         from: terrain::Point,
         to: terrain::Point,
-    ) -> Option<terrain::route::Route> {
-        if self.upload.is_some() {
-            return None;
-        }
-        let mounted = self.mounted.as_ref()?;
-        let mut source = PackSource {
-            volume: Volume::new(media, mounted.extent),
-            pack: &mounted.pack,
-            sector: &mut self.sector,
-            base: mounted.base,
-            length: mounted.length,
+        wants: Preferences,
+    ) -> bool {
+        let ready = self.upload.is_none() && self.mounted.is_some();
+        let Some(planner) = self.planner.as_mut().filter(|_| ready) else {
+            return false;
         };
-        self.engine.route(&mut source, from, to)
+        planner.start(from, to, wants);
+        true
+    }
+
+    /// The route asked for, or `Progress::Idle` once it is dropped, as when
+    /// the pack changes under it.
+    pub(super) fn planned(&self) -> (Progress, &[terrain::Point], Summary) {
+        self.planner
+            .as_ref()
+            .map_or((Progress::Idle, &[], Summary::default()), |planner| {
+                (planner.progress(), planner.points(), planner.summary())
+            })
+    }
+
+    pub(super) fn drop_plan(&mut self) {
+        if let Some(planner) = &mut self.planner {
+            planner.cancel();
+        }
     }
 
     fn begin_upload(
@@ -421,17 +440,37 @@ impl Runtime {
             // does a pack the engine gave up on after repeated read errors.
             if !same || (found.is_some() && state.status == Some(terrain::Status::NoPack)) {
                 engine.reset();
+                if let Some(planner) = &mut state.planner {
+                    planner.cancel();
+                }
             }
             state.mounted = found;
         }
         let status = match &state.mounted {
-            Some(mounted) => engine.step(&mut PackSource {
-                volume: Volume::new(media, mounted.extent),
-                pack: &mounted.pack,
-                sector: &mut state.sector,
-                base: mounted.base,
-                length: mounted.length,
-            }),
+            Some(mounted) => {
+                let mut source = PackSource {
+                    volume: Volume::new(media, mounted.extent),
+                    pack: &mounted.pack,
+                    sector: &mut state.sector,
+                    base: mounted.base,
+                    length: mounted.length,
+                };
+                match state.planner.as_mut() {
+                    // The forecast waits while a route is planned: they share
+                    // the tile being read.
+                    Some(planner)
+                        if planner.progress() == Progress::Working && engine.pack().is_some() =>
+                    {
+                        for _ in 0..PLAN_STEPS {
+                            if engine.plan(planner, &mut source) != Progress::Working {
+                                break;
+                            }
+                        }
+                        terrain::Status::Working
+                    }
+                    _ => engine.step(&mut source),
+                }
+            }
             None => terrain::Status::NoPack,
         };
         let pack = engine.pack().map(|(id, header)| (id, *header));

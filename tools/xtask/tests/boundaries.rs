@@ -160,7 +160,7 @@ const PIXEL_RULE: &str = "a numeric `Rect { … }` edge outside `apps/vana/src/c
 const LINE_LIMIT: usize = 2000;
 const GENERATED: &str = "Do not edit by hand.";
 const LINE_CEILINGS: &[(&str, usize)] = &[
-    ("tools/simulator/src/session.rs", 2776),
+    ("tools/simulator/src/session.rs", 2746),
     ("apps/vana/src/screens/ride/map/tests.rs", 2242),
     ("apps/vana/src/app/tests/recording.rs", 2111),
 ];

@@ -31,6 +31,13 @@ struct Inner {
     mode_color: String,
     #[serde(default)]
     mode_icon: String,
+    // Empty from firmware without routing choices, which hides them.
+    #[serde(default)]
+    route_surface: String,
+    #[serde(default)]
+    route_traffic: String,
+    #[serde(default)]
+    route_cycleways: String,
 }
 
 pub fn parse(raw: &str) -> Result<Settings, String> {
@@ -52,6 +59,9 @@ pub fn parse(raw: &str) -> Result<Settings, String> {
         mode_name: doc.settings.mode_name,
         mode_color: doc.settings.mode_color,
         mode_icon: doc.settings.mode_icon,
+        route_surface: doc.settings.route_surface,
+        route_traffic: doc.settings.route_traffic,
+        route_cycleways: doc.settings.route_cycleways,
     })
 }
 
@@ -80,6 +90,9 @@ impl Vana {
                 | "wheel_mode"
                 | "chainrings"
                 | "sprockets"
+                | "route_surface"
+                | "route_traffic"
+                | "route_cycleways"
         );
         if !known {
             return Err(DataError::Unavailable("Unknown setting".into()));

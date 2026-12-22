@@ -321,6 +321,9 @@ shape Settings
   modeName: string
   modeColor: string
   modeIcon: string
+  routeSurface: string
+  routeTraffic: string
+  routeCycleways: string
 
 shape PlannedClimb
   index: number
@@ -1358,6 +1361,33 @@ component Companion
                                 text (appSettings.water == "colored" ? "✓ Colored" : "Colored")
                               button press=setSetting("water", "plain") testId="water-plain"
                                 text (appSettings.water == "plain" ? "✓ Plain" : "Plain")
+                        if appSettings.routeSurface != ""
+                          section
+                            header
+                              text "Routes"
+                            row
+                              text "Surface" flex=1
+                              row gap=6
+                                button press=setSetting("route_surface", "paved") testId="route-surface-paved"
+                                  text (appSettings.routeSurface == "paved" ? "✓ Paved" : "Paved")
+                                button press=setSetting("route_surface", "gravel") testId="route-surface-gravel"
+                                  text (appSettings.routeSurface == "gravel" ? "✓ Gravel" : "Gravel")
+                                button press=setSetting("route_surface", "any") testId="route-surface-any"
+                                  text (appSettings.routeSurface == "any" ? "✓ Any" : "Any")
+                            row
+                              text "Main roads" flex=1
+                              row gap=6
+                                button press=setSetting("route_traffic", "quiet") testId="route-traffic-quiet"
+                                  text (appSettings.routeTraffic == "quiet" ? "✓ Avoid" : "Avoid")
+                                button press=setSetting("route_traffic", "any") testId="route-traffic-any"
+                                  text (appSettings.routeTraffic == "any" ? "✓ Allow" : "Allow")
+                            row
+                              text "Cycle paths" flex=1
+                              row gap=6
+                                button press=setSetting("route_cycleways", "prefer") testId="route-cycleways-prefer"
+                                  text (appSettings.routeCycleways == "prefer" ? "✓ Prefer" : "Prefer")
+                                button press=setSetting("route_cycleways", "any") testId="route-cycleways-any"
+                                  text (appSettings.routeCycleways == "any" ? "✓ No preference" : "No preference")
                         section
                           header
                             text "Wheel"

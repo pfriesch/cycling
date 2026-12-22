@@ -929,7 +929,7 @@ fn a_downloaded_map_pack_is_then_read_and_streamed() {
 
 #[test]
 fn settings_read_and_a_setting_is_saved_as_a_query() {
-    let raw = ok(r#"{"settings":{"language":"en","units":"metric","clock":"12","temperature":"c","navigation":"heading","cue_style":"full","water":"colored","theme":"night","display":"normal","wheel_mm":2155,"wheel_mode":"auto","chainrings":2,"sprockets":12}}"#);
+    let raw = ok(r#"{"settings":{"language":"en","units":"metric","clock":"12","temperature":"c","navigation":"heading","cue_style":"full","water":"colored","theme":"night","display":"normal","wheel_mm":2155,"wheel_mode":"auto","chainrings":2,"sprockets":12,"route_surface":"gravel","route_traffic":"quiet"}}"#);
     let Ok(Answer::Now(v)) = ask("appSettings", &[], &raw) else { panic!() };
     let want = crate::shapes::Settings {
         language: "en".into(),
@@ -948,6 +948,9 @@ fn settings_read_and_a_setting_is_saved_as_a_query() {
         mode_name: String::new(),
         mode_color: String::new(),
         mode_icon: String::new(),
+        route_surface: "gravel".into(),
+        route_traffic: "quiet".into(),
+        route_cycleways: String::new(),
     };
     assert_eq!(v, want.to_value());
     let mut bench = Bench::connected();
@@ -957,6 +960,10 @@ fn settings_read_and_a_setting_is_saved_as_a_query() {
     assert_eq!(answer, Ok(Answer::Now(crate::shapes::Outcome { ok: true, text: "Setting saved".into() }.to_value())));
     assert_eq!(bench.heard[0]["method"], "PUT");
     assert_eq!(bench.heard[0]["path"], "/api/settings?units=imperial");
+    let mut bench = Bench::connected();
+    let args = [Value::str("route_surface"), Value::str("gravel")];
+    assert!(bench.run("saveSetting", &args, &[&reply]).is_ok());
+    assert_eq!(bench.heard[0]["path"], "/api/settings?route_surface=gravel");
 }
 
 #[test]
