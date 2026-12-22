@@ -39,7 +39,7 @@ impl Named {
     }
 }
 
-pub const NAMED: [Named; 5] = [
+pub const NAMED: [Named; 10] = [
     Named {
         name: "ride/main",
         id: ScreenId::RideMain,
@@ -59,6 +59,26 @@ pub const NAMED: [Named; 5] = [
     Named {
         name: "ride/custom",
         id: ScreenId::RideCustom,
+    },
+    Named {
+        name: "ride/custom2",
+        id: ScreenId::RideCustom2,
+    },
+    Named {
+        name: "ride/custom3",
+        id: ScreenId::RideCustom3,
+    },
+    Named {
+        name: "ride/custom4",
+        id: ScreenId::RideCustom4,
+    },
+    Named {
+        name: "ride/custom5",
+        id: ScreenId::RideCustom5,
+    },
+    Named {
+        name: "ride/custom6",
+        id: ScreenId::RideCustom6,
     },
 ];
 

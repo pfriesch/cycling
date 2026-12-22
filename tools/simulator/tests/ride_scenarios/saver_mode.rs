@@ -118,7 +118,7 @@ fn measure(sim: &mut Sim) -> Rides {
         .collect();
     let phase = tick_phase(&noisy);
     let mut off_tick = off_tick_in(&noisy, phase);
-    for _ in 0..8 {
+    for _ in 0..12 {
         sim.press(Role::Move);
         sim.advance(seconds(1));
         if sim.seen().page.is_some_and(|(_, page)| page == "ride/main") {

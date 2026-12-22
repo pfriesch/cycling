@@ -357,7 +357,7 @@ impl Sim {
     /// swipe moves on from there.
     #[track_caller]
     pub fn ride_page(&mut self, name: &str) {
-        for _ in 0..8 {
+        for _ in 0..12 {
             match self.ride_page_name() {
                 Some(page) if page == name => return,
                 Some(page) if page == "ride/paused" => self.swipe_next(),

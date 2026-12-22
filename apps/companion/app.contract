@@ -1560,6 +1560,16 @@ component Companion
                             text (pageName == "ride/map" ? "✓ Map" : "Map")
                           button press=pickPage("ride/custom") testId="pick-ride-custom"
                             text (pageName == "ride/custom" ? "✓ Custom" : "Custom")
+                          button press=pickPage("ride/custom2") testId="pick-ride-custom2"
+                            text (pageName == "ride/custom2" ? "✓ Custom 2" : "Custom 2")
+                          button press=pickPage("ride/custom3") testId="pick-ride-custom3"
+                            text (pageName == "ride/custom3" ? "✓ Custom 3" : "Custom 3")
+                          button press=pickPage("ride/custom4") testId="pick-ride-custom4"
+                            text (pageName == "ride/custom4" ? "✓ Custom 4" : "Custom 4")
+                          button press=pickPage("ride/custom5") testId="pick-ride-custom5"
+                            text (pageName == "ride/custom5" ? "✓ Custom 5" : "Custom 5")
+                          button press=pickPage("ride/custom6") testId="pick-ride-custom6"
+                            text (pageName == "ride/custom6" ? "✓ Custom 6" : "Custom 6")
                       if pending(screen)
                         section
                           row

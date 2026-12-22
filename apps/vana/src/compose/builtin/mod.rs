@@ -68,6 +68,11 @@ pub enum ScreenId {
     PhoneDone,
     PhonePaired,
     ForgetPhone,
+    RideCustom2,
+    RideCustom3,
+    RideCustom4,
+    RideCustom5,
+    RideCustom6,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -118,6 +123,11 @@ impl ScreenId {
         Self::PhoneDone,
         Self::PhonePaired,
         Self::ForgetPhone,
+        Self::RideCustom2,
+        Self::RideCustom3,
+        Self::RideCustom4,
+        Self::RideCustom5,
+        Self::RideCustom6,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -135,6 +145,11 @@ impl ScreenId {
                 RidePage::Workout => Self::RideWorkout,
                 RidePage::Map => Self::RideMap,
                 RidePage::Custom => Self::RideCustom,
+                RidePage::Custom2 => Self::RideCustom2,
+                RidePage::Custom3 => Self::RideCustom3,
+                RidePage::Custom4 => Self::RideCustom4,
+                RidePage::Custom5 => Self::RideCustom5,
+                RidePage::Custom6 => Self::RideCustom6,
             },
             Page::EndRide => Self::RideEnd,
             Page::Done => Self::RideDone,
@@ -171,6 +186,11 @@ impl ScreenId {
                 | Self::RideClimb
                 | Self::RideWorkout
                 | Self::RideCustom
+                | Self::RideCustom2
+                | Self::RideCustom3
+                | Self::RideCustom4
+                | Self::RideCustom5
+                | Self::RideCustom6
                 | Self::Sensors
                 | Self::SensorsNearby
                 | Self::SensorDetail
@@ -193,7 +213,16 @@ impl ScreenId {
     pub const fn deck(self) -> bool {
         matches!(
             self,
-            Self::RideMain | Self::RideClimb | Self::RideWorkout | Self::RideMap | Self::RideCustom
+            Self::RideMain
+                | Self::RideClimb
+                | Self::RideWorkout
+                | Self::RideMap
+                | Self::RideCustom
+                | Self::RideCustom2
+                | Self::RideCustom3
+                | Self::RideCustom4
+                | Self::RideCustom5
+                | Self::RideCustom6
         )
     }
 
@@ -207,7 +236,12 @@ impl ScreenId {
 
             Self::RideMap => ride_map::BUILTIN,
 
-            Self::RideCustom => ride_main::BUILTIN,
+            Self::RideCustom
+            | Self::RideCustom2
+            | Self::RideCustom3
+            | Self::RideCustom4
+            | Self::RideCustom5
+            | Self::RideCustom6 => ride_main::BUILTIN,
 
             Self::RidePaused => ride_paused::BUILTIN,
 

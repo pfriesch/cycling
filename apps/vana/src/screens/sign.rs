@@ -206,9 +206,28 @@ pub fn form(page: RidePage, sign: Sign) -> Option<SignForm> {
     match (page, sign) {
         (_, Sign::None) => None,
         (RidePage::Map, _) => Some(SignForm::Badge),
-        (RidePage::Main | RidePage::Custom, Sign::Chip { .. }) => Some(SignForm::Chip),
+        (
+            RidePage::Main
+            | RidePage::Custom
+            | RidePage::Custom2
+            | RidePage::Custom3
+            | RidePage::Custom4
+            | RidePage::Custom5
+            | RidePage::Custom6,
+            Sign::Chip { .. },
+        ) => Some(SignForm::Chip),
         (RidePage::Climb, Sign::Chip { .. }) => None,
-        (RidePage::Main | RidePage::Climb | RidePage::Custom, _) => Some(SignForm::Banner),
+        (
+            RidePage::Main
+            | RidePage::Climb
+            | RidePage::Custom
+            | RidePage::Custom2
+            | RidePage::Custom3
+            | RidePage::Custom4
+            | RidePage::Custom5
+            | RidePage::Custom6,
+            _,
+        ) => Some(SignForm::Banner),
         (RidePage::Workout, _) => None,
     }
 }

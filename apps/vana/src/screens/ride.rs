@@ -163,18 +163,38 @@ pub enum RidePage {
     /// An extra page the rider can shape from the companion; its built-in
     /// travels with the Stats page until changed.
     Custom,
+    Custom2,
+    Custom3,
+    Custom4,
+    Custom5,
+    Custom6,
 }
 
 impl RidePage {
     /// The pages of a free ride.
-    pub const ALL: [Self; 4] = [Self::Main, Self::Climb, Self::Map, Self::Custom];
+    pub const ALL: [Self; 9] = [
+        Self::Main,
+        Self::Climb,
+        Self::Map,
+        Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
+    ];
     /// The pages while a workout is chosen or running.
-    pub const TRAINING: [Self; 5] = [
+    pub const TRAINING: [Self; 10] = [
         Self::Workout,
         Self::Main,
         Self::Climb,
         Self::Map,
         Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
     ];
 
     /// The page as a trace names it.
@@ -185,6 +205,11 @@ impl RidePage {
             Self::Workout => "ride/workout",
             Self::Map => "ride/map",
             Self::Custom => "ride/custom",
+            Self::Custom2 => "ride/custom2",
+            Self::Custom3 => "ride/custom3",
+            Self::Custom4 => "ride/custom4",
+            Self::Custom5 => "ride/custom5",
+            Self::Custom6 => "ride/custom6",
         }
     }
 
@@ -203,6 +228,11 @@ impl RidePage {
             Self::Workout => ScreenId::RideWorkout,
             Self::Map => return Some(READINGS.into_iter().filter(|&r| r == "dist").collect()),
             Self::Custom => ScreenId::RideCustom,
+            Self::Custom2 => ScreenId::RideCustom2,
+            Self::Custom3 => ScreenId::RideCustom3,
+            Self::Custom4 => ScreenId::RideCustom4,
+            Self::Custom5 => ScreenId::RideCustom5,
+            Self::Custom6 => ScreenId::RideCustom6,
         };
         tree_readings(id)
     }
@@ -403,7 +433,13 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
         }
     }
     match page {
-        RidePage::Main | RidePage::Custom => {}
+        RidePage::Main
+        | RidePage::Custom
+        | RidePage::Custom2
+        | RidePage::Custom3
+        | RidePage::Custom4
+        | RidePage::Custom5
+        | RidePage::Custom6 => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
         RidePage::Climb => climb::chart_parts(scene.climb(), parts),
         RidePage::Map => {
@@ -971,9 +1007,10 @@ mod tests {
         assert_eq!(free.next(RidePage::Main), Some(RidePage::Climb));
         assert_eq!(free.next(RidePage::Climb), Some(RidePage::Map));
         assert_eq!(free.next(RidePage::Map), Some(RidePage::Custom));
-        assert_eq!(free.next(RidePage::Custom), None);
+        assert_eq!(free.next(RidePage::Custom), Some(RidePage::Custom2));
+        assert_eq!(free.next(RidePage::Custom6), None);
         assert_eq!(free.following(RidePage::Map), RidePage::Custom);
-        assert_eq!(free.preceding(RidePage::Main), RidePage::Custom);
+        assert_eq!(free.preceding(RidePage::Main), RidePage::Custom6);
         assert_eq!(free.preceding(RidePage::Climb), RidePage::Main);
         let training = Deck::new(true);
         assert_eq!(training.pages(), RidePage::TRAINING);
@@ -981,8 +1018,8 @@ mod tests {
         assert_eq!(training.following(RidePage::Workout), RidePage::Main);
         assert_eq!(training.following(RidePage::Climb), RidePage::Map);
         assert_eq!(training.following(RidePage::Map), RidePage::Custom);
-        assert_eq!(training.following(RidePage::Custom), RidePage::Workout);
-        assert_eq!(training.preceding(RidePage::Workout), RidePage::Custom);
+        assert_eq!(training.following(RidePage::Custom6), RidePage::Workout);
+        assert_eq!(training.preceding(RidePage::Workout), RidePage::Custom6);
         assert_eq!(training.position(RidePage::Main), 1);
         assert_eq!(free.position(RidePage::Workout), 0);
         for deck in [free, training] {

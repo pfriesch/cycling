@@ -106,6 +106,21 @@ const PAGES: &[(&str, &str, Fill)] = &[
     ("ride-custom", "free-ride", |v| {
         ride(v, RidePage::Custom, Status::Recording)
     }),
+    ("ride-custom2", "free-ride", |v| {
+        ride(v, RidePage::Custom2, Status::Recording)
+    }),
+    ("ride-custom3", "free-ride", |v| {
+        ride(v, RidePage::Custom3, Status::Recording)
+    }),
+    ("ride-custom4", "free-ride", |v| {
+        ride(v, RidePage::Custom4, Status::Recording)
+    }),
+    ("ride-custom5", "free-ride", |v| {
+        ride(v, RidePage::Custom5, Status::Recording)
+    }),
+    ("ride-custom6", "free-ride", |v| {
+        ride(v, RidePage::Custom6, Status::Recording)
+    }),
     ("paused", "free-ride", |v| {
         ride(v, RidePage::Main, Status::Paused);
         v.pause_screen = true;
