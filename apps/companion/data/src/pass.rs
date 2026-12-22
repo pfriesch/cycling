@@ -241,7 +241,7 @@ fn already_fetching(why: &str) -> bool {
 }
 
 fn missing(why: &str) -> bool {
-    why.contains("ENOENT")
+    why.contains("ENOENT") || why.contains("No such file or directory (os error 2)")
 }
 
 /// The head and the body of a response the device sent.
@@ -926,4 +926,16 @@ fn logged(step: &Step) -> Option<String> {
 fn finish_with(job: &mut Job, then: Vec<Step>, stop: Stop) -> Result<(), Stop> {
     job.then(then);
     Err(stop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::missing;
+
+    #[test]
+    fn a_missing_file_includes_the_simulators_os_error_two() {
+        assert!(missing("ENOENT"));
+        assert!(missing("filesystem: No such file or directory (os error 2)"));
+        assert!(!missing("permission denied"));
+    }
 }
