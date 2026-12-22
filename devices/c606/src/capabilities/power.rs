@@ -38,10 +38,9 @@ static LIT: AtomicU8 = AtomicU8::new(0);
 static STANDBY_LIGHT: AtomicU8 = AtomicU8::new(0);
 static LIGHT_FAILED: AtomicBool = AtomicBool::new(false);
 static WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
-/// With nothing due, the owner still checks the backlight this often: the
-/// bound on anything a `wake` misses. Startup changes, brightness, standby
-/// light and power requests all wake it directly.
-const IDLE_MS: u64 = 5_000;
+/// With nothing due, the owner still runs this often: the bound on anything
+/// a `wake` misses.
+const IDLE_MS: u64 = 1_000;
 
 /// Run the power owner now: a request, a brightness or standby light, or a
 /// change in the companion's startup phase or reason.

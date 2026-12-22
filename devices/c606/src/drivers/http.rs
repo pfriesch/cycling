@@ -63,9 +63,7 @@ pub async fn serve(stack: Stack<'static>) {
     let network = || exchange::listening() == Listen::Network;
     loop {
         if !network() || !stack.is_config_up() {
-            // Idle listeners must not wake the radio core for an unchanged
-            // state; a session's first request can wait up to one second.
-            Timer::after_secs(1).await;
+            Timer::after_millis(200).await;
             continue;
         }
         let mut socket = TcpSocket::new(stack, &mut *rx, &mut *tx);

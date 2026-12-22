@@ -26,14 +26,7 @@ use firmware_services::input::{Poll, TouchContact};
 
 /// With nothing due, the task still runs this often: the bound on anything
 /// a `wake` misses.
-// With nothing due, the acquisition task still drains the companion and
-// checks the sensors this often as a fallback; UART frames, input edges,
-// power boundaries and touch deadlines wake it directly.
-const IDLE_MS: u64 = 5_000;
-/// A dim screen wakes on touch more slowly: the user is reaching for it,
-/// and active drags keep the 10 ms rate once any contact lands.
-const DIM_LIT_AT_OR_BELOW: u8 = 20;
-const DIM_TOUCH_IDLE_MS: u64 = 50;
+const IDLE_MS: u64 = 1_000;
 /// A deadline its tick did not move is retried at this pace, never in a spin.
 const RETRY_MS: u64 = 10;
 
@@ -293,14 +286,7 @@ pub async fn run(mut touch: crate::drivers::touch::Touch<'static>, touch_availab
                     contact.cancel(now);
                 }
             }
-            touch_at = (poll != Poll::Unread).then(|| {
-                let idle = if super::power::lit() <= DIM_LIT_AT_OR_BELOW {
-                    DIM_TOUCH_IDLE_MS
-                } else {
-                    firmware_services::input::TOUCH_IDLE_POLL_MS
-                };
-                contact.next_read_with(now, idle)
-            });
+            touch_at = (poll != Poll::Unread).then(|| contact.next_read(now));
         }
         if state.touch_available != was_available {
             log::info!(target: "input", "touch available={} errors={}", state.touch_available, state.touch_errors);

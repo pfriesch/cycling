@@ -163,18 +163,13 @@ impl TouchContact {
 
     /// When to read the panel after a read at `now`.
     pub fn next_read(&self, now: u64) -> u64 {
-        self.next_read_with(now, TOUCH_IDLE_POLL_MS)
-    }
-
-    /// `next_read` with the interval while no finger is active.
-    pub fn next_read_with(&self, now: u64, idle_ms: u64) -> u64 {
         let active = self.point.is_some()
             || self.cancelled.is_some()
             || now.saturating_sub(self.last_press) < TOUCH_ACTIVE_MS;
         now + if active {
             TOUCH_ACTIVE_POLL_MS
         } else {
-            idle_ms
+            TOUCH_IDLE_POLL_MS
         }
     }
 

@@ -36,7 +36,6 @@ use esp_radio::wifi::ControllerConfig;
 use esp_radio::wifi::DisconnectReason;
 use esp_radio::wifi::Interface;
 use esp_radio::wifi::Password;
-use esp_radio::wifi::PowerSaveMode;
 use esp_radio::wifi::Ssid;
 use esp_radio::wifi::WifiController;
 use esp_radio::wifi::ap::AccessPointConfig as RadioAccessPoint;
@@ -340,7 +339,7 @@ pub fn rssi() -> Option<i8> {
 /// Consuming WIFI prevents a second initialization through the safe interface.
 pub async fn initialize(peripheral: WIFI<'static>, spawner: Spawner) -> Option<Stacks> {
     let station = StationConfig::default();
-    let mut controller = match WifiController::new(
+    let controller = match WifiController::new(
         peripheral,
         ControllerConfig::default().with_initial_config(Config::Station(station)),
     ) {
@@ -351,12 +350,6 @@ pub async fn initialize(peripheral: WIFI<'static>, spawner: Spawner) -> Option<S
             return None;
         }
     };
-    // The HAL initializes the station with no modem sleep. A bike computer
-    // spends most of its time connected to a home network with nothing to
-    // send; sleep between beacons instead of keeping the radio awake.
-    if let Err(error) = controller.set_power_saving(PowerSaveMode::Minimum) {
-        log::warn!(target: "wifi", "CYCLING_WIFI power_save_failed error={:?}", error);
-    }
     log::info!(target: "wifi",
         "CYCLING_WIFI radio_ready heap_free={}",
         esp_alloc::HEAP.free()
@@ -919,10 +912,9 @@ async fn verify(stack: Stack<'static>) {
     let mut dhcp_failures = 0u8;
     loop {
         // Do not spin on a stale DHCP snapshot after the radio has disconnected.
-        // The network runner needs executor time to publish configuration-down;
-        // an idle station has no other reason to wake this task.
+        // The network runner needs executor time to publish configuration-down.
         if !online() {
-            Timer::after_secs(1).await;
+            Timer::after_millis(50).await;
             continue;
         }
 

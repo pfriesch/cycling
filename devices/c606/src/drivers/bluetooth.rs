@@ -130,7 +130,7 @@ const PHONE_INTERVAL: Duration = Duration::from_micros(417_500);
 /// pending connect finds the device at once. The slow interval still finds
 /// a phone within a few seconds, so keep the high-rate window short.
 const FAST_INTERVAL: Duration = Duration::from_millis(20);
-const FAST_ADVERTISING: Duration = Duration::from_secs(5);
+const FAST_ADVERTISING: Duration = Duration::from_secs(30);
 /// A frame to the phone that waits this long for credit: the phone stopped
 /// reading, so its channel ends; the link stays.
 const STALL: Duration = Duration::from_secs(20);
@@ -571,10 +571,7 @@ where
         active: true,
         phys: PhySet::M1,
         interval: Duration::from_millis(100),
-        // A fifth of each 100 ms interval is enough to catch an advertiser,
-        // including the saved sensor's reconnect retries, at lower scan
-        // radio duty than a quarter-second window.
-        window: Duration::from_millis(20),
+        window: Duration::from_millis(50),
         ..Default::default()
     };
     let success = match scanner.scan(&scan_config).await {
@@ -620,7 +617,7 @@ where
 {
     let filter = [target];
     let connect_config = ConnectConfig {
-        connect_params: SENSOR_LINK,
+        connect_params: Default::default(),
         scan_config: ScanConfig {
             filter_accept_list: &filter,
             timeout: Duration::from_secs(10),
@@ -1231,18 +1228,6 @@ fn information(bond: &Bond) -> BondInformation {
         },
     }
 }
-
-/// Sensor links report about once a second, so a quarter-second event is
-/// plenty and costs a fraction of the radio wakeups of the host's 80 ms
-/// default. Supervision keeps the 6 s loss bound.
-const SENSOR_LINK: RequestedConnParams = RequestedConnParams {
-    min_connection_interval: Duration::from_millis(250),
-    max_connection_interval: Duration::from_millis(300),
-    max_latency: 0,
-    min_event_length: Duration::from_millis(0),
-    max_event_length: Duration::from_millis(0),
-    supervision_timeout: Duration::from_secs(6),
-};
 
 /// Link settings an iPhone grants (Apple's accessory guidelines): idle
 /// costs a connection event every 300 ms that the device may skip four
