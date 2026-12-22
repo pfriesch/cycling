@@ -67,6 +67,9 @@ On the Magene C606 today:
 - **Ride recording.** Laps (including an automatic lap each time you pass your
   start), barometric altitude, calories, and FIT and GPX export for Strava and
   everything else. Rides survive a crash or a dead battery.
+- **Battery and speed.** Tasks wake on events and deadlines instead of polling,
+  Wi-Fi starts only when it is needed, and the screen redraws only the parts
+  that changed.
 - **Little things.** An honest estimate of battery time left.
 
 **Missing something you want?** That's exactly what I want to hear.
@@ -75,15 +78,15 @@ however small or wild it sounds.
 
 ## Try it
 
-Today, installing takes a Linux computer, a USB cable and a few terminal
-commands. Making it as easy as an app is on the list.
+Today, installing takes a Linux or macOS computer, a USB cable and a few
+terminal commands. Making it as easy as an app is on the list.
 
 Your original firmware is never lost. The first step reads a complete backup
 of your device, and one command puts the manufacturer's firmware back whenever
 you want.
 
 Set up the repository as [Set up a machine](docs/dev-setup.md#set-up-a-machine)
-describes, then run:
+describes (on an Intel Mac, see [macOS setup](docs/macos-setup.md)), then run:
 
 ```sh
 CYCLING_PORT=/dev/ttyACM0 cargo dev backup  # one-time full backup (your port may differ)
