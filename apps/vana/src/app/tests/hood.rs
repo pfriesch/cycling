@@ -166,6 +166,15 @@ fn a_short_press_closes_a_warning_first_and_leaves_plain_news_alone() {
     riding.hood(1, 1);
     assert_eq!(riding.runtime.navigation.ride_page(), page);
     assert!(riding.runtime.navigation.toast_shown().is_none());
+    // A lap's toast covers the next warning, which stays for later.
+    riding.now += 5_000;
+    riding.hood(2, 1);
+    riding.runtime.navigation.show(warn, 9_000, riding.now);
+    riding.hood(1, 1);
+    assert_ne!(riding.runtime.navigation.ride_page(), page);
+    riding.hood(4, 1);
+    assert!(riding.runtime.navigation.toast_shown().is_some());
+    riding.runtime.notices.clear_lap_toast();
     let news = Toast::new("EAT AND DRINK", Tone::Info);
     riding.runtime.navigation.show(news, 4_000, riding.now);
     riding.hood(1, 1);
@@ -243,14 +252,14 @@ fn grind(riding: &mut Riding, seconds: u64) -> bool {
 fn the_coach_speaks_on_the_ride_page_unless_turned_off() {
     let mut riding = Riding::new();
     riding.runtime.navigation.go(To::RidePage(RidePage::Main));
-    // Past the note that no sensor gives a speed, which the coach leaves up.
-    riding.now += 60_000;
-    assert!(grind(&mut riding, 9));
+    // The advice is due while the note that no sensor gives a speed is up,
+    // and waits for it.
+    assert!(grind(&mut riding, 12));
     assert!(riding.runtime.shift_coach.advice().is_some());
 
     let mut quiet = Riding::new();
     quiet.runtime.preferences.options.shift_coach = false;
-    assert!(!grind(&mut quiet, 9));
+    assert!(!grind(&mut quiet, 12));
     assert!(quiet.runtime.shift_coach.advice().is_some(), "the field");
 }
 
@@ -273,11 +282,28 @@ fn the_battery_log_is_read_grown_and_kept_over_a_restart() {
         first.log_battery(report(90 - minute as u8, now), Some(false), None, now);
         first.service_battery_log(&mut media, now);
     }
+    // Two more points are too few to write, until VANA turns off.
+    first.log_battery(report(78, 660_000), Some(false), None, 660_000);
+    first.service_battery_log(&mut media, 660_000);
+    let kept = |media: &mut _| {
+        let log = vana_domain::kept::battery_log::load(media);
+        log.unwrap().unwrap().sessions()[0].to
+    };
+    assert_eq!(kept(&mut media), 80);
+    first.power.sheet = crate::app::power::Sheet::TurningOff {
+        started: None,
+        progress: 0,
+        drawn: false,
+        failed: 0,
+        due: false,
+    };
+    first.service_battery_log(&mut media, 660_010);
+    assert_eq!(kept(&mut media), 78);
     let mut second = booted(Profile::HeartRate);
     second.service_battery_log(&mut media, 0);
     let log = second.battery_log.log();
-    assert_eq!((log.sessions().len(), log.sessions()[0].to), (1, 80));
+    assert_eq!((log.sessions().len(), log.sessions()[0].to), (1, 78));
     let mut reply = std::string::String::new();
     assert_eq!(second.charges_command(&mut reply), "OK");
-    assert!(reply.contains("kept=1 use=90-80%/10min/3900mV"), "{reply}");
+    assert!(reply.contains("kept=1 use=90-78%/11min/3900mV"), "{reply}");
 }

@@ -130,8 +130,8 @@ is 5 rpm higher at FTP or more. USE SMALL RING and USE BIG RING come when the
 sprockets run out, or when the chain has been crossed for 15 s.
 
 The coach is quiet below 30 rpm or 50 W, after a shift until 5 s have passed
-again, for a minute after each toast, and while another toast shows. It never
-sounds. The `SHIFT` field shows the same advice for as long as it holds: +2 is
+again and for a minute after each toast. While another toast or page shows it
+waits, and speaks after it if the advice still holds. It never sounds. The `SHIFT` field shows the same advice for as long as it holds: +2 is
 two gears harder, -1 one easier, and a ring counts as one.
 `OPTION SHIFT_COACH OFF` stops the toasts and leaves the field.
 
@@ -475,7 +475,8 @@ ends:
 - A sensor search the rider asked for. VANA's own search for a saved sensor
   goes on for ever and does not count.
 - Shaking, by the accelerometer. Alone it holds for an hour at most, so a
-  device left in a car does not run flat.
+  device left in a car does not run flat; a button or a ride starts the hour
+  again.
 - A Di2 hood button.
 
 The session trace names what held it (`power.auto_off_held`).
@@ -490,8 +491,8 @@ Home.
 A session is one spell on USB power or off it, with its start, its length and
 the charge at both ends. A charge taken while the device was off is logged at
 the next start, without a length. The newest 24 are kept in `battery.dat` on
-FILES. The log is written when a session changes and every 5 points, never
-while the recorder writes a ride. Without a card nothing is logged.
+FILES. The log is written when a session changes, every 5 points and before
+the device turns off, never while the recorder writes a ride. Without a card nothing is logged.
 
 Health compares the runtime of the newest three long drains (20 points and an
 hour or more, the middle one of the three) with the best this device has had.
@@ -685,8 +686,9 @@ VANA, so the rider chooses which button does what in E-Tube:
 
 When VANA asks something, a short press of channel 1, 2 or 4 answers that
 first, always the safe way: TURN OFF? stays on, END RIDE? keeps the ride,
-Ride saved goes Home, and a warning toast closes. A hood button never starts,
-pauses, resumes or ends a ride, and never turns the device off.
+Ride saved goes Home, and a warning toast closes. A toast for a state that
+lasts, such as STORAGE ERROR, stays. A hood button never starts, pauses,
+resumes or ends a ride, and never turns the device off.
 
 The bell sounds with SOUNDS OFF too. The Di2's first message after it connects
 only says where its buttons were, so a press that wakes the Di2 may do

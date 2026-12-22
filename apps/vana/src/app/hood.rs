@@ -109,10 +109,20 @@ impl Runtime {
             Page::Done if !self.recorder_busy() => return Some(Prompt::RideDone),
             _ => {}
         }
+        // Only the toast in sight: a lap's may cover a warning. One that a
+        // lasting state shows is not the navigation's, and closing it would
+        // hide the state.
+        let shown = self.toast_at(now);
         let warned = (self.navigation.toast_shown()).is_some_and(|(toast, until)| {
-            now < until && matches!(toast.tone, Tone::Warn | Tone::Alert)
+            now < until
+                && matches!(toast.tone, Tone::Warn | Tone::Alert)
+                && shown.is_some_and(|shown| shown.text() == toast.text())
         });
-        (warned && self.ride.active().status() == Status::Recording).then_some(Prompt::Warning)
+        let riding = matches!(
+            self.ride.active().status(),
+            Status::Recording | Status::Paused
+        );
+        (warned && riding).then_some(Prompt::Warning)
     }
 
     fn acknowledge(&mut self, prompt: Prompt, now: u64) {

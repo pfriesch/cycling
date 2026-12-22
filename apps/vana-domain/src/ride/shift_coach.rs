@@ -90,11 +90,20 @@ impl Advice {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Coach {
-    /// What the readings ask for, and since when.
-    wanted: Option<(Advice, u64)>,
+    wanted: Option<Wanted>,
     gears: (Option<u8>, Option<u8>),
     advice: Option<Advice>,
+    /// The rider was told what `wanted` asks for.
+    told: bool,
     told_ms: Option<u64>,
+}
+
+/// What the readings ask for, since when, and how long that must hold.
+#[derive(Clone, Copy, Debug)]
+struct Wanted {
+    advice: Advice,
+    since: u64,
+    hold_ms: u64,
 }
 
 impl Coach {
@@ -103,6 +112,7 @@ impl Coach {
             wanted: None,
             gears: (None, None),
             advice: None,
+            told: false,
             told_ms: None,
         }
     }
@@ -112,8 +122,8 @@ impl Coach {
         self.advice
     }
 
-    /// Take this moment's readings. Returns advice the rider has not been
-    /// told, at most once per [`REPEAT_MS`].
+    /// Take this moment's readings. Returns advice that is due, on every call
+    /// until it is [`told`](Self::told) or no longer holds.
     pub fn observe(&mut self, seen: &Seen<'_>, now: u64) -> Option<Advice> {
         let gears = (seen.gears.front, seen.gears.rear);
         if gears != self.gears {
@@ -126,35 +136,39 @@ impl Coach {
             self.advice = None;
             return None;
         };
+        let (advice, hold_ms) = wanted;
         let since = match self.wanted {
-            Some((held, since)) if held.same_way(wanted) => since,
+            Some(held) if held.advice.same_way(advice) && held.hold_ms == hold_ms => held.since,
             _ => {
                 self.advice = None;
+                self.told = false;
                 now
             }
         };
-        self.wanted = Some((wanted, since));
-        let hold = match wanted {
-            Advice::Easier(_) | Advice::Harder(_) => HOLD_MS,
-            Advice::SmallRing | Advice::BigRing => CROSSED_MS,
-        };
-        if now.saturating_sub(since) < hold {
+        self.wanted = Some(Wanted {
+            advice,
+            since,
+            hold_ms,
+        });
+        if now.saturating_sub(since) < hold_ms {
             return None;
         }
-        let new = self.advice.is_none();
-        self.advice = Some(wanted);
+        self.advice = Some(advice);
         let quiet = self
             .told_ms
             .is_some_and(|at| now.saturating_sub(at) < REPEAT_MS);
-        if !new || quiet {
-            return None;
-        }
+        (!self.told && !quiet).then_some(advice)
+    }
+
+    /// The rider was shown the advice that is due.
+    pub fn told(&mut self, now: u64) {
+        self.told = true;
         self.told_ms = Some(now);
-        Some(wanted)
     }
 }
 
-fn wanted(seen: &Seen<'_>) -> Option<Advice> {
+/// What to ask for, and how long it must hold first.
+fn wanted(seen: &Seen<'_>) -> Option<(Advice, u64)> {
     let rear = seen.gears.rear?;
     let cadence = seen.cadence_tenths?;
     if cadence < PEDALLING_TENTHS || seen.power_watts.is_some_and(|w| w < PEDALLING_WATTS) {
@@ -162,12 +176,12 @@ fn wanted(seen: &Seen<'_>) -> Option<Advice> {
     }
     let (low, high) = band(seen);
     if cadence < low * 10 {
-        return easier(seen, rear, cadence, (low + high) * 5);
+        return Some((easier(seen, rear, cadence, (low + high) * 5)?, HOLD_MS));
     }
     if cadence > high * 10 {
-        return harder(seen, rear, cadence, (low + high) * 5);
+        return Some((harder(seen, rear, cadence, (low + high) * 5)?, HOLD_MS));
     }
-    crossed(seen, rear)
+    Some((crossed(seen, rear)?, CROSSED_MS))
 }
 
 fn band(seen: &Seen<'_>) -> (u16, u16) {
@@ -287,6 +301,8 @@ mod tests {
         assert_eq!(coach.advice(), None);
         let told = coach.observe(&slow, 1_000 + HOLD_MS);
         assert_eq!(told, Some(Advice::Easier(1)));
+        assert_eq!(coach.observe(&slow, 1_500 + HOLD_MS), told, "until told");
+        coach.told(1_500 + HOLD_MS);
         assert_eq!(coach.observe(&slow, 2_000 + HOLD_MS), None, "told once");
         assert_eq!(coach.advice(), Some(Advice::Easier(1)), "still holds");
         assert_eq!(settled(&seen(1, 6, 110)), Some(Advice::Harder(1)));
@@ -298,17 +314,15 @@ mod tests {
         let mut coach = Coach::new();
         coach.observe(&seen(1, 6, 60), 0);
         assert!(coach.observe(&seen(1, 6, 60), HOLD_MS).is_some());
+        coach.told(HOLD_MS);
         coach.observe(&seen(1, 5, 60), HOLD_MS + 1);
         assert_eq!(coach.advice(), None);
         assert_eq!(coach.observe(&seen(1, 5, 60), 3 * HOLD_MS), None, "quiet");
         assert_eq!(coach.advice(), Some(Advice::Easier(1)));
-        coach.observe(&seen(1, 5, 88), 30_000);
-        coach.observe(&seen(1, 5, 60), REPEAT_MS + HOLD_MS);
-        assert!(
-            coach
-                .observe(&seen(1, 5, 60), REPEAT_MS + 2 * HOLD_MS)
-                .is_some()
-        );
+        let later = coach.observe(&seen(1, 5, 60), REPEAT_MS + HOLD_MS);
+        assert_eq!(later, Some(Advice::Easier(1)), "still grinding");
+        coach.observe(&seen(1, 5, 88), REPEAT_MS + HOLD_MS + 1);
+        assert_eq!(coach.advice(), None);
     }
 
     #[test]
@@ -357,7 +371,11 @@ mod tests {
 
     #[test]
     fn the_ends_of_the_cassette_ask_for_the_other_ring_or_nothing() {
-        assert_eq!(settled(&seen(2, 1, 60)), Some(Advice::SmallRing));
+        let last = seen(2, 1, 60);
+        let mut coach = Coach::new();
+        coach.observe(&last, 0);
+        // Slow legs, not the crossed chain, are the reason here.
+        assert_eq!(coach.observe(&last, HOLD_MS), Some(Advice::SmallRing));
         assert_eq!(settled(&seen(1, 1, 60)), None, "no easier gear");
         assert_eq!(settled(&seen(1, 12, 110)), Some(Advice::BigRing));
         assert_eq!(settled(&seen(2, 12, 110)), None, "no harder gear");

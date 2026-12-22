@@ -281,7 +281,11 @@ pub struct Watch {
     part_ms: u64,
     /// The points of the session under way when it was last due a write.
     saved_points: u8,
+    /// The session under way began in this start.
+    began_here: bool,
     dirty: bool,
+    /// The log differs from the file at all.
+    changed: bool,
 }
 
 impl Default for Watch {
@@ -297,7 +301,9 @@ impl Watch {
             seen_ms: None,
             part_ms: 0,
             saved_points: 0,
+            began_here: false,
             dirty: false,
+            changed: false,
         }
     }
 
@@ -315,8 +321,14 @@ impl Watch {
         self.dirty
     }
 
+    /// Whether the file is behind at all: worth a write before turning off.
+    pub const fn changed(&self) -> bool {
+        self.changed
+    }
+
     pub fn saved(&mut self) {
         self.dirty = false;
+        self.changed = false;
     }
 
     pub fn observe(&mut self, report: Report, now: u64) {
@@ -335,6 +347,7 @@ impl Watch {
                 let minutes = (self.part_ms / MINUTE_MS) as u16;
                 self.part_ms %= MINUTE_MS;
                 last.minutes = last.minutes.saturating_add(minutes);
+                self.changed |= minutes > 0;
                 self.advance(report);
             }
             _ => self.begin(kind, report, report.percent),
@@ -352,18 +365,20 @@ impl Watch {
         self.saved_points = last.points;
         match (last.kind, kind) {
             (Kind::Drain, Kind::Drain) if percent > last.to.saturating_add(CHARGED_OFF_POINTS) => {
-                self.begin(Kind::Charge, report, last.to);
-                if let Some(charge) = self.log.last() {
-                    // When it was plugged in is not known.
-                    charge.start_s = 0;
-                }
-                self.advance(report);
+                // When it was plugged in is not known.
+                let undated = Report {
+                    utc_s: None,
+                    ..report
+                };
+                self.begin(Kind::Charge, undated, last.to);
+                self.advance(undated);
                 self.begin(Kind::Drain, report, percent);
             }
             (Kind::Drain, Kind::Drain) => {
                 // What was lost while off is no part of the drain.
                 if let Some(last) = self.log.last() {
                     last.to = percent;
+                    self.changed = true;
                 }
             }
             (Kind::Drain, Kind::Charge) => {
@@ -386,7 +401,7 @@ impl Watch {
             return;
         };
         last.millivolts = report.millivolts;
-        if last.start_s == 0 && last.minutes < TRIVIAL_MINUTES {
+        if self.began_here && last.start_s == 0 && last.minutes < TRIVIAL_MINUTES {
             last.start_s = report.utc_s.unwrap_or(0);
         }
         let moved = match last.kind {
@@ -396,6 +411,7 @@ impl Watch {
         if moved == 0 {
             return;
         }
+        self.changed = true;
         last.to = report.percent;
         last.points = last.points.saturating_add(moved);
         let (kind, points) = (last.kind, last.points);
@@ -411,6 +427,7 @@ impl Watch {
     fn begin(&mut self, kind: Kind, report: Report, from: u8) {
         self.part_ms = 0;
         self.dirty = true;
+        self.changed = true;
         if let Some(best) = self.log.full_minutes() {
             self.log.best_minutes = self.log.best_minutes.max(best);
         }
@@ -423,10 +440,12 @@ impl Watch {
                 && before.kind == kind
             {
                 self.saved_points = before.points;
+                self.began_here = false;
                 return;
             }
         }
         self.saved_points = 0;
+        self.began_here = true;
         self.log.push(Session {
             kind,
             start_s: report.utc_s.unwrap_or(0),
@@ -536,6 +555,8 @@ mod tests {
                 (Kind::Drain, 95, 95, 0, 0)
             ]
         );
+        let starts: Vec<_> = watch.log().sessions().iter().map(|s| s.start_s).collect();
+        assert_eq!(starts, [UTC, 0, UTC], "when it was plugged in is not known");
         // Plugged in before the start, and finished while off.
         let mut watch = restarted(&watch);
         watch.observe(report(97, true), 5_000);

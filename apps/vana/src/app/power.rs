@@ -413,6 +413,12 @@ impl Runtime {
         }
         self.power.shutdown = control.capabilities().shutdown != Support::Unsupported;
         let busy = self.recorder_busy();
+        let used = if busy {
+            now
+        } else {
+            now.saturating_sub(system.inactive_ms(now))
+        };
+        self.power.sure_activity_ms = self.power.sure_activity_ms.max(used);
         // Auto-off refuses silently: NOT SAVED on Home says why.
         let keeps_ram = busy || self.holds_unsynced();
         let before = self.power.view();

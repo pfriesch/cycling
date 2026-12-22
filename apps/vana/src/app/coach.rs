@@ -24,14 +24,15 @@ impl Runtime {
         let Some(advice) = self.shift_coach.observe(&seen, now) else {
             return;
         };
-        why!("coach.advice", advice);
-        // The coach is the least urgent voice: it waits for no toast and
-        // replaces none.
+        // The coach is the least urgent voice: it waits for every toast and
+        // for the ride page.
         let shows = options.shift_coach
             && self.ride.active().status() == Status::Recording
             && self.navigation.page() == Page::Ride
             && self.toast_at(now).is_none();
         if shows {
+            why!("coach.told", advice);
+            self.shift_coach.told(now);
             self.navigation
                 .show(Toast::new(advice.text(), Tone::Info), TOAST_MS, now);
             self.display.redraw();

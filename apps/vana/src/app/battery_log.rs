@@ -5,6 +5,7 @@
 //! or settling; a drain that spans a ride waits in RAM and is written after
 //! it.
 use super::Runtime;
+use super::power::Sheet;
 use core::fmt::Write;
 use device_api::bulk::ReadWrite;
 use device_api::observation::Observation;
@@ -74,6 +75,8 @@ impl Runtime {
 
     pub(super) fn service_battery_log(&mut self, media: &mut impl ReadWrite, now: u64) {
         let busy = self.recorder_busy();
+        // The last chance: `due` is the pass in which storage closes.
+        let turning_off = matches!(self.power.sheet, Sheet::TurningOff { due: false, .. });
         let kept = &mut self.battery_log;
         if busy || now < kept.retry_at {
             return;
@@ -94,13 +97,15 @@ impl Runtime {
                 }
                 Err(error) => Some(error),
             },
-            File::Ours if kept.watch.dirty() => match battery_log::save(media, kept.watch.log()) {
-                Ok(()) => {
-                    kept.watch.saved();
-                    None
+            File::Ours if kept.watch.dirty() || turning_off && kept.watch.changed() => {
+                match battery_log::save(media, kept.watch.log()) {
+                    Ok(()) => {
+                        kept.watch.saved();
+                        None
+                    }
+                    Err(error) => Some(error),
                 }
-                Err(error) => Some(error),
-            },
+            }
             File::Ours | File::Closed => None,
         };
         let Some(error) = failed else {
