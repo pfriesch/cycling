@@ -166,6 +166,17 @@ impl Cue {
         )
     }
 
+    /// How near the vehicle a radar cue warns of is; 0 for any other cue.
+    const fn nearness(self) -> u8 {
+        match self {
+            Self::RadarApproach => 1,
+            Self::RadarNear => 2,
+            Self::RadarClose => 3,
+            Self::RadarPassing => 4,
+            _ => 0,
+        }
+    }
+
     pub(super) const fn navigation(self) -> Option<Navigation> {
         match self {
             Self::OffCourse => Some(Navigation::OffCourse),
@@ -254,6 +265,8 @@ pub(super) struct Cues {
     navigation_waiting: Waiting,
     /// The bell the rider asked for, and when.
     bell: Option<(Bell, u64)>,
+    /// How near the radar last warned the nearest vehicle is.
+    warned: u8,
     playing: Option<Cue>,
     run: Sequence,
     note: u8,
@@ -271,6 +284,7 @@ state!(Cues {
     pending,
     navigation_waiting,
     bell,
+    warned,
     playing,
     run,
     note,
@@ -284,6 +298,7 @@ impl Cues {
             pending: None,
             navigation_waiting: Waiting::new(),
             bell: None,
+            warned: 0,
             playing: None,
             run: Sequence::new(),
             note: 0,
@@ -296,10 +311,14 @@ impl Cues {
     /// only another alarm replaces a safety alarm, and a navigation cue
     /// waits apart, beside one of each other kind, until no other cue is
     /// waiting or sounding. The rider's bell waits only for a radar cue, and
-    /// rings to its end: until then only a vehicle that just appeared cuts
-    /// it, as the radar's other cues repeat. `muted` keeps all but safety
-    /// alarms quiet.
+    /// rings to its end, unless a vehicle appears or comes nearer than the
+    /// radar last warned: a warning only repeated gives way to it. `muted`
+    /// keeps all but safety alarms quiet.
     pub(super) fn raise(&mut self, cue: Cue, muted: bool, now: u64) {
+        let nearer = cue.nearness() > self.warned || cue == Cue::RadarApproach;
+        if cue.safety() {
+            self.warned = cue.nearness();
+        }
         if muted && !cue.safety() {
             why!("cue.muted", cue);
             return;
@@ -314,9 +333,12 @@ impl Cues {
             self.bell = Some((bell, now));
             return;
         }
-        if self.belling() && cue != Cue::RadarApproach {
-            why!("cue.held_by_bell", cue);
-            return;
+        if self.belling() {
+            if !nearer {
+                why!("cue.held_by_bell", cue);
+                return;
+            }
+            self.bell = None;
         }
         let busy = |held: Option<Cue>| held.is_some_and(Cue::safety);
         let alarm_held =
@@ -535,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bell_rings_out_between_the_radars_beeps_and_yields_to_a_new_vehicle() {
+    fn a_bell_rings_out_between_the_radars_beeps_and_yields_to_a_nearer_vehicle() {
         let (mut cues, mut buzzer) = (Cues::default(), GuardedBuzzer { free_at_ms: 0 });
         let mut heard = std::vec::Vec::new();
         for now in (0..6_000).step_by(50) {
@@ -558,6 +580,16 @@ mod tests {
         cut.raise(Cue::RadarApproach, false, 100);
         cut.play(&mut Open, 500, |_| true);
         assert_eq!(cut.playing, Some(Cue::RadarApproach));
+        // The same vehicle closing in cuts each bell rung meanwhile.
+        for nearer in [Cue::RadarNear, Cue::RadarClose, Cue::RadarPassing] {
+            cut.quiet(cut.playing.unwrap());
+            cut.raise(Cue::Bell(Bell::CoffeeStop), false, 500);
+            cut.play(&mut Open, 500, |_| true);
+            assert_eq!(cut.playing, Some(Cue::Bell(Bell::CoffeeStop)));
+            cut.raise(nearer, false, 600);
+            cut.play(&mut Open, 600, |_| true);
+            assert_eq!(cut.playing, Some(nearer));
+        }
     }
 
     #[test]

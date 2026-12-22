@@ -122,4 +122,11 @@ fn finding_ends_by_itself_and_never_starts_under_a_rider() {
     assert_eq!(sim.phone_request(Method::Delete, "/api/find", b"").0, 204);
     sim.advance(seconds(1));
     sim.expect_no_text("TAP TO STOP");
+    // Riding off ends it.
+    assert_eq!(sim.phone_request(Method::Post, "/api/find", b"").0, 204);
+    sim.advance(seconds(1));
+    sim.expect_text("TAP TO STOP");
+    sim.ride_at(20.0, 180.0, 140.0, 85.0);
+    sim.advance(seconds(6));
+    sim.expect_no_text("TAP TO STOP");
 }

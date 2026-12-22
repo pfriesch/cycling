@@ -545,8 +545,8 @@ does, and that first one does nothing else. A pause, the end of the course and
 leaving By ear light it again. The switch keeps through a restart, and is off
 until the rider turns it on.
 
-The paired iPhone is told each of these events over Bluetooth and speaks it
-over the music ("In 300 meters, turn left"), so it can say how far and how
+The paired iPhone is told each of these events over Bluetooth. The app speaks
+it over the music ("In 300 meters, turn left"), so it can say how far and how
 sharp, which the buzzer cannot. A phone that was not connected at that moment
 is never told: a late turn is a wrong one.
 
@@ -574,8 +574,8 @@ Find My Bike Computer, on the iPhone app's Device tab, makes the device beep
 every 3 s and flash its whole screen once a second at full light, for a
 minute, under TAP TO STOP. A touch or a button stops it and does nothing else.
 The phone's Bluetooth has to reach the device, and the device has to be on.
-While a ride records and the bike moves, it refuses (409), so the screen never
-flashes under a rider. `FIND` and `FIND STOP` do the same from the terminal.
+While the bike moves, or a ride records without a speed, it refuses (409), and
+it stops as the bike moves off, so the screen never flashes under a rider. `FIND` and `FIND STOP` do the same from the terminal.
 
 ## Connect phone
 
@@ -706,8 +706,8 @@ SOUNDS OFF mutes every cue but those, the bell and the search; By ear keeps the
 navigation cues too. A rest is 0.4 s of silence.
 
 A bell waits only for a radar cue that sounds, for up to 2 s, then rings to
-its end. Until it has, only the alarm for a vehicle that just appeared cuts
-it.
+its end. A vehicle that appears, or comes nearer than the radar last warned,
+cuts it; a warning only repeated gives way to it.
 
 Navigation cues (off course, back on course, the turn ahead, the sound at a
 turn and the end of the course) wait apart instead. One of each kind waits
