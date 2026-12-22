@@ -2,6 +2,7 @@ use EmptyState from "exact:content"
 use sync, periodicsync, registerPeriodicSync, SyncEvent from "@exact/background"
 use backgroundfetchsuccess, backgroundfetchfail, BackgroundFetchRegistration from "@exact/background-transfer"
 use Today, DayDetail, WorkoutDetail, FuelDetail, WhyDetail from "./today.contract"
+use MapPoint from "@exact/maps"
 
 routes nav
   tab today "/"
@@ -182,6 +183,10 @@ shape Curve
   value: string
   share: number
 
+shape RoutePoint
+  latitude: number
+  longitude: number
+
 shape ActivityDetail
   id: string
   title: string
@@ -207,6 +212,10 @@ shape ActivityDetail
   heartZones: Zone[]
   powerCurve: Curve[]
   heartCurve: Curve[]
+  route: RoutePoint[]
+  mapLatitude: number
+  mapLongitude: number
+  mapZoom: number
 
 shape HistoryRide
   id: string
@@ -1992,6 +2001,11 @@ component Companion
                     header display="flex" align-items="center" padding="8px 16px"
                       text r.title role="heading" aria-level=2
                     list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                      if current(analysis) and analysis.route.length > 1
+                        section
+                          header
+                            text "Route"
+                          exact-map testId="ride-map" height=220 width="100%" latitude=analysis.mapLatitude longitude=analysis.mapLongitude zoomLevel=analysis.mapZoom path=(analysis.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) aria-label="Map of the ride route"
                       section
                         row
                           text "Date" flex=1

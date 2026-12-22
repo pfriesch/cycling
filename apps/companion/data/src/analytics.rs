@@ -3,7 +3,7 @@
 
 use crate::device::Civil;
 use crate::fit::{self, Fit, Metrics, Rider};
-use crate::shapes::{ActivityDetail, Calendar, Chart, Curve, Day, HistoryRide, Pmc, Stats, Zone};
+use crate::shapes::{ActivityDetail, Calendar, Chart, Curve, Day, HistoryRide, Pmc, RoutePoint, Stats, Zone};
 
 fn finite(v: f64) -> bool {
     v.is_finite()
@@ -467,6 +467,7 @@ pub fn activity(id: &str, name: &str, fit: &Fit, rider: Rider, tz_min: i64) -> A
     let local = start.map(|s| local_civil(s, tz_min));
     let m: Metrics = fit::metrics(fit, rider);
     let has_ftp = rider.ftp > 0.0 && m.tss.is_finite();
+    let (route, map_latitude, map_longitude, map_zoom) = route_view(fit);
     let mut charts = Vec::new();
     let by_distance = fit.has(&fit.dist) && fit.last(&fit.dist) > 0.0;
     let xs: Vec<f64> = if by_distance {
@@ -567,7 +568,65 @@ pub fn activity(id: &str, name: &str, fit: &Fit, rider: Rider, tz_min: i64) -> A
         } else {
             Vec::new()
         },
+        route,
+        map_latitude,
+        map_longitude,
+        map_zoom,
     }
+}
+
+/// The ride's GPS track, thinned for the map, and a camera that frames it.
+fn route_view(fit: &Fit) -> (Vec<RoutePoint>, f64, f64, f64) {
+    let mut points: Vec<(f64, f64)> = Vec::new();
+    for index in 0..fit.lat.len().min(fit.lon.len()) {
+        let (lat, lon) = (fit.lat[index], fit.lon[index]);
+        if !lat.is_finite() || !lon.is_finite() || lat.abs() > 90.0 || lon.abs() > 180.0 {
+            continue;
+        }
+        if lat == 0.0 && lon == 0.0 {
+            continue;
+        }
+        if let Some(&(previous_lat, previous_lon)) = points.last() {
+            if (previous_lat - lat).abs() < 1e-7 && (previous_lon - lon).abs() < 1e-7 {
+                continue;
+            }
+        }
+        points.push((lat, lon));
+    }
+    if points.len() < 2 {
+        return (Vec::new(), 0.0, 0.0, 2.0);
+    }
+    let mut route: Vec<RoutePoint> = Vec::new();
+    let stride = ((points.len() as f64) / 300.0).ceil().max(1.0) as usize;
+    for point in points.iter().step_by(stride) {
+        route.push(RoutePoint {
+            latitude: point.0,
+            longitude: point.1,
+        });
+    }
+    if let Some(&(lat, lon)) = points.last() {
+        if route.last().map_or(true, |last| last.latitude != lat || last.longitude != lon) {
+            route.push(RoutePoint {
+                latitude: lat,
+                longitude: lon,
+            });
+        }
+    }
+    let (mut min_lat, mut max_lat, mut min_lon, mut max_lon) = (90.0_f64, -90.0_f64, 180.0_f64, -180.0_f64);
+    for &(lat, lon) in &points {
+        min_lat = min_lat.min(lat);
+        max_lat = max_lat.max(lat);
+        min_lon = min_lon.min(lon);
+        max_lon = max_lon.max(lon);
+    }
+    let center_lat = (min_lat + max_lat) / 2.0;
+    let center_lon = (min_lon + max_lon) / 2.0;
+    let longitude_span = (max_lon - min_lon).max(0.0002);
+    let latitude_span = ((max_lat - min_lat).max(0.0002)) / center_lat.to_radians().cos().abs().max(0.2);
+    let zoom_x = (320.0 * 360.0 / (256.0 * longitude_span)).log2();
+    let zoom_y = (220.0 * 360.0 / (256.0 * latitude_span)).log2();
+    let zoom = zoom_x.min(zoom_y).clamp(2.0, 16.0);
+    (route, center_lat, center_lon, zoom)
 }
 
 fn metric_path(values: &[f64], lo: f64, hi: f64) -> String {
@@ -743,5 +802,21 @@ mod tests {
         let pmc = pmc(&rides, now, 60);
         assert!(pmc.has_data);
         assert!(pmc.ctl_line.starts_with('M'));
+    }
+
+    #[test]
+    fn route_view_drops_missing_positions_and_frames_the_track() {
+        let fit = Fit {
+            lat: vec![f64::NAN, 48.0, 48.01, 0.0],
+            lon: vec![f64::NAN, 11.0, 11.01, 0.0],
+            ..Fit::default()
+        };
+        let (route, lat, lon, zoom) = route_view(&fit);
+        assert_eq!(route.len(), 2);
+        assert_eq!(route[0].latitude, 48.0);
+        assert_eq!(route[1].longitude, 11.01);
+        assert!((lat - 48.005).abs() < 1e-9);
+        assert!((lon - 11.005).abs() < 1e-9);
+        assert!(zoom > 2.0 && zoom <= 16.0);
     }
 }

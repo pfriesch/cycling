@@ -29,6 +29,15 @@
     "id": "computer.cycling.vana",
     "name": "VANA"
   },
+  "packages": {
+    "@exact/maps": {
+      "web": {
+        "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "attribution": "© OpenStreetMap contributors",
+        "maxZoom": 19
+      }
+    }
+  },
   "icons": [
     {
       "src": "assets/icon.png",
