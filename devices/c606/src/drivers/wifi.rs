@@ -20,6 +20,7 @@ use embassy_net::tcp::TcpSocket;
 use embassy_net::udp::PacketMetadata;
 use embassy_net::udp::UdpSocket;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 use embassy_time::Duration;
 use embassy_time::Instant;
@@ -64,6 +65,22 @@ use device_api::power::PeripheralState;
 /// an in-flight scan or association after a timeout, so those mark it
 /// uncertain for the rest of the boot; see `radio_control`.
 static CONTROL: Shared<WifiOperation, NetworkDiscovery> = Shared::new();
+/// Raised by the first Wi-Fi request; the main task owns the one-time init.
+static START: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// The radio has been initialized and its tasks are running.
+pub fn ready() -> bool {
+    CONTROL.with(|c| c.ready())
+}
+
+/// Leave the Wi-Fi controller uncreated until something needs it. An
+/// unconfigured bike computer then keeps the whole modem domain off instead
+/// of paying for an idle station during boot and the ride.
+pub fn request_start() {
+    if !ready() {
+        START.signal(());
+    }
+}
 
 pub fn power_status() -> PeripheralState {
     CONTROL.with(|c| c.power())
@@ -85,6 +102,7 @@ pub fn discoveries() -> [Option<NetworkDiscovery>; DISCOVERIES] {
 }
 pub fn request(operation: WifiOperation) -> Result<(), Error> {
     let _access = crate::capabilities::power::ACCESS.enter()?;
+    request_start();
     CONTROL.request(operation)
 }
 
@@ -249,6 +267,7 @@ pub fn access_point_request(
     if access_point_state() == device_api::server::AccessPointState::Failed {
         return Err(Error::Failed);
     }
+    request_start();
     let command = match start {
         Some(config) => ApCommand::Start(config),
         None => ApCommand::Stop,
@@ -377,10 +396,36 @@ pub async fn initialize(peripheral: WIFI<'static>, spawner: Spawner) -> Option<S
         access_point_network(ap_runner).unwrap(),
     );
     spawn(spawner, Task::WifiVerify, verify(stack).unwrap());
+    spawn(spawner, Task::TimeSync, time_sync(stack).unwrap());
+    spawn(
+        spawner,
+        Task::Dhcp,
+        access_point_dhcp(access_point).unwrap(),
+    );
+    // One connection per stack; the web client asks one thing at a time.
+    // Two listeners per stack: one accepts while the other closes, so a
+    // browser's next request is not refused.
+    for stack in [stack, stack, access_point, access_point] {
+        spawn(
+            spawner,
+            Task::Http,
+            crate::drivers::http::serve(stack).unwrap(),
+        );
+    }
     Some(Stacks {
         station: stack,
         access_point,
     })
+}
+
+/// Wait for the first Wi-Fi request, then initialize the radio once.
+/// Called from the radio core's main task; it returns after spawning the
+/// Wi-Fi owners and the task then parks.
+pub async fn serve(peripheral: WIFI<'static>, spawner: Spawner) {
+    START.wait().await;
+    if initialize(peripheral, spawner).await.is_none() {
+        CONTROL.with(|c| c.stop(ControlError::RunnerStopped));
+    }
 }
 
 /// Association generation used by existing probe/SNTP recovery validation.

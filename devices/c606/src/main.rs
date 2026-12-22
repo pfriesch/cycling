@@ -17,7 +17,7 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     use device::activity::Task;
     device::stack::Region::main().paint();
     device::activity::name_current(Task::Main).await;
-    let (board, cores) = device::board::start(spawner).await;
+    let (board, cores, wifi) = device::board::start(spawner).await;
     device::drivers::clock_rtc::restore(embassy_time::Instant::now().as_millis());
     let boot = esp_hal::rng::Rng::new().random();
     logging::init(boot);
@@ -29,5 +29,6 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     device::cores::start_app(cores, move |app| {
         device::activity::spawn(app, Task::Console, app::console(board, boot).unwrap())
     });
+    device::drivers::wifi::serve(wifi, spawner).await;
     core::future::pending().await
 }

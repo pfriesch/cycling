@@ -293,9 +293,15 @@ fn prepare(work: &mut Work, light: &mut Backlight, now: u64) {
         abort(Failure::Companion, now);
         return;
     }
+    // A lazily uncreated Wi-Fi radio has nothing to suspend or wait for.
+    let wifi_ready = crate::drivers::wifi::ready();
     let requests = [
         (
-            begin(&mut work.wifi, || crate::drivers::wifi::power_request(true)),
+            if wifi_ready {
+                begin(&mut work.wifi, || crate::drivers::wifi::power_request(true))
+            } else {
+                Ok(())
+            },
             Failure::Wifi,
         ),
         (
@@ -327,8 +333,12 @@ fn prepare(work: &mut Work, light: &mut Backlight, now: u64) {
     }
     let radios = [
         (
-            work.wifi,
-            crate::drivers::wifi::power_status(),
+            work.wifi || !wifi_ready,
+            if wifi_ready {
+                crate::drivers::wifi::power_status()
+            } else {
+                PeripheralState::Quiescent
+            },
             Failure::Wifi,
         ),
         (

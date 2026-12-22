@@ -1,8 +1,11 @@
 # Runtime connectivity
 
-Firmware starts Wi-Fi without credentials and BLE idle. Saved Wi-Fi
-configuration is restored after restart, and VANA restores the saved HRS/CSC peer.
-Firmware images contain no credentials or target identifiers.
+Firmware leaves Wi-Fi uninitialized and BLE idle until needed. A saved Wi-Fi
+configuration starts the radio during boot and reconnects; otherwise the first
+Wi-Fi request, access point session or saved configuration creates the radio
+and its tasks. An unconfigured boot therefore keeps the Wi-Fi modem domain off
+for the whole session. VANA restores the saved HRS/CSC peer. Firmware images
+contain no credentials or target identifiers.
 
 ## Commands
 

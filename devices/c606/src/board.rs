@@ -393,7 +393,13 @@ const _: fn() = || {
 };
 /// Claim the board and start acquisition on this core. The crash copy to
 /// flash is done by the time this returns, so the app core may start.
-pub async fn start(spawner: embassy_executor::Spawner) -> (Parts, crate::cores::Start) {
+pub async fn start(
+    spawner: embassy_executor::Spawner,
+) -> (
+    Parts,
+    crate::cores::Start,
+    esp_hal::peripherals::WIFI<'static>,
+) {
     let board = init();
     boot_watch::boot(Boot::Tasks);
     use crate::activity::{Task, spawn};
@@ -412,34 +418,6 @@ pub async fn start(spawner: embassy_executor::Spawner) -> (Parts, crate::cores::
         Task::Io,
         crate::capabilities::io::run(board.touch, board.touch_available).unwrap(),
     );
-    let stacks = crate::drivers::wifi::initialize(board.wifi, spawner).await;
-    if let Some(stacks) = stacks {
-        spawn(
-            spawner,
-            Task::TimeSync,
-            crate::drivers::wifi::time_sync(stacks.station).unwrap(),
-        );
-        spawn(
-            spawner,
-            Task::Dhcp,
-            crate::drivers::wifi::access_point_dhcp(stacks.access_point).unwrap(),
-        );
-        // One connection per stack; the web client asks one thing at a time.
-        // Two listeners per stack: one accepts while the other closes, so a
-        // browser's next request is not refused.
-        for stack in [
-            stacks.station,
-            stacks.station,
-            stacks.access_point,
-            stacks.access_point,
-        ] {
-            spawn(
-                spawner,
-                Task::Http,
-                crate::drivers::http::serve(stack).unwrap(),
-            );
-        }
-    }
     spawn(
         spawner,
         Task::Bluetooth,
@@ -457,9 +435,7 @@ pub async fn start(spawner: embassy_executor::Spawner) -> (Parts, crate::cores::
         ble: Ble,
         positioning: Positioning,
         server: crate::drivers::exchange::Server,
-        access_point: AccessPoint {
-            started: stacks.is_some(),
-        },
+        access_point: AccessPoint,
         power: Power,
         power_control: Power,
         sensors: Sensors,
@@ -470,7 +446,7 @@ pub async fn start(spawner: embassy_executor::Spawner) -> (Parts, crate::cores::
         reset: board.reset,
         crash: board.crash,
     };
-    (parts, board.cores)
+    (parts, board.cores, board.wifi)
 }
 
 impl device_api::input::InputObservation for Input {
@@ -507,29 +483,24 @@ impl device_api::ble_transport::Ble for Ble {
 }
 pub use crate::capabilities::ant::Ant;
 /// The soft access point for the phone companion, and where its server is reached.
-pub struct AccessPoint {
-    started: bool,
-}
+pub struct AccessPoint;
 impl device_api::server::AccessPoint for AccessPoint {
     fn start(
         &mut self,
         config: device_api::server::AccessPointConfig,
     ) -> Result<(), device_api::observation::Error> {
-        if !self.started {
-            return Err(device_api::observation::Error::Failed);
-        }
         let _access = crate::capabilities::power::ACCESS.enter()?;
+        crate::drivers::wifi::request_start();
         crate::drivers::wifi::access_point_request(Some(config))
     }
     fn stop(&mut self) -> Result<(), device_api::observation::Error> {
-        if !self.started {
-            return Ok(());
-        }
         crate::drivers::wifi::access_point_request(None)
     }
     fn state(&self) -> device_api::server::AccessPointState {
-        if !self.started {
-            return device_api::server::AccessPointState::Failed;
+        if !crate::drivers::wifi::ready()
+            && crate::drivers::wifi::power_status() != device_api::power::PeripheralState::Failed
+        {
+            return device_api::server::AccessPointState::Off;
         }
         crate::drivers::wifi::access_point_state()
     }
@@ -539,7 +510,7 @@ impl device_api::server::AccessPoint for AccessPoint {
             device_api::server::AccessPointState::Up { .. }
         )
         .then_some(crate::drivers::wifi::AP_ADDRESS);
-        let station = (self.started && crate::drivers::wifi::online())
+        let station = (crate::drivers::wifi::ready() && crate::drivers::wifi::online())
             .then(crate::drivers::wifi::station_address)
             .flatten();
         device_api::server::Reach {

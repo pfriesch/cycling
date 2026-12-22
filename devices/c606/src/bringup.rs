@@ -6,6 +6,8 @@
 use c606_firmware::drivers::wifi;
 use device_api::ble_transport::Ble;
 use device_api::connectivity::Operation;
+use device_api::connectivity::WifiOperation;
+use device_api::observation::Error;
 
 /// Bound on each configuration wait, as before.
 const SETTLE_MS: u64 = 3_000;
@@ -13,6 +15,11 @@ const SETTLE_MS: u64 = 3_000;
 #[derive(Clone, Copy)]
 enum Step {
     Done,
+    /// The Wi-Fi radio is still starting; submit the saved configuration
+    /// once it is ready, until the startup bound runs out.
+    Waiting {
+        deadline: u64,
+    },
     /// The configuration request was accepted; connect once it settles.
     Settling {
         deadline: u64,
@@ -21,6 +28,7 @@ enum Step {
 
 pub struct Bringup {
     wifi: Step,
+    wifi_config: Option<device_api::connectivity::WifiConfig>,
     ble: Step,
 }
 
@@ -35,16 +43,18 @@ impl Bringup {
         let settling = Step::Settling {
             deadline: now + SETTLE_MS,
         };
+        let wifi_config = wifi;
         let wifi = match wifi {
-            Some(configuration)
-                if wifi::request(device_api::connectivity::WifiOperation::Configure(Some(
-                    configuration,
-                )))
-                .is_ok() =>
-            {
-                settling
+            Some(configuration) => {
+                match wifi::request(WifiOperation::Configure(Some(configuration))) {
+                    Ok(()) => settling,
+                    Err(Error::Unavailable) => Step::Waiting {
+                        deadline: now + SETTLE_MS,
+                    },
+                    Err(_) => Step::Done,
+                }
             }
-            _ => Step::Done,
+            None => Step::Done,
         };
         let ble = match ble_selection {
             Some(selection)
@@ -58,11 +68,32 @@ impl Bringup {
             }
             _ => Step::Done,
         };
-        Self { wifi, ble }
+        Self {
+            wifi,
+            wifi_config,
+            ble,
+        }
     }
 
     /// Connect each link once its configuration completed or its wait ran out.
     pub fn poll(&mut self, now: u64, ble: &mut impl Ble) {
+        if let Step::Waiting { deadline } = self.wifi {
+            if now >= deadline {
+                self.wifi = Step::Done;
+            } else if let Some(configuration) = self.wifi_config {
+                match wifi::request(WifiOperation::Configure(Some(configuration))) {
+                    Ok(()) => {
+                        self.wifi = Step::Settling {
+                            deadline: now + SETTLE_MS,
+                        }
+                    }
+                    Err(Error::Unavailable) => {}
+                    Err(_) => self.wifi = Step::Done,
+                }
+            } else {
+                self.wifi = Step::Done;
+            }
+        }
         if let Step::Settling { deadline } = self.wifi {
             let operation = wifi::control().operation;
             if operation != Operation::Pending || now >= deadline {
