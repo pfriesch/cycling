@@ -5,6 +5,9 @@
       "deviceFamily": [
         "iphone"
       ],
+      "backgroundModes": [
+        "audio"
+      ],
       "localNetworking": "Connects to the development server on your computer.",
       "appTransportSecurity": {
         "allowsArbitraryLoads": true
