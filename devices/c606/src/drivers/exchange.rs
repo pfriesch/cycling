@@ -147,6 +147,12 @@ fn notify_phone() {
     crate::drivers::bluetooth::phone_changed();
 }
 
+/// Wake the BLE owner when the application's published revision changes.
+fn notify_revision() {
+    #[cfg(feature = "hardware")]
+    crate::drivers::bluetooth::revision_changed();
+}
+
 /// What the driver converges to: a bond the application has not saved yet
 /// stands, and shuts the window until it is saved.
 pub fn phone() -> Phone {
@@ -238,10 +244,15 @@ impl device_api::server::Server for Server {
         with(|e| e.link)
     }
     fn announce(&mut self, revision: u32, held: bool) {
-        with(|e| {
+        let changed = with(|e| {
+            let changed = e.revision != Some(revision) || e.riding != held;
             e.revision = Some(revision);
             e.riding = held;
+            changed
         });
+        if changed {
+            notify_revision();
+        }
     }
     fn answer_traces(&mut self, id: u32) -> bool {
         with(|e| {

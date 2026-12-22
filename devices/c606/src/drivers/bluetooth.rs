@@ -58,6 +58,9 @@ static CONTROL: Shared<BleOperation, Discovery> = Shared::new();
 /// Raised for the peripheral role when the phone's bond, pairing window or
 /// radio power changes. Kept apart from `CONTROL`'s single owner wake.
 static PHONE_WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+/// Raised when the application's published sync revision or riding state
+/// changes, for the connected phone's revision wait.
+static REVISION_WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 pub fn power_status() -> PeripheralState {
     CONTROL.with(|c| c.power())
@@ -78,6 +81,11 @@ pub fn discoveries() -> [Option<Discovery>; DISCOVERIES] {
 /// The application changed its phone bond or pairing window.
 pub fn phone_changed() {
     PHONE_WAKE.signal(());
+}
+
+/// The application announced a new revision or riding state.
+pub fn revision_changed() {
+    REVISION_WAKE.signal(());
 }
 pub fn request(operation: BleOperation) -> Result<(), Error> {
     let _access = crate::capabilities::power::ACCESS.enter()?;
@@ -833,7 +841,7 @@ async fn revised(published: Option<u32>) -> u32 {
         if let Some(revision) = exchange::revision().filter(|r| Some(*r) != published) {
             return revision;
         }
-        Timer::after_millis(200).await;
+        REVISION_WAKE.wait().await;
     }
 }
 
