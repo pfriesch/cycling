@@ -42,6 +42,9 @@ opt-level = 3
 [profile.firmware.package.firmware-services]
 opt-level = 3
 
+[profile.firmware.package.device-api]
+opt-level = 3
+
 [profile.firmware.package.terrain]
 opt-level = 3
 
