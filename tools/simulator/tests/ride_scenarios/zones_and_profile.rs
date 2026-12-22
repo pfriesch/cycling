@@ -152,7 +152,7 @@ fn training_profile_survives_power_loss() {
 #[test]
 fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
     let mut sim = rider();
-    let defaults = "auto_pause=on sounds=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=chile";
+    let defaults = "auto_pause=on sounds=on shift_coach=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=chile";
     let (status, before) = sim.command("OPTION");
     assert_eq!(status, "OK");
     assert!(before.starts_with(defaults), "{before}");
@@ -178,7 +178,7 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         let (status, reply) = sim.command(&format!("OPTION {name} {value}"));
         assert_eq!(status, "OK", "OPTION {name} {value}: {reply}");
     }
-    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=-";
+    let set = "auto_pause=off sounds=off shift_coach=on auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=-";
     assert_eq!(
         sim.command("OPTION").1,
         format!("{set} stored=missing persistence=pending"),

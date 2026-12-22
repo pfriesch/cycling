@@ -96,6 +96,10 @@ pub trait Data {
     fn bikes(&self) -> Option<&crate::screens::bikes::Bikes> {
         None
     }
+    /// The battery's age and log, while its page shows.
+    fn battery_page(&self) -> Option<&crate::screens::battery::Battery> {
+        None
+    }
     /// The page settings, while they show.
     fn setup(&self) -> Option<&crate::screens::setup::Setup> {
         None
@@ -273,10 +277,13 @@ pub enum Metric {
     ClimbGrade,
     /// Metres of height over the map's whole climb.
     ClimbHeight,
+    /// What the shift coach asks for: gears harder, or easier when negative,
+    /// zero to stay. The other chainring counts as one; the toast names it.
+    Shift,
 }
 
 impl Metric {
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -320,6 +327,7 @@ impl Metric {
         Self::ClimbLength,
         Self::ClimbGrade,
         Self::ClimbHeight,
+        Self::Shift,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -380,6 +388,7 @@ impl Metric {
             Self::ClimbLength => "CLIMB LENGTH",
             Self::ClimbGrade => "CLIMB AVG",
             Self::ClimbHeight => "CLIMB HEIGHT",
+            Self::Shift => "SHIFT",
         }
     }
 
@@ -437,7 +446,8 @@ impl Metric {
             | Self::LapTime
             | Self::NextGrade
             | Self::TopIn
-            | Self::ClimbGrade => "",
+            | Self::ClimbGrade
+            | Self::Shift => "",
         }
     }
 
@@ -476,7 +486,8 @@ impl Metric {
             | Self::ClimbRate
             | Self::ToGo
             | Self::ClimbLength
-            | Self::ClimbHeight => WHITE,
+            | Self::ClimbHeight
+            | Self::Shift => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -537,6 +548,7 @@ impl Metric {
             Self::LapTime | Self::TopIn => (0, 10 * 3600 - 1),
             Self::LapDistance | Self::ToGo | Self::ClimbLength => (0, 999_900),
             Self::NextGrade | Self::ClimbGrade => (-999, 999),
+            Self::Shift => (-3, 3),
         }
     }
 
@@ -598,7 +610,7 @@ impl Metric {
                 None => whole(out),
             },
             Self::Grade | Self::NextGrade | Self::ClimbGrade => ride::grade(out, value),
-            Self::LapDelta => signed(out, value),
+            Self::LapDelta | Self::Shift => signed(out, value),
             Self::Intensity => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
             Self::Sunrise | Self::Sunset => minutes_of_day(out, unsigned),

@@ -1,3 +1,4 @@
+pub mod battery;
 pub mod bikes;
 #[cfg(any(test, feature = "invariants"))]
 pub mod check;

@@ -17,7 +17,7 @@ use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
 use vana_domain::sensors::radar::{Radar, Warning};
-use vana_domain::sensors::shifting::{Report, Shifting};
+use vana_domain::sensors::shifting::{ButtonEvent, ButtonWatch, Report, Shifting};
 
 /// Decoded readings older than this no longer describe the rider.
 const READING_FRESH_MS: u64 = 3000;
@@ -114,6 +114,9 @@ pub(super) struct Readings {
     /// Gears and the shifting battery, and which of the two shifting
     /// profiles reported them: only that one's restart forgets them.
     shifting: Option<(Decoded, Timed<Shifting>)>,
+    /// The D-Fly channels' last events, and the presses not yet acted on.
+    buttons: ButtonWatch,
+    pub(super) hood: heapless::Vec<ButtonEvent, 8>,
     epochs: [Option<Epoch>; Decoded::ALL.len()],
     pub(super) battery: BatteryWatch,
     /// Time left at the rate the charge has been falling.
@@ -144,6 +147,8 @@ state!(Readings {
     radar,
     radar_warning,
     shifting,
+    buttons,
+    hood,
     epochs,
     battery,
     battery_life,
@@ -287,6 +292,8 @@ impl Readings {
             radar: Radar::new(),
             radar_warning: Warning::new(),
             shifting: None,
+            buttons: ButtonWatch::new(),
+            hood: heapless::Vec::new(),
             epochs: [const { None }; Decoded::ALL.len()],
             battery: BatteryWatch::new(),
             battery_life: vana_domain::ride::battery_life::BatteryLife::new(),
@@ -304,6 +311,9 @@ impl Readings {
             Decoded::Shifting | Decoded::Di2 => {
                 if self.shifting.is_some_and(|(from, _)| from == decoded) {
                     self.shifting = None;
+                }
+                if decoded == Decoded::Di2 {
+                    self.buttons.reset();
                 }
             }
         }
@@ -388,11 +398,15 @@ impl Readings {
                 }
             }
             Decoded::Shifting | Decoded::Di2 => {
-                // A D-Fly button page is decoded, but it is neither a gear
-                // nor a battery report, so it must not keep those fresh.
-                if let Some(report) = Report::decode(kind, packet.data)
-                    && !matches!(report, Report::Buttons(_))
-                {
+                let report = Report::decode(kind, packet.data);
+                // A D-Fly button page is neither a gear nor a battery
+                // report, so it must not keep those fresh.
+                if let Some(Report::Buttons(buttons)) = report {
+                    for event in self.buttons.note(buttons).iter() {
+                        // Full only after eight presses in one pass.
+                        let _ = self.hood.push(event);
+                    }
+                } else if let Some(report) = report {
                     let mut value = self
                         .shifting
                         .filter(|(from, _)| *from == decoded)

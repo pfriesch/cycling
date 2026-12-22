@@ -299,6 +299,7 @@ impl Data for Example<'_> {
             Metric::RearGear => 7,
             Metric::GearRatio => 294,
             Metric::ShiftBattery => 80,
+            Metric::Shift => 1,
             Metric::Sunrise => 6 * 3600 + 40 * 60,
             Metric::Sunset => 20 * 3600 + 15 * 60,
             Metric::SunsetIn => 2 * 3600 + 10 * 60,

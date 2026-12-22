@@ -117,8 +117,23 @@ once both teeth are set. `BIKE` reports the bike profile, `BIKE SAVE` stores
 the current saved sensors, wheel size and gearing as its profile, and
 `BIKE USE 1..5` switches bike; the active profile is applied at boot. Five
 profiles live in `bikes.dat` on FILES.
-On the device, a sideways swipe on Home opens the same five profiles;
+On the device, a swipe to the left on Home opens the same five profiles;
 MOVE or ACT cycles the active one and saves the change.
+
+### Shift coach
+
+With ANT+ shifting or a Di2 and a cadence sensor, the ride pages show a toast
+when the cadence has been out of its band for 5 s: SHIFT EASIER, SHIFT HARDER,
+or 2 or 3 GEARS EASIER or HARDER where `OPTION CASSETTE` gives the teeth. The
+band is 75 to 100 rpm, 65 to 95 rpm on grades of 4% or more, and its low end
+is 5 rpm higher at FTP or more. USE SMALL RING and USE BIG RING come when the
+sprockets run out, or when the chain has been crossed for 15 s.
+
+The coach is quiet below 30 rpm or 50 W, after a shift until 5 s have passed
+again, for a minute after each toast, and while another toast shows. It never
+sounds. The `SHIFT` field shows the same advice for as long as it holds: +2 is
+two gears harder, -1 one easier, and a ring counts as one.
+`OPTION SHIFT_COACH OFF` stops the toasts and leaves the field.
 
 ### Ride pages
 
@@ -447,6 +462,45 @@ a tap goes Home. A ride
 kept in memory that the phone has not saved says SYNC TO SAVE in amber
 instead.
 
+## Turning itself off
+
+VANA turns off after 15 minutes without use, with a warning for the last 30 s
+that any button closes. A ride that is open, or being written, always keeps
+it on. Each of these also counts as use, so a full 15 minutes start when it
+ends:
+
+- USB power.
+- Movement: a speed from any sensor, or 30 m by GPS.
+- Data from a sensor.
+- A sensor search the rider asked for. VANA's own search for a saved sensor
+  goes on for ever and does not count.
+- Shaking, by the accelerometer. Alone it holds for an hour at most, so a
+  device left in a car does not run flat.
+- A Di2 hood button.
+
+The session trace names what held it (`power.auto_off_held`).
+
+## Battery log
+
+A swipe to the right on Home opens Battery. It shows the charge now, how long
+a full charge lasts, the battery's health, the full charges it has taken and
+one session of the log. MOVE or ACT steps to an older session; BACK goes
+Home.
+
+A session is one spell on USB power or off it, with its start, its length and
+the charge at both ends. A charge taken while the device was off is logged at
+the next start, without a length. The newest 24 are kept in `battery.dat` on
+FILES. The log is written when a session changes and every 5 points, never
+while the recorder writes a ride. Without a card nothing is logged.
+
+Health compares the runtime of the newest three long drains (20 points and an
+hour or more, the middle one of the three) with the best this device has had.
+It is an estimate, not a measured capacity: brightness, radios and cold change
+the runtime too, and the percent itself is not calibrated. It says "after 3
+rides" until there are three.
+
+`CHARGES` in the terminal reports the same and the newest six sessions.
+
 ## Rides kept in memory
 
 Some devices have no ride storage that survives power-off. Their internal
@@ -616,6 +670,27 @@ draws nothing. The device firmware watches for it below VANA, so a stuck
 screen cannot swallow it. The hold's first report still acts as a press
 (LAP, or the TURN OFF sheet on Home); a ride in progress resumes as a
 recovered ride.
+
+### Di2 hood buttons
+
+E-Tube puts a hood button on a D-Fly channel. Each channel has one job in
+VANA, so the rider chooses which button does what in E-Tube:
+
+| D-Fly channel | Short press | Double press | Long press, and while held |
+| --- | --- | --- | --- |
+| 1 | Next ride page | Previous ride page | Bell |
+| 2 | Lap | Lap | Bell |
+| 3 | Bell | Bell | Bell |
+| 4 | Previous ride page | Next ride page | Bell |
+
+When VANA asks something, a short press of channel 1, 2 or 4 answers that
+first, always the safe way: TURN OFF? stays on, END RIDE? keeps the ride,
+Ride saved goes Home, and a warning toast closes. A hood button never starts,
+pauses, resumes or ends a ride, and never turns the device off.
+
+The bell sounds with SOUNDS OFF too. The Di2's first message after it connects
+only says where its buttons were, so a press that wakes the Di2 may do
+nothing.
 
 ## Sounds
 

@@ -14,6 +14,7 @@ use vana_draw::canvas::Canvas;
 use vana_draw::chrome::Rect;
 use vana_draw::cue::Keys;
 
+mod battery;
 mod bikes;
 mod brand;
 mod control_sheet;
@@ -82,6 +83,7 @@ pub enum ScreenId {
     /// change.
     SetupList,
     SetupRide,
+    Battery,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -137,6 +139,7 @@ impl ScreenId {
         Self::RideLap,
         Self::SetupList,
         Self::SetupRide,
+        Self::Battery,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -162,6 +165,7 @@ impl ScreenId {
             Page::Phone => Self::PhoneWindow,
             Page::History => Self::History,
             Page::Bikes => Self::Bikes,
+            Page::Battery => Self::Battery,
             Page::Setup => Self::SetupList,
         }
     }
@@ -210,6 +214,7 @@ impl ScreenId {
                 | Self::ForgetPhone
                 | Self::History
                 | Self::Bikes
+                | Self::Battery
                 | Self::RideMap
                 | Self::RideClimbMap
                 | Self::RideLap
@@ -293,6 +298,7 @@ impl ScreenId {
             Self::ForgetPhone => phone::FORGET,
             Self::History => history::BUILTIN,
             Self::Bikes => bikes::BUILTIN,
+            Self::Battery => battery::BUILTIN,
             Self::RideClimbMap => ride_climb_map::BUILTIN,
             Self::RideLap => ride_lap::BUILTIN,
             Self::SetupList => setup::LIST,

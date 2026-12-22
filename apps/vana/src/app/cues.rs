@@ -8,6 +8,7 @@
 //! ask for the charger. A vehicle closing from behind sounds the alarm, then a
 //! low, middle or high note by how near it is. The rider can mute cues with
 //! `OPTION SOUNDS`; the radar cues are safety cues and always sound.
+use super::bell::Bell;
 use device_api::sound::{Pattern, Sound};
 use firmware_services::sound::Sequence;
 use firmware_services::why;
@@ -56,6 +57,8 @@ pub enum Cue {
     /// The end of a followed course.
     Arrived,
     Mark,
+    /// The rider rings: heard even with cues muted.
+    Bell(Bell),
 }
 
 #[derive(Clone, Copy)]
@@ -97,6 +100,7 @@ impl Cue {
             Self::TurnNow => &[High],
             Self::Arrived => &[Middle, High],
             Self::Mark => &[Middle, Middle, Middle],
+            Self::Bell(Bell::Ring) => &[High, Middle, High],
         }
     }
 
@@ -125,6 +129,7 @@ impl Cue {
             Self::TurnNow => "turn_now",
             Self::Arrived => "arrived",
             Self::Mark => "mark",
+            Self::Bell(_) => "bell",
         }
     }
 
@@ -269,7 +274,7 @@ impl Cues {
     /// waits apart, beside one of each other kind, until no other cue is
     /// waiting or sounding. `muted` keeps all but safety alarms quiet.
     pub(super) fn raise(&mut self, cue: Cue, muted: bool, now: u64) {
-        if muted && !cue.safety() {
+        if muted && !cue.safety() && !matches!(cue, Cue::Bell(_)) {
             why!("cue.muted", cue);
             return;
         }
@@ -402,6 +407,7 @@ mod tests {
         assert_eq!(ids(Cue::TurnNow), [10]);
         assert_eq!(ids(Cue::Arrived), ids(Cue::Start));
         assert_eq!(ids(Cue::Mark), [0, 0, 0]);
+        assert_eq!(ids(Cue::Bell(Bell::Ring)), [10, 0, 10]);
         // One pattern stands for every note; none leaves cues silent.
         let single = [pattern(4, 3000, 100)];
         assert_eq!(resolve(&single, Cue::Saved).to_vec(), [4, 4, 4]);

@@ -3,6 +3,7 @@
 use super::ride::{ClimbRoad, GAUGE_WIDTH, Mark, Training, gauges};
 use super::workout::{Graphics, View};
 use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Shares};
+use vana_domain::ride::shift_coach::Advice;
 use vana_domain::ride::zones::TrainingProfile;
 
 impl Data for View<'_> {
@@ -66,6 +67,13 @@ impl Data for View<'_> {
             Metric::ToGo => View::map(self)?
                 .left_m()
                 .map(|metres| int(u64::from(metres))),
+            Metric::Shift => self.shifting.and(Some(match self.shift_advice {
+                None => 0,
+                Some(Advice::Easier(steps)) => -i32::from(steps),
+                Some(Advice::Harder(steps)) => i32::from(steps),
+                Some(Advice::SmallRing) => -1,
+                Some(Advice::BigRing) => 1,
+            })),
             Metric::GearRatio => (self.gear_ratio != 0).then_some(i32::from(self.gear_ratio)),
         }
     }
@@ -94,6 +102,10 @@ impl Data for View<'_> {
 
     fn bikes(&self) -> Option<&crate::screens::bikes::Bikes> {
         self.bikes()
+    }
+
+    fn battery_page(&self) -> Option<&crate::screens::battery::Battery> {
+        self.battery_page()
     }
 
     fn setup(&self) -> Option<&crate::screens::setup::Setup> {

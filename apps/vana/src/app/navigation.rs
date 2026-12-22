@@ -219,6 +219,10 @@ impl Navigation {
         }
     }
 
+    pub(super) fn dismiss_toast(&mut self) {
+        self.toast = None;
+    }
+
     pub(super) fn chime(&mut self, cue: Cue) {
         self.chime = Some(cue);
     }

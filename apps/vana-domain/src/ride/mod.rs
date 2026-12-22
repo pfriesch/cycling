@@ -23,6 +23,7 @@ pub mod recorder;
 pub mod replay;
 pub mod rider;
 pub mod settle;
+pub mod shift_coach;
 pub mod storage;
 pub mod sun;
 pub mod thin;

@@ -72,6 +72,7 @@ fn pace(seen: &Seen) -> Pace {
         | Page::Phone
         | Page::History
         | Page::Bikes
+        | Page::Battery
         | Page::Setup => true,
         Page::Boot | Page::Format => false,
     };
@@ -220,7 +221,7 @@ impl<M: ReadWrite + ?Sized> ReadWrite for Touched<'_, M> {
 mod tests {
     use super::*;
 
-    const STILL_PAGES: [Page; 9] = [
+    const STILL_PAGES: [Page; 10] = [
         Page::Home,
         Page::Sensors,
         Page::Ride,
@@ -229,6 +230,7 @@ mod tests {
         Page::Done,
         Page::History,
         Page::Bikes,
+        Page::Battery,
         Page::Setup,
     ];
     const BUSY_PAGES: [Page; 1] = [Page::Boot];

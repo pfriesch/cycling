@@ -7,6 +7,8 @@ use device_api::{
 };
 use vana_domain::sensors::{ble::Client, ble_profile::Profile};
 
+mod battery_log;
+mod bell;
 mod bikes;
 mod calibration;
 mod climb_page;
@@ -14,11 +16,13 @@ pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
 pub use vana_domain::ride::course::stored::Finder as CourseFinder;
 pub use vana_domain::ride::course::turns::{TURNS as COURSE_TURNS, Turn};
 pub use vana_domain::ride::course::{Course, POINTS as COURSE_POINTS};
+mod coach;
 mod commands;
 mod course;
 mod cues;
 mod done;
 mod format;
+mod hood;
 mod input;
 pub(crate) mod intent;
 #[cfg(any(test, feature = "invariants"))]
@@ -52,6 +56,7 @@ mod setup;
 mod sheet;
 mod storage;
 mod sync;
+pub use bell::Bell;
 pub use input::HOLD_GAP_MS;
 pub use seen::Seen;
 pub use storage::{Health, StorageHealth, Store};
@@ -59,6 +64,7 @@ pub use vana_domain::ride::current::Journals;
 mod composition;
 mod phone;
 mod sensor_links;
+mod shake;
 mod shift_counts;
 #[cfg(test)]
 mod tests;
@@ -134,6 +140,9 @@ pub struct Runtime {
     bikes_retry_at: u64,
     bikes_dirty: bool,
     bike_view: crate::screens::bikes::Bikes,
+    battery_log: battery_log::BatteryLog,
+    battery_view: crate::screens::battery::Battery,
+    shift_coach: vana_domain::ride::shift_coach::Coach,
     setup: setup::Setup,
     alerts: vana_domain::ride::alerts::Alerts,
     track: Option<&'static mut course::RideTrack>,
@@ -250,6 +259,9 @@ impl Runtime {
             bikes_retry_at: 0,
             bikes_dirty: false,
             bike_view: crate::screens::bikes::Bikes::EMPTY,
+            battery_log: battery_log::BatteryLog::new(),
+            battery_view: crate::screens::battery::Battery::EMPTY,
+            shift_coach: vana_domain::ride::shift_coach::Coach::new(),
             setup: setup::Setup::EMPTY,
             alerts: vana_domain::ride::alerts::Alerts::new(),
             track: None,
@@ -435,7 +447,9 @@ impl Runtime {
         self.service_calibration(ant, now);
         self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
+        self.service_hood(now);
         let sample = self.sample(now, ant, &observations);
+        self.coach_shifting(&sample, now);
         self.auto_control(now);
         let power_status = observations
             .input
@@ -454,7 +468,12 @@ impl Runtime {
             || ant.channels(now).into_iter().flatten().any(|channel| {
                 channel.link == device_api::ant::LinkState::Connected && !channel.stale
             });
-        self.power.observe(now, &sample, live_sensors, power_status);
+        let context = power::Context {
+            live_sensors,
+            searching: self.discovery.searching(),
+            acceleration: observations.physical.motion[0],
+        };
+        self.power.observe(now, &sample, context, power_status);
         let charging = match power_status {
             device_api::observation::Observation::Fresh { value, .. }
             | device_api::observation::Observation::Stale { value, .. } => Some(value == 0),
@@ -462,12 +481,14 @@ impl Runtime {
         };
         // A stale report is no news about the discharge: skipping it lets the
         // estimate lapse after `STALE_MS` without forgetting what it learned.
-        let battery_fresh = observations.input.snapshot(now).is_some_and(|s| {
-            matches!(
-                s.battery,
-                device_api::observation::Observation::Fresh { .. }
-            )
-        });
+        let battery = observations
+            .input
+            .snapshot(now)
+            .map_or(device_api::observation::Observation::Unavailable, |s| {
+                s.battery
+            });
+        let battery_fresh = matches!(battery, device_api::observation::Observation::Fresh { .. });
+        self.log_battery(battery, charging, sample.utc_ms, now);
         if battery_fresh || charging == Some(true) {
             self.readings
                 .battery_life
@@ -492,6 +513,7 @@ impl Runtime {
         }
         self.record(store, bulk, now, sample);
         self.service_bikes(bulk, now);
+        self.service_battery_log(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);
         self.observe_track(store, bulk, now);

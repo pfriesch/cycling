@@ -2,7 +2,7 @@
 use super::presentation::Screen;
 use super::*;
 use crate::app::navigation::To;
-use crate::app::power::{FAREWELL_MS, Sheet};
+use crate::app::power::{Context, FAREWELL_MS, Sheet};
 use crate::screens::power::Sheet as View;
 use crate::screens::workout::Page;
 use device_api::power::{Operation, PowerControl, State, Status as PowerStatus};
@@ -943,4 +943,65 @@ fn a_device_that_cannot_turn_off_offers_no_turn_off() {
         "idle never turns it off"
     );
     assert_eq!(runtime.power.sheet, Sheet::Closed);
+}
+
+/// Minutes from `from` on that `context` keeps the idle policy from being due.
+fn held_minutes(power: &mut crate::app::power::Power, context: impl Fn(u64) -> Context) -> u64 {
+    let sample = vana_domain::ride::log::Sample::default();
+    let mut active = 0;
+    for second in 0..3 * 3600 {
+        let now = second * 1_000;
+        power.observe(now, &sample, context(now), Observation::Unavailable);
+        if power.quiet_ms(now) == 0 {
+            active = second;
+        }
+    }
+    active / 60
+}
+
+fn still(_: u64) -> Context {
+    Context {
+        live_sensors: false,
+        searching: false,
+        acceleration: Observation::Unavailable,
+    }
+}
+
+#[test]
+fn a_search_holds_auto_off_only_while_it_runs() {
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, still), 0);
+    let mut power = crate::app::power::Power::new();
+    let search = |now| Context {
+        searching: now < 20 * 60_000,
+        ..still(now)
+    };
+    assert_eq!(held_minutes(&mut power, search), 19);
+}
+
+#[test]
+fn shaking_holds_auto_off_for_an_hour_and_a_unit_at_rest_not_at_all() {
+    let shaken = |tilt: i16| {
+        move |now: u64| Context {
+            acceleration: Observation::Fresh {
+                value: device_api::sensors::Motion {
+                    axes: [
+                        if now.is_multiple_of(2_000) {
+                            tilt
+                        } else {
+                            -tilt
+                        },
+                        0,
+                        4_096,
+                    ],
+                },
+                received_ms: now,
+            },
+            ..still(now)
+        }
+    };
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, shaken(900)), 59);
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, shaken(3)), 0);
 }

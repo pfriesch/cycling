@@ -352,6 +352,16 @@ specs! {
             slot: "88.8",
             ladder: Ladder::Large,
         },
+        Shift = 24 => Spec {
+            title: "SHIFT",
+            symbol: None,
+            metric: Metric::Shift,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "+8",
+            ladder: Ladder::Large,
+        },
         ClimbGrade = 32 => Spec {
             title: "GRADE",
             symbol: Some(Symbol::Ramp),

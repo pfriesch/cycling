@@ -242,6 +242,30 @@ const PAGES: &[(&str, &str, Fill)] = &[
         bikes.push(2, 2136, 0);
         v.show_bikes(leak(bikes));
     }),
+    ("battery", "log", |v| {
+        v.page = Page::Battery;
+        let mut watch = vana_domain::kept::battery_log::Watch::new();
+        let mut now = 0;
+        for (from, to, minutes) in [(90u8, 50u8, 9u64), (50, 90, 2)].repeat(3) {
+            for step in 0..=from.abs_diff(to) {
+                let charging = to > from;
+                watch.observe(
+                    vana_domain::kept::battery_log::Report {
+                        percent: if charging { from + step } else { from - step },
+                        millivolts: 3_900,
+                        charging,
+                        utc_s: Some(20_781 * 86_400),
+                    },
+                    now,
+                );
+                now += minutes * 60_000;
+            }
+        }
+        let mut battery = super::battery::Battery::default();
+        battery.step(watch.log());
+        battery.update(watch.log(), Some(84), Some(605), crate::clock::Zone::utc(0));
+        v.show_battery(leak(battery));
+    }),
     ("setup", "pages", |v| {
         use super::setup::{Note, Row, Setup, Title};
         let row = |name, note, focused| {

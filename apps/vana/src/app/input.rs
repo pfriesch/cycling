@@ -150,6 +150,13 @@ impl Runtime {
             }
             return;
         }
+        if self.navigation.page() == Page::Battery {
+            match button {
+                Role::Move | Role::Act => self.battery_view.step(self.battery_log.log()),
+                Role::Back => self.navigation.go(To::Home),
+            }
+            return;
+        }
         if self.navigation.page() == Page::Bikes {
             match button {
                 Role::Move | Role::Act => self.next_bike(now),
@@ -188,7 +195,7 @@ impl Runtime {
             | Page::Done
             | Page::LoseRides => 0,
             Page::History => 0,
-            Page::Bikes => 0,
+            Page::Bikes | Page::Battery => 0,
             Page::Setup => self.setup.level(),
             Page::Phone => self.screen_id() as u32,
         };
@@ -321,13 +328,18 @@ impl Runtime {
         }
     }
 
-    /// A sideways swipe: the next or previous ride page.
+    /// A sideways swipe: the next or previous ride page, or from Home the
+    /// bikes one way and the battery the other.
     fn swiped(&mut self, swipe: Swipe) {
         let next = swipe == Swipe::Next;
         match self.navigation.page() {
             Page::Ride if next => self.next_ride_page(),
             Page::Ride => self.previous_ride_page(),
-            Page::Home => self.navigation.go(To::Page(Page::Bikes)),
+            Page::Home if next => self.navigation.go(To::Page(Page::Bikes)),
+            Page::Home => {
+                self.battery_view.rewind();
+                self.navigation.go(To::Page(Page::Battery));
+            }
             _ => {}
         }
     }

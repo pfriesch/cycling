@@ -306,6 +306,14 @@ impl Runtime {
                     }
                 }
             }
+            Page::Battery => {
+                self.battery_view.update(
+                    self.battery_log.log(),
+                    self.readings.live.battery_percent,
+                    self.readings.battery_life.minutes_left(now),
+                    self.preferences.options.zone,
+                );
+            }
             Page::Setup => self.refresh_setup(),
             // Keep the screen lit while riding; a finished ride may dim and idle off.
             Page::Ride if self.recorder_busy() => system.activity(now),

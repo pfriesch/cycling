@@ -58,9 +58,10 @@ impl Runtime {
         let on = |flag: bool| if flag { "on" } else { "off" };
         write!(
             output,
-            "auto_pause={} sounds={} auto_lap=",
+            "auto_pause={} sounds={} shift_coach={} auto_lap=",
             on(options.auto_pause),
-            on(options.sounds)
+            on(options.sounds),
+            on(options.shift_coach)
         )?;
         match options.auto_lap {
             AutoLap::Off => write!(output, "off")?,
@@ -159,6 +160,7 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
     match name {
         "AUTO_PAUSE" => options.auto_pause = flag()?,
         "SOUNDS" => options.sounds = flag()?,
+        "SHIFT_COACH" => options.shift_coach = flag()?,
         "AUTO_LAP" => {
             options.auto_lap = match value {
                 "OFF" => AutoLap::Off,

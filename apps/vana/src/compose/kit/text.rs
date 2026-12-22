@@ -37,6 +37,8 @@ pub enum Words {
     HistoryDetail,
     /// One bike profile row.
     BikesRow(u8),
+    /// One line of the battery page.
+    BatteryRow(u8),
 }
 
 fn number(metric: Metric, data: &dyn Data, out: &mut Written<24>) {
@@ -86,6 +88,13 @@ impl Words {
                     let _ = out.push_str(history.detail());
                 }
             }
+            Self::BatteryRow(index) => {
+                if let Some(battery) = data.battery_page()
+                    && let Some(row) = battery.row(usize::from(index))
+                {
+                    let _ = out.push_str(row);
+                }
+            }
             Self::BikesRow(index) => {
                 if let Some(bikes) = data.bikes()
                     && let Some(row) = bikes.row(usize::from(index))
@@ -118,6 +127,7 @@ impl Words {
                 .unwrap_or(0),
             Self::HistoryRow(_) => face.fit_width(b"Wed 30 Dec 999.9km 99:59"),
             Self::HistoryDetail => face.fit_width(b"Ride 9999 HR 188 CAD 188"),
+            Self::BatteryRow(_) => face.fit_width(crate::screens::battery::WIDEST),
             Self::BikesRow(_) => face.fit_width(b"Bike 5 * 9999mm 10S"),
         }
     }
@@ -132,7 +142,8 @@ impl Words {
             | Self::Kept
             | Self::HistoryRow(_)
             | Self::HistoryDetail
-            | Self::BikesRow(_) => None,
+            | Self::BikesRow(_)
+            | Self::BatteryRow(_) => None,
         }
     }
 }
@@ -366,6 +377,55 @@ specs! {
             words: Words::BikesRow(4),
             style: Style::Note,
             tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryTitle = 82 => Spec {
+            name: "BATTERY",
+            words: Words::Fixed("Battery"),
+            style: Style::Heading,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow0 = 83 => Spec {
+            name: "BATTERY ROW 0",
+            words: Words::BatteryRow(0),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow1 = 84 => Spec {
+            name: "BATTERY ROW 1",
+            words: Words::BatteryRow(1),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow2 = 85 => Spec {
+            name: "BATTERY ROW 2",
+            words: Words::BatteryRow(2),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow3 = 86 => Spec {
+            name: "BATTERY ROW 3",
+            words: Words::BatteryRow(3),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow4 = 87 => Spec {
+            name: "BATTERY ROW 4",
+            words: Words::BatteryRow(4),
+            style: Style::Note,
+            tone: Tone::Text,
+            align: Align::Left,
+        },
+        BatteryRow5 = 88 => Spec {
+            name: "BATTERY ROW 5",
+            words: Words::BatteryRow(5),
+            style: Style::Note,
+            tone: Tone::Sub,
             align: Align::Left,
         },
     }

@@ -8,6 +8,7 @@ use core::ops::Range;
 use vana_domain::ride::course::nav::Sign;
 use vana_domain::ride::log::{Sample, Status};
 use vana_domain::ride::rider::Rider;
+use vana_domain::ride::shift_coach::Advice;
 use vana_domain::ride::sun::{NO_TIME, Sun};
 use vana_domain::ride::totals::Totals;
 use vana_domain::ride::zones::{TrainingProfile, ZoneTime};
@@ -42,6 +43,8 @@ pub enum Page {
     History,
     /// The stored bike profiles.
     Bikes,
+    /// The battery's age and its log of charges.
+    Battery,
     /// The ride pages and fields the rider chooses.
     Setup,
 }
@@ -60,6 +63,7 @@ impl Page {
             Self::Phone => "phone",
             Self::History => "history",
             Self::Bikes => "bikes",
+            Self::Battery => "battery",
             Self::Setup => "setup",
         }
     }
@@ -117,6 +121,7 @@ pub(super) enum Extra<'a> {
     Phone(super::phone::Shown),
     History(&'a super::history::History),
     Bikes(&'a super::bikes::Bikes),
+    Battery(&'a super::battery::Battery),
     Setup(&'a super::setup::Setup),
 }
 
@@ -146,6 +151,7 @@ impl<'a> Extra<'a> {
         phone -> super::phone::Shown = Self::Phone(shown) => *shown;
         history -> &'a super::history::History = Self::History(history) => *history;
         bikes -> &'a super::bikes::Bikes = Self::Bikes(bikes) => *bikes;
+        battery_page -> &'a super::battery::Battery = Self::Battery(battery) => *battery;
         setup -> &'a super::setup::Setup = Self::Setup(setup) => *setup;
     }
 }
@@ -207,7 +213,7 @@ impl Extra<'_> {
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
             Self::Sensors(_) | Self::Phone(_) | Self::History(_) => Painted::None,
-            Self::Bikes(_) | Self::Setup(_) | Self::Laps(_) => Painted::None,
+            Self::Bikes(_) | Self::Battery(_) | Self::Setup(_) | Self::Laps(_) => Painted::None,
             Self::Done(done) => Painted::Done(done),
         }
     }
@@ -555,6 +561,8 @@ pub struct View<'a> {
     pub local_minute: u16,
     /// The current gear ratio in hundredths, or 0 while unknown.
     pub gear_ratio: u16,
+    /// What the shift coach asks for.
+    pub shift_advice: Option<Advice>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -631,6 +639,7 @@ impl<'a> View<'a> {
             sun: Sun::NONE,
             local_minute: NO_TIME,
             gear_ratio: 0,
+            shift_advice: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,
@@ -730,6 +739,15 @@ impl<'a> View<'a> {
     #[inline(never)]
     pub fn show_bikes(&mut self, bikes: &'a super::bikes::Bikes) {
         self.extra = Extra::Bikes(bikes);
+    }
+
+    #[inline(never)]
+    pub fn show_battery(&mut self, battery: &'a super::battery::Battery) {
+        self.extra = Extra::Battery(battery);
+    }
+
+    pub(super) fn battery_page(&self) -> Option<&'a super::battery::Battery> {
+        self.extra.battery_page()
     }
 
     pub(super) fn bikes(&self) -> Option<&'a super::bikes::Bikes> {
@@ -872,6 +890,7 @@ impl<'a> View<'a> {
             | Page::Phone
             | Page::History
             | Page::Bikes
+            | Page::Battery
             | Page::Setup => true,
             Page::Sensors => !self.bar_has_room(),
             _ => self.paused_screen_shown(),

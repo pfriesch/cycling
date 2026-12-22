@@ -78,7 +78,7 @@ const fn choice(name: &'static str, field: Field) -> Choice {
     }
 }
 
-pub const CHOICES: [Choice; 20] = [
+pub const CHOICES: [Choice; 21] = [
     Choice {
         name: "Heart rate",
         under: Field::HeartTag,
@@ -102,6 +102,7 @@ pub const CHOICES: [Choice; 20] = [
     choice("Front gear", Field::FrontGear),
     choice("Rear gear", Field::RearGear),
     choice("Gear ratio", Field::GearRatio),
+    choice("Shift advice", Field::Shift),
     choice("Di2 battery", Field::ShiftBatt),
     choice("Sunrise", Field::Sunrise),
     choice("Sunset", Field::Sunset),

@@ -14,6 +14,7 @@ use vana_domain::ride::storage::RideStorage;
 
 mod calibration;
 mod commands;
+mod hood;
 mod invariants;
 mod pace;
 mod phone;

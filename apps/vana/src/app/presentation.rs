@@ -287,6 +287,7 @@ impl Runtime {
             })
             .and_then(|ratio| u16::try_from(ratio).ok())
             .unwrap_or(0);
+        view.shift_advice = self.shift_coach.advice();
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
         view.nav = super::course::sign_of(&self.track, now);
@@ -353,6 +354,7 @@ impl Runtime {
             Page::Done => view.show_done(&self.done),
             Page::History => view.show_history(&self.history),
             Page::Bikes => view.show_bikes(&self.bike_view),
+            Page::Battery => view.show_battery(&self.battery_view),
             Page::Setup => view.show_setup(self.setup.shown()),
             Page::Home => {
                 view.set_home(self.home(local, now));

@@ -140,7 +140,8 @@ impl Stat {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 pub struct Done {
     kept: Kept,
     picture: Picture,

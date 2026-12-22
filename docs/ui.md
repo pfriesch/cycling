@@ -122,10 +122,15 @@ time. MOVE or ACT selects the next ride and shows its ride number, average
 heart rate and average cadence; BACK returns to Home. It says `No rides yet`
 when the history is empty.
 
-Swiping sideways on Home opens the Bikes screen: five rows with the wheel
+Swiping left on Home opens the Bikes screen: five rows with the wheel
 size and saved-sensor count, the active profile marked with `*`. MOVE or
 ACT stores the current profile and switches to the next one, applying its
 sensors, wheel and gearing; BACK returns to Home.
+
+Swiping right on Home opens the Battery screen, in the same rows as Bikes: the
+charge now, how long a full charge lasts, the health, the full charges taken,
+and one session of the log over its detail. MOVE or ACT steps to an older
+session; BACK returns to Home.
 
 ## Principles
 

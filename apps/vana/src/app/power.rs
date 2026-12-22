@@ -5,13 +5,15 @@
 //! input inactivity clock, and VANA owns when turning off is safe: never while
 //! a ride is recording, paused or has a pending write.
 use super::Runtime;
+use super::shake::Shake;
 use crate::screens::power::Sheet as View;
 use device_api::observation::Observation;
 use device_api::power::{Operation, PowerControl, State, Support};
+use device_api::sensors::Motion;
 use firmware_services::why;
 use firmware_shell::shell::Shell;
 
-/// No input, sensor data, movement or USB power for this long turns VANA off.
+/// No input, sensor data, sensor search, movement or USB power for this long turns VANA off.
 pub const AUTO_OFF_MS: u64 = 15 * 60_000;
 /// The idle sheet warns this long before turning off; any button keeps VANA on.
 pub const AUTO_OFF_WARNING_MS: u64 = 30_000;
@@ -22,6 +24,9 @@ const NOTICE_MS: u64 = 4_000;
 /// Failed submissions of the TURNING OFF frame before turning off anyway: a
 /// panel that rejects frames cannot show it, and staying on drains the battery.
 const TURNING_OFF_ATTEMPTS: u8 = 3;
+/// Shaking alone keeps VANA on this long after the last surer sign of use: a
+/// unit left in a car or a bag must not run its battery down.
+const SHAKING_MS: u64 = 60 * 60_000;
 /// GPS movement beyond this (about 30 m, in 1e-7 degrees) counts as activity.
 const MOVED_E7: i32 = 2_700;
 
@@ -105,7 +110,8 @@ pub struct Idle {
     pub usb_powered: bool,
     /// Since the last button, touch or reported activity (shell clock).
     pub input_idle_ms: u64,
-    /// Since the last sensor reading or GPS movement (VANA clock).
+    /// Since the last sensor reading, sensor search, movement or USB power
+    /// (VANA clock).
     pub quiet_ms: u64,
 }
 
@@ -136,6 +142,28 @@ pub fn auto_off(idle: Idle) -> AutoOff {
     }
 }
 
+/// What else is going on that means the rider still needs VANA.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Context {
+    /// Fresh data the sample omits: BLE outside a ride, ANT radar and any
+    /// connected ANT channel still receiving.
+    pub live_sensors: bool,
+    /// A sensor search the rider asked for. VANA's own searches for a saved
+    /// sensor go on for ever, so they do not count.
+    pub searching: bool,
+    pub acceleration: Observation<Motion>,
+}
+
+/// What last held auto-off back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hold {
+    Charging,
+    Moving,
+    Sensors,
+    Searching,
+    Shaking,
+}
+
 pub(super) struct Power {
     pub(super) sheet: Sheet,
     pub(super) auto: AutoOff,
@@ -145,6 +173,12 @@ pub(super) struct Power {
     /// shutdown `Unsupported`. Without it VANA offers no turn-off.
     shutdown: bool,
     last_activity_ms: u64,
+    /// `last_activity_ms`, but for shaking.
+    sure_activity_ms: u64,
+    held_by: Option<Hold>,
+    shake: Shake,
+    /// A hood button was pressed: input the shell does not see.
+    pub(super) hood_pressed: bool,
     anchor_e7: Option<(i32, i32)>,
     /// The unsaved edit the rider was told about; turning off again discards
     /// that edit only. A later edit is reported again.
@@ -159,6 +193,10 @@ state!(Power {
     usb_powered,
     shutdown,
     last_activity_ms,
+    sure_activity_ms,
+    held_by,
+    shake,
+    hood_pressed,
     anchor_e7,
     unsaved_warned,
     standby,
@@ -173,6 +211,10 @@ impl Power {
             usb_powered: false,
             shutdown: false,
             last_activity_ms: 0,
+            sure_activity_ms: 0,
+            held_by: None,
+            shake: Shake::new(),
+            hood_pressed: false,
             anchor_e7: None,
             unsaved_warned: None,
             standby: Standby::new(),
@@ -180,13 +222,11 @@ impl Power {
     }
 
     /// Note sensor data, GPS movement and USB power from this tick's sample.
-    /// `live_sensors` is fresh data the sample omits: BLE outside a ride, ANT
-    /// radar and any connected ANT channel still receiving.
     pub(super) fn observe(
         &mut self,
         now: u64,
         sample: &vana_domain::ride::log::Sample,
-        live_sensors: bool,
+        context: Context,
         power_status: Observation<u8>,
     ) {
         // Stock treats companion power status zero as USB charging.
@@ -194,8 +234,7 @@ impl Power {
             power_status,
             Observation::Fresh { value: 0, .. } | Observation::Stale { value: 0, .. }
         );
-        let sensing = live_sensors
-            || sample.speed_mm_s.is_some_and(|v| v > 0)
+        let sensing = context.live_sensors
             || sample.power_watts.is_some()
             || sample.heart_bpm.is_some()
             || sample.cadence_tenths.is_some();
@@ -207,11 +246,37 @@ impl Power {
         if moved {
             self.anchor_e7 = sample.location_e7;
         }
-        // USB power counts as activity, so unplugging starts a full idle
-        // period with its warning rather than turning off at once.
-        if sensing || moved || self.usb_powered {
-            self.last_activity_ms = now;
+        let shaking = self.shake.observe(context.acceleration, now)
+            && now.saturating_sub(self.sure_activity_ms) < SHAKING_MS;
+        // Each counts as activity, so when it ends a full idle period starts,
+        // with its warning, rather than turning off at once.
+        let hold = if self.usb_powered {
+            Hold::Charging
+        } else if moved || sample.speed_mm_s.is_some_and(|v| v > 0) {
+            Hold::Moving
+        } else if sensing {
+            Hold::Sensors
+        } else if context.searching {
+            Hold::Searching
+        } else if shaking {
+            Hold::Shaking
+        } else {
+            self.held_by = None;
+            return;
+        };
+        if self.held_by != Some(hold) {
+            why!("power.auto_off_held", by = hold);
+            self.held_by = Some(hold);
         }
+        self.last_activity_ms = now;
+        if hold != Hold::Shaking {
+            self.sure_activity_ms = now;
+        }
+    }
+
+    /// Since the rider last needed VANA, as far as VANA can see.
+    pub(super) fn quiet_ms(&self, now: u64) -> u64 {
+        now.saturating_sub(self.last_activity_ms)
     }
 
     pub(super) fn notice(&self, now: u64) -> Option<Notice> {
@@ -343,6 +408,9 @@ impl Runtime {
         P: device_api::power::Power,
         B: device_api::storage::OwnedFlash,
     {
+        if core::mem::take(&mut self.power.hood_pressed) {
+            system.activity(now);
+        }
         self.power.shutdown = control.capabilities().shutdown != Support::Unsupported;
         let busy = self.recorder_busy();
         // Auto-off refuses silently: NOT SAVED on Home says why.
@@ -379,7 +447,7 @@ impl Runtime {
                 busy: keeps_ram,
                 usb_powered: self.power.usb_powered,
                 input_idle_ms: system.inactive_ms(now),
-                quiet_ms: now.saturating_sub(self.power.last_activity_ms),
+                quiet_ms: self.power.quiet_ms(now),
             })
         } else {
             AutoOff::Awake
@@ -389,7 +457,7 @@ impl Runtime {
                 "power.auto_off",
                 auto = self.power.auto,
                 input_idle_ms = system.inactive_ms(now),
-                quiet_ms = now.saturating_sub(self.power.last_activity_ms),
+                quiet_ms = self.power.quiet_ms(now),
                 auto_off_ms = AUTO_OFF_MS
             );
         }

@@ -133,6 +133,12 @@ impl Runtime {
             }
             return self.option_command(operation, argument, now, output);
         }
+        if domain == Some("CHARGES") {
+            if named.is_some() || operation.is_some() {
+                return "INVALID";
+            }
+            return self.charges_command(output);
+        }
         if domain == Some("BIKE") {
             if named.is_some() || bound.is_some() || more {
                 return "INVALID";

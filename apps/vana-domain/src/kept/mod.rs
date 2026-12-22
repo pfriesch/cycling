@@ -1,4 +1,6 @@
+pub mod battery_log;
 pub mod course;
+pub mod file;
 
 pub const RETRY_MS: u64 = 5_000;
 
