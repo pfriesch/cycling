@@ -157,6 +157,21 @@ impl Face {
         }
     }
 
+    /// `glyph` for a character already through `drawn`, as `Line` stores it.
+    pub const fn glyph_drawn(&self, character: u8) -> &Glyph {
+        let slot = match character {
+            0xc2 => return &Glyph::NONE,
+            0xb7 => b'^',
+            _ => character,
+        };
+        let index = (slot as usize).wrapping_sub(0x20);
+        if index < self.glyphs.len() {
+            &self.glyphs[index]
+        } else {
+            &self.glyphs[0]
+        }
+    }
+
     /// The advance of `text`, in pixels.
     pub const fn width(&self, text: &[u8]) -> usize {
         let mut width = 0;
@@ -611,10 +626,12 @@ impl<const N: usize> Label<N> {
         row.pixels_mut(left..end, coverage, |pixels| {
             let mut held = Held::default();
             for (i, (&start, &character)) in starts.iter().zip(&line.chars).enumerate() {
-                let glyph = line.face.glyph(character);
+                let glyph = line.face.glyph_drawn(character);
                 let gy = y.wrapping_sub(usize::from(glyph.y));
                 if gy >= usize::from(glyph.h) {
-                    held.paint(pixels, from, &mut blends, |_| 0);
+                    if !held.columns.is_empty() {
+                        held.paint(pixels, from, &mut blends, |_| 0);
+                    }
                     continue;
                 }
                 let start = usize::from(start);
@@ -627,13 +644,15 @@ impl<const N: usize> Label<N> {
                 let skip = |x: usize| (x as isize - ink) as usize;
                 // A glyph's ink starts in its own cell, where the held columns start.
                 let own = first.max(held.columns.end);
-                held.paint(pixels, from, &mut blends, |x| {
-                    if (first..last).contains(&x) {
-                        nibble(bits, skip(x))
-                    } else {
-                        0
-                    }
-                });
+                if !held.columns.is_empty() {
+                    held.paint(pixels, from, &mut blends, |x| {
+                        if (first..last).contains(&x) {
+                            nibble(bits, skip(x))
+                        } else {
+                            0
+                        }
+                    });
+                }
                 let next = cell(i + 1);
                 let own = own..last.min(next);
                 if !own.is_empty() {
@@ -654,7 +673,9 @@ impl<const N: usize> Label<N> {
                     }
                 }
             }
-            held.paint(pixels, from, &mut blends, |_| 0);
+            if !held.columns.is_empty() {
+                held.paint(pixels, from, &mut blends, |_| 0);
+            }
         });
         work::add(|work| {
             let inked = (from..to).filter(|&x| line.coverage(x, y) > 0);
