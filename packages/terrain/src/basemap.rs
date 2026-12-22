@@ -290,6 +290,14 @@ impl<'a> MapTile<'a> {
         self.lines
     }
 
+    pub fn ring_count(&self) -> usize {
+        self.rings
+    }
+
+    pub fn point_count(&self) -> usize {
+        self.points
+    }
+
     pub fn area(&self, index: usize) -> Option<MapArea<'a>> {
         (index < self.areas).then(|| {
             let (class, _flags, first_ring, ring_count) = self.area_record(index);

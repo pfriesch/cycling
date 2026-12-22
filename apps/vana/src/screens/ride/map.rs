@@ -347,6 +347,7 @@ impl<'a> Cache<'a> {
         };
         let ll = corners.map(|p| ride.locate(p));
         self.frame.base_wants = base::view_keys(zoom, &ll, (lat, lon));
+        self.frame.base.look_at(&self.frame.base_wants);
     }
 
     /// One pass of fetching the roads under the map from the terrain

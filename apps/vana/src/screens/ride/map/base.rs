@@ -39,6 +39,10 @@ struct Held {
     ring_end: u16,
     line_end: u16,
     point_end: u16,
+    /// Some of its features did not fit.
+    cut: bool,
+    /// Its place in the view's order, nearest first, when it was copied.
+    rank: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -189,9 +193,30 @@ impl BaseMap {
         }
     }
 
-    /// Copy a map tile into the cache, keeping only tiles in `view` and this
-    /// key. Returns false when the arrays ran out (some lower-priority
-    /// features were dropped).
+    /// Let go of tiles outside `view` (nearest first), and of a cut tile that
+    /// may fit now: one that came nearer, or any once a tile has left.
+    pub fn look_at(&mut self, view: &[MapKey]) {
+        let rank = |held: &Held| view.iter().position(|&key| held.key == Some(key));
+        let left = self.held[..self.tiles]
+            .iter()
+            .any(|held| rank(held).is_none());
+        self.keep(|held| {
+            rank(held).is_some_and(|rank| !held.cut || (!left && rank >= usize::from(held.rank)))
+        });
+    }
+
+    fn fits(&self, tile: &MapTile<'_>) -> bool {
+        let (areas, rings, lines, points) = self.ends();
+        self.tiles < TILES
+            && areas + tile.area_count() <= AREAS
+            && rings + tile.ring_count() <= RINGS
+            && lines + tile.line_count() <= LINES
+            && points + tile.point_count() <= POINTS
+    }
+
+    /// Copy a map tile of `view` (nearest first) into the cache, in place of
+    /// farther tiles while it does not fit. Returns false when it still did
+    /// not and some lower-priority features were dropped.
     pub fn insert(
         &mut self,
         view: &[MapKey],
@@ -199,13 +224,50 @@ impl BaseMap {
         tile: MapTile<'_>,
         frame: RideFrame,
     ) -> bool {
-        self.keep(|held| held.key != Some(key) && held.key.is_some_and(|k| view.contains(&k)));
-        if self.tiles == TILES || self.holds(key) {
+        self.look_at(view);
+        if self.holds(key) {
+            return false;
+        }
+        let rank = |key: Option<MapKey>| view.iter().position(|&k| key == Some(k));
+        let own = rank(Some(key)).unwrap_or(view.len());
+        while !self.fits(&tile) {
+            let farthest = self.held[..self.tiles]
+                .iter()
+                .filter_map(|held| rank(held.key))
+                .max();
+            let Some(farthest) = farthest.filter(|&farthest| farthest > own) else {
+                break;
+            };
+            self.keep(|held| held.key != Some(view[farthest]));
+        }
+        if self.tiles == TILES {
             return false;
         }
         let (mut areas, mut rings, mut lines, mut points) = self.ends();
         let mut full = false;
-        // Non-buildings first so buildings are the first features dropped.
+        // Lines before areas, so a full cache never costs the rider a road.
+        for index in 0..tile.line_count() {
+            let Some(line) = tile.line(index) else {
+                continue;
+            };
+            let count = line.len();
+            if lines + 1 > LINES || points + count > POINTS {
+                full = true;
+                continue;
+            }
+            let first_point = points;
+            for point in line.points() {
+                self.points[points] = point;
+                points += 1;
+            }
+            self.lines[lines] = Line {
+                class: line.class(),
+                first_point: first_point as u16,
+                points: count as u16,
+            };
+            lines += 1;
+        }
+        // Other areas next, so buildings are the first features dropped.
         for buildings in [false, true] {
             for index in 0..tile.area_count() {
                 let Some(area) = tile.area(index) else {
@@ -242,27 +304,6 @@ impl BaseMap {
                 areas += 1;
             }
         }
-        for index in 0..tile.line_count() {
-            let Some(line) = tile.line(index) else {
-                continue;
-            };
-            let count = line.len();
-            if lines + 1 > LINES || points + count > POINTS {
-                full = true;
-                continue;
-            }
-            let first_point = points;
-            for point in line.points() {
-                self.points[points] = point;
-                points += 1;
-            }
-            self.lines[lines] = Line {
-                class: line.class(),
-                first_point: first_point as u16,
-                points: count as u16,
-            };
-            lines += 1;
-        }
         let (corner, scale) = tile_affine(key, frame);
         self.held[self.tiles] = Held {
             key: Some(key),
@@ -272,6 +313,8 @@ impl BaseMap {
             ring_end: rings as u16,
             line_end: lines as u16,
             point_end: points as u16,
+            cut: full,
+            rank: own as u8,
         };
         self.tiles += 1;
         self.generation = self.generation.wrapping_add(1);
@@ -323,7 +366,7 @@ impl BaseMap {
             }
         }
         // Lines: coastline and waterways, then minor to major roads.
-        for rank in 0..=8u8 {
+        for rank in 0..=LAST_LINE_RANK {
             for tile in 0..self.tiles {
                 let (first, end) = self.line_range(tile);
                 for index in first..end {
@@ -552,6 +595,9 @@ fn area_rank(class: u8) -> u8 {
     }
 }
 
+/// The rank of motorways, drawn over every other line.
+const LAST_LINE_RANK: u8 = 10;
+
 fn line_rank(class: u8) -> u8 {
     match class {
         basemap::line::COASTLINE => 0,
@@ -564,7 +610,7 @@ fn line_rank(class: u8) -> u8 {
         basemap::line::ROAD_SECONDARY => 7,
         basemap::line::ROAD_PRIMARY => 8,
         basemap::line::ROAD_TRUNK => 9,
-        basemap::line::ROAD_MOTORWAY => 10,
+        basemap::line::ROAD_MOTORWAY => LAST_LINE_RANK,
         _ => 3,
     }
 }
@@ -832,6 +878,145 @@ mod tests {
         }
         assert!(water > 1000, "water pixels: {water}");
         assert!(road > 10, "road pixels: {road}");
+    }
+
+    /// A tile of `buildings` squares and one line of each class in `lines`,
+    /// each across the tile's middle.
+    fn town(key: MapKey, buildings: usize, lines: &[u8]) -> Vec<u8> {
+        let mut out = std::vec![0u8; 32];
+        out[..2].copy_from_slice(b"VM");
+        out[2] = 1;
+        out[3] = key.zoom;
+        out[4..8].copy_from_slice(&key.x.to_le_bytes());
+        out[8..12].copy_from_slice(&key.y.to_le_bytes());
+        out[12..14].copy_from_slice(&(buildings as u16).to_le_bytes());
+        out[14..16].copy_from_slice(&(lines.len() as u16).to_le_bytes());
+        out[16..20].copy_from_slice(&(buildings as u32).to_le_bytes());
+        let points = 4 * buildings + 2 * lines.len();
+        out[20..24].copy_from_slice(&(points as u32).to_le_bytes());
+        for ring in 0..buildings as u32 {
+            out.extend_from_slice(&[basemap::area::BUILDING, 0, 1, 0]);
+            out.extend_from_slice(&ring.to_le_bytes());
+        }
+        for (index, &class) in lines.iter().enumerate() {
+            out.extend_from_slice(&[class, 0, 0, 0]);
+            out.extend_from_slice(&((4 * buildings + 2 * index) as u32).to_le_bytes());
+            out.extend_from_slice(&2u32.to_le_bytes());
+        }
+        for ring in 0..buildings as u32 {
+            out.extend_from_slice(&(4 * ring).to_le_bytes());
+            out.extend_from_slice(&4u32.to_le_bytes());
+        }
+        let square = [(0u16, 0u16), (900, 0), (900, 900), (0, 900)];
+        let across = [(0u16, 32_767u16), (65_535, 32_767)];
+        let squares = square.iter().cycle().take(4 * buildings);
+        for (x, y) in squares.chain(across.iter().cycle().take(2 * lines.len())) {
+            out.extend_from_slice(&x.to_le_bytes());
+            out.extend_from_slice(&y.to_le_bytes());
+        }
+        let crc = crc32(&out);
+        out[24..28].copy_from_slice(&crc.to_le_bytes());
+        out
+    }
+
+    fn put(base: &mut BaseMap, view: &[MapKey], key: MapKey, bytes: &[u8]) -> bool {
+        let tile = MapTile::parse(bytes, key.zoom, key.x, key.y).unwrap();
+        base.insert(view, key, tile, RideFrame::at((0, 0)))
+    }
+
+    fn neighbours() -> [MapKey; 4] {
+        [0, 1, 2, 3].map(|x| MapKey { zoom: 16, x, y: 0 })
+    }
+
+    fn features(base: &BaseMap, key: MapKey) -> (usize, usize) {
+        let tile = base.held[..base.tiles]
+            .iter()
+            .position(|held| held.key == Some(key))
+            .unwrap();
+        let (areas, lines) = (base.area_range(tile), base.line_range(tile));
+        (areas.1 - areas.0, lines.1 - lines.0)
+    }
+
+    #[test]
+    fn every_line_class_is_drawn() {
+        let key = MapKey {
+            zoom: 9,
+            x: 256,
+            y: 256,
+        };
+        let ride = RideFrame::at((-3_510_000, 3_520_000));
+        let at = &vana_draw::scaled::BASE;
+        let ground = super::super::ground(at, super::super::ground_rect(at));
+        let pose = super::super::pose::Pose::new(super::super::Reach::default(), &ground, 0);
+        let classes = (basemap::line::COASTLINE..=basemap::line::STREAM)
+            .chain(basemap::line::ROAD_MOTORWAY..=basemap::line::ROAD_PATH);
+        for class in classes {
+            let bytes = town(key, 0, &[class]);
+            let mut base = BaseMap::default();
+            let tile = MapTile::parse(&bytes, 9, 256, 256).unwrap();
+            assert!(base.insert(&[key], key, tile, ride));
+            // Stand on the line, wherever the tile's middle falls.
+            let middle = base.world(0, 32_767, 32_767);
+            let mut pixels = std::boxed::Box::new([[0u8; WIDTH]; GROUND_ROWS]);
+            base.draw(&pose.projection(middle), &ground.drawn, &mut pixels);
+            let drawn = pixels.iter().flatten();
+            let drawn = drawn.filter(|&&p| p == line_pixel(class)).count();
+            assert!(drawn >= 200, "line class {class}: {drawn} px");
+        }
+    }
+
+    #[test]
+    fn a_full_cache_drops_buildings_before_roads() {
+        let view = neighbours();
+        let roads = [basemap::line::ROAD_RESIDENTIAL; 40];
+        let mut base = BaseMap::default();
+        assert!(put(
+            &mut base,
+            &view,
+            view[0],
+            &town(view[0], 1_000, &roads)
+        ));
+        assert!(!put(
+            &mut base,
+            &view,
+            view[1],
+            &town(view[1], 1_500, &roads)
+        ));
+        let (buildings, lines) = features(&base, view[1]);
+        assert_eq!(lines, 40);
+        assert!((900..1_500).contains(&buildings), "{buildings}");
+    }
+
+    #[test]
+    fn a_nearer_tile_takes_the_room_of_farther_ones() {
+        let view = neighbours();
+        let mut base = BaseMap::default();
+        for key in [view[1], view[2]] {
+            assert!(put(&mut base, &view, key, &town(key, 1_000, &[])));
+        }
+        assert!(put(&mut base, &view, view[0], &town(view[0], 1_000, &[])));
+        assert!(base.holds(view[0]) && base.holds(view[1]) && !base.holds(view[2]));
+    }
+
+    #[test]
+    fn a_cut_tile_is_asked_for_again_once_it_is_nearer_or_a_tile_has_left() {
+        let [a, b, c, _] = neighbours();
+        let mut held = BaseMap::default();
+        for key in [a, b, c] {
+            put(&mut held, &[a, b, c], key, &town(key, 1_000, &[]));
+        }
+        held.look_at(&[a, b, c]);
+        assert!(held.holds(c), "the same view leaves it cut");
+
+        let mut nearer = held.clone();
+        nearer.look_at(&[c, a, b]);
+        assert!(!nearer.holds(c) && nearer.holds(a) && nearer.holds(b));
+        assert!(put(&mut nearer, &[c, a, b], c, &town(c, 1_000, &[])));
+        assert_eq!(features(&nearer, c), (1_000, 0));
+
+        held.look_at(&[b, c]);
+        assert!(!held.holds(c) && held.holds(b));
+        assert!(put(&mut held, &[b, c], c, &town(c, 1_000, &[])));
     }
 
     #[test]
