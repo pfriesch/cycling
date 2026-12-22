@@ -194,6 +194,7 @@ impl Data for View<'_> {
                 .stress_score(self.profile.ftp_watts)
                 .zip(self.rider.weight_kg())
                 .map(|(score, kg)| (score / u32::from(kg)) as i32),
+            Metric::PowerZone => self.zone(Effort::Power).map(i32::from),
         }
     }
 

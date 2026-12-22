@@ -296,6 +296,8 @@ pub enum Metric {
     MaxPowerFtpPercent,
     /// Training stress per kilogram of rider weight.
     StressPerKg,
+    /// Current power zone.
+    PowerZone,
 }
 
 /// The C706-style data-item categories.
@@ -318,7 +320,7 @@ pub enum Category {
 }
 
 impl Metric {
-    pub const COUNT: usize = 63;
+    pub const COUNT: usize = 64;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -385,6 +387,7 @@ impl Metric {
         Self::DistancePerKcal,
         Self::MaxPowerFtpPercent,
         Self::StressPerKg,
+        Self::PowerZone,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -452,6 +455,7 @@ impl Metric {
             60 => Some(Self::DistancePerKcal),
             61 => Some(Self::MaxPowerFtpPercent),
             62 => Some(Self::StressPerKg),
+            63 => Some(Self::PowerZone),
             _ => None,
         }
     }
@@ -526,6 +530,7 @@ impl Metric {
             Self::DistancePerKcal => "M/KCAL",
             Self::MaxPowerFtpPercent => "MAX FTP%",
             Self::StressPerKg => "TSS/KG",
+            Self::PowerZone => "POWER ZONE",
         }
     }
 
@@ -550,7 +555,8 @@ impl Metric {
             | Self::NpWkg
             | Self::AvgPowerFtpPercent
             | Self::PowerPerHeart
-            | Self::MaxPowerFtpPercent => Category::Power,
+            | Self::MaxPowerFtpPercent
+            | Self::PowerZone => Category::Power,
             Self::AvgHeart
             | Self::Heart
             | Self::MaxHeart
@@ -659,6 +665,7 @@ impl Metric {
             Self::DistancePerKcal => "M/KCAL",
             Self::MaxPowerFtpPercent => "%",
             Self::StressPerKg => "TSS/KG",
+            Self::PowerZone => "ZONE",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -756,7 +763,8 @@ impl Metric {
             | Self::KcalPerKg
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
-            | Self::StressPerKg => WHITE,
+            | Self::StressPerKg
+            | Self::PowerZone => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -829,6 +837,7 @@ impl Metric {
             Self::PausedPercent => (0, 100),
             Self::PowerPerHeart | Self::MaxPowerFtpPercent => (0, 999),
             Self::KcalPerKg | Self::DistancePerKcal | Self::StressPerKg => (0, 99_999),
+            Self::PowerZone => (0, 9),
         }
     }
 
@@ -985,7 +994,8 @@ impl Metric {
             | Self::KcalPerKg
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
-            | Self::StressPerKg => whole(out),
+            | Self::StressPerKg
+            | Self::PowerZone => whole(out),
         }
     }
 }
