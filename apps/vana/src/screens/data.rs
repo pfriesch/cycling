@@ -73,6 +73,30 @@ impl Data for View<'_> {
                 .avg_power()
                 .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
                 .map(|wkg| wkg as i32),
+            Metric::Pace => sample.speed_mm_s.filter(|&mm_s| mm_s > 0).map(|mm_s| {
+                let seconds = 1_000_000u64 / u64::from(mm_s);
+                i32::try_from(seconds).unwrap_or(i32::MAX)
+            }),
+            Metric::MaxWkg => totals
+                .max_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
+            Metric::DescentRate => {
+                let moving = totals.moving_ms();
+                (moving != 0).then(|| {
+                    ((u64::from(totals.descent_dm()) * 3_600_000) / (moving * 10))
+                        .min(i32::MAX as u64) as i32
+                })
+            }
+            Metric::KcalPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.kcal_for(self.rider))
+                    .flatten()
+                    .map(|kcal| {
+                        ((u64::from(kcal) * 3_600_000) / moving).min(i32::MAX as u64) as i32
+                    })
+            }
         }
     }
 
