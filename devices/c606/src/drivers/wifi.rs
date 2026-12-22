@@ -1051,7 +1051,14 @@ pub async fn time_sync(stack: Stack<'static>) {
         let mut failures = 0u8;
         while stack.is_config_up() {
             if suspended() {
-                Timer::after_millis(50).await;
+                // Suspension closes the station from the connection owner;
+                // wait for that instead of polling while the config lingers.
+                if matches!(
+                    select(config_down(stack), Timer::after_secs(1)).await,
+                    Either::First(_)
+                ) {
+                    break;
+                }
                 continue;
             }
             let now = Instant::now().as_millis();
