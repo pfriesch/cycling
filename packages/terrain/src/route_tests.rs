@@ -178,3 +178,29 @@ fn a_route_follows_the_shape_of_the_road_ridden_backwards_and_across_tiles() {
         ]
     );
 }
+
+#[test]
+fn a_route_of_more_points_than_it_holds_keeps_its_corners() {
+    // Up and down a field, 30 rows of 560 m with a point every 8 m.
+    let drawn: Vec<(f64, f64, f64)> = (0..30)
+        .flat_map(|row| {
+            (0..=70).map(move |k| {
+                let east = f64::from(if row % 2 == 0 { k } else { 70 - k }) * 8.0;
+                (east - 280.0, f64::from(row) * 20.0 - 300.0, 0.0)
+            })
+        })
+        .collect();
+    let on = |k: usize| at(0, drawn[k].0, drawn[k].1);
+    let pack = pack(&[road(&drawn, class::TERTIARY, 0)]);
+    let (points, summary) =
+        plan(&pack, on(0), on(drawn.len() - 1), Preferences::SHORTEST).expect("the only road");
+    assert!(
+        points.len() <= crate::route::ROUTE_POINTS,
+        "{}",
+        points.len()
+    );
+    assert!((summary.length_m - 17_380.0).abs() < 50.0, "{summary:?}");
+    for corner in (0..30).flat_map(|row| [row * 71, row * 71 + 70]) {
+        assert!(points.contains(&on(corner)), "corner {corner} is kept");
+    }
+}

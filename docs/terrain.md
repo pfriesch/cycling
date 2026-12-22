@@ -446,12 +446,13 @@ choices are kept with the device's other settings:
 `Preferences::factor` holds the prices. They are prices, not bans: a disliked
 road is still taken where the way round it costs more. Oneways are obeyed.
 
-The search holds 4,096 junctions in 112 KiB of PSRAM. A route that needs more
-starts over leaning harder on the straight line to the goal, up to three times
-over, then reports NO ROUTE FOUND. The planner shares the tile cache, so
-the climb forecast waits while it works. Each main-loop pass takes up to four
-steps, each a tile chunk or 32 junctions. A route to a course puts the way
-back before the rest of the course.
+The search holds 4,096 junctions in 112 KiB of PSRAM. A route that needs more,
+or more than 256 tile loads, starts over leaning harder on the straight line
+to the goal. After three such restarts it reports NO ROUTE FOUND. The planner
+shares the tile cache, so the climb forecast waits while it works. Each
+main-loop pass takes up to four steps, each a tile chunk or 32 junctions.
+A route back to a course joins it ahead of where the rider left it and keeps
+the rest of it.
 
 ### Roads for the map
 

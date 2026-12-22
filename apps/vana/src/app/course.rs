@@ -114,18 +114,36 @@ fn micro((lat, lon): (i32, i32)) -> terrain::Point {
     }
 }
 
-/// The course point nearest `to`, and its index.
-fn nearest(points: &[course::Point], to: (i32, i32)) -> Option<(usize, course::Point)> {
-    let frame = Frame::at(to);
-    let away = |point: course::Point| {
-        let (east, north) = frame.place(point.lat_e7, point.lon_e7);
-        east * east + north * north
-    };
+/// What a metre of course left out costs against a metre back to it.
+const SKIPPED: f32 = 0.2;
+
+/// Where to take the course up again from `at`: near the rider, but not so far
+/// on that a loop's finish wins over the loop. `segment` is the one last
+/// ridden, counted from the course's end as the follower does.
+fn rejoin_at(
+    points: &[course::Point],
+    segment: usize,
+    at: (i32, i32),
+) -> Option<(usize, course::Point)> {
+    let next = points.len().checked_sub(segment)?;
+    let frame = Frame::at(at);
+    let place = |point: course::Point| frame.place(point.lat_e7, point.lon_e7);
+    let length = |(east, north): (f32, f32)| libm::hypotf(east, north);
+    let mut skipped_m = 0.0;
+    let mut last = place(*points.get(next)?);
     points
         .iter()
         .copied()
         .enumerate()
-        .min_by(|(_, a), (_, b)| away(*a).total_cmp(&away(*b)))
+        .skip(next)
+        .map(|(index, point)| {
+            let here = place(point);
+            skipped_m += length((here.0 - last.0, here.1 - last.1));
+            last = here;
+            (length(here) + SKIPPED * skipped_m, index, point)
+        })
+        .min_by(|(a, ..), (b, ..)| a.total_cmp(b))
+        .map(|(_, index, point)| (index, point))
 }
 
 /// The breadcrumb, the course it follows and the open ride they belong to.
@@ -518,9 +536,10 @@ impl Runtime {
                     self.navigation.toast("NO MAP TO ROUTE", Tone::Warn, now);
                     self.display.redraw();
                 }
-            } else if event == Some(Event::OffCourse)
+            } else if let Some((segment, _)) = state.follower.ahead()
+                && event == Some(Event::OffCourse)
                 && state.route.is_none()
-                && let Some((index, to)) = nearest(state.course.points(), from)
+                && let Some((index, to)) = rejoin_at(state.course.points(), segment, from)
                 && terrain.plan(micro(from), micro(to.into()), wants)
             {
                 state.route = Some(Route::Rejoin {
@@ -543,7 +562,7 @@ impl Runtime {
         state.route = None;
         let from = match route {
             Route::To(_) => state.course.points().len(),
-            Route::Rejoin { index, course } if course == course::key(state.course) => index + 1,
+            Route::Rejoin { index, course } if course == course::key(state.course) => index,
             Route::Rejoin { .. } => return terrain.drop_plan(),
         };
         let points = points
@@ -589,6 +608,12 @@ impl Runtime {
             && state.follower.following()
         {
             state.follower.handle(Input::LetGo);
+            if matches!(state.route, Some(Route::Rejoin { .. })) {
+                state.route = None;
+                if let Some(terrain) = self.lookahead.as_deref_mut() {
+                    terrain.drop_plan();
+                }
+            }
             self.navigation.toast("COURSE OFF", Tone::Info, now);
             self.display.redraw();
         }
@@ -826,5 +851,36 @@ mod tests {
         assert_eq!(sign_for_style(sign, true, RidePage::Main), Sign::None);
         assert_eq!(sign_for_style(sign, true, RidePage::Climb), Sign::None);
         assert_eq!(sign_for_style(sign, true, RidePage::Map), sign);
+    }
+
+    /// About Santiago, metres east and north of a fixed start.
+    fn at(east: f64, north: f64) -> course::Point {
+        let lat = -33.45 + north / 111_195.0;
+        let lon = -70.66 + east / (111_195.0 * (-33.45f64).to_radians().cos());
+        course::Point::new((lat * 1e7) as i32, (lon * 1e7) as i32).unwrap()
+    }
+
+    #[test]
+    fn a_loop_is_taken_up_near_its_start_and_not_at_its_finish() {
+        let corners = [(0.0, 0.0), (0.0, 4e3), (4e3, 4e3), (4e3, 0.0), (0.0, 0.0)];
+        let course: std::vec::Vec<_> = corners
+            .windows(2)
+            .flat_map(|leg| {
+                let ((a, b), (c, d)) = (leg[0], leg[1]);
+                (0..40).map(move |k| {
+                    let t = f64::from(k) / 40.0;
+                    at(a + t * (c - a), b + t * (d - b))
+                })
+            })
+            .chain([at(0.0, 0.0)])
+            .collect();
+        // South of the start, where the finish is nearer than what was
+        // passed.
+        let (index, _) = rejoin_at(&course, course.len() - 2, at(60.0, 20.0).into()).unwrap();
+        assert_eq!(index, 2);
+        // A short cut across to the far side skips what it cuts off.
+        let (index, _) = rejoin_at(&course, course.len() - 2, at(3_900.0, 3_000.0).into()).unwrap();
+        assert!((85..=95).contains(&index), "{index}");
+        assert_eq!(rejoin_at(&[], 0, (0, 0)), None);
     }
 }

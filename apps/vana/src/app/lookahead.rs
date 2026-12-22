@@ -124,6 +124,7 @@ impl Terrain {
         self.drop_plan();
         self.mounted = None;
         self.checked_ms = None;
+        self.sector = [0; 512];
         self.forecast.forget();
         self.forecast.map = false;
         self.last_fix_ms = None;

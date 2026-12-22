@@ -116,8 +116,13 @@ fn extraction_cost_per_tile() {
 }
 
 /// Plan across the fixture, driven as the look-ahead's owner does.
-fn plan(from: Point, to: Point, wants: Preferences) -> (Progress, Vec<Point>, Summary, u32) {
-    let mut arena = vec![0u8; 64 * PAGE_BYTES];
+fn plan(
+    pages: usize,
+    from: Point,
+    to: Point,
+    wants: Preferences,
+) -> (Progress, Vec<Point>, Summary, u32) {
+    let mut arena = vec![0u8; pages * PAGE_BYTES];
     let mut engine = Lookahead::new(&mut arena, 10_000.0);
     let mut source: &[u8] = PACK;
     assert_eq!(engine.step(&mut source), Status::Working);
@@ -140,10 +145,10 @@ fn a_quiet_route_crosses_central_santiago_off_its_main_roads() {
         corner(-33_464_400, -70_665_048),
         corner(-33_425_000, -70_629_000),
     );
-    let (found, points, shortest, _) = plan(from, to, Preferences::SHORTEST);
+    let (found, points, shortest, _) = plan(256, from, to, Preferences::SHORTEST);
     assert_eq!(found, Progress::Done);
     assert!(points.len() > 20, "{}", points.len());
-    let (found, _, quiet, _) = plan(from, to, Preferences::default());
+    let (found, _, quiet, _) = plan(256, from, to, Preferences::default());
     assert_eq!(found, Progress::Done);
     println!("shortest {shortest:?}\nquiet {quiet:?}");
     assert!(
@@ -154,4 +159,17 @@ fn a_quiet_route_crosses_central_santiago_off_its_main_roads() {
         quiet.major_m < 0.5 * shortest.major_m,
         "{quiet:?}, {shortest:?}"
     );
+}
+
+#[test]
+fn a_search_wider_than_the_cache_still_finds_a_route() {
+    let corner = |lat, lon| Point { lat, lon };
+    let (from, to) = (
+        corner(-33_464_400, -70_665_048),
+        corner(-33_425_000, -70_629_000),
+    );
+    for pages in [16, 28] {
+        let (found, ..) = plan(pages, from, to, Preferences::default());
+        assert_eq!(found, Progress::Done, "{pages} pages");
+    }
 }

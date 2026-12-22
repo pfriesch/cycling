@@ -18,8 +18,7 @@ use crate::tile::{Edge, Tile, class, flag, surface};
 
 /// Junctions one search may reach.
 pub const MAX_NODES: usize = 4096;
-/// Points of a finished route; a longer one keeps every second, then every
-/// fourth point, and so on.
+/// Points of a finished route; a longer one is thinned along its straights.
 pub const ROUTE_POINTS: usize = 1024;
 const TABLE: usize = 2 * MAX_NODES;
 /// Junctions expanded in one step.
@@ -29,9 +28,12 @@ const WEIGHTS: [f32; 4] = [1.0, 1.5, 3.0, 6.0];
 /// The tiles are flat and the Earth is not: this keeps the straight line
 /// under the road's own length.
 const STRAIGHT: f32 = 0.995;
-/// Tile reads one plan may ask for before it gives up: tiles that evict each
-/// other would otherwise load for ever.
-const MAX_LOADS: u32 = 1024;
+/// Tiles one attempt may load before the next weight has its turn: where
+/// junctions are sparse, a wide search needs more tiles than the cache holds
+/// and they evict each other.
+const ATTEMPT_LOADS: u32 = 256;
+/// Tiles one plan may load before it gives up.
+const MAX_LOADS: u32 = 4096;
 /// How far from the rider a route may start, or from the goal end, when the
 /// nearest junction leads nowhere, as on a path that joins no road.
 const APART_M: f32 = 250.0;
@@ -39,6 +41,11 @@ const APART_M: f32 = 250.0;
 const STARTS: u8 = 8;
 /// Points of a route closer than this to the last one are left out.
 const SPACING_M: f32 = 5.0;
+/// How far a thinned route may cut a corner, metres, doubled only while it
+/// still has too many points.
+const TOLERANCE_M: f32 = 1.0;
+/// Points one thinned stretch may span.
+const SPAN: usize = 16;
 const NONE: u16 = u16::MAX;
 
 /// Which surfaces the rider wants under the wheels.
@@ -250,8 +257,10 @@ pub struct Planner<'w> {
     visits: usize,
     open: usize,
     loads: u32,
+    /// `loads` when this attempt began.
+    loads_before: u32,
     points: usize,
-    spacing_m: f32,
+    tolerance_m: f32,
     summary: Summary,
 }
 
@@ -313,6 +322,19 @@ fn metres(a: Point, b: Point, lon_um: u32) -> f32 {
     geo::length(east, north)
 }
 
+/// How far `p` lies from the line between `a` and `b`, metres.
+fn off(p: Point, a: Point, b: Point, lon_um: u32) -> f32 {
+    let (dx, dy) = b.metres_from(a, lon_um);
+    let (x, y) = p.metres_from(a, lon_um);
+    let square = dx * dx + dy * dy;
+    let t = if square > 0.0 {
+        ((x * dx + y * dy) / square).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    geo::length(x - t * dx, y - t * dy)
+}
+
 fn slot(point: Point) -> usize {
     let mixed = (point.lat as u32)
         .wrapping_mul(0x9E37_79B1)
@@ -344,8 +366,9 @@ impl<'w> Planner<'w> {
             visits: 0,
             open: 0,
             loads: 0,
+            loads_before: 0,
             points: 0,
-            spacing_m: SPACING_M,
+            tolerance_m: TOLERANCE_M,
             summary: Summary::default(),
         }
     }
@@ -359,7 +382,7 @@ impl<'w> Planner<'w> {
         self.starts = 1;
         self.loads = 0;
         self.points = 0;
-        self.spacing_m = SPACING_M;
+        self.tolerance_m = TOLERANCE_M;
         self.summary = Summary::default();
         self.stage = Stage::Ends {
             start: None,
@@ -420,6 +443,10 @@ impl<'w> Planner<'w> {
                     self.loads += 1;
                     if self.loads > MAX_LOADS {
                         self.stage = Stage::Failed;
+                    } else if matches!(self.stage, Stage::Search)
+                        && self.loads - self.loads_before > ATTEMPT_LOADS
+                    {
+                        self.lean();
                     }
                 }
                 Ok(false) => {}
@@ -502,6 +529,7 @@ impl<'w> Planner<'w> {
     fn begin(&mut self) {
         self.visits = 0;
         self.open = 0;
+        self.loads_before = self.loads;
         self.nearest = (f32::INFINITY, NONE);
         self.work.table.fill(0);
         self.stage = Stage::Search;
@@ -539,18 +567,23 @@ impl<'w> Planner<'w> {
                     let metres = length_m(header, &tile, &edge);
                     let there = cost + metres * self.preferences.factor(&edge);
                     if self.reach(next, there, index).is_err() {
-                        self.attempt += 1;
-                        if self.attempt < WEIGHTS.len() {
-                            self.begin();
-                        } else {
-                            self.nowhere();
-                        }
+                        self.lean();
                         return Ok(());
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// The attempt needs more than there is: start over at the next weight.
+    fn lean(&mut self) {
+        self.attempt += 1;
+        if self.attempt < WEIGHTS.len() {
+            self.begin();
+        } else {
+            self.nowhere();
+        }
     }
 
     /// The search ended without the goal: search again for the junction it
@@ -742,7 +775,7 @@ impl<'w> Planner<'w> {
     /// `end` always stays, in place of a last point too close to it.
     fn put(&mut self, point: Point, lon_um: u32, end: bool) {
         if let Some(last) = self.points.checked_sub(1)
-            && metres(self.work.points[last], point, lon_um) < self.spacing_m
+            && metres(self.work.points[last], point, lon_um) < SPACING_M
         {
             if end && last > 0 {
                 self.work.points[last] = point;
@@ -753,13 +786,38 @@ impl<'w> Planner<'w> {
             return;
         }
         if self.points == ROUTE_POINTS {
-            for index in 0..ROUTE_POINTS / 2 {
-                self.work.points[index] = self.work.points[2 * index];
-            }
-            self.points = ROUTE_POINTS / 2;
-            self.spacing_m *= 2.0;
+            self.thin(lon_um);
         }
         self.work.points[self.points] = point;
         self.points += 1;
+    }
+
+    /// Drop the points that hardly bend the route until a quarter of the
+    /// room is free.
+    fn thin(&mut self, lon_um: u32) {
+        loop {
+            let points = &mut self.work.points[..self.points];
+            let (mut kept, mut at) = (1, 0);
+            while at + 1 < points.len() {
+                let anchor = points[at];
+                let straight = |to: usize| {
+                    points[at + 1..to]
+                        .iter()
+                        .all(|&p| off(p, anchor, points[to], lon_um) <= self.tolerance_m)
+                };
+                let furthest = (at + SPAN).min(points.len() - 1);
+                at = (at + 2..=furthest)
+                    .take_while(|&to| straight(to))
+                    .last()
+                    .unwrap_or(at + 1);
+                points[kept] = points[at];
+                kept += 1;
+            }
+            self.points = kept;
+            if kept <= ROUTE_POINTS * 3 / 4 {
+                return;
+            }
+            self.tolerance_m *= 2.0;
+        }
     }
 }
