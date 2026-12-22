@@ -42,6 +42,15 @@ test "device: connected and synced, the rows from the manifest"
   expect tree missing "disconnect"
   expect tree missing "pair-again"
 
+test "device: find makes the bike computer beep and flash"
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source find with {"ok": true, "text": "It beeps and flashes for a minute. Touch it to stop."}
+  tap "tab-device"
+  clock data
+  tap "find"
+  clock data
+  expect text "find-note" == "It beeps and flashes for a minute. Touch it to stop."
+
 test "device: syncing shows the step and the count"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Syncing rides · 2 of 5", "failed": false, "rides": "12 on phone · 2 uploading", "workout": "Threshold 2×20 on bike"}
   tap "tab-device"

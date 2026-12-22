@@ -157,6 +157,7 @@ impl Server for Phone {
         PhoneLink::Connected
     }
     fn announce(&mut self, _: u32, _: bool) {}
+    fn guide(&mut self, _: u32) {}
     fn bond(&mut self) -> Option<device_api::server::Bond> {
         None
     }

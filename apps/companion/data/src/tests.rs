@@ -129,6 +129,15 @@ fn a_join_without_a_channel_never_sends_the_password() {
 }
 
 #[test]
+fn find_makes_the_bike_computer_beep_or_says_why_not() {
+    let mut bench = Bench::connected();
+    let Ok(Answer::Now(_)) = bench.run("find", &[], &["HTTP/1.1 204 No Content\r\n\r\n"]) else { panic!() };
+    assert_eq!(bench.heard, [json!({ "method": "POST", "path": "/api/find", "body": "", "after_ms": 0 })]);
+    let riding = "HTTP/1.1 409 Conflict\r\nContent-Length: 18\r\n\r\n{\"error\":\"riding\"}";
+    assert_eq!(ask("find", &[], riding), Err(DataError::Unavailable("It is on a ride. Try again when it stands still.".into())));
+}
+
+#[test]
 fn forget_asks_the_bike_computer_to_drop_the_bond_then_the_module_forgets_it() {
     let mut bench = Bench::connected();
     let Ok(Answer::Now(v)) = bench.run("unpair", &[], &["HTTP/1.1 204 No Content\r\n\r\n"]) else { panic!() };

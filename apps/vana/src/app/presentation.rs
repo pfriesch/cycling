@@ -98,6 +98,7 @@ impl Runtime {
     /// a toast on the ride pages. A cue waits for the buzzer to be free, for
     /// up to a second. Call once per loop.
     pub fn alert(&mut self, sound: &mut impl Sound, now: u64) {
+        self.find_step(now);
         if self.notices.take_lap_chime() {
             self.cue(Cue::Lap, now);
         }
@@ -116,7 +117,8 @@ impl Runtime {
             &self.readings.live,
             radar,
         );
-        if self.navigation.page() == Page::Ride {
+        // A rider choosing a bell still hears the vehicles behind.
+        if self.navigation.page() == Page::Ride || self.bells_open() {
             if let Some(beep) = self.readings.radar_warning.update(radar, now) {
                 self.cue(
                     match beep {
@@ -178,8 +180,11 @@ impl Runtime {
     }
 
     /// Raise `cue`, unless the rider muted cues and it is no safety alarm.
+    /// Navigating by ear, the course still speaks.
     pub(super) fn cue(&mut self, cue: Cue, now: u64) {
-        self.cues.raise(cue, !self.preferences.options.sounds, now);
+        let options = &self.preferences.options;
+        let sounds = options.sounds || (options.audio_nav && cue.navigation().is_some());
+        self.cues.raise(cue, !sounds, now);
     }
 
     pub fn set_startup_status(&mut self, status: Startup) {

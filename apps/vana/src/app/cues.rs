@@ -5,13 +5,18 @@
 //! low, middle and high notes by pitch, and the longest one that fits the
 //! alert budget as the alarm. Rising runs mean go (start, resume, saved),
 //! falling ones mean stop (pause), one note marks a lap and two low notes
-//! ask for the charger. A vehicle closing from behind sounds the alarm, then a
-//! low, middle or high note by how near it is. The rider can mute cues with
-//! `OPTION SOUNDS`; the radar cues are safety cues and always sound.
+//! ask for the charger. A turn steps the way it goes, as on a piano: down
+//! for left, up for right, there and back for a U-turn. It sounds once at
+//! the turn, and twice with a rest between while the turn is still ahead.
+//! A vehicle closing from behind sounds the alarm, then a low, middle or
+//! high note by how near it is. The rider can mute cues with `OPTION
+//! SOUNDS`; the radar cues are safety cues and always sound. The rider's
+//! bell (`super::bell`) and FIND are asked for, so they do too.
+use super::bell::Bell;
 use device_api::sound::{Pattern, Sound};
-use firmware_services::sound::Sequence;
+use firmware_services::sound::{Beat, SEQUENCE_CAPACITY, Sequence};
 use firmware_services::why;
-use vana_domain::ride::course::nav::Navigation;
+use vana_domain::ride::course::nav::{Navigation, Way};
 
 /// The longest pattern used as the alarm.
 const ALARM_MAX_MS: u16 = 300;
@@ -19,6 +24,11 @@ const ALARM_MAX_MS: u16 = 300;
 const NOTE_MAX_MS: u16 = 150;
 /// A cue not started this long after its event is dropped.
 const STALE_MS: u64 = 1_000;
+/// A bell still waiting behind a radar cue this long after its press is
+/// dropped: whom it was for has gone by.
+const BELL_STALE_MS: u64 = 2_000;
+/// The silence that parts a cue's groups of notes, after the guard.
+const REST_MS: u16 = 400;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
@@ -51,19 +61,26 @@ pub enum Cue {
     OffCourse,
     /// Back on it, or following it began.
     OnCourse,
-    TurnSoon,
-    TurnNow,
+    TurnSoon(Way),
+    TurnNow(Way),
     /// The end of a followed course.
     Arrived,
     Mark,
+    /// The rider rang the bell.
+    Bell(Bell),
+    /// The phone looks for the device.
+    Find,
 }
 
 #[derive(Clone, Copy)]
-enum Note {
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+pub(super) enum Note {
     Low,
     Middle,
     High,
     Alarm,
+    /// No note: a silence of `REST_MS`.
+    Rest,
 }
 
 impl Cue {
@@ -93,10 +110,17 @@ impl Cue {
             Self::Fuel => &[Middle, Middle],
             Self::OffCourse => &[High, Low],
             Self::OnCourse => &[Low, High],
-            Self::TurnSoon => &[Low, Middle],
-            Self::TurnNow => &[High],
-            Self::Arrived => &[Middle, High],
+            Self::TurnNow(Way::Left) => &[Middle, Low],
+            Self::TurnNow(Way::Right) => &[Low, Middle],
+            Self::TurnNow(Way::UTurn) => &[Low, Middle, Low],
+            Self::TurnSoon(Way::Left) => &[Middle, Low, Rest, Middle, Low],
+            Self::TurnSoon(Way::Right) => &[Low, Middle, Rest, Low, Middle],
+            Self::TurnSoon(Way::UTurn) => &[Low, Middle, Low, Rest, Low, Middle, Low],
+            // One, then two: long short short, as no other cue is.
+            Self::Arrived => &[High, Rest, High, High],
             Self::Mark => &[Middle, Middle, Middle],
+            Self::Bell(bell) => bell.notes(),
+            Self::Find => &[Alarm, High, Alarm, High],
         }
     }
 
@@ -121,10 +145,16 @@ impl Cue {
             Self::Fuel => "fuel",
             Self::OffCourse => "off_course",
             Self::OnCourse => "on_course",
-            Self::TurnSoon => "turn_soon",
-            Self::TurnNow => "turn_now",
+            Self::TurnSoon(Way::Left) => "turn_soon_left",
+            Self::TurnSoon(Way::Right) => "turn_soon_right",
+            Self::TurnSoon(Way::UTurn) => "turn_soon_u_turn",
+            Self::TurnNow(Way::Left) => "turn_now_left",
+            Self::TurnNow(Way::Right) => "turn_now_right",
+            Self::TurnNow(Way::UTurn) => "turn_now_u_turn",
             Self::Arrived => "arrived",
             Self::Mark => "mark",
+            Self::Bell(bell) => bell.cue_name(),
+            Self::Find => "find",
         }
     }
 
@@ -136,33 +166,21 @@ impl Cue {
         )
     }
 
-    const fn navigation(self) -> Option<Navigation> {
+    pub(super) const fn navigation(self) -> Option<Navigation> {
         match self {
             Self::OffCourse => Some(Navigation::OffCourse),
             Self::OnCourse => Some(Navigation::OnCourse),
-            Self::TurnNow => Some(Navigation::TurnNow),
-            Self::TurnSoon => Some(Navigation::TurnSoon),
+            Self::TurnNow(_) => Some(Navigation::TurnNow),
+            Self::TurnSoon(_) => Some(Navigation::TurnSoon),
             Self::Arrived => Some(Navigation::Arrived),
             _ => None,
         }
     }
 }
 
-impl From<Navigation> for Cue {
-    fn from(cue: Navigation) -> Self {
-        match cue {
-            Navigation::OffCourse => Self::OffCourse,
-            Navigation::OnCourse => Self::OnCourse,
-            Navigation::TurnNow => Self::TurnNow,
-            Navigation::TurnSoon => Self::TurnSoon,
-            Navigation::Arrived => Self::Arrived,
-        }
-    }
-}
-
-/// The pattern ids a cue plays on this sound, in order. A sound with fewer
+/// The beats a cue plays on this sound, in order. A sound with fewer
 /// notes plays what it has: one short pattern stands for every note.
-fn resolve(patterns: &[Pattern], cue: Cue) -> heapless::Vec<u8, 4> {
+fn resolve(patterns: &[Pattern], cue: Cue) -> heapless::Vec<Beat, SEQUENCE_CAPACITY> {
     let mut short: heapless::Vec<Pattern, 8> = patterns
         .iter()
         .filter(|pattern| pattern.nominal_ms <= NOTE_MAX_MS)
@@ -182,8 +200,9 @@ fn resolve(patterns: &[Pattern], cue: Cue) -> heapless::Vec<u8, 4> {
                 Note::Middle => short.get(short.len() / 2),
                 Note::High => short.last(),
                 Note::Alarm => alarm,
+                Note::Rest => return Some(Beat::Rest(REST_MS)),
             };
-            pattern.map(|pattern| pattern.id)
+            pattern.map(|pattern| Beat::Play(pattern.id))
         })
         .collect()
 }
@@ -196,31 +215,36 @@ pub(super) struct Played {
     pub of: u8,
 }
 
-/// Navigation cues waiting for the buzzer, one of each kind.
+/// Navigation cues waiting for the buzzer, the newest of each kind.
 #[cfg_attr(not(target_os = "none"), derive(Debug))]
-struct Waiting([bool; 5]);
+struct Waiting([Option<Cue>; Navigation::BY_URGENCY.len()]);
 
 impl Waiting {
     const fn new() -> Self {
-        Self([false; 5])
+        Self([None; Navigation::BY_URGENCY.len()])
     }
 
-    fn add(&mut self, cue: Navigation) {
-        self.0[cue as usize] = true;
+    fn add(&mut self, kind: Navigation, cue: Cue) {
+        self.0[kind as usize] = Some(cue);
+    }
+
+    /// A cue cut off waits again, unless a newer of its kind already does.
+    fn add_cut(&mut self, kind: Navigation, cue: Cue) {
+        self.0[kind as usize].get_or_insert(cue);
     }
 
     fn any(&self) -> bool {
-        self.0.contains(&true)
+        self.0.iter().any(Option::is_some)
     }
 
-    fn next(&mut self, still_due: impl Fn(Navigation) -> bool) -> Option<Navigation> {
-        Navigation::BY_URGENCY.into_iter().find(|&cue| {
-            let waited = core::mem::take(&mut self.0[cue as usize]);
-            let due = waited && still_due(cue);
-            if waited && !due {
-                why!("cue.no_longer_due", cue);
+    fn next(&mut self, still_due: impl Fn(Navigation) -> bool) -> Option<Cue> {
+        Navigation::BY_URGENCY.into_iter().find_map(|kind| {
+            let waited = self.0[kind as usize].take()?;
+            let due = still_due(kind);
+            if !due {
+                why!("cue.no_longer_due", waited);
             }
-            due
+            due.then_some(waited)
         })
     }
 }
@@ -228,6 +252,8 @@ impl Waiting {
 pub(super) struct Cues {
     pending: Option<(Cue, u64)>,
     navigation_waiting: Waiting,
+    /// The bell the rider asked for, and when.
+    bell: Option<(Bell, u64)>,
     playing: Option<Cue>,
     run: Sequence,
     note: u8,
@@ -244,6 +270,7 @@ impl Default for Cues {
 state!(Cues {
     pending,
     navigation_waiting,
+    bell,
     playing,
     run,
     note,
@@ -256,6 +283,7 @@ impl Cues {
         Self {
             pending: None,
             navigation_waiting: Waiting::new(),
+            bell: None,
             playing: None,
             run: Sequence::new(),
             note: 0,
@@ -267,7 +295,10 @@ impl Cues {
     /// Sound `cue` soon. A later cue replaces an earlier one, except that
     /// only another alarm replaces a safety alarm, and a navigation cue
     /// waits apart, beside one of each other kind, until no other cue is
-    /// waiting or sounding. `muted` keeps all but safety alarms quiet.
+    /// waiting or sounding. The rider's bell waits only for a radar cue, and
+    /// rings to its end: until then only a vehicle that just appeared cuts
+    /// it, as the radar's other cues repeat. `muted` keeps all but safety
+    /// alarms quiet.
     pub(super) fn raise(&mut self, cue: Cue, muted: bool, now: u64) {
         if muted && !cue.safety() {
             why!("cue.muted", cue);
@@ -275,7 +306,16 @@ impl Cues {
         }
         if let Some(navigation) = cue.navigation() {
             why!("cue.waits", cue);
-            self.navigation_waiting.add(navigation);
+            self.navigation_waiting.add(navigation, cue);
+            return;
+        }
+        if let Cue::Bell(bell) = cue {
+            why!("cue.bell", bell);
+            self.bell = Some((bell, now));
+            return;
+        }
+        if self.belling() && cue != Cue::RadarApproach {
+            why!("cue.held_by_bell", cue);
             return;
         }
         let busy = |held: Option<Cue>| held.is_some_and(Cue::safety);
@@ -294,6 +334,24 @@ impl Cues {
         self.pending = Some((cue, now));
     }
 
+    /// A bell waits or rings.
+    fn belling(&self) -> bool {
+        self.bell.is_some() || (self.run.is_playing() && matches!(self.playing, Some(Cue::Bell(_))))
+    }
+
+    /// The bell that waits, once no radar cue sounds.
+    fn next_bell(&mut self, now: u64) -> Option<Cue> {
+        if self.run.is_playing() && self.playing.is_some_and(Cue::safety) {
+            return None;
+        }
+        let (bell, at) = self.bell.take()?;
+        let age = now.saturating_sub(at);
+        if age >= BELL_STALE_MS {
+            why!("cue.stale", bell, age);
+        }
+        (age < BELL_STALE_MS).then_some(Cue::Bell(bell))
+    }
+
     pub(super) fn play(
         &mut self,
         sound: &mut impl Sound,
@@ -308,26 +366,25 @@ impl Cues {
                 }
                 (age < STALE_MS).then_some(cue)
             }
-            None if !self.run.is_playing() => {
-                self.navigation_waiting.next(&still_due).map(Cue::from)
-            }
-            None => None,
+            None => match self.next_bell(now) {
+                None if !self.run.is_playing() => self.navigation_waiting.next(&still_due),
+                bell => bell,
+            },
         };
         if let Some(cue) = next {
-            if let Some(cut) = self
-                .playing
-                .filter(|_| self.run.is_playing())
-                .and_then(Cue::navigation)
+            if let Some(cut) = self.playing.filter(|_| self.run.is_playing())
+                && let Some(kind) = cut.navigation()
             {
                 why!("cue.cut", cut, by = cue);
-                self.navigation_waiting.add(cut);
+                self.navigation_waiting.add_cut(kind, cut);
             }
-            let notes = resolve(sound.patterns(), cue);
-            why!("cue.started", cue, notes = notes.len());
-            self.run.start(&notes, now);
+            let beats = resolve(sound.patterns(), cue);
+            let notes = beats.iter().filter(|b| matches!(b, Beat::Play(_))).count();
+            why!("cue.started", cue, notes);
+            self.run.start(&beats, now);
             self.playing = Some(cue);
             self.note = 0;
-            self.of = notes.len() as u8;
+            self.of = notes as u8;
         }
         let unheard = self.note == 0 && self.run.is_playing();
         if let Some(cue) = self.playing.and_then(Cue::navigation)
@@ -349,9 +406,20 @@ impl Cues {
         }
     }
 
+    /// Stop `cue`, waiting or sounding.
+    pub(super) fn quiet(&mut self, cue: Cue) {
+        self.pending.take_if(|(pending, _)| *pending == cue);
+        if self.playing == Some(cue) {
+            self.run.clear();
+        }
+    }
+
     /// A cue waits for the buzzer or is still sounding.
     pub(super) fn busy(&self) -> bool {
-        self.pending.is_some() || self.navigation_waiting.any() || self.run.is_playing()
+        self.pending.is_some()
+            || self.bell.is_some()
+            || self.navigation_waiting.any()
+            || self.run.is_playing()
     }
 
     pub(super) fn take_played(&mut self) -> Option<Played> {
@@ -381,7 +449,14 @@ mod tests {
             pattern(21, 2500, 150),
             pattern(22, 3000, 300),
         ];
-        let ids = |cue| resolve(&c606, cue).to_vec();
+        let ids = |cue| {
+            let beats = resolve(&c606, cue);
+            let ids = beats.iter().filter_map(|beat| match beat {
+                Beat::Play(id) => Some(*id),
+                Beat::Rest(_) => None,
+            });
+            ids.collect::<std::vec::Vec<u8>>()
+        };
         assert_eq!(ids(Cue::Start), [0, 10]);
         assert_eq!(ids(Cue::Pause), [10, 0]);
         assert_eq!(ids(Cue::Resume), [10]);
@@ -398,14 +473,103 @@ mod tests {
         assert_eq!(ids(Cue::StillPaused), [0, 0, 10]);
         assert_eq!(ids(Cue::OffCourse), [10, 21]);
         assert_eq!(ids(Cue::OnCourse), [21, 10]);
-        assert_eq!(ids(Cue::TurnSoon), [21, 0]);
-        assert_eq!(ids(Cue::TurnNow), [10]);
-        assert_eq!(ids(Cue::Arrived), ids(Cue::Start));
+        assert_eq!(ids(Cue::TurnNow(Way::Left)), [0, 21]);
+        assert_eq!(ids(Cue::TurnNow(Way::Right)), [21, 0]);
+        assert_eq!(ids(Cue::TurnNow(Way::UTurn)), [21, 0, 21]);
+        assert_eq!(ids(Cue::TurnSoon(Way::Left)), [0, 21, 0, 21]);
+        assert_eq!(ids(Cue::Arrived), [10, 10, 10]);
+        assert_eq!(ids(Cue::Bell(Bell::CarBack)), [22, 22, 22]);
+        assert_eq!(ids(Cue::Find), [22, 10, 22, 10]);
         assert_eq!(ids(Cue::Mark), [0, 0, 0]);
         // One pattern stands for every note; none leaves cues silent.
         let single = [pattern(4, 3000, 100)];
-        assert_eq!(resolve(&single, Cue::Saved).to_vec(), [4, 4, 4]);
+        assert_eq!(
+            resolve(&single, Cue::Saved).to_vec(),
+            [4, 4, 4].map(Beat::Play)
+        );
         assert!(resolve(&[], Cue::Start).is_empty());
+    }
+
+    /// What the rider tells apart by ear: the bells and the turns, from each
+    /// other and from every other cue.
+    #[test]
+    fn every_bell_and_turn_has_a_rhythm_of_its_own() {
+        use Cue::*;
+        let told = super::Bell::PHRASES
+            .into_iter()
+            .map(Bell)
+            .chain([Way::Left, Way::Right, Way::UTurn].map(TurnNow))
+            .chain([Way::Left, Way::Right, Way::UTurn].map(TurnSoon))
+            .chain([Arrived, Find]);
+        let others = [
+            Start,
+            Pause,
+            Resume,
+            Lap,
+            Saved,
+            StillPaused,
+            LowBattery,
+            Countdown,
+            Step,
+            RadarApproach,
+            RadarNear,
+            RadarClose,
+            RadarPassing,
+            RadarClear,
+            BandAlert,
+            Fuel,
+            OffCourse,
+            OnCourse,
+            Mark,
+        ];
+        let told: std::vec::Vec<Cue> = told.collect();
+        for (at, cue) in told.iter().enumerate() {
+            for other in told[at + 1..].iter().chain(&others) {
+                assert_ne!(cue.notes(), other.notes(), "{cue:?} sounds as {other:?}");
+            }
+            assert!(
+                cue.notes().len() <= SEQUENCE_CAPACITY,
+                "{cue:?} is cut short"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bell_rings_out_between_the_radars_beeps_and_yields_to_a_new_vehicle() {
+        let (mut cues, mut buzzer) = (Cues::default(), GuardedBuzzer { free_at_ms: 0 });
+        let mut heard = std::vec::Vec::new();
+        for now in (0..6_000).step_by(50) {
+            if now % 500 == 0 && now < 3_000 {
+                cues.raise(Cue::RadarPassing, false, now);
+            }
+            if now == 100 {
+                cues.raise(Cue::Bell(Bell::Thanks), false, now);
+            }
+            cues.play(&mut buzzer, now, |_| true);
+            heard.extend(cues.take_played().map(|p| (p.cue, p.note)));
+        }
+        let rung = [1, 2, 3].map(|note| (Cue::Bell(Bell::Thanks), note));
+        assert_eq!(heard[0], (Cue::RadarPassing, 1));
+        assert_eq!(heard[1..4], rung, "whole, and next");
+
+        let mut cut = Cues::default();
+        cut.raise(Cue::Bell(Bell::CoffeeStop), false, 0);
+        cut.play(&mut Open, 0, |_| true);
+        cut.raise(Cue::RadarApproach, false, 100);
+        cut.play(&mut Open, 500, |_| true);
+        assert_eq!(cut.playing, Some(Cue::RadarApproach));
+    }
+
+    #[test]
+    fn a_bell_cuts_a_turn_cue_which_sounds_again_after_it() {
+        let mut cues = Cues::default();
+        cues.raise(Cue::TurnSoon(Way::Left), false, 0);
+        cues.play(&mut Open, 0, |_| true);
+        cues.raise(Cue::Bell(Bell::Ring), false, 100);
+        assert_eq!(
+            heard(&mut cues, 8_000, |_| true),
+            [Cue::Bell(Bell::Ring), Cue::TurnSoon(Way::Left)]
+        );
     }
 
     struct Open;
@@ -509,11 +673,11 @@ mod tests {
     fn a_navigation_cue_under_a_radar_alarm_plays_once_the_alarm_ends() {
         let mut cues = Cues::default();
         cues.raise(Cue::RadarApproach, false, 0);
-        cues.raise(Cue::TurnNow, false, 0);
+        cues.raise(Cue::TurnNow(Way::Left), false, 0);
         cues.raise(Cue::RadarPassing, false, 0);
         assert_eq!(
             heard(&mut cues, 5_000, |_| true),
-            [Cue::RadarPassing, Cue::TurnNow]
+            [Cue::RadarPassing, Cue::TurnNow(Way::Left)]
         );
         let mut later = Cues::default();
         later.raise(Cue::OffCourse, false, 0);
@@ -528,13 +692,13 @@ mod tests {
     fn a_held_back_navigation_cue_that_no_longer_holds_is_dropped() {
         let mut cues = Cues::default();
         cues.raise(Cue::RadarApproach, false, 0);
-        cues.raise(Cue::TurnNow, false, 0);
+        cues.raise(Cue::TurnNow(Way::Left), false, 0);
         assert_eq!(
             heard(&mut cues, 5_000, |cue| cue != Navigation::TurnNow),
             [Cue::RadarApproach]
         );
         let mut muted = Cues::default();
-        muted.raise(Cue::TurnNow, true, 0);
+        muted.raise(Cue::TurnNow(Way::Left), true, 0);
         assert!(heard(&mut muted, 1_000, |_| true).is_empty());
     }
 
@@ -592,7 +756,7 @@ mod tests {
                 cues.raise(Cue::RadarPassing, false, now);
             }
             if now == 50 {
-                cues.raise(Cue::TurnNow, false, now);
+                cues.raise(Cue::TurnNow(Way::Left), false, now);
             }
             cues.play(&mut buzzer, now, |_| now < 100);
             heard.extend(cues.take_played().filter(|p| p.note == 1).map(|p| p.cue));
@@ -605,17 +769,17 @@ mod tests {
         let mut cues = Cues::default();
         cues.raise(Cue::RadarClear, false, 0);
         cues.raise(Cue::OnCourse, false, 0);
-        cues.raise(Cue::TurnSoon, false, 0);
+        cues.raise(Cue::TurnSoon(Way::Right), false, 0);
         assert_eq!(
             heard(&mut cues, 8_000, |_| true),
-            [Cue::RadarClear, Cue::OnCourse, Cue::TurnSoon]
+            [Cue::RadarClear, Cue::OnCourse, Cue::TurnSoon(Way::Right)]
         );
         let mut more = Cues::default();
         more.raise(Cue::RadarApproach, false, 0);
         for cue in [
             Cue::Arrived,
-            Cue::TurnSoon,
-            Cue::TurnNow,
+            Cue::TurnSoon(Way::Right),
+            Cue::TurnNow(Way::Left),
             Cue::OnCourse,
             Cue::OffCourse,
         ] {
@@ -627,8 +791,8 @@ mod tests {
                 Cue::RadarApproach,
                 Cue::OffCourse,
                 Cue::OnCourse,
-                Cue::TurnNow,
-                Cue::TurnSoon,
+                Cue::TurnNow(Way::Left),
+                Cue::TurnSoon(Way::Right),
                 Cue::Arrived
             ]
         );

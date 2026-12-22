@@ -39,11 +39,11 @@
 //! does a bounded amount of media reads, reads at most `UPLOAD_READS` pieces
 //! of a body and never writes more output than the transport has room for.
 
-use super::Runtime;
 use super::commands::NotQueued;
 use super::course::{course_changed, save_turns, upload};
 use super::pace::Touched;
 use super::sync::Confirmed;
+use super::{Bell, Runtime};
 use core::fmt::Write;
 use device_api::bulk::ReadWrite;
 use device_api::connectivity::Text;
@@ -701,6 +701,7 @@ impl Runtime {
         if bonded {
             server.announce(self.phone.revision, self.recorder_busy());
         }
+        self.guide.serve(server, bonded);
         bond
     }
 
@@ -936,6 +937,16 @@ impl Runtime {
                 self.reply(id, 401, Some(r#"{"error":"session"}"#));
             }
             (Method::Get, "/api/status") => self.status_reply(id),
+            // These touch no storage, so a ride does not hold them up.
+            (Method::Post, "/api/bell") => self.ring_from_phone(request, now),
+            (Method::Post, "/api/find") if self.find_start(now) => self.reply(id, 204, None),
+            (Method::Post, "/api/find") => {
+                self.reply(id, 409, Some(r#"{"error":"riding"}"#));
+            }
+            (Method::Delete, "/api/find") => {
+                self.find_stop();
+                self.reply(id, 204, None);
+            }
             // Only the status is read while the recorder is busy.
             (method, _)
                 if path.starts_with("/api/")
@@ -1017,6 +1028,20 @@ impl Runtime {
             (Method::Options, _) => self.reply(id, 204, None),
             _ => self.reply(id, 404, Some(r#"{"error":"not_found"}"#)),
         }
+    }
+
+    /// `POST /api/bell?say=thanks` rings that bell; without `say`, the plain
+    /// one.
+    fn ring_from_phone(&mut self, request: &Request, now: u64) {
+        let bell = match query_value(&request.query, "say") {
+            Some(word) => Bell::named(word),
+            None => Some(Bell::Ring),
+        };
+        let Some(bell) = bell else {
+            return self.reply(request.id, 400, Some(r#"{"error":"say"}"#));
+        };
+        self.ring_bell(bell, now);
+        self.reply(request.id, 204, None);
     }
 
     fn set_time(&mut self, request: &Request, now: u64) {

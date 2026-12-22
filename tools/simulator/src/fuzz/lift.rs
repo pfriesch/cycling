@@ -338,6 +338,7 @@ impl Lift {
         for (what, differs) in [
             ("auto pause", now.auto_pause != then.auto_pause),
             ("sounds", now.sounds != then.sounds),
+            ("audio_nav", now.audio_nav != then.audio_nav),
             ("auto lap", now.auto_lap != then.auto_lap),
             ("theme", now.theme != then.theme),
             ("time zone", now.zone != then.zone),

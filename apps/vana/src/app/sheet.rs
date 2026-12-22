@@ -89,6 +89,15 @@ impl Runtime {
                 self.close_sheet();
                 self.open_setup();
             }
+            SheetAct::Bells => {
+                self.close_sheet();
+                self.open_bells();
+            }
+            SheetAct::AudioNav => {
+                let mut options = self.preferences.options;
+                options.audio_nav = !options.audio_nav;
+                self.set_options(options, now);
+            }
             SheetAct::History if self.ride.recording() => {}
             SheetAct::History => {
                 self.close_sheet();
@@ -123,6 +132,7 @@ impl Runtime {
             sensors: self.glance(now).iter().take(SENSORS).copied().collect(),
             phone: self.phone_row(),
             recording: self.ride.recording(),
+            audio_nav: self.preferences.options.audio_nav,
         })
     }
 }

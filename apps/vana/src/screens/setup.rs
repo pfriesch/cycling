@@ -12,6 +12,8 @@ pub const ROWS: usize = 6;
 pub enum Title {
     #[default]
     Pages,
+    /// The bells to ring.
+    Bells,
     Ride,
     /// The field being changed, from 1.
     Field(u8),
@@ -55,7 +57,7 @@ impl Setup {
     pub(crate) fn screen(&self) -> ScreenId {
         match self.title {
             Title::Ride => ScreenId::SetupRide,
-            Title::Pages | Title::Field(_) => ScreenId::SetupList,
+            Title::Pages | Title::Bells | Title::Field(_) => ScreenId::SetupList,
         }
     }
 }

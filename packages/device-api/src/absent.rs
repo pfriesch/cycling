@@ -299,6 +299,7 @@ impl Server for Absent {
         PhoneLink::Unsupported
     }
     fn announce(&mut self, _: u32, _: bool) {}
+    fn guide(&mut self, _: u32) {}
     fn answer_traces(&mut self, _: u32) -> bool {
         false
     }

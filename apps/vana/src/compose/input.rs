@@ -62,6 +62,9 @@ pub enum SheetAct {
     Phone,
     History,
     Pages,
+    Bells,
+    /// Navigation by ear, on or off.
+    AudioNav,
 }
 
 /// A press or a tap on a list's items.

@@ -383,7 +383,7 @@ fn the_badge_counts_the_next_turn_down_from_300_m_at_any_speed() {
         let mut sim = on_the_map(&course, &course);
         sim.ride_at(kmh, 210.0, 150.0, 88.0);
         ride_to(&mut sim, 1_500.0);
-        let soon = ride_until_cue(&mut sim, "turn_soon", 1_800.0);
+        let soon = ride_until_cue(&mut sim, "turn_soon_right", 1_800.0);
         let ahead = 2_000.0 - soon;
         assert!(
             (285.0..=315.0).contains(&ahead),

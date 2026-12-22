@@ -48,6 +48,9 @@ struct Exchange {
     riding: bool,
     /// Drawn once per boot, so a restart moves the published revision.
     salt: Option<u32>,
+    /// A navigation event for the connected phone, until the Bluetooth
+    /// driver takes it.
+    guide: Option<u32>,
 }
 
 static EXCHANGE: Mutex<RefCell<Exchange>> = Mutex::new(RefCell::new(Exchange {
@@ -70,6 +73,7 @@ static EXCHANGE: Mutex<RefCell<Exchange>> = Mutex::new(RefCell::new(Exchange {
     revision: None,
     riding: false,
     salt: None,
+    guide: None,
 }));
 
 fn with<R>(f: impl FnOnce(&mut Exchange) -> R) -> R {
@@ -170,7 +174,17 @@ pub fn salt_revision(salt: u32) {
 
 /// The Bluetooth driver reports the phone's link.
 pub fn set_link(link: PhoneLink) {
-    with(|e| e.link = link);
+    with(|e| {
+        e.link = link;
+        if link != PhoneLink::Connected {
+            e.guide = None;
+        }
+    });
+}
+
+/// The navigation event to tell the phone, once.
+pub fn take_guide() -> Option<u32> {
+    with(|e| e.guide.take())
 }
 
 /// The application side of the exchange.
@@ -241,6 +255,13 @@ impl device_api::server::Server for Server {
     }
     fn bond(&mut self) -> Option<Bond> {
         with(|e| e.fresh_bond)
+    }
+    fn guide(&mut self, word: u32) {
+        with(|e| {
+            if e.link == PhoneLink::Connected {
+                e.guide = Some(word);
+            }
+        });
     }
 }
 
@@ -980,6 +1001,24 @@ mod tests {
         assert!(riding());
         Server.announce(4, false);
         assert!(!riding());
+    }
+
+    #[test]
+    fn a_turn_goes_once_to_a_connected_phone_and_never_to_a_later_one() {
+        let _serial = SERIAL.lock();
+        set_link(PhoneLink::Advertising);
+        Server.guide(1);
+        assert_eq!(take_guide(), None, "nobody to tell");
+        set_link(PhoneLink::Connected);
+        Server.guide(2);
+        Server.guide(3);
+        assert_eq!(take_guide(), Some(3), "the newest");
+        assert_eq!(take_guide(), None);
+        Server.guide(4);
+        set_link(PhoneLink::Off);
+        set_link(PhoneLink::Connected);
+        assert_eq!(take_guide(), None, "the turn is past");
+        set_link(PhoneLink::Off);
     }
 
     /// A phone between passes may keep its channel quiet as long as it

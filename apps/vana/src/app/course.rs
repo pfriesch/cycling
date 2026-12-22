@@ -6,13 +6,14 @@ pub use crate::screens::ride::MapFrame;
 use crate::screens::ride::map::{Ground, Steeps};
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
 use device_api::bulk::ReadWrite;
+use firmware_services::why;
 use terrain::{MapKey, PackId};
 use vana_domain::kept;
 use vana_domain::kept::course::{Kept, Seen};
 use vana_domain::ride::breadcrumb::rebuild::Rebuild;
 use vana_domain::ride::breadcrumb::{Breadcrumb, Fix};
 use vana_domain::ride::course::follow::{Follower, Input};
-use vana_domain::ride::course::nav::{Event, Navigation, Sign};
+use vana_domain::ride::course::nav::{Event, Navigation, Sign, Way};
 use vana_domain::ride::course::route_leg::{self, RouteLeg};
 use vana_domain::ride::course::stored::{self, Finder, Finding};
 use vana_domain::ride::course::turns::Turn;
@@ -398,15 +399,45 @@ impl Runtime {
             let toast = Toast::new("FOLLOWING COURSE", Tone::Good);
             self.navigation.show(toast, NUDGE_MS, now);
         }
-        let cue = match event {
-            Event::Following | Event::OnCourse => Cue::OnCourse,
-            Event::TurnSoon => Cue::TurnSoon,
-            Event::TurnNow => Cue::TurnNow,
-            Event::OffCourse | Event::StillOff => Cue::OffCourse,
-            Event::Arrived => Cue::Arrived,
+        let kind = match event {
+            Event::Following | Event::OnCourse => Navigation::OnCourse,
+            Event::TurnSoon => Navigation::TurnSoon,
+            Event::TurnNow => Navigation::TurnNow,
+            Event::OffCourse | Event::StillOff => Navigation::OffCourse,
+            Event::Arrived => Navigation::Arrived,
+        };
+        let state = self.track.as_deref();
+        let told = state.and_then(|state| state.follower.told(kind));
+        let back = match sign_of(&self.track, now) {
+            Sign::OffCourse { back } => back.metres(),
+            _ => 0,
+        };
+        if self.preferences.options.audio_nav {
+            self.guide.tell(kind, told, back);
+        }
+        let way = told.and_then(|told| Way::of(told.glyph));
+        let cue = match (kind, way) {
+            (Navigation::OnCourse, _) => Cue::OnCourse,
+            (Navigation::OffCourse, _) => Cue::OffCourse,
+            (Navigation::Arrived, _) => Cue::Arrived,
+            (Navigation::TurnSoon, Some(way)) => Cue::TurnSoon(way),
+            (Navigation::TurnNow, Some(way)) => Cue::TurnNow(way),
+            (Navigation::TurnSoon | Navigation::TurnNow, None) => {
+                why!("course.turn_untold", kind);
+                return self.display.redraw();
+            }
         };
         self.cue(cue, now);
         self.display.redraw();
+    }
+
+    /// The rider navigates by ear now: a ride records and follows its
+    /// course, so the screen may rest dark. A pause lights it.
+    pub(super) fn by_ear(&self) -> bool {
+        self.preferences.options.audio_nav
+            && self.navigation.page() == crate::screens::workout::Page::Ride
+            && self.ride.active().status() == vana_domain::ride::log::Status::Recording
+            && self.following()
     }
 
     pub(super) fn following(&self) -> bool {

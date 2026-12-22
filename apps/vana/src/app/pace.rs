@@ -133,7 +133,7 @@ impl Runtime {
             .filter_map(|recorder| recorder.sample_due_ms())
             .min()
             .map(|sample| sample.min(self.readings.odometer.due_ms()));
-        let radar = (self.navigation.page() == Page::Ride)
+        let radar = (self.navigation.page() == Page::Ride || self.bells_open())
             .then(|| self.readings.radar_warning.due_ms())
             .flatten();
         recording.into_iter().chain(radar).min()
@@ -148,6 +148,7 @@ impl Runtime {
         self.navigation.touches().down()
             || self.power.view().is_some()
             || self.cues.busy()
+            || self.find.on()
             || self.phone.busy()
             || self.discovery.searching()
             || system.frame_wanted(now)

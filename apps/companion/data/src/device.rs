@@ -37,6 +37,15 @@ pub fn refusal(status: u16) -> String {
     }
 }
 
+/// The answer to a call that makes the bike computer beep and flash.
+pub fn found(raw: &str) -> Result<(), String> {
+    match response(raw)?.status {
+        409 => Err("It is on a ride. Try again when it stands still.".into()),
+        404 => Err("Update the bike computer to find it.".into()),
+        _ => success(raw).map(drop),
+    }
+}
+
 fn success(raw: &str) -> Result<Reply<'_>, String> {
     let r = response(raw)?;
     if (200..300).contains(&r.status) { Ok(r) } else { Err(refusal(r.status)) }

@@ -117,7 +117,12 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
     app.serve_screens(shell.data_storage().screens());
     at(Point::Phone, shell);
     // The pairing digits and tick take over the display at full light.
-    shell.hold_full_light(app.pairing_takeover().is_some());
+    // So does the flashing that says where the device is.
+    shell.hold_full_light(app.pairing_takeover().is_some() || app.find.on());
+    if app.find.on() {
+        shell.activity(now);
+    }
+    shell.rest_dark(app.by_ear());
     app.frame(shell, now, &ant, position);
     at(Point::VanaPresent, shell);
     app.save_preferences(shell, now);

@@ -306,9 +306,14 @@ impl Runtime {
                     }
                 }
             }
+            // Keep the screen lit while riding, unless the rider navigates by
+            // ear; a finished ride may dim and idle off.
+            Page::Ride if self.recorder_busy() && !self.by_ear() => system.activity(now),
+            Page::Setup if self.recorder_busy() => {
+                self.refresh_setup();
+                system.activity(now);
+            }
             Page::Setup => self.refresh_setup(),
-            // Keep the screen lit while riding; a finished ride may dim and idle off.
-            Page::Ride if self.recorder_busy() => system.activity(now),
             _ => {}
         }
         Due {
