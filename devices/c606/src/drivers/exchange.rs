@@ -122,12 +122,29 @@ pub fn listening() -> Listen {
 }
 
 pub fn set_phone(phone: Phone) {
-    with(|e| {
+    let changed = with(|e| {
         if e.fresh_bond.is_some() && e.fresh_bond == phone.bond {
             e.fresh_bond = None;
         }
+        let changed = e.phone != phone;
         e.phone = phone;
+        changed
     });
+    if changed {
+        notify_phone();
+    }
+}
+
+/// A new bond, offered to the application until it hands it back.
+pub fn publish_bond(bond: Bond) {
+    with(|e| e.fresh_bond = Some(bond));
+    notify_phone();
+}
+
+/// Wake the BLE owner after the phone's state changed.
+fn notify_phone() {
+    #[cfg(feature = "hardware")]
+    crate::drivers::bluetooth::phone_changed();
 }
 
 /// What the driver converges to: a bond the application has not saved yet
@@ -140,11 +157,6 @@ pub fn phone() -> Phone {
         },
         None => e.phone,
     })
-}
-
-/// A new bond, offered to the application until it hands it back.
-pub fn publish_bond(bond: Bond) {
-    with(|e| e.fresh_bond = Some(bond));
 }
 
 /// The sync revision the Bluetooth driver publishes to the phone, once the

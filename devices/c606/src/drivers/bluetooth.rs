@@ -67,6 +67,10 @@ pub fn control() -> ControlStatus {
 pub fn discoveries() -> [Option<Discovery>; DISCOVERIES] {
     CONTROL.discoveries()
 }
+/// The application changed its phone bond or pairing window.
+pub fn phone_changed() {
+    CONTROL.notify();
+}
 pub fn request(operation: BleOperation) -> Result<(), Error> {
     let _access = crate::capabilities::power::ACCESS.enter()?;
     CONTROL.request(operation)
@@ -861,7 +865,9 @@ async fn peripheral_role(stack: &BleStack<'_>, server: &Server<'_>) {
         if converge(stack, None) == bonding::Outcome::Off {
             exchange::set_link(PhoneLink::Off);
             ROLE_QUIET.store(true, Ordering::Relaxed);
-            Timer::after_millis(200).await;
+            // No bond, no pairing window, or the radio is suspended: wait
+            // for a phone-state, power or command change instead of polling.
+            CONTROL.changed().await;
             continue;
         }
         ROLE_QUIET.store(false, Ordering::Relaxed);
