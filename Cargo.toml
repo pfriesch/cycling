@@ -62,6 +62,12 @@ opt-level = 3
 [profile.firmware.package.embassy-futures]
 opt-level = 3
 
+[profile.firmware.package.embassy-executor-timer-queue]
+opt-level = 3
+
+[profile.firmware.package.embassy-time-queue-utils]
+opt-level = 3
+
 [profile.firmware.package.terrain]
 opt-level = 3
 
