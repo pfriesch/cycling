@@ -431,7 +431,8 @@ pub use main::{
     status_bar as main_status_bar,
 };
 
-#[derive(Clone, Copy, Debug, Hash)]
+#[derive(Clone, Copy, Hash)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 pub struct Radar {
     track: u16,
     markers: [Option<(u16, bool)>; 8],
