@@ -596,7 +596,7 @@ where
 {
     let filter = [target];
     let connect_config = ConnectConfig {
-        connect_params: Default::default(),
+        connect_params: SENSOR_LINK,
         scan_config: ScanConfig {
             filter_accept_list: &filter,
             timeout: Duration::from_secs(10),
@@ -1191,6 +1191,18 @@ fn information(bond: &Bond) -> BondInformation {
         },
     }
 }
+
+/// Sensor links report about once a second, so a quarter-second event is
+/// plenty and costs a fraction of the radio wakeups of the host's 80 ms
+/// default. Supervision keeps the 6 s loss bound.
+const SENSOR_LINK: RequestedConnParams = RequestedConnParams {
+    min_connection_interval: Duration::from_millis(250),
+    max_connection_interval: Duration::from_millis(300),
+    max_latency: 0,
+    min_event_length: Duration::from_millis(0),
+    max_event_length: Duration::from_millis(0),
+    supervision_timeout: Duration::from_secs(6),
+};
 
 /// Link settings an iPhone grants (Apple's accessory guidelines): idle
 /// costs a connection event every 300 ms that the device may skip four
