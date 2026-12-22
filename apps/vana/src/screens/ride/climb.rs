@@ -2,12 +2,11 @@
 //! the profile chart precomputed per frame for `paint_chart`.
 use crate::compose::data::{Data, Metric};
 use crate::screens::workout::View;
-use core::fmt::Write;
 use vana_domain::ride::climb::{Climbs, PROFILE_LEN, ProfileSample, STEP_MM, Steepness, Summary};
 use vana_domain::ride::climb_ahead::Pinned;
 use vana_draw::chrome::{Rect, Row, ZONES, mix};
 use vana_draw::scaled::Scaled;
-use vana_draw::text::Text;
+use vana_draw::text::{Decimal, Text};
 use vana_draw::theme::{LAYOUT, Theme};
 
 /// The most columns the chart has: the whole panel, which a tree may give
@@ -128,11 +127,14 @@ impl Sums {
         let hundredths = (self.length_mm + 5_000) / 10_000;
         let tenths = (self.length_mm + 50_000) / 100_000;
         let _ = match (hundredths, tenths) {
-            (..100, _) => write!(out, "0.{hundredths:02}"),
-            (_, ..1000) if !tenths.is_multiple_of(10) => {
-                write!(out, "{}.{}", tenths / 10, tenths % 10)
-            }
-            _ => write!(out, "{}", (self.length_mm + 500_000) / 1_000_000),
+            (..100, _) => out
+                .push_str("0.")
+                .and_then(|()| out.push_u64_padded(hundredths, 2)),
+            (_, ..1000) if !tenths.is_multiple_of(10) => out
+                .push_u64(tenths / 10)
+                .and_then(|()| out.push_char(b'.'))
+                .and_then(|()| out.push_u64(tenths % 10)),
+            _ => out.push_u64((self.length_mm + 500_000) / 1_000_000),
         };
         let _ = out.push_str(" km");
     }
@@ -141,7 +143,7 @@ impl Sums {
         match tenths {
             Some(tenths) if tenths.abs() >= 100 => {
                 let percent = (tenths.clamp(-999, 999) + 5 * tenths.signum()) / 10;
-                let _ = write!(out, "{percent}%");
+                let _ = percent.push_decimal(out).and_then(|()| out.push_char(b'%'));
             }
             tenths => super::grade(out, tenths),
         }

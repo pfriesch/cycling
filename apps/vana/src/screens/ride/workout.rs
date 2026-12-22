@@ -2,7 +2,6 @@
 //! height the target's intensity and its colour the target's zone. Steps
 //! already ridden are dimmed, and a line marks where the ride is now.
 use super::Text;
-use core::fmt::Write;
 use firmware_shell::rendering::font::mix;
 use vana_domain::ride::zones::TrainingProfile;
 use vana_domain::workout::model::{Length, Metric, Name, Played, Ramp, Target, Workout};
@@ -142,21 +141,26 @@ pub const fn unit(metric: Metric) -> &'static [u8] {
 /// M:SS, or H:MM:SS from an hour.
 pub fn clock(value: &mut Text<12>, secs: u32) {
     let _ = if secs >= 3600 {
-        write!(
-            value,
-            "{}:{:02}:{:02}",
-            secs / 3600,
-            secs / 60 % 60,
-            secs % 60
-        )
+        value
+            .push_u64(u64::from(secs / 3600))
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(u64::from(secs / 60 % 60), 2))
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(u64::from(secs % 60), 2))
     } else {
-        write!(value, "{}:{:02}", secs / 60, secs % 60)
+        value
+            .push_u64(u64::from(secs / 60))
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(u64::from(secs % 60), 2))
     };
 }
 
 /// Kilometres with two decimals, as the step's distance left reads.
 pub fn km(value: &mut Text<12>, metres: u32) {
-    let _ = write!(value, "{}.{:02}", metres / 1000, metres % 1000 / 10);
+    let _ = value
+        .push_u64(u64::from(metres / 1000))
+        .and_then(|()| value.push_char(b'.'))
+        .and_then(|()| value.push_u64_padded(u64::from(metres % 1000 / 10), 2));
 }
 
 /// Cadence has no zones; its targets take Z3's green, cadence's colour at night.

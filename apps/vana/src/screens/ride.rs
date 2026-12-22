@@ -23,7 +23,7 @@ use vana_draw::Device;
 use vana_draw::chrome::{self, Rect};
 use vana_draw::icons::SignForm;
 use vana_draw::scaled::Scaled;
-use vana_draw::text::Text;
+use vana_draw::text::{Decimal, Text};
 
 pub mod climb;
 mod main;
@@ -643,7 +643,10 @@ pub(crate) fn speed(value: &mut Text<12>, mm_s: Option<u32>) {
     let _ = match mm_s {
         Some(v) => {
             let k = u64::from(v) * 36 / 1000;
-            write!(value, "{}.{}", k / 10, k % 10)
+            value
+                .push_u64(k / 10)
+                .and_then(|()| value.push_char(b'.'))
+                .and_then(|()| value.push_u64(k % 10))
         }
         None => value.push_str("--"),
     };
@@ -652,16 +655,27 @@ pub(crate) fn speed(value: &mut Text<12>, mm_s: Option<u32>) {
 /// H:MM:SS, the way a workout clock reads.
 pub(crate) fn elapsed(value: &mut Text<12>, seconds: u64) {
     let t = seconds;
-    let _ = write!(value, "{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
+    let _ = value
+        .push_u64(t / 3600)
+        .and_then(|()| value.push_char(b':'))
+        .and_then(|()| value.push_u64_padded(t / 60 % 60, 2))
+        .and_then(|()| value.push_char(b':'))
+        .and_then(|()| value.push_u64_padded(t % 60, 2));
 }
 
 /// Kilometres with two rounded decimals, one from 100 km.
 pub(crate) fn kilometres(value: &mut Text<12>, mm: u64) {
     let hundredths = (mm + 5_000) / 10_000;
     let _ = if hundredths < 10_000 {
-        write!(value, "{}.{:02}", hundredths / 100, hundredths % 100)
+        value
+            .push_u64(hundredths / 100)
+            .and_then(|()| value.push_char(b'.'))
+            .and_then(|()| value.push_u64_padded(hundredths % 100, 2))
     } else {
-        write!(value, "{}.{}", hundredths / 100, hundredths % 100 / 10)
+        value
+            .push_u64(hundredths / 100)
+            .and_then(|()| value.push_char(b'.'))
+            .and_then(|()| value.push_u64(hundredths % 100 / 10))
     };
 }
 
@@ -669,22 +683,36 @@ pub(crate) fn kilometres(value: &mut Text<12>, mm: u64) {
 pub(crate) fn lap_time(value: &mut Text<12>, seconds: u64) {
     let t = seconds;
     let _ = if t < 3600 {
-        write!(value, "{:02}:{:02}", t / 60, t % 60)
+        value
+            .push_u64_padded(t / 60, 2)
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(t % 60, 2))
     } else {
-        write!(value, "{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
+        value
+            .push_u64(t / 3600)
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(t / 60 % 60, 2))
+            .and_then(|()| value.push_char(b':'))
+            .and_then(|()| value.push_u64_padded(t % 60, 2))
     };
 }
 
 /// A grade in percent with one decimal, or "--%".
 pub(crate) fn grade(value: &mut Text<12>, tenths: Option<i32>) {
     let _ = match tenths {
-        Some(v) => write!(
-            value,
-            "{}{}.{}%",
-            if v < 0 { "-" } else { "" },
-            v.unsigned_abs() / 10,
-            v.unsigned_abs() % 10
-        ),
+        Some(v) => {
+            let abs = u64::from(v.unsigned_abs());
+            let mut write = || -> core::fmt::Result {
+                if v < 0 {
+                    value.push_char(b'-')?;
+                }
+                value.push_u64(abs / 10)?;
+                value.push_char(b'.')?;
+                value.push_u64(abs % 10)?;
+                value.push_char(b'%')
+            };
+            write()
+        }
         None => value.push_str("--%"),
     };
 }
@@ -722,9 +750,9 @@ pub(crate) fn shown(
 }
 
 /// A whole reading, or "--" without one.
-pub(crate) fn whole(value: &mut Text<12>, reading: Option<impl core::fmt::Display>) {
+pub(crate) fn whole(value: &mut Text<12>, reading: Option<impl Decimal>) {
     let _ = match reading {
-        Some(v) => write!(value, "{v}"),
+        Some(v) => v.push_decimal(value),
         None => value.push_str("--"),
     };
 }

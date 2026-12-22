@@ -1,5 +1,4 @@
 use crate::screens::ride::{self, ClimbRoad as Road, Training};
-use core::fmt::Write;
 use vana_draw::chrome::{Battery, CADENCE, GRADE, Gps, HEART, POWER, SECONDARY, SPEED, WHITE};
 use vana_draw::text::Text;
 use vana_draw::theme::{self, Theme};
@@ -475,7 +474,7 @@ impl Metric {
         match self {
             Self::Speed | Self::AvgSpeed | Self::MaxSpeed => match unsigned {
                 Some(mm_s) if mm_s > SPEED_TENTHS_MOST as u32 => {
-                    let _ = write!(out, "{}", u64::from(mm_s) * 36 / 10_000);
+                    let _ = out.push_u64(u64::from(mm_s) * 36 / 10_000);
                 }
                 _ => ride::speed(out, unsigned),
             },
@@ -523,7 +522,10 @@ const SPEED_TENTHS_MOST: i32 = (1_000_000 - 1) / 36;
 
 fn hundredths(out: &mut Text<12>, value: Option<u32>) {
     let _ = match value {
-        Some(v) => write!(out, "{}.{:02}", v / 100, v % 100),
+        Some(v) => out
+            .push_u64(u64::from(v / 100))
+            .and_then(|()| out.push_char(b'.'))
+            .and_then(|()| out.push_u64_padded(u64::from(v % 100), 2)),
         None => out.push_str("--"),
     };
 }
@@ -533,7 +535,9 @@ fn hundredths(out: &mut Text<12>, value: Option<u32>) {
 fn thousands(value: &mut Text<12>, reading: Option<u32>) {
     match reading {
         Some(count) if count > WHOLE as u32 => {
-            let _ = write!(value, "{}K", count.saturating_add(500) / 1000);
+            let _ = value
+                .push_u64(u64::from(count.saturating_add(500) / 1000))
+                .and_then(|()| value.push_char(b'K'));
         }
         _ => ride::whole(value, reading),
     }
@@ -545,7 +549,10 @@ fn minutes_of_day(out: &mut Text<12>, minutes: Option<u32>) {
         Some(minutes) => {
             let minutes = minutes.min(1439);
             let hour = minutes / 60;
-            let _ = write!(out, "{}:{:02}", (hour + 11) % 12 + 1, minutes % 60);
+            let _ = out
+                .push_u64(u64::from((hour + 11) % 12 + 1))
+                .and_then(|()| out.push_char(b':'))
+                .and_then(|()| out.push_u64_padded(u64::from(minutes % 60), 2));
         }
         None => {
             let _ = out.push_str("--");
@@ -557,7 +564,10 @@ fn minutes_of_day(out: &mut Text<12>, minutes: Option<u32>) {
 fn remaining_minutes(out: &mut Text<12>, minutes: Option<u32>) {
     match minutes {
         Some(minutes) => {
-            let _ = write!(out, "{}:{:02}", minutes / 60, minutes % 60);
+            let _ = out
+                .push_u64(u64::from(minutes / 60))
+                .and_then(|()| out.push_char(b':'))
+                .and_then(|()| out.push_u64_padded(u64::from(minutes % 60), 2));
         }
         None => {
             let _ = out.push_str("--");
@@ -569,7 +579,10 @@ fn remaining_minutes(out: &mut Text<12>, minutes: Option<u32>) {
 fn gear_ratio(out: &mut Text<12>, hundredths: Option<u32>) {
     match hundredths {
         Some(hundredths) => {
-            let _ = write!(out, "{}.{:02}", hundredths / 100, hundredths % 100);
+            let _ = out
+                .push_u64(u64::from(hundredths / 100))
+                .and_then(|()| out.push_char(b'.'))
+                .and_then(|()| out.push_u64_padded(u64::from(hundredths % 100), 2));
         }
         None => {
             let _ = out.push_str("--");

@@ -8,13 +8,12 @@ use super::{px, specs};
 use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
-use core::fmt::Write;
 use firmware_shell::rendering::font::{FaceRole, SPILL};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::Align;
 use vana_draw::icons::{StaticIcon, Symbol};
 use vana_draw::scaled::Scaled;
-use vana_draw::text::Text;
+use vana_draw::text::{Decimal, Text};
 use vana_draw::theme::{LAYOUT, Tone};
 
 pub struct FieldTile;
@@ -77,11 +76,13 @@ impl Spec {
             }
             (Digits::Km, Some(metres)) => {
                 let tenths = (metres.clamp(0, 999_949) + 50) / 100;
-                write!(out, "{}.{}", tenths / 10, tenths % 10)
+                out.push_u64(tenths as u64 / 10)
+                    .and_then(|()| out.push_char(b'.'))
+                    .and_then(|()| out.push_u64(tenths as u64 % 10))
             }
             (Digits::Grade, Some(tenths)) if tenths.abs() >= 100 => {
                 let percent = (tenths.clamp(-999, 999) + 5 * tenths.signum()) / 10;
-                write!(out, "{percent}%")
+                percent.push_decimal(out).and_then(|()| out.push_char(b'%'))
             }
             _ => {
                 self.metric.write(value, out);
@@ -434,7 +435,9 @@ impl Ladder {
 /// The zone tag the field shows beside its title.
 fn tag(zone: u8) -> Text<4> {
     let mut text = Text::new();
-    let _ = write!(text, "Z{zone}");
+    let _ = text
+        .push_char(b'Z')
+        .and_then(|()| text.push_u64(u64::from(zone)));
     text
 }
 
