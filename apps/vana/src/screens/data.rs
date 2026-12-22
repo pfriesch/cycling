@@ -138,6 +138,41 @@ impl Data for View<'_> {
                         ((u64::from(score) * 3_600_000) / moving).min(i32::MAX as u64) as i32
                     })
             }
+            Metric::WorkPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.work_kj())
+                .flatten()
+                .map(|kj| ((u64::from(kj) * 1_000_000) / totals.distance_mm()) as i32),
+            Metric::StressPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.stress_score(self.profile.ftp_watts))
+                .flatten()
+                .map(|score| ((u64::from(score) * 1_000_000) / totals.distance_mm()) as i32),
+            Metric::KcalPerMin => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.kcal_for(self.rider))
+                    .flatten()
+                    .map(|kcal| ((u64::from(kcal) * 60_000) / moving) as i32)
+            }
+            Metric::WorkPerMin => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.work_kj())
+                    .flatten()
+                    .map(|kj| ((u64::from(kj) * 60_000) / moving) as i32)
+            }
+            Metric::AvgHeartPercent => totals
+                .avg_heart_bpm()
+                .map(|bpm| (u32::from(bpm) * 100 / u32::from(self.profile.lthr_bpm)) as i32),
+            Metric::MaxHeartPercent => totals
+                .max_heart_bpm()
+                .map(|bpm| (u32::from(bpm) * 100 / u32::from(self.profile.lthr_bpm)) as i32),
+            Metric::AvgPowerFtpPercent => totals
+                .avg_power()
+                .map(|watts| (u32::from(watts) * 100 / u32::from(self.profile.ftp_watts)) as i32),
+            Metric::WorkPerKg => totals
+                .work_kj()
+                .zip(self.rider.weight_kg())
+                .map(|(kj, kg)| (kj / u32::from(kg)) as i32),
         }
     }
 

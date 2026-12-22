@@ -268,6 +268,22 @@ pub enum Metric {
     NpWkg,
     /// Training stress per moving hour.
     StressPerHour,
+    /// Kilojoules of work per kilometre.
+    WorkPerKm,
+    /// Training stress per kilometre.
+    StressPerKm,
+    /// Kilocalories per moving minute.
+    KcalPerMin,
+    /// Kilojoules per moving minute.
+    WorkPerMin,
+    /// Average heart rate as a percentage of threshold.
+    AvgHeartPercent,
+    /// Maximum heart rate as a percentage of threshold.
+    MaxHeartPercent,
+    /// Average power as a percentage of FTP.
+    AvgPowerFtpPercent,
+    /// Kilojoules of work per kilogram of rider weight.
+    WorkPerKg,
 }
 
 /// The C706-style data-item categories.
@@ -290,7 +306,7 @@ pub enum Category {
 }
 
 impl Metric {
-    pub const COUNT: usize = 49;
+    pub const COUNT: usize = 57;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -343,6 +359,14 @@ impl Metric {
         Self::WorkPerHour,
         Self::NpWkg,
         Self::StressPerHour,
+        Self::WorkPerKm,
+        Self::StressPerKm,
+        Self::KcalPerMin,
+        Self::WorkPerMin,
+        Self::AvgHeartPercent,
+        Self::MaxHeartPercent,
+        Self::AvgPowerFtpPercent,
+        Self::WorkPerKg,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -396,6 +420,14 @@ impl Metric {
             46 => Some(Self::WorkPerHour),
             47 => Some(Self::NpWkg),
             48 => Some(Self::StressPerHour),
+            49 => Some(Self::WorkPerKm),
+            50 => Some(Self::StressPerKm),
+            51 => Some(Self::KcalPerMin),
+            52 => Some(Self::WorkPerMin),
+            53 => Some(Self::AvgHeartPercent),
+            54 => Some(Self::MaxHeartPercent),
+            55 => Some(Self::AvgPowerFtpPercent),
+            56 => Some(Self::WorkPerKg),
             _ => None,
         }
     }
@@ -456,6 +488,14 @@ impl Metric {
             Self::WorkPerHour => "KJ/H",
             Self::NpWkg => "NP W/KG",
             Self::StressPerHour => "TSS/H",
+            Self::WorkPerKm => "KJ/KM",
+            Self::StressPerKm => "TSS/KM",
+            Self::KcalPerMin => "KCAL/MIN",
+            Self::WorkPerMin => "KJ/MIN",
+            Self::AvgHeartPercent => "AVG HR%",
+            Self::MaxHeartPercent => "MAX HR%",
+            Self::AvgPowerFtpPercent => "AVG FTP%",
+            Self::WorkPerKg => "KJ/KG",
         }
     }
 
@@ -473,8 +513,13 @@ impl Metric {
             | Self::MaxPower
             | Self::Wkg
             | Self::MaxWkg
-            | Self::NpWkg => Category::Power,
-            Self::AvgHeart | Self::Heart | Self::MaxHeart => Category::Heart,
+            | Self::NpWkg
+            | Self::AvgPowerFtpPercent => Category::Power,
+            Self::AvgHeart
+            | Self::Heart
+            | Self::MaxHeart
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent => Category::Heart,
             Self::Cadence | Self::AvgCadence | Self::FrontGear | Self::RearGear => {
                 Category::Cadence
             }
@@ -495,10 +540,18 @@ impl Metric {
             Self::ShiftBattery => Category::Gears,
             Self::Battery => Category::Battery,
             Self::Radar => Category::Radar,
-            Self::Kcal | Self::Work | Self::KcalPerHour | Self::KcalPerKm | Self::WorkPerHour => {
-                Category::Workout
+            Self::Kcal
+            | Self::Work
+            | Self::KcalPerHour
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::WorkPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::WorkPerKg => Category::Workout,
+            Self::Intensity | Self::Stress | Self::StressPerHour | Self::StressPerKm => {
+                Category::Training
             }
-            Self::Intensity | Self::Stress | Self::StressPerHour => Category::Training,
         }
     }
 
@@ -552,6 +605,14 @@ impl Metric {
             Self::WorkPerHour => "KJ/H",
             Self::NpWkg => "W/KG",
             Self::StressPerHour => "TSS/H",
+            Self::WorkPerKm => "KJ/KM",
+            Self::StressPerKm => "TSS/KM",
+            Self::KcalPerMin => "KCAL/MIN",
+            Self::WorkPerMin => "KJ/MIN",
+            Self::AvgHeartPercent => "%",
+            Self::MaxHeartPercent => "%",
+            Self::AvgPowerFtpPercent => "%",
+            Self::WorkPerKg => "KJ/KG",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -636,7 +697,15 @@ impl Metric {
             | Self::KcalPerKm
             | Self::WorkPerHour
             | Self::NpWkg
-            | Self::StressPerHour => WHITE,
+            | Self::StressPerHour
+            | Self::WorkPerKm
+            | Self::StressPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent
+            | Self::AvgPowerFtpPercent
+            | Self::WorkPerKg => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -701,6 +770,10 @@ impl Metric {
             Self::WorkPerHour => (0, 99_999),
             Self::NpWkg => (0, 999),
             Self::StressPerHour => (0, 9999),
+            Self::WorkPerKm | Self::StressPerKm => (0, 99_999),
+            Self::KcalPerMin | Self::WorkPerMin => (0, 999),
+            Self::AvgHeartPercent | Self::MaxHeartPercent | Self::AvgPowerFtpPercent => (0, 999),
+            Self::WorkPerKg => (0, 99_999),
         }
     }
 
@@ -844,7 +917,15 @@ impl Metric {
             | Self::DescentPerKm
             | Self::KcalPerKm
             | Self::WorkPerHour
-            | Self::StressPerHour => whole(out),
+            | Self::StressPerHour
+            | Self::WorkPerKm
+            | Self::StressPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent
+            | Self::AvgPowerFtpPercent
+            | Self::WorkPerKg => whole(out),
         }
     }
 }
