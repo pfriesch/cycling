@@ -743,8 +743,12 @@ pub(crate) fn shown(
     kilometres(&mut values[5], distance_mm);
     grade(&mut values[6], sample.gradient_tenths.map(i32::from));
     for (i, (name, value)) in READINGS.iter().zip(&values).enumerate() {
-        let gap = if i == 0 { "" } else { " " };
-        write!(out, "{gap}{name}={}", value.as_str())?;
+        if i != 0 {
+            out.write_str(" ")?;
+        }
+        out.write_str(name)?;
+        out.write_str("=")?;
+        out.write_str(value.as_str())?;
     }
     Ok(())
 }
