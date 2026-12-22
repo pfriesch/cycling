@@ -130,7 +130,7 @@ const PHONE_INTERVAL: Duration = Duration::from_micros(417_500);
 /// pending connect finds the device at once. The slow interval still finds
 /// a phone within a few seconds, so keep the high-rate window short.
 const FAST_INTERVAL: Duration = Duration::from_millis(20);
-const FAST_ADVERTISING: Duration = Duration::from_secs(10);
+const FAST_ADVERTISING: Duration = Duration::from_secs(5);
 /// A frame to the phone that waits this long for credit: the phone stopped
 /// reading, so its channel ends; the link stays.
 const STALL: Duration = Duration::from_secs(20);
