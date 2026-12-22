@@ -17,7 +17,7 @@ pub const LIVE_DRAIN_MS: u64 = 500;
 /// stream may take to talk again.
 pub const LISTEN_MS: u64 = 6_000;
 /// A paused or gone receiver is drained this often.
-pub const QUIET_DRAIN_MS: u64 = 2_000;
+pub const QUIET_DRAIN_MS: u64 = 4_000;
 
 /// The rest before the next drain, after one that found `drained` bytes
 /// `unheard_ms` after the receiver last sent a byte or its stream last
