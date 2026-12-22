@@ -919,9 +919,10 @@ async fn verify(stack: Stack<'static>) {
     let mut dhcp_failures = 0u8;
     loop {
         // Do not spin on a stale DHCP snapshot after the radio has disconnected.
-        // The network runner needs executor time to publish configuration-down.
+        // The network runner needs executor time to publish configuration-down;
+        // an idle station has no other reason to wake this task.
         if !online() {
-            Timer::after_millis(50).await;
+            Timer::after_secs(1).await;
             continue;
         }
 
