@@ -53,6 +53,19 @@ impl Data for View<'_> {
                 .heart_bpm
                 .and_then(|bpm| self.rider.virtual_power_watts(bpm))
                 .map(i32::from),
+            Metric::ClimbRate
+            | Metric::NextGrade
+            | Metric::TopIn
+            | Metric::ClimbLength
+            | Metric::ClimbGrade
+            | Metric::ClimbHeight => super::ride::climb::reading(self, metric),
+            Metric::LapPower => self.lap_sheet()?.now.watts.map(i32::from),
+            Metric::LapDelta => self.lap_sheet()?.delta(),
+            Metric::LapTime => Some(int(u64::from(self.lap_sheet()?.now.secs))),
+            Metric::LapDistance => Some(int(u64::from(self.lap_sheet()?.now.metres))),
+            Metric::ToGo => View::map(self)?
+                .left_m()
+                .map(|metres| int(u64::from(metres))),
             Metric::GearRatio => (self.gear_ratio != 0).then_some(i32::from(self.gear_ratio)),
         }
     }
@@ -83,11 +96,40 @@ impl Data for View<'_> {
         self.bikes()
     }
 
+    fn setup(&self) -> Option<&crate::screens::setup::Setup> {
+        self.setup()
+    }
+
     fn phone(&self) -> Option<crate::screens::phone::Shown> {
         self.phone()
     }
     fn road(&self) -> Option<ClimbRoad<'_>> {
         super::ride::climb::road(self)
+    }
+
+    fn laps(&self) -> Option<&super::ride::LapSheet> {
+        self.lap_sheet()
+    }
+
+    fn turning(&self) -> bool {
+        super::sign::form(self.ride_page, self.nav).is_some()
+    }
+
+    fn lap_zone(&self) -> Option<u8> {
+        let watts = self.lap_sheet()?.now.watts?;
+        Some(self.profile.power_zone(watts))
+    }
+
+    fn climb_number(&self) -> Option<u16> {
+        super::ride::climb::number(self)
+    }
+
+    fn climb_starts_in(&self) -> Option<u32> {
+        super::ride::climb::starts_in(self)
+    }
+
+    fn powered(&self) -> bool {
+        self.power_meter || self.power_3s.is_some() || self.totals.avg_power().is_some()
     }
 
     fn training(&self) -> Option<&Training> {

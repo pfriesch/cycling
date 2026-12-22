@@ -1,6 +1,7 @@
 use super::Runtime;
 use super::mode::DisplayMode;
 use crate::clock::Zone;
+use crate::screens::ride::RidePage;
 use device_api::display::Display;
 use device_api::input::InputSource;
 use device_api::power::Power;
@@ -31,6 +32,11 @@ const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH;
 const DEBOUNCE_MS: u64 = 2_000;
 const AUTO_PAUSE: u8 = 1 << 0;
 const SOUNDS: u8 = 1 << 1;
+/// The first of the bits that turn a ride page off, one each in
+/// `RidePage::OPTIONAL`'s order. A record from before there were any has
+/// them clear, so every page shows.
+const PAGES_OFF_SHIFT: u32 = 2;
+const PAGES_OFF: u8 = ((1 << RidePage::OPTIONAL.len()) - 1) << PAGES_OFF_SHIFT;
 /// The longest automatic lap a record may hold.
 pub const AUTO_LAP_MAX_KM: u8 = 100;
 const AUTO_LAP_AT_START: u8 = 255;
@@ -235,6 +241,42 @@ pub struct Options {
     pub alerts: [u8; ALERTS_LENGTH],
     pub mode: DisplayMode,
     pub drivetrain: Drivetrain,
+    pub pages_off: PagesOff,
+}
+
+/// The ride pages the rider turned off, in `RidePage::bit`s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PagesOff(u8);
+
+impl PagesOff {
+    pub const NONE: Self = Self(0);
+
+    pub const fn contains(self, page: RidePage) -> bool {
+        self.0 & page.bit() != 0
+    }
+
+    /// Turn `page` on or off; the main and the workout page stay on.
+    pub fn set(&mut self, page: RidePage, off: bool) {
+        if !RidePage::OPTIONAL.contains(&page) {
+            return;
+        }
+        self.0 = self.0 & !page.bit() | if off { page.bit() } else { 0 };
+    }
+
+    fn flags(self) -> u8 {
+        (RidePage::OPTIONAL.iter().enumerate())
+            .filter(|(_, page)| self.contains(**page))
+            .fold(0, |bits, (at, _)| bits | 1 << at)
+            << PAGES_OFF_SHIFT
+    }
+
+    fn from_flags(flags: u8) -> Self {
+        let mut off = Self::NONE;
+        for (at, page) in RidePage::OPTIONAL.into_iter().enumerate() {
+            off.set(page, flags >> PAGES_OFF_SHIFT & 1 << at != 0);
+        }
+        off
+    }
 }
 
 impl Default for Options {
@@ -256,11 +298,12 @@ impl Options {
             alerts: ALERTS_DEFAULT,
             mode: DisplayMode::new(),
             drivetrain: Drivetrain::new(),
+            pages_off: PagesOff::NONE,
         }
     }
 
     fn encode(self) -> [u8; OPTIONS_LENGTH] {
-        let mut flags = 0;
+        let mut flags = self.pages_off.flags();
         if self.auto_pause {
             flags |= AUTO_PAUSE;
         }
@@ -288,7 +331,7 @@ impl Options {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; OPTIONS_LENGTH] = bytes.try_into().ok()?;
         let (&[flags, auto_lap], rest) = bytes.split_first_chunk()?;
-        if flags & !(AUTO_PAUSE | SOUNDS) != 0 {
+        if flags & !(AUTO_PAUSE | SOUNDS | PAGES_OFF) != 0 {
             return None;
         }
         let (&alerts, rest) = rest.split_first_chunk::<ALERTS_LENGTH>()?;
@@ -312,6 +355,7 @@ impl Options {
             alerts,
             mode: DisplayMode::from_byte(mode)?,
             drivetrain: Drivetrain::decode(drivetrain)?,
+            pages_off: PagesOff::from_flags(flags),
         })
     }
 }
@@ -767,6 +811,7 @@ mod tests {
         let options = Options {
             auto_pause: false,
             sounds: true,
+            pages_off: PagesOff(RidePage::Lap.bit() | RidePage::Map.bit()),
             auto_lap: AutoLap::Every(10),
             theme: Theme::Day,
             zone: Zone::utc(-3),
@@ -784,9 +829,9 @@ mod tests {
         assert_eq!(
             bytes.as_slice(),
             [
-                17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
-                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+                17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b11_0010, 10, 50, 180,
+                100, 0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
             ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
@@ -995,7 +1040,7 @@ mod tests {
         for (case, profile, options) in [
             ("one byte short", FTP, good[..OPTIONS_LENGTH - 1].to_vec()),
             ("one byte long", FTP, [&good[..], &[0]].concat()),
-            ("unknown flag", FTP, with(FLAGS, good[FLAGS] | 1 << 2)),
+            ("unknown flag", FTP, with(FLAGS, good[FLAGS] | 1 << 6)),
             ("lap too long", FTP, with(AUTO_LAP, AUTO_LAP_FIRST_UNUSED)),
             ("unknown theme", FTP, with(THEME, 2)),
             ("unknown zone", FTP, with(ZONE, 2)),
@@ -1084,6 +1129,7 @@ mod tests {
         let options = Options {
             auto_pause: rng.one_in(2),
             sounds: rng.one_in(2),
+            pages_off: PagesOff::from_flags(rng.byte()),
             auto_lap: match rng.below(4) {
                 0 => AutoLap::Off,
                 1 => AutoLap::AtStart,

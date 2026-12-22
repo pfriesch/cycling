@@ -2,7 +2,6 @@
 //! lowercase: a fixed string, a metric as `Metric::write` writes it, words
 //! before a metric, or one of two lines by whether the ride paused itself.
 use super::specs;
-use crate::clock::Day;
 use crate::compose::data::{Data, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
@@ -28,8 +27,8 @@ pub enum Words {
     /// The first while foreign settings keep the phone from pairing, else
     /// the second.
     Foreign(&'static Words, &'static Words),
-    /// Ride done's day, or "Indoor" beside its power bars.
-    Day,
+    /// The title of Ride done's minutes in each power zone, while they show.
+    Zoned(&'static str),
     /// Ride done's title: whether the ride is saved.
     Kept,
     /// One row of the ride history page.
@@ -39,8 +38,6 @@ pub enum Words {
     /// One bike profile row.
     BikesRow(u8),
 }
-
-const INDOOR: &str = "Indoor";
 
 fn number(metric: Metric, data: &dyn Data, out: &mut Written<24>) {
     let mut number = Written::<12>::new();
@@ -68,17 +65,11 @@ impl Words {
                 let words = if foreign_shown { foreign } else { window };
                 words.write(data, out);
             }
-            Self::Day => match data.done() {
-                Some(done) if done.picture() == Picture::Power => {
-                    let _ = out.push_str(INDOOR);
+            Self::Zoned(title) => {
+                if data.done().map(|done| done.picture()) == Some(Picture::Zones) {
+                    let _ = out.push_str(title);
                 }
-                Some(done) => {
-                    if let Some(day) = done.day() {
-                        let _ = day.write(out);
-                    }
-                }
-                None => {}
-            },
+            }
             Self::Kept => {
                 let kept = data.done().map(|done| done.kept()).unwrap_or_default();
                 let _ = out.push_str(kept.title());
@@ -115,22 +106,11 @@ impl Words {
                 .unwrap_or_default()
         };
         match *self {
-            Self::Fixed(words) => face.fit_width(words.as_bytes()),
+            Self::Fixed(words) | Self::Zoned(words) => face.fit_width(words.as_bytes()),
             Self::Metric(metric) => numbers(metric),
             Self::Before(words, metric) => face.width(words.as_bytes()) + numbers(metric),
             Self::Paused(auto, manual) => auto.widest(face).max(manual.widest(face)),
             Self::Foreign(foreign, window) => foreign.widest(face).max(window.widest(face)),
-            Self::Day => {
-                let widest = |names: &[&str]| {
-                    names
-                        .iter()
-                        .map(|name| face.width(name.as_bytes()))
-                        .max()
-                        .unwrap_or(0)
-                };
-                let day = widest(&Day::WEEKDAYS) + face.width(b" 28 ") + widest(&Day::MONTHS);
-                day.max(face.fit_width(INDOOR.as_bytes()))
-            }
             Self::Kept => Kept::TITLES
                 .iter()
                 .map(|title| face.fit_width(title.as_bytes()))
@@ -148,7 +128,7 @@ impl Words {
             Self::Paused(_, manual) => manual.metric(),
             Self::Foreign(_, window) => window.metric(),
             Self::Fixed(_)
-            | Self::Day
+            | Self::Zoned(_)
             | Self::Kept
             | Self::HistoryRow(_)
             | Self::HistoryDetail
@@ -231,14 +211,14 @@ specs! {
         RideSaved = 68 => Spec {
             name: "RIDE SAVED",
             words: Words::Kept,
-            style: Style::Label,
+            style: Style::Heading,
             tone: Tone::Text,
             align: Align::Left,
         },
-        SavedOn = 69 => Spec {
-            name: "SAVED ON",
-            words: Words::Day,
-            style: Style::Note,
+        ZoneMinutes = 69 => Spec {
+            name: "ZONE MINUTES",
+            words: Words::Zoned("MIN IN POWER ZONE"),
+            style: Style::Tag,
             tone: Tone::Sub,
             align: Align::Left,
         },

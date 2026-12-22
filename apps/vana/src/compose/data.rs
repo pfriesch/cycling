@@ -39,6 +39,31 @@ pub trait Data {
     fn road(&self) -> Option<Road<'_>> {
         None
     }
+    /// The laps the Lap page lists, while it shows.
+    fn laps(&self) -> Option<&ride::LapSheet> {
+        None
+    }
+    /// A turn's sign shows on the page.
+    fn turning(&self) -> bool {
+        false
+    }
+    /// The power zone the lap under way averages in, while its page shows.
+    fn lap_zone(&self) -> Option<u8> {
+        None
+    }
+    /// The number of the climb near or under way, counting this ride's.
+    fn climb_number(&self) -> Option<u16> {
+        None
+    }
+    /// Metres before the map's climb starts; none once on it or without one.
+    fn climb_starts_in(&self) -> Option<u32> {
+        None
+    }
+    /// The ride has or had a power reading, or a power meter is saved: power
+    /// can lead a page. A dropout does not change it.
+    fn powered(&self) -> bool {
+        false
+    }
     /// The workout chosen or running.
     fn training(&self) -> Option<&Training> {
         None
@@ -71,6 +96,10 @@ pub trait Data {
     fn bikes(&self) -> Option<&crate::screens::bikes::Bikes> {
         None
     }
+    /// The page settings, while they show.
+    fn setup(&self) -> Option<&crate::screens::setup::Setup> {
+        None
+    }
     fn phone(&self) -> Option<crate::screens::phone::Shown> {
         None
     }
@@ -99,11 +128,12 @@ pub struct Status {
 }
 
 /// What a tile reads, for a trace's shown line: a metric, a card's
-/// metrics, or whatever the workout step targets.
+/// or a strip's metrics, or whatever the workout step targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reads {
     Metric(Metric),
     Card(crate::compose::kit::facts::Card),
+    Strip(crate::compose::kit::strip::Strip),
     Target,
 }
 
@@ -221,10 +251,32 @@ pub enum Metric {
     VirtualPower,
     /// The current gear ratio in hundredths (front teeth / rear teeth * 100).
     GearRatio,
+    /// Watts averaged over the lap under way.
+    LapPower,
+    /// Watts the lap under way averages over or under the one before it.
+    LapDelta,
+    /// Seconds of the lap under way.
+    LapTime,
+    /// Metres of the lap under way.
+    LapDistance,
+    /// Tenths of a percent over the next 500 m of the map's road.
+    NextGrade,
+    /// Seconds to the top of the map's climb at the last minute's climb rate.
+    TopIn,
+    /// Metres climbed in an hour at the last minute's rate.
+    ClimbRate,
+    /// Metres left on the course followed.
+    ToGo,
+    /// Metres of the map's whole climb.
+    ClimbLength,
+    /// Tenths of a percent over the map's whole climb.
+    ClimbGrade,
+    /// Metres of height over the map's whole climb.
+    ClimbHeight,
 }
 
 impl Metric {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 43] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -257,6 +309,17 @@ impl Metric {
         Self::SunsetIn,
         Self::VirtualPower,
         Self::GearRatio,
+        Self::LapPower,
+        Self::LapDelta,
+        Self::LapTime,
+        Self::LapDistance,
+        Self::NextGrade,
+        Self::TopIn,
+        Self::ClimbRate,
+        Self::ToGo,
+        Self::ClimbLength,
+        Self::ClimbGrade,
+        Self::ClimbHeight,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -306,6 +369,17 @@ impl Metric {
             Self::SunsetIn => "SUNSET IN",
             Self::VirtualPower => "HR POWER",
             Self::GearRatio => "GEAR RATIO",
+            Self::LapPower => "LAP POWER",
+            Self::LapDelta => "VS LAST LAP",
+            Self::LapTime => "LAP TIME",
+            Self::LapDistance => "LAP DIST",
+            Self::NextGrade => "NEXT 500 M",
+            Self::TopIn => "TOP IN",
+            Self::ClimbRate => "CLIMB RATE",
+            Self::ToGo => "TO GO",
+            Self::ClimbLength => "CLIMB LENGTH",
+            Self::ClimbGrade => "CLIMB AVG",
+            Self::ClimbHeight => "CLIMB HEIGHT",
         }
     }
 
@@ -333,15 +407,22 @@ impl Metric {
             Self::AvgPower | Self::AvgHeart | Self::AvgSpeed => "AVG",
             Self::Kcal => "KCAL",
             Self::Work => "KJ",
-            Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo => "M",
-            Self::ClimbDistance | Self::ToTop => "KM",
+            Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo | Self::ClimbHeight => {
+                "M"
+            }
+            Self::ClimbDistance
+            | Self::ToTop
+            | Self::LapDistance
+            | Self::ToGo
+            | Self::ClimbLength => "KM",
+            Self::ClimbRate => "M/H",
             Self::Speed => "KM/H",
             Self::Power => "W",
             Self::Heart => "BPM",
             Self::MaxSpeed => "KM/H",
             Self::Stress => "TSS",
             Self::ShiftBattery => "%",
-            Self::VirtualPower => "W",
+            Self::VirtualPower | Self::LapPower | Self::LapDelta => "W",
             Self::Elapsed
             | Self::Grade
             | Self::Moving
@@ -352,7 +433,11 @@ impl Metric {
             | Self::Sunrise
             | Self::Sunset
             | Self::SunsetIn
-            | Self::GearRatio => "",
+            | Self::GearRatio
+            | Self::LapTime
+            | Self::NextGrade
+            | Self::TopIn
+            | Self::ClimbGrade => "",
         }
     }
 
@@ -384,16 +469,25 @@ impl Metric {
             | Self::Sunrise
             | Self::Sunset
             | Self::SunsetIn
-            | Self::GearRatio => WHITE,
+            | Self::GearRatio
+            | Self::LapTime
+            | Self::LapDistance
+            | Self::TopIn
+            | Self::ClimbRate
+            | Self::ToGo
+            | Self::ClimbLength
+            | Self::ClimbHeight => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
             | Self::VirtualPower
             | Self::Intensity
-            | Self::Stress => POWER,
+            | Self::Stress
+            | Self::LapPower
+            | Self::LapDelta => POWER,
             Self::AvgHeart | Self::Heart => HEART,
             Self::AvgSpeed | Self::Speed | Self::MaxSpeed => SPEED,
-            Self::Ascent | Self::Grade => GRADE,
+            Self::Ascent | Self::Grade | Self::NextGrade | Self::ClimbGrade => GRADE,
             Self::Paused => SECONDARY,
         }
     }
@@ -437,6 +531,12 @@ impl Metric {
             Self::Sunrise | Self::Sunset | Self::SunsetIn => (0, 1439),
             Self::VirtualPower => (0, 9999),
             Self::GearRatio => (0, 999),
+            Self::LapPower | Self::ClimbHeight | Self::ClimbRate => (0, 9999),
+            Self::LapDelta => (-999, 999),
+            // A lap past ten hours stays at its last second.
+            Self::LapTime | Self::TopIn => (0, 10 * 3600 - 1),
+            Self::LapDistance | Self::ToGo | Self::ClimbLength => (0, 999_900),
+            Self::NextGrade | Self::ClimbGrade => (-999, 999),
         }
     }
 
@@ -480,16 +580,25 @@ impl Metric {
                 _ => ride::speed(out, unsigned),
             },
             Self::Distance => ride::kilometres(out, u64::from(unsigned.unwrap_or(0)) * 1000),
-            Self::ClimbDistance | Self::ToTop => match unsigned {
+            Self::ClimbDistance
+            | Self::ToTop
+            | Self::LapDistance
+            | Self::ToGo
+            | Self::ClimbLength => match unsigned {
                 Some(metres) => ride::kilometres(out, u64::from(metres) * 1000),
                 None => whole(out),
             },
             Self::Elapsed => ride::elapsed(out, u64::from(unsigned.unwrap_or(0))),
+            Self::LapTime | Self::TopIn => match unsigned {
+                Some(seconds) => ride::workout::clock(out, seconds),
+                None => whole(out),
+            },
             Self::Moving | Self::Paused => match unsigned {
                 Some(seconds) => ride::lap_time(out, u64::from(seconds)),
                 None => whole(out),
             },
-            Self::Grade => ride::grade(out, value),
+            Self::Grade | Self::NextGrade | Self::ClimbGrade => ride::grade(out, value),
+            Self::LapDelta => signed(out, value),
             Self::Intensity => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
             Self::Sunrise | Self::Sunset => minutes_of_day(out, unsigned),
@@ -510,7 +619,10 @@ impl Metric {
             | Self::FrontGear
             | Self::RearGear
             | Self::ShiftBattery
-            | Self::VirtualPower => whole(out),
+            | Self::VirtualPower
+            | Self::LapPower
+            | Self::ClimbRate
+            | Self::ClimbHeight => whole(out),
         }
     }
 }
@@ -524,6 +636,15 @@ const SPEED_TENTHS_MOST: i32 = (1_000_000 - 1) / 36;
 fn hundredths(out: &mut Text<12>, value: Option<u32>) {
     let _ = match value {
         Some(v) => write!(out, "{}.{:02}", v / 100, v % 100),
+        None => out.push_str("--"),
+    };
+}
+
+/// A difference with its sign: `+5`, `-12`, `0`.
+fn signed(out: &mut Text<12>, value: Option<i32>) {
+    let _ = match value {
+        Some(0) => out.push_str("0"),
+        Some(value) => write!(out, "{value:+}"),
         None => out.push_str("--"),
     };
 }

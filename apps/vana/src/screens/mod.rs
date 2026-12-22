@@ -12,6 +12,7 @@ pub mod phone;
 pub mod power;
 pub mod ride;
 pub mod sensors;
+pub mod setup;
 pub mod sheet;
 pub mod sign;
 pub mod touch;
@@ -25,6 +26,6 @@ mod tests {
     #[test]
     fn a_panel_taller_than_its_scale_lays_out() {
         let probe = Device::of(Scaled::of(180, 320), &C606_BUTTONS);
-        assert_eq!(super::ride::map::ground_rect(&probe.scaled).height(), 281);
+        assert_eq!(super::ride::map::ground_rect(&probe.scaled).height(), 264);
     }
 }

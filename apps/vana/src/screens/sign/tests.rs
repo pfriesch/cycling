@@ -68,7 +68,7 @@ fn each_form_sits_where_its_mockup_draws_it() {
     let banner = rect(turn(Glyph::Left, 120), SignForm::Banner, false);
     assert_eq!(
         (banner.left, banner.top, banner.right, banner.bottom),
-        (0, 22, 240, 104)
+        (0, 25, 240, 58)
     );
     let paired = rect(off(140), SignForm::Banner, true);
     assert_eq!(
@@ -77,14 +77,14 @@ fn each_form_sits_where_its_mockup_draws_it() {
         "the radar keeps its strip"
     );
     let badge = rect(turn(Glyph::Right, 250), SignForm::Badge, false);
-    assert_eq!((badge.left, badge.top, badge.bottom), (8, 30, 90));
+    assert_eq!((badge.left, badge.top, badge.bottom), (8, 33, 93));
 }
 
 #[test]
-fn a_paired_radar_moves_the_content_by_half_its_strip() {
+fn a_paired_radar_moves_the_banner_s_content_past_its_strip() {
     for device in ALL {
         let strip = crate::screens::ride::radar_columns(&device.scaled);
-        let shift = strip.width() / 2;
+        let shift = strip.right;
         for sign in [turn(Glyph::Left, 120), off(140), Sign::Arrived] {
             let alone = place(sign, SignForm::Banner, false, device).unwrap();
             let paired = place(sign, SignForm::Banner, true, device).unwrap();
@@ -174,7 +174,7 @@ fn the_data_pages_show_a_banner_and_only_main_the_chip() {
     let at_rest = chip(Glyph::Right, 900);
     let banner = turn(Glyph::Right, 120);
     assert_eq!(form(RidePage::Main, at_rest), Some(SignForm::Chip));
-    for page in [RidePage::Main, RidePage::Climb] {
+    for page in [RidePage::Main, RidePage::Climb, RidePage::Lap] {
         assert_eq!(form(page, banner), Some(SignForm::Banner), "{page:?}");
         assert_eq!(form(page, off(80)), Some(SignForm::Banner), "{page:?}");
         assert_eq!(
@@ -223,7 +223,7 @@ fn painted_signs_match_the_per_pixel_reference() {
 
 #[test]
 fn turn_around_is_an_amber_u_turn_whose_words_stay_inside_it() {
-    for page in [RidePage::Main, RidePage::Climb] {
+    for page in [RidePage::Main, RidePage::Climb, RidePage::Lap] {
         assert_eq!(
             form(page, Sign::TurnAround),
             Some(SignForm::Banner),
@@ -240,7 +240,7 @@ fn turn_around_is_an_amber_u_turn_whose_words_stay_inside_it() {
             );
             let inked =
                 |x: usize, y: usize| placed.pixel(x, y, Shown(BLACK)) != Some(Shown(OFF_FILL));
-            let edge = bounds.right - 8;
+            let edge = bounds.right - 6;
             let words_left = bounds.left + 50;
             for y in bounds.top + 4..bounds.bottom - 4 {
                 for x in edge..bounds.right - placed.spot.radius {
@@ -250,7 +250,9 @@ fn turn_around_is_an_amber_u_turn_whose_words_stay_inside_it() {
             let rows: Vec<usize> = (bounds.top..bounds.bottom)
                 .filter(|&y| (words_left..edge).any(|x| inked(x, y)))
                 .collect();
-            assert!(rows.len() > 30, "{form:?}: two lines of words, {rows:?}");
+            // One line across the banner, two in the badge.
+            let least = if form == SignForm::Banner { 12 } else { 30 };
+            assert!(rows.len() > least, "{form:?}: {rows:?}");
         }
     }
 }
@@ -259,7 +261,7 @@ fn turn_around_is_an_amber_u_turn_whose_words_stay_inside_it() {
 fn every_ride_page_keeps_its_layout_under_a_sign_on_every_panel() {
     for device in ALL {
         for radar in [false, true] {
-            for page in [RidePage::Main, RidePage::Climb, RidePage::Map] {
+            for page in RidePage::ALL {
                 for sign in signs() {
                     let mut view = View::new(Page::Ride, 0, None);
                     view.device = device;
@@ -268,7 +270,7 @@ fn every_ride_page_keeps_its_layout_under_a_sign_on_every_panel() {
                     view.nav = sign;
                     view.radar_paired = radar;
                     match page {
-                        RidePage::Climb => view.show_climb(ClimbLent::NONE),
+                        RidePage::Climb | RidePage::ClimbMap => view.show_climb(ClimbLent::NONE),
                         RidePage::Map => view.show_map(None),
                         _ => {}
                     }

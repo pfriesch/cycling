@@ -727,8 +727,8 @@ fn a_record_names_what_it_refuses() {
         Why::Arg { node: 0, arg: 99 }
     );
     assert_eq!(
-        screen(&[tile(30, 0, Size::CONTENT)]),
-        Why::Kind { node: 0, kind: 34 }
+        screen(&[tile(32, 0, Size::CONTENT)]),
+        Why::Kind { node: 0, kind: 36 }
     );
     assert_eq!(
         screen(&[space.when(When::new(Flags::COURSE, Flags::NONE))]),
@@ -1111,7 +1111,6 @@ fn every_tile_offers_looks_that_shrink_and_fit_the_canvas() {
     );
     assert_eq!(names[..3], ["space", "value", "caption"]);
     assert_eq!(registry::tile(registry::MAP).name(), "map");
-    assert_eq!(registry::tile(registry::SCALE).name(), "scale");
     for at in panels() {
         // A script's looks are its module's, checked at accept (script/tests.rs).
         for (_, tile) in registry::every().filter(|(_, tile)| tile.name() != "script") {

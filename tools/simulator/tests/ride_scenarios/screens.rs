@@ -93,8 +93,7 @@ fn status_bar_and_toasts_follow_the_ride_state() {
     sim.advance(seconds(5));
     sim.expect_no_text("RECORDING");
     sim.ride_page("ride/map");
-    let rec = sim.screen().run("REC").expect("REC in the status bar");
-    assert_eq!((rec.y < 24, rec.color), (true, RED));
+    assert!(top_line_shows(&sim, RED), "the recording dot");
     sim.checkpoint("recording, status bar only");
     sim.advance(minutes(1));
     sim.lap(1);
@@ -103,16 +102,13 @@ fn status_bar_and_toasts_follow_the_ride_state() {
 
     sim.pause_ride();
     sim.advance(seconds(3));
-    // The paused screen, then the ride pages with PAUSED in the status bar.
+    // The paused screen, then the ride pages with an amber dot in the top line.
     let paused = sim.screen().run("Paused").expect("Paused");
     assert_eq!((paused.y > 24, paused.color), (true, AMBER));
     sim.checkpoint("paused screen");
     sim.show_ride_pages();
-    let paused = sim
-        .screen()
-        .run("PAUSED")
-        .expect("PAUSED in the status bar");
-    assert_eq!((paused.y < 24, paused.color), (true, AMBER));
+    assert!(top_line_shows(&sim, AMBER), "the paused dot");
+    assert!(!top_line_shows(&sim, RED), "nothing records");
     sim.checkpoint("paused, ride pages");
 
     sim.press(Role::Back);
@@ -121,7 +117,7 @@ fn status_bar_and_toasts_follow_the_ride_state() {
     sim.press(Role::Act);
     sim.wait_for("Ride saved", seconds(5)).unwrap();
     sim.checkpoint("ride done");
-    assert!(sim.screen().run("REC").is_none());
+    assert!(!top_line_shows(&sim, RED), "nothing records");
 }
 
 #[test]

@@ -2,12 +2,10 @@
 //! the profile chart precomputed per frame for `paint_chart`.
 use crate::compose::data::{Data, Metric};
 use crate::screens::workout::View;
-use core::fmt::Write;
 use vana_domain::ride::climb::{Climbs, PROFILE_LEN, ProfileSample, STEP_MM, Steepness, Summary};
 use vana_domain::ride::climb_ahead::Pinned;
 use vana_draw::chrome::{Rect, Row, ZONES, mix};
 use vana_draw::scaled::Scaled;
-use vana_draw::text::Text;
 use vana_draw::theme::{LAYOUT, Theme};
 
 /// The most columns the chart has: the whole panel, which a tree may give
@@ -44,6 +42,23 @@ pub struct Lent<'a> {
     pub climbing: Option<Summary>,
     /// The map's climb near or under way, on the ride's odometer.
     pub pinned: Option<&'a Pinned>,
+    pub outlook: Outlook,
+}
+
+/// The road's numbers that a latch holds for a second, as the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Outlook {
+    /// The grade over the next 500 m of the map's road.
+    pub next_grade_tenths: Option<i32>,
+    /// The last minute's climb rate, in metres an hour.
+    pub climb_rate_m_h: Option<u32>,
+}
+
+impl Outlook {
+    pub const NONE: Self = Self {
+        next_grade_tenths: None,
+        climb_rate_m_h: None,
+    };
 }
 
 impl Lent<'static> {
@@ -52,6 +67,7 @@ impl Lent<'static> {
         climbs: &Climbs::NONE,
         climbing: None,
         pinned: None,
+        outlook: Outlook::NONE,
     };
 }
 
@@ -98,53 +114,73 @@ pub fn road<'v>(view: &'v View) -> Option<Road<'v>> {
     })
 }
 
+/// The climb near or under way, counted from this ride's first. A climb
+/// the barometer has already finished keeps its number until the map's
+/// climb, which ends a little later, leaves the page.
+pub fn number(view: &View) -> Option<u16> {
+    let climbs = view.extra.climb_lent()?.climbs;
+    let finished = climbs.count();
+    match situation(view)? {
+        Situation::Flat => None,
+        Situation::Climb(_) => Some(finished.saturating_add(1)),
+        Situation::Course(pin) => {
+            let over = climbs
+                .last_climb()
+                .is_some_and(|last| last.start_mm + last.length_mm > pin.foot_mm);
+            let here = over && climbs.climbing().is_none();
+            Some(if here {
+                finished
+            } else {
+                finished.saturating_add(1)
+            })
+        }
+    }
+}
+
+/// Metres before the map's climb starts; none once on it.
+pub fn starts_in(view: &View) -> Option<u32> {
+    let Situation::Course(pin) = situation(view)? else {
+        return None;
+    };
+    let left = pin.foot_mm.checked_sub(view.totals.distance_mm())?;
+    (left > 0).then(|| u32::try_from(left / 1000).unwrap_or(u32::MAX))
+}
+
+/// The slowest climb rate that still foretells the top, in metres an hour.
+const RATE_MIN_M_H: u32 = 100;
+
 pub(crate) fn reading(view: &View, metric: Metric) -> Option<i32> {
     let metres = |dm: i32| (dm + 5).div_euclid(10);
     let odometer = view.totals.distance_mm();
     let int = |mm: u64| i32::try_from(mm / 1000).unwrap_or(i32::MAX);
+    let outlook = view.extra.climb_lent()?.outlook;
+    let height_left = |pin: &Pinned| {
+        (pin.altitude_dm(pin.top_mm) - pin.altitude_dm(odometer.max(pin.foot_mm))).max(0)
+    };
     match (metric, situation(view)?) {
+        (Metric::NextGrade, _) => outlook.next_grade_tenths,
+        (Metric::ClimbRate, _) => outlook
+            .climb_rate_m_h
+            .map(|rate| i32::try_from(rate).unwrap_or(i32::MAX)),
+        (Metric::TopIn, Situation::Course(pin)) if odometer >= pin.foot_mm => {
+            let rate = outlook
+                .climb_rate_m_h
+                .filter(|&rate| rate >= RATE_MIN_M_H)?;
+            let seconds = i64::from(height_left(pin)) * 360 / i64::from(rate);
+            Some(i32::try_from(seconds).unwrap_or(i32::MAX))
+        }
+        (Metric::ClimbLength, Situation::Course(pin)) => Some(int(pin.summary().length_mm)),
+        (Metric::ClimbGrade, Situation::Course(pin)) => pin.summary().grade_tenths(),
+        (Metric::ClimbHeight, Situation::Course(pin)) => Some(metres(
+            i32::try_from(pin.summary().gain_dm).unwrap_or(i32::MAX),
+        )),
         (Metric::ClimbDistance, Situation::Climb(climb)) => Some(int(climb.length_mm)),
         (Metric::ClimbGain, Situation::Climb(climb)) => {
             Some(metres(i32::try_from(climb.gain_dm).unwrap_or(i32::MAX)))
         }
         (Metric::ToTop, Situation::Course(pin)) => Some(int(pin.top_mm.saturating_sub(odometer))),
-        (Metric::UpToGo, Situation::Course(pin)) => {
-            let left = pin.altitude_dm(pin.top_mm) - pin.altitude_dm(odometer.max(pin.foot_mm));
-            Some(metres(left.max(0)))
-        }
+        (Metric::UpToGo, Situation::Course(pin)) => Some(metres(height_left(pin))),
         _ => None,
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Sums {
-    pub length_mm: u64,
-    pub average_tenths: Option<i32>,
-    pub steepest_tenths: Option<i32>,
-}
-
-impl Sums {
-    pub fn write_length(&self, out: &mut Text<12>) {
-        let hundredths = (self.length_mm + 5_000) / 10_000;
-        let tenths = (self.length_mm + 50_000) / 100_000;
-        let _ = match (hundredths, tenths) {
-            (..100, _) => write!(out, "0.{hundredths:02}"),
-            (_, ..1000) if !tenths.is_multiple_of(10) => {
-                write!(out, "{}.{}", tenths / 10, tenths % 10)
-            }
-            _ => write!(out, "{}", (self.length_mm + 500_000) / 1_000_000),
-        };
-        let _ = out.push_str(" km");
-    }
-
-    pub fn write_grade(tenths: Option<i32>, out: &mut Text<12>) {
-        match tenths {
-            Some(tenths) if tenths.abs() >= 100 => {
-                let percent = (tenths.clamp(-999, 999) + 5 * tenths.signum()) / 10;
-                let _ = write!(out, "{percent}%");
-            }
-            tenths => super::grade(out, tenths),
-        }
     }
 }
 
@@ -158,7 +194,6 @@ pub struct Frame {
     palette: Palette,
     outline: u16,
     outline_rows: u8,
-    pub sums: Option<Sums>,
 }
 
 /// Each steepness's colour, in `Steepness` order, ahead of the rider and
@@ -192,7 +227,6 @@ impl Frame {
         },
         outline: 0,
         outline_rows: 0,
-        sums: None,
     };
 
     /// Where the rider's marker sits, in quarter pixels: the centre of the
@@ -288,11 +322,6 @@ impl Column {
     };
 }
 
-/// The grade of `rise_dm` over `steps` profile steps.
-fn grade_tenths(rise_dm: i32, steps: i32) -> i32 {
-    (i64::from(rise_dm) * 100_000 / (i64::from(steps) * STEP_MM as i64)) as i32
-}
-
 fn fill(frame: &mut Frame, at: &Scaled, columns: &[Column]) {
     let (Some(low), Some(high)) = (
         columns.iter().map(|c| c.altitude_dm).min(),
@@ -334,21 +363,6 @@ fn spread(samples: &[ProfileSample], columns: &mut [Column]) {
     }
 }
 
-fn sums(samples: &[ProfileSample]) -> Option<Sums> {
-    let (first, last) = (samples.first()?, samples.last()?);
-    let steps = samples.len() as i32 - 1;
-    let rise = i32::from(last.altitude_dm) - i32::from(first.altitude_dm);
-    Some(Sums {
-        length_mm: steps as u64 * STEP_MM,
-        average_tenths: (steps > 0).then(|| grade_tenths(rise, steps)),
-        steepest_tenths: samples
-            .iter()
-            .map(|s| i32::from(s.grade_tenths))
-            .max()
-            .filter(|_| steps > 0),
-    })
-}
-
 pub(super) fn frame(view: &View, chart: Rect) -> Frame {
     let at = &view.device.scaled;
     let theme = view.theme();
@@ -384,18 +398,12 @@ pub(super) fn frame(view: &View, chart: Rect) -> Frame {
         }
         let rider = (odometer - start) * last as u64 / (end - start);
         frame.rider = rider.min(last as u64) as u8;
-        let climb = pin.summary();
-        frame.sums = Some(Sums {
-            length_mm: climb.length_mm,
-            average_tenths: climb.grade_tenths(),
-            steepest_tenths: climb.steepest_tenths,
-        });
         fill(&mut frame, at, columns);
         return frame;
     }
     let mut samples = [ProfileSample::default(); PROFILE_LEN];
-    // Only samples the latched odometer has reached, so the summary's
-    // words change on the second as the other numbers do.
+    // Only samples the latched odometer has reached, so the
+    // profile moves on the second as the numbers do.
     let len = lent.climbs.profile(odometer, &mut samples);
     let window = match situation {
         Situation::Climb(climb) => climb.length_mm,
@@ -403,15 +411,6 @@ pub(super) fn frame(view: &View, chart: Rect) -> Frame {
     };
     let kept = ((window / STEP_MM) as usize + 1).min(len);
     let samples = &samples[len - kept..len];
-    frame.sums = match situation {
-        // The whole climb, which may reach past the samples drawn.
-        Situation::Climb(climb) => Some(Sums {
-            length_mm: climb.length_mm,
-            average_tenths: climb.grade_tenths(),
-            steepest_tenths: climb.steepest_tenths,
-        }),
-        _ => sums(samples),
-    };
     if samples.len() < 2 {
         return frame;
     }

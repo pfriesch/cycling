@@ -240,6 +240,43 @@ impl Tile for Phone {
     }
 }
 
+/// An entry that opens a page: its name and a chevron, dimmed while a ride
+/// keeps it shut.
+fn entry_forms(name: &[u8], at: &Scaled) -> Forms {
+    let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
+    let label = at.face(LAYOUT.face.label);
+    forms(&[Form {
+        width: (2 * at.unit(PAD) + label.fit_width(name) + at.unit(ICON_GAP) + chevron) as u16,
+        height: at.unit(40) as u16,
+        shapes: 2,
+        runs: 1,
+    }])
+}
+
+fn entry(name: &[u8], dim: bool, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    let theme = data.theme();
+    let (ink, sub) = if dim {
+        (theme.sub, theme.rule)
+    } else {
+        (theme.text, theme.sub)
+    };
+    let rect = placed.rect.rect();
+    out.shape(Shape::Panel {
+        rect,
+        radius: at.unit(TILE_RADIUS),
+        color: theme.raised,
+    });
+    let middle = (rect.top + rect.bottom) / 2;
+    let chevron = at.art.symbol(Symbol::ChevronRight);
+    let right = rect.right - at.unit(PAD) - chevron.ink(0, 0).width();
+    icon_centred(out, chevron, (right, middle), sub);
+    let label = at.face(LAYOUT.face.label);
+    let left = rect.left + at.unit(PAD);
+    let base = middle + usize::from(label.cap) / 2;
+    let room = right.saturating_sub(left);
+    out.fit(&[label], name, room, left, base, Align::Left, ink);
+}
+
 pub struct History;
 
 impl Tile for History {
@@ -247,45 +284,36 @@ impl Tile for History {
     const NAME: &'static str = "sheet history";
 
     fn forms((): (), at: &Scaled) -> Forms {
-        let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
-        let label = at.face(LAYOUT.face.label);
-        forms(&[Form {
-            width: (2 * at.unit(PAD) + label.fit_width(b"Rides") + at.unit(ICON_GAP) + chevron)
-                as u16,
-            height: at.unit(40) as u16,
-            shapes: 2,
-            runs: 1,
-        }])
+        entry_forms(b"Rides", at)
     }
 
     fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let theme = data.theme();
-        let rect = placed.rect.rect();
-        out.shape(Shape::Panel {
-            rect,
-            radius: at.unit(TILE_RADIUS),
-            color: theme.raised,
-        });
-        let middle = (rect.top + rect.bottom) / 2;
-        let chevron = at.art.symbol(Symbol::ChevronRight);
-        let right = rect.right - at.unit(PAD) - chevron.ink(0, 0).width();
-        icon_centred(out, chevron, (right, middle), theme.sub);
-        let label = at.face(LAYOUT.face.label);
-        let left = rect.left + at.unit(PAD);
-        let base = middle + usize::from(label.cap) / 2;
-        out.fit(
-            &[label],
-            b"Rides",
-            right.saturating_sub(left),
-            left,
-            base,
-            Align::Left,
-            theme.text,
-        );
+        entry(b"Rides", false, placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
         Some(Action::Sheet(SheetAct::History))
+    }
+}
+
+/// The ride pages' settings.
+pub struct Pages;
+
+impl Tile for Pages {
+    type Arg = ();
+    const NAME: &'static str = "sheet pages";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        entry_forms(b"Pages", at)
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let recording = data.sheet().is_some_and(|facts| facts.recording);
+        entry(b"Pages", recording, placed, at, data, out);
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Sheet(SheetAct::Pages))
     }
 }
 

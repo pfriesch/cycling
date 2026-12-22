@@ -282,6 +282,7 @@ impl Runtime {
             self.asks(),
         ) {
             ScreenId::Sensors => self.menu.screen(),
+            ScreenId::SetupList => self.setup.screen(),
             ScreenId::PhoneWindow => self
                 .phone_shown()
                 .map_or(ScreenId::PhoneWindow, |shown| shown.screen()),
@@ -360,11 +361,20 @@ impl<A: Ant> Owners for Carried<'_, A> {
             (Page::Boot, OnPage::Back) => runtime.navigation.go(To::Page(runtime.first_page())),
             (Page::Phone, act) if !held => runtime.phone_page_act(act),
             (Page::History, OnPage::Back) if !held => runtime.navigation.go(To::Home),
+            (Page::Setup, OnPage::Back) if !held => runtime.setup_back(),
+            (Page::Setup, OnPage::Item(_)) if !held => runtime.setup_field(),
             _ => why!("compose.unowned", act),
         }
     }
 
     fn list(&mut self, act: ListAct) {
+        let runtime = &mut *self.runtime;
+        if runtime.navigation.page() == Page::Setup {
+            if !self.held {
+                runtime.setup_list(act, self.now);
+            }
+            return;
+        }
         why!("compose.unowned", act);
     }
 

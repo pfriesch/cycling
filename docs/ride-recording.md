@@ -457,6 +457,7 @@ While a radar is paired, the ride pages keep a strip on their left edge for it:
   (`POWER`), and red when the target closes and is within 40 m or six seconds.
 - The track is `ACCENT` while the radar reports, amber while it is
   unavailable, and red when it reports an error or an undefined threat.
+- Under the track stands the nearest target's distance in metres.
 - The decoder expires each target page after two seconds.
 - The radar's sounds are in [UI](ui.md#sounds).
 

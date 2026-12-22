@@ -3,7 +3,7 @@
 use super::Runtime;
 use super::cues::Cue;
 pub use crate::screens::ride::MapFrame;
-use crate::screens::ride::map::Ground;
+use crate::screens::ride::map::{Ground, Steeps};
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
 use device_api::bulk::ReadWrite;
 use terrain::{MapKey, PackId};
@@ -507,15 +507,27 @@ pub(super) fn crumbs<'a>(track: &'a Option<&'static mut RideTrack>) -> &'a [Crum
         .map_or(&[], |state| state.breadcrumb.crumbs())
 }
 
+/// How the shown page draws the map.
+pub(super) struct MapLook {
+    pub radar: bool,
+    pub light: bool,
+    pub ground: Ground,
+    pub steeps: Steeps,
+}
+
 pub(super) fn refresh_map(
     track: &mut Option<&'static mut RideTrack>,
     now: u64,
     speed_mm_s: Option<u32>,
-    radar: bool,
-    ground: Ground,
-    light: bool,
+    look: MapLook,
     clock: Option<fn() -> u64>,
 ) {
+    let MapLook {
+        radar,
+        light,
+        ground,
+        steeps,
+    } = look;
     let Some(state) = track.as_deref_mut() else {
         return;
     };
@@ -532,6 +544,7 @@ pub(super) fn refresh_map(
         leg: state.route_leg.end(),
         guidance: state.follower.shown(now).guidance,
         left_m: state.follower.to_end_m(),
+        steeps,
         reach: state.zoom.reach(),
         pan: state.zoom.pan(),
         radar,

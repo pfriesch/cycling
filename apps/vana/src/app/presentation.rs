@@ -7,7 +7,7 @@ use crate::compose::builtin::ScreenId;
 use crate::compose::registry::{CHART, TODAY};
 use crate::screens::home::{self, Home, Strip, Today};
 use crate::screens::power::Sheet as PowerSheet;
-use crate::screens::ride::{self, RidePage};
+use crate::screens::ride::{self, LapSheet, Outlook, RidePage};
 use crate::screens::sensors::{GLANCES, Glance, MenuMessage};
 use crate::screens::workout::{LOW_STORAGE_S, Page, View};
 use core::fmt::Write;
@@ -267,6 +267,11 @@ impl Runtime {
         view.power_3s = sample.power_watts;
         view.sample = self.shown.live();
         view.radar_paired = radar_paired;
+        view.power_meter = self
+            .menu
+            .glance()
+            .iter()
+            .any(|sensor| sensor.kind == device_type::POWER);
         view.shifting = self.readings.shifting(now);
         view.sun = sun;
         view.local_minute = now_utc_s.map_or(vana_domain::ride::sun::NO_TIME, |now| {
@@ -289,6 +294,7 @@ impl Runtime {
         view.laids = Some(self.composition.laids());
         let readout = self.shown.readout();
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
+        let outlook = readout.outlook;
         view.totals = readout.totals;
         view.zone_time = readout.zone_time;
         view.profile = self.preferences.profile;
@@ -347,6 +353,7 @@ impl Runtime {
             Page::Done => view.show_done(&self.done),
             Page::History => view.show_history(&self.history),
             Page::Bikes => view.show_bikes(&self.bike_view),
+            Page::Setup => view.show_setup(self.setup.shown()),
             Page::Home => {
                 view.set_home(self.home(local, now));
             }
@@ -359,13 +366,20 @@ impl Runtime {
                 }
             }
         }
-        if page == Page::Ride && view.ride_page == RidePage::Climb {
+        if page == Page::Ride && matches!(view.ride_page, RidePage::Climb | RidePage::ClimbMap) {
             // Borrowed from the ride and the look-ahead's own block, not copied.
             view.show_climb(crate::screens::ride::ClimbLent {
                 climbs: self.ride.climbs(),
                 climbing,
                 pinned: super::lookahead::pinned_of(&self.lookahead),
+                outlook,
             });
+        }
+        if page == Page::Ride && view.ride_page == RidePage::ClimbMap {
+            view.show_climb_map(super::course::map_of(&self.track));
+        }
+        if page == Page::Ride && view.ride_page == RidePage::Lap {
+            view.show_laps(&self.shown.readout().laps);
         }
         if page == Page::Ride && view.ride_page == RidePage::Map {
             view.show_map(super::course::map_of(&self.track));
@@ -441,6 +455,7 @@ impl Runtime {
                 planned_secs: workout.planned_secs(),
             }),
             strip,
+            course: self.course().map(home::Course::of),
         }
     }
 
@@ -568,6 +583,9 @@ impl Runtime {
     }
 }
 
+/// How far ahead the Climb page's next grade looks.
+const NEXT_GRADE_MM: u64 = 500_000;
+
 impl Runtime {
     /// What the next frame shows of readings and gliding graphics: none of
     /// them on other pages, the paused screen or a power sheet, the numbers
@@ -609,6 +627,13 @@ impl Runtime {
                 totals: *ride.totals(),
                 zone_time: *ride.zone_time(),
                 climbing: ride.climbs().climbing(),
+                outlook: Outlook {
+                    next_grade_tenths: Some(super::lookahead::forecast_of(&self.lookahead))
+                        .filter(|forecast| forecast.usable())
+                        .and_then(|forecast| forecast.grade(0, NEXT_GRADE_MM)),
+                    climb_rate_m_h: ride.climbs().vam_m_h(),
+                },
+                laps: LapSheet::of(ride.laps()),
                 training: self.shown_workout(&self.preferences.profile),
                 paused_secs: self.navigation.paused_since().map_or(0, |since| {
                     (now.saturating_sub(since) / 1000).min(u64::from(u32::MAX)) as u32
@@ -654,6 +679,8 @@ pub(super) struct Readout {
     totals: vana_domain::ride::totals::Totals,
     zone_time: vana_domain::ride::zones::ZoneTime,
     climbing: Option<vana_domain::ride::climb::Summary>,
+    outlook: Outlook,
+    laps: LapSheet,
     training: Option<ride::Training>,
     paused_secs: u32,
 }
@@ -666,6 +693,8 @@ impl Readout {
             totals: vana_domain::ride::totals::Totals::new(),
             zone_time: vana_domain::ride::zones::ZoneTime::new(),
             climbing: None,
+            outlook: Outlook::NONE,
+            laps: LapSheet::NONE,
             training: None,
             paused_secs: 0,
         }

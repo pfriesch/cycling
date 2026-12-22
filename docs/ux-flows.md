@@ -120,27 +120,68 @@ profiles live in `bikes.dat` on FILES.
 On the device, a sideways swipe on Home opens the same five profiles;
 MOVE or ACT cycles the active one and saves the change.
 
+### Ride pages
+
+MOVE steps through the pages in this order, and a sideways swipe does too:
+Workout (only while one runs), Ride, Climb, Climb map, Lap, Map. Each starts
+with the top line: a dot (red recording, amber paused), the ride time, the
+clock, the fix and the battery.
+
+- **Ride** leads with 3 s power, filled with its zone, beside the ride's
+  average. Without a saved power meter it leads with speed. Four more fields
+  follow; [the rider chooses them](#page-settings).
+- **Lap** leads with this lap's average power and how
+  it differs from the lap before, then its time and distance and the laps
+  before it.
+- **Climb**, **Climb map** and **Map** are below.
+
+### Page settings
+
+Pages, in the swipe-down sheet, opens the settings. They stay shut while a
+ride is open, and a ride that starts closes them.
+
+- **Pages** lists the ride pages. ACT or a tap turns Climb, Climb map, Lap or
+  Map on or off. Workout says Auto: it comes with a workout. Ride is always
+  on, says how many fields it has, and opens Edit Ride.
+- **Edit Ride** shows the page with example readings and a ring round one
+  field. MOVE steps to the next field, and ACT or a tap opens its list.
+- **Field n** lists the readings, the one in use ticked. ACT or a tap picks
+  one, saves it and goes back to Edit Ride. A reading the field has no room
+  for says CAN'T SHOW THAT.
+
+BACK goes one level up, and from Pages to Home. The settings are kept over a
+restart. A page the phone laid out in a way the C606 cannot edit says EDIT IN
+THE APP. How many fields Ride has is also changed in the app.
+From the terminal, `OPTION PAGE_CLIMB`, `PAGE_CLIMB_MAP`, `PAGE_LAP` and
+`PAGE_MAP` take ON or OFF.
+
 ### Climb
 
-The CLIMB page has one layout on every road, which [UI](ui.md#charts) draws
-under Elevation profile: the top line, then GRADE filled with its steepness
-colour beside PWR 3S W, then HEART BPM beside CAD RPM, then two fields about
-the climb, then a summary of three columns over the profile. What the climb
-fields, the summary and the profile show depends on the road:
+The Climb page leads with GRADE filled with its steepness colour, beside the
+average grade of the next 500 m where a map pack knows the road. Under it
+come power and heart rate, then a strip of three readings over the profile.
+What the strip and the profile show depends on the road:
 
-- **On the flat**: ALTITUDE M and ASCENT M. The summary and the profile are
-  the last 2 km: LAST, AVG and MAX grade. All of it is behind the rider, so
-  all of it is dimmed.
-- **Climbing** without a map: the barometer's climb. LENGTH KM and HEIGHT M
-  so far. The summary and the profile are the climb from its foot:
-  CLIMB, its average and steepest grade, all dimmed.
-- **On a course**: a climb from the map, ahead within 500 m or under way.
-  TO TOP KM and TO TOP M. The summary describes the whole climb.
-  The profile runs from the foot, or from the rider short of it, to the top.
-  What is behind the rider is dimmed.
+- **On the flat**: ALT M, the climb rate in M/H and UP M, the ride's ascent.
+  The profile is the last 2 km, all behind the rider, so all dimmed.
+- **Climbing** without a map: LENGTH KM, M/H and HEIGHT M so far, and the
+  climb from its foot, all dimmed.
+- **Ahead of a mapped climb**, within 500 m: the whole climb's LENGTH KM, AVG
+  and HEIGHT M.
+- **On a mapped climb**: KM TO TOP, M UP still to climb, and TOP IN, the time
+  to the top at the last minute's climb rate. What is behind the rider is
+  dimmed.
 
-The page comes up by itself when a climb is under way or within 500 m, as
-long as CLIMB is on. Once the road is clear the ride screen goes back to the
+The band numbers the climb, CLIMB 2 for the ride's second. It does not say
+how many are left, since a course is kept without its heights.
+
+**Climb map** shows the same climb under the map: the map's upper part, the
+profile, a strip with KM TO TOP, GRADE and M UP in the steepness colour, then
+power and heart rate. It is in the cycle only while the course followed has a
+climb within 500 m or under way.
+
+Climb, or Climb map while a course is followed, comes up by itself when a climb is under way or within 500 m, as
+long as that page is on. Once the road is clear the ride screen goes back to the
 page the rider was on. A rider who pages away during a climb stays where they
 went until the climb is over. A rider already on the page stays on it after
 the climb. Going straight over a top into the next climb counts as a new
@@ -149,8 +190,8 @@ screen opens again, a climb under way brings the page up.
 
 ### Map
 
-The last ride page is the map. It fills the screen between the status bar
-and a black footer, heading up: the way the rider is heading is always up,
+The last ride page is the map. It fills the screen between the top line and
+a foot of three readings, heading up: the way the rider is heading is always up,
 and when the rider stands still the last heading holds.
 
 The rider's puck sits in one place on every fix: centred across the map and
@@ -227,9 +268,9 @@ rider in a thinner, dimmer blue. A loaded course not being followed, before
 joining it or after stopping, is drawn in the route's blue from its point
 nearest the rider, only the way the course runs.
 
-The footer holds the scale bar (50 M to 50 KM, whichever fits the footer and
-the distance) and, while following, the distance left on the course;
-otherwise the ride's distance. Without a fix
+The foot shows speed, 3 s power and TO GO, the distance left on the course
+(`--` while none is followed). The scale bar, 50 M to 50 KM, stands at the
+map's lower right. Without a fix
 the page says NO GPS YET and MAP STARTS WITH GPS; once a fix is lost the map
 stays where it was and the puck's arrow turns grey. A device with no memory
 for the track says NO TRACK.
@@ -355,9 +396,7 @@ course keeps the main page with the large speed.
   it turns the banner amber with the U-turn arrow and TURN over AROUND, on
   main and climb, and as the map's badge. It sounds nothing.
 - **Arrived.** For 60 s after the end, the banner is green with a flag and
-  ARRIVED, and main shows the ride's totals instead of live readings:
-  DISTANCE, RIDE TIME, then AVG KM/H, AVG W and AVG BPM. Then the sign is
-  gone.
+  ARRIVED. Then the sign is gone.
 
 Tapping the banner or the chip opens the map page. With a radar paired
 the sign moves right with the page body, and the radar always keeps its
@@ -388,8 +427,8 @@ of that pause while the rider keeps riding, however often they stop and go. It
 stops when the rider presses ACT. It sounds on any page, follows the SOUNDS setting
 and plays with AUTO PAUSE off too, since every pause is then the rider's.
 
-A swipe shows the ride pages from the page the rider was on, with PAUSED in
-the status bar; paging past the last page comes back to the paused screen.
+A swipe shows the ride pages from the page the rider was on, with an amber dot
+in the top line; paging past the last page comes back to the paused screen.
 While paused, the keys never page.
 
 ### End ride
@@ -401,7 +440,10 @@ written, then RIDE SAVED. Ending always saves, a ride of no distance too.
 
 ### Ride saved
 
-Ending a ride saves it and goes Home, where the toast says RIDE SAVED. A ride
+Ending a ride saves it and shows Ride saved: the distance, the moving time,
+the climb, normalized power, the average heart rate and the minutes in each
+power zone. Without power the ride's route takes the zones' place. Any key or
+a tap goes Home. A ride
 kept in memory that the phone has not saved says SYNC TO SAVE in amber
 instead.
 

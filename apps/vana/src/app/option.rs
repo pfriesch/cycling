@@ -4,6 +4,7 @@ use super::Runtime;
 use super::mode::DisplayMode;
 use super::preferences::{Options, Theme, Wheel};
 use crate::clock::Zone;
+use crate::screens::ride::RidePage;
 use core::fmt::Write;
 use vana_domain::ride::alerts::Settings;
 use vana_domain::ride::laps::AutoLap;
@@ -128,6 +129,17 @@ impl Runtime {
             }
             None => output.write_str("-")?,
         }
+        output.write_str(" pages_off=")?;
+        let mut separator = "";
+        for page in RidePage::OPTIONAL {
+            if options.pages_off.contains(page) {
+                write!(output, "{separator}{}", page.setting())?;
+                separator = ",";
+            }
+        }
+        if separator.is_empty() {
+            output.write_str("-")?;
+        }
         write!(
             output,
             " stored={} persistence={}",
@@ -218,7 +230,13 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
                 return None;
             }
         }
-        _ => return None,
+        _ => {
+            let page = name.strip_prefix("PAGE_")?;
+            let page = RidePage::OPTIONAL
+                .into_iter()
+                .find(|optional| optional.setting().eq_ignore_ascii_case(page))?;
+            options.pages_off.set(page, !flag()?);
+        }
     }
     if !alerts.valid() {
         return None;

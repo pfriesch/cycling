@@ -25,16 +25,21 @@ mod phone;
 mod power;
 mod question;
 mod ride_climb;
+mod ride_climb_map;
 mod ride_done;
 mod ride_end;
+mod ride_lap;
 mod ride_main;
 mod ride_map;
 mod ride_paused;
 mod ride_workout;
 mod sensors;
+pub mod setup;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub use ride_main::layouts;
 pub use ride_main::{GLIDES, tree as main_tree};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -71,6 +76,12 @@ pub enum ScreenId {
     ForgetPhone,
     History,
     Bikes,
+    RideClimbMap,
+    RideLap,
+    /// The page settings: a list, and the Ride page with its fields to
+    /// change.
+    SetupList,
+    SetupRide,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -122,6 +133,10 @@ impl ScreenId {
         Self::ForgetPhone,
         Self::History,
         Self::Bikes,
+        Self::RideClimbMap,
+        Self::RideLap,
+        Self::SetupList,
+        Self::SetupRide,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -138,6 +153,8 @@ impl ScreenId {
                 RidePage::Climb => Self::RideClimb,
                 RidePage::Workout => Self::RideWorkout,
                 RidePage::Map => Self::RideMap,
+                RidePage::ClimbMap => Self::RideClimbMap,
+                RidePage::Lap => Self::RideLap,
             },
             Page::EndRide => Self::RideEnd,
             Page::Done => Self::RideDone,
@@ -145,6 +162,7 @@ impl ScreenId {
             Page::Phone => Self::PhoneWindow,
             Page::History => Self::History,
             Page::Bikes => Self::Bikes,
+            Page::Setup => Self::SetupList,
         }
     }
 
@@ -192,14 +210,32 @@ impl ScreenId {
                 | Self::ForgetPhone
                 | Self::History
                 | Self::Bikes
+                | Self::RideMap
+                | Self::RideClimbMap
+                | Self::RideLap
+                | Self::SetupList
+                | Self::SetupRide
         )
+    }
+
+    /// What the screen is laid out for while the ride shows `flags`.
+    const fn flags(self, flags: Flags) -> Flags {
+        match self {
+            Self::SetupRide => setup::EDITOR_FLAGS,
+            _ => flags,
+        }
     }
 
     /// The pages whose built-in must set MOVE to `Go::Next`.
     pub const fn deck(self) -> bool {
         matches!(
             self,
-            Self::RideMain | Self::RideClimb | Self::RideWorkout | Self::RideMap
+            Self::RideMain
+                | Self::RideClimb
+                | Self::RideWorkout
+                | Self::RideMap
+                | Self::RideClimbMap
+                | Self::RideLap
         )
     }
 
@@ -257,6 +293,10 @@ impl ScreenId {
             Self::ForgetPhone => phone::FORGET,
             Self::History => history::BUILTIN,
             Self::Bikes => bikes::BUILTIN,
+            Self::RideClimbMap => ride_climb_map::BUILTIN,
+            Self::RideLap => ride_lap::BUILTIN,
+            Self::SetupList => setup::LIST,
+            Self::SetupRide => setup::RIDE,
         }
     }
 }
@@ -308,7 +348,7 @@ impl Laid {
             id,
             screen,
             changed: changed.is_some(),
-            flags,
+            flags: id.flags(flags),
             leaves: heapless::Vec::new(),
             focus: Focus::default(),
         };
@@ -320,6 +360,7 @@ impl Laid {
     /// they are what it was solved for.
     #[inline(never)]
     pub fn update(&mut self, flags: Flags, changed: Option<&Screen>) -> bool {
+        let flags = self.id.flags(flags);
         let stale = self.changed != changed.is_some()
             || changed.is_some_and(|screen| self.screen != *screen);
         if !stale && flags == self.flags {
@@ -436,6 +477,18 @@ impl Laid {
     }
 }
 
+/// The Ride page `main` with its fields to change; none for a page of the
+/// phone's with no room for the editor's title.
+#[inline(never)]
+pub fn editor(main: &Screen) -> Option<Screen> {
+    let nodes = setup::editor(main.tree().nodes());
+    let bytes: heapless::Vec<u8, { 4 * MAX_NODES }> =
+        nodes.iter().flat_map(|node| node.bytes()).collect();
+    let controls = Controls::plain(ScreenId::SetupRide.builtin().buttons);
+    let key = ScreenId::SetupRide.key();
+    Screen::parse(key, &bytes, main.tree().at(), controls).ok()
+}
+
 /// The main ride page, which every ride page's sign and bar read, and the
 /// built-in shown, solved when it opens: two screens' room in the runtime
 /// however many screens have trees. A screen that leaves ACT free keeps its
@@ -537,10 +590,20 @@ impl Laids {
     pub fn update(&mut self, flags: Flags, changed: &Screens) -> bool {
         let tree = |id: ScreenId| changed.screen(id.key());
         let main = self.main.update(flags, tree(ScreenId::RideMain));
-        let shown = self
-            .shown
-            .as_mut()
-            .is_some_and(|laid| laid.update(flags, tree(laid.id)));
+        let Some(laid) = self.shown.as_mut() else {
+            return main;
+        };
+        let shown = match laid.id {
+            // A field keeps its node, so the focus stays on it.
+            ScreenId::SetupRide if main => {
+                let focus = laid.focus;
+                let stale = laid.update(flags, editor(&self.main.screen).as_ref());
+                laid.focus = focus;
+                stale
+            }
+            ScreenId::SetupRide => false,
+            id => laid.update(flags, tree(id)),
+        };
         main || shown
     }
 
@@ -560,7 +623,11 @@ impl Laids {
         self.shown = match id {
             ScreenId::RideMain => None,
             _ => {
-                let screen = changed.screen(id.key());
+                let editor = match id {
+                    ScreenId::SetupRide => editor(&self.main.screen),
+                    _ => None,
+                };
+                let screen = editor.as_ref().or_else(|| changed.screen(id.key()));
                 Laid::new(id, device, self.main.flags, screen)
             }
         };

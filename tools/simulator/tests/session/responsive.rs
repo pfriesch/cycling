@@ -201,12 +201,12 @@ fn the_main_page_fills_a_taller_panel() {
     assert_eq!((screen.width, screen.height), (240, 400));
     shows(
         &twin.sim,
-        &["SPD KM/H", "PWR 3S W", "HEART BPM", "CAD RPM", "DIST KM"],
+        &["SPD KM/H", "PWR 3S W", "HEART", "CAD RPM", "DIST KM"],
     );
-    let speed = screen.run("SPD KM/H").expect("speed").y;
+    let power = screen.run("PWR 3S W").expect("power").y;
     let lower = screen.run("DIST KM").expect("distance").y;
-    assert!(lower > 300, "the readings spread down the panel: {lower}");
-    assert!(speed < lower);
+    assert!(lower > 260, "the readings spread down the panel: {lower}");
+    assert!(power < lower);
     twin.sim.checkpoint("ride main on wide");
 }
 
@@ -223,7 +223,7 @@ fn the_main_page_lays_out_at_three_quarters() {
 fn every_ride_page_draws_on_both_test_panels() {
     for model in [WIDE, SMALL] {
         let mut twin = page(model, world, "ride/main");
-        shows(&twin.sim, &["PWR 3S W", "Z5", "CAD RPM", "GRADE", "NP W"]);
+        shows(&twin.sim, &["PWR 3S W", "Z5", "CAD", "SPD", "DIST"]);
         twin.sim
             .checkpoint(&format!("ride stats on {}", model.name));
         twin.guide(|sim| sim.ride_page("ride/map"));
@@ -241,9 +241,9 @@ fn the_workout_page_draws_on_both_test_panels() {
         twin.both(|sim| sim.ride_at(30.0, 120.0, 142.0, 90.0));
         twin.advance(seconds(20));
         assert_eq!(twin.guide.ride_page_name().as_deref(), Some("ride/workout"));
-        shows(&twin.sim, &["W", "LEFT", "WORK", "3:00"]);
+        shows(&twin.sim, &["W 3S", "LEFT", "Warm up", "3:00"]);
         if model.name == WIDE.name {
-            shows(&twin.sim, &["108", "151"]);
+            shows(&twin.sim, &["108-151 W"]);
         }
         twin.sim
             .checkpoint(&format!("ride workout on {}", model.name));
@@ -269,7 +269,7 @@ fn a_course_ride_draws_its_sign_on_both_test_panels() {
         twin.sim
             .checkpoint(&format!("course main on {}", model.name));
         let distance = twin.guide.screen().field("M").expect("the C606's sign");
-        shows(&twin.sim, &[&distance, "M", "GRADE"]);
+        shows(&twin.sim, &[&distance, "M", "DIST KM"]);
         twin.guide(|sim| sim.ride_page("ride/map"));
         twin.sim
             .checkpoint(&format!("course map on {}", model.name));

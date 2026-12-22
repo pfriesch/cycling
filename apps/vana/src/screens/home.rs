@@ -19,6 +19,37 @@ pub struct Home {
     pub sensors: Vec<Glance, SENSORS>,
     pub today: Option<Today>,
     pub strip: Strip,
+    pub course: Option<Course>,
+}
+
+/// The course loaded, which the ride will follow.
+#[derive(Clone, Debug)]
+pub struct Course {
+    pub name: Text<{ vana_domain::ride::course::NAME }>,
+    pub length_m: u32,
+}
+
+impl Course {
+    pub fn of(course: &vana_domain::ride::course::Course) -> Self {
+        let mut name = Text::new();
+        let _ = name.push_str(course.name());
+        Self {
+            name,
+            length_m: course.length_m(),
+        }
+    }
+
+    /// "62 km", or "8.4 km" under ten.
+    pub fn length(&self) -> Text<8> {
+        let mut text = Text::new();
+        let _ = if self.length_m < 9_950 {
+            let tenths = (self.length_m + 50) / 100;
+            write!(text, "{}.{} km", tenths / 10, tenths % 10)
+        } else {
+            write!(text, "{} km", (self.length_m + 500) / 1000)
+        };
+        text
+    }
 }
 
 /// The workout planned for today.

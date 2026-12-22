@@ -100,8 +100,7 @@ impl Screen {
     }
 
     /// The value a label names: the reading just left of a unit on its line,
-    /// such as "250" before "W", or the reading under a 5x7 label such as
-    /// "AVG WATTS".
+    /// such as "250" before "W", or the reading under a title such as "HEART".
     pub fn field(&self, label: &str) -> Option<String> {
         let runs = self.frame().read();
         let label = runs.iter().find(|run| run.text == label)?;
@@ -126,7 +125,17 @@ impl Screen {
                     .filter(|run| run.y > label.y && run.y < bottom + 20)
                     .min_by_key(|run| run.x.abs_diff(label.x))
             };
-            return beside.or_else(under).map(|run| run.text.clone());
+            // A ride field's number stands at the foot of its tile, well
+            // under the title.
+            let foot = || {
+                runs.iter()
+                    .filter(|run| run.smooth && run.scale > label.scale)
+                    .filter(|run| run.y > label.y && run.y < bottom + 90)
+                    .filter(|run| run.x.abs_diff(label.x) < 24)
+                    .min_by_key(|run| run.y)
+            };
+            let value = beside.or_else(foot).or_else(under);
+            return value.map(|run| run.text.clone());
         }
         runs.iter()
             .filter(|run| run.y > bottom && run.y < bottom + 120)

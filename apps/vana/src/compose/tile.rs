@@ -88,7 +88,8 @@ pub trait Tile: Sync + 'static {
     fn glide(_: Self::Arg, _: &Placed, _: &Scaled, _: &dyn Data) -> Option<Landed> {
         None
     }
-    /// A map, a chart or a code: one a screen.
+    /// A map, a chart or a code: one a screen, but for a road's map and its
+    /// profile, which may share one.
     fn heavy() -> bool {
         false
     }

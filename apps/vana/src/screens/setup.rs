@@ -1,0 +1,146 @@
+//! What the page settings show: the ride pages with what each is set to, or
+//! the readings a field of the Ride page can take. `app::setup` fills it.
+use crate::compose::builtin::ScreenId;
+use crate::compose::data::Metric;
+use crate::compose::kit::field::Field;
+use crate::compose::kit::lead::Lead;
+
+/// Rows the list shows at a time.
+pub const ROWS: usize = 6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Title {
+    #[default]
+    Pages,
+    Ride,
+    /// The field being changed, from 1.
+    Field(u8),
+}
+
+/// What stands at a row's right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Note {
+    None,
+    Fields(u8),
+    On,
+    Off,
+    /// The page comes and goes with what it shows.
+    Auto,
+    /// The reading the field has now.
+    Chosen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Row {
+    pub name: &'static str,
+    pub note: Note,
+    pub focused: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Setup {
+    pub title: Title,
+    /// The focused field of the Ride page, from 1, and how many it has.
+    pub place: (u8, u8),
+    pub rows: [Option<Row>; ROWS],
+}
+
+impl Setup {
+    pub const EMPTY: Self = Self {
+        title: Title::Pages,
+        place: (0, 0),
+        rows: [None; ROWS],
+    };
+
+    pub(crate) fn screen(&self) -> ScreenId {
+        match self.title {
+            Title::Ride => ScreenId::SetupRide,
+            Title::Pages | Title::Field(_) => ScreenId::SetupList,
+        }
+    }
+}
+
+/// A reading the rider can put in a field of the Ride page.
+#[derive(Debug)]
+pub struct Choice {
+    pub name: &'static str,
+    /// In a grid under a filled band.
+    pub under: Field,
+    /// In a grid of its own, where a zone fills the field.
+    pub alone: Field,
+}
+
+const fn choice(name: &'static str, field: Field) -> Choice {
+    Choice {
+        name,
+        under: field,
+        alone: field,
+    }
+}
+
+pub const CHOICES: [Choice; 20] = [
+    Choice {
+        name: "Heart rate",
+        under: Field::HeartTag,
+        alone: Field::Heart,
+    },
+    choice("Average heart", Field::AvgHeart),
+    choice("Cadence", Field::Cad),
+    choice("Speed", Field::Spd),
+    choice("Grade", Field::Grade),
+    choice("Climbed", Field::Climb),
+    choice("Distance", Field::Dist),
+    Choice {
+        name: "Power",
+        under: Field::PwrTag,
+        alone: Field::Pwr,
+    },
+    choice("Average power", Field::AvgPwr),
+    choice("Normalized power", Field::Np),
+    choice("Heart rate power", Field::HrPower),
+    choice("Average speed", Field::AvgSpd),
+    choice("Front gear", Field::FrontGear),
+    choice("Rear gear", Field::RearGear),
+    choice("Gear ratio", Field::GearRatio),
+    choice("Di2 battery", Field::ShiftBatt),
+    choice("Sunrise", Field::Sunrise),
+    choice("Sunset", Field::Sunset),
+    choice("Time to sunset", Field::SunsetIn),
+    choice("Lap time", Field::LapTime),
+];
+
+impl Choice {
+    pub const fn metric(&self) -> Metric {
+        self.alone.spec().metric
+    }
+
+    /// The band that leads with this reading in place of `band`; none for
+    /// a reading no band shows.
+    pub fn leading(&self, band: Lead) -> Option<Lead> {
+        if !crate::compose::kit::lead::leads(self.alone) {
+            return None;
+        }
+        Some(match (band, self.alone) {
+            (Lead::Row(_), field) => Lead::Row(field),
+            // Power leads as the page ships: speed without a power meter.
+            (_, Field::Pwr) => Lead::Ride,
+            (_, field) => Lead::Of(field),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_reading_is_offered_once_and_all_but_the_lap_time_can_lead() {
+        for (index, choice) in CHOICES.iter().enumerate() {
+            let same = |other: &Choice| other.metric() == choice.metric();
+            assert_eq!(CHOICES.iter().position(same), Some(index), "{choice:?}");
+            assert_eq!(choice.under.spec().metric, choice.metric());
+            let leads = choice.leading(Lead::Ride).is_some();
+            assert_eq!(leads, choice.alone != Field::LapTime, "{choice:?}");
+        }
+    }
+}

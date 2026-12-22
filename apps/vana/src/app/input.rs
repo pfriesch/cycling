@@ -189,6 +189,7 @@ impl Runtime {
             | Page::LoseRides => 0,
             Page::History => 0,
             Page::Bikes => 0,
+            Page::Setup => self.setup.level(),
             Page::Phone => self.screen_id() as u32,
         };
         let sheet = u32::from(self.power.view().is_some());

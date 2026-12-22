@@ -629,8 +629,12 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
         let navigation = &runtime.navigation;
         seen.push(navigation.pause_hidden().then_some(navigation.ride_page()));
     }
-    let pages = RidePage::ALL.map(Some);
-    assert_eq!(seen[..3], pages, "every page");
+    let pages = [RidePage::Main, RidePage::Climb, RidePage::Map].map(Some);
+    assert_eq!(
+        seen[..3],
+        pages,
+        "every page with something to show: no workout, lap or mapped climb"
+    );
     assert_eq!(seen[3], None, "then the paused screen");
     // A swipe back from the paused screen shows the last page.
     runtime.navigation.go(To::RidePage(RidePage::Main));

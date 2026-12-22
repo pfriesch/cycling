@@ -1,4 +1,4 @@
-//! Ids 112–123: the minimal tile kit (`compose::kit`).
+//! Ids 112–123, the last a tree can store (`Node::LEAF`): the minimal tile kit (`compose::kit`).
 use crate::compose::kit::{
     bar, chart, facts, field, item, picture, rule, stat, step, symbol, text, top_line,
 };

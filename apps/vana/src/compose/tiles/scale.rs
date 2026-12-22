@@ -1,101 +1,122 @@
-//! The map's foot: the scale bar and its label at the left, the distance
-//! and its unit at the right, on one baseline. The distance is what is left
-//! of the course followed, else the ride's.
-use crate::compose::data::{Data, Metric};
-use crate::compose::solve::Placed;
-use crate::compose::tile::{Form, Forms, Tile, forms};
-use crate::screens::ride::kilometres;
+//! What a page writes on its map: the scale, a label over its bar at the
+//! map's lower right, or how far off the climb ahead is, on a dark chip at
+//! its top left. A turn's badge takes the chip's place.
+use crate::compose::data::Data;
+use crate::compose::tiles::map::OnMap;
 use crate::screens::ride::map::BAR_MAX_UNITS;
-use firmware_shell::rendering::font::{FaceRole, SPILL};
+use core::fmt::Write;
 use vana_draw::canvas::{Canvas, Shape};
-use vana_draw::chrome::{Align, Rect, SECONDARY, WHITE};
+use vana_draw::chrome::{Align, Rect};
 use vana_draw::scaled::Scaled;
 use vana_draw::text::Text;
+use vana_draw::theme::LAYOUT;
 
-pub struct Scale;
-
-const MARGIN_UNITS: usize = 12;
-const BAR_TOP_UNITS: usize = 13;
+const MARGIN_UNITS: usize = 10;
 const BAR_UNITS: usize = 3;
-const BASELINE_UNITS: usize = 19;
-/// Between the bar and its label.
-const GAP_UNITS: usize = 6;
-/// The room for "KM" and the gap before it.
-pub(crate) const KM_ROOM: usize = 26;
+const CHIP_PAD_UNITS: usize = 8;
+/// "CLIMB IN 500 M", the longest a chip says.
+const CHIP_ROOM: &[u8] = b"CLIMB IN 500 M";
 
-impl Tile for Scale {
-    type Arg = ();
-    const NAME: &'static str = "scale";
+fn chip_height(at: &Scaled) -> usize {
+    at.face(LAYOUT.face.tag).fit_height() + 2 * at.unit(CHIP_PAD_UNITS - 2)
+}
 
-    fn forms((): (), at: &Scaled) -> Forms {
-        let width = 2 * MARGIN_UNITS + BAR_MAX_UNITS + KM_ROOM;
-        forms(&[Form {
-            width: at.unit(width) as u16,
-            height: at.unit(BASELINE_UNITS) as u16,
-            shapes: 1,
-            runs: 3,
-        }])
+/// The room `what` needs over the map, its margin included.
+pub fn room(what: OnMap, at: &Scaled) -> [usize; 2] {
+    let tag = at.face(LAYOUT.face.tag);
+    let margin = at.unit(MARGIN_UNITS);
+    let [width, height] = match what {
+        OnMap::Nothing => return [0; 2],
+        OnMap::Scale => [
+            at.unit(BAR_MAX_UNITS),
+            tag.fit_height() + at.unit(BAR_UNITS + 4),
+        ],
+        OnMap::Climb => [
+            tag.fit_width(CHIP_ROOM) + 2 * at.unit(CHIP_PAD_UNITS),
+            chip_height(at),
+        ],
+    };
+    [width + 2 * margin, height + margin]
+}
+
+pub fn draw(what: OnMap, rect: Rect, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    match what {
+        OnMap::Nothing => {}
+        OnMap::Scale => scale(rect, at, data, out),
+        OnMap::Climb => climb(rect, at, data, out),
     }
+}
 
-    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some(map) = data.map().filter(|map| map.shows()) else {
-            return;
-        };
-        let rect = placed.rect.rect();
-        let (left, right) = (
-            rect.left + at.unit(MARGIN_UNITS),
-            rect.right - at.unit(MARGIN_UNITS),
-        );
-        let top = rect.top + at.unit(BAR_TOP_UNITS);
-        let bar = Rect {
-            left,
+fn scale(rect: Rect, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    let Some(map) = data.map().filter(|map| map.shows()) else {
+        return;
+    };
+    let tag = at.face(LAYOUT.face.tag);
+    let theme = data.theme();
+    let margin = at.unit(MARGIN_UNITS);
+    let (right, bottom) = (rect.right - margin, rect.bottom - margin);
+    let most = at.unit(BAR_MAX_UNITS).min(right - rect.left);
+    let Some((length, label)) = map.scale(|length, _| length <= most) else {
+        return;
+    };
+    let top = bottom - at.unit(BAR_UNITS);
+    out.shape(Shape::Bar {
+        rect: Rect {
+            left: right - length,
             top,
-            right: left + at.unit(BAR_MAX_UNITS),
-            bottom: top + at.unit(BAR_UNITS),
-        };
-        let (gap, baseline) = (at.unit(GAP_UNITS), rect.top + at.unit(BASELINE_UNITS));
-        let distance_right = right - at.unit(KM_ROOM);
-        let mut distance = Text::<12>::new();
-        let ridden_m = data.metric(Metric::Distance).map_or(0, |m| m.max(0) as u64);
-        let mm = 1000 * map.left_m().map_or(ridden_m, u64::from);
-        kilometres(&mut distance, mm);
-        let figures = at.face(FaceRole::Foot20);
-        let across = distance_right - bar.left;
-        let distance_left = distance_right - figures.width(distance.as_bytes()).min(across);
-        let caption = at.face(FaceRole::Caption);
-        let fits = |length, label: &[u8]| {
-            let label_right = bar.left + length + gap + caption.width(label) + SPILL;
-            length <= bar.width() && label_right + gap <= distance_left
-        };
-        if let Some((length, label)) = map.scale(fits) {
-            out.shape(Shape::Bar {
-                rect: Rect {
-                    right: bar.left + length,
-                    ..bar
-                },
-                radius: at.unit(1),
-                color: SECONDARY,
-            });
-            let label_left = bar.left + length + gap;
-            let width = distance_left - gap - label_left;
-            out.caption(at, label, width, label_left, baseline, Align::Left);
-        }
-        out.fit(
-            &[figures],
-            distance.as_bytes(),
-            across,
-            distance_right,
-            baseline,
-            Align::Right,
-            WHITE,
-        );
-        out.caption(
-            at,
-            b"KM",
-            right - distance_right,
             right,
-            baseline,
-            Align::Right,
-        );
+            bottom,
+        },
+        radius: at.unit(1),
+        color: theme.sub,
+    });
+    out.fit(
+        &[tag],
+        label,
+        right - rect.left,
+        right,
+        top - at.unit(4),
+        Align::Right,
+        theme.sub,
+    );
+}
+
+fn climb(rect: Rect, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    if data.turning() {
+        return;
     }
+    let mut text = Text::<16>::new();
+    let _ = match (data.climb_starts_in(), data.climb_number()) {
+        // Tens of metres, as the turn's distance reads.
+        (Some(metres), _) => write!(text, "CLIMB IN {} M", metres.div_ceil(10) * 10),
+        (None, Some(number)) => write!(text, "CLIMB {number}"),
+        (None, None) => return,
+    };
+    let tag = at.face(LAYOUT.face.tag);
+    let theme = data.theme();
+    let (left, top) = (
+        rect.left + at.unit(MARGIN_UNITS - 2),
+        rect.top + at.unit(MARGIN_UNITS - 2),
+    );
+    let pad = at.unit(CHIP_PAD_UNITS);
+    let chip = Rect {
+        left,
+        top,
+        right: left + tag.ink_width(text.as_bytes()) + 2 * pad,
+        bottom: top + chip_height(at),
+    };
+    out.shape(Shape::Panel {
+        rect: chip,
+        radius: pad,
+        color: theme.card,
+    });
+    out.fit(
+        &[tag],
+        text.as_bytes(),
+        chip.width(),
+        (chip.left + chip.right) / 2,
+        (chip.top + chip.bottom + usize::from(tag.cap)) / 2,
+        Align::Center,
+        theme.text,
+    );
 }

@@ -351,8 +351,8 @@ fn a_page_names_what_brought_it_up_and_the_readings_it_shows() {
     assert_eq!(
         last_two,
         [
-            "ride/climb  (after button 1 code 1; shows time,power,hr,cad,grade)",
-            "ride/map  (after button 1 code 1; shows dist)"
+            "ride/climb  (after button 1 code 1; shows time,power,hr,grade)",
+            "ride/map  (after button 1 code 1; shows time,speed,power)"
         ],
         "{pages:?}"
     );
@@ -439,9 +439,7 @@ fn a_page_a_harness_press_brought_up_names_the_press() {
         .unwrap()
         .to_string();
     assert!(
-        page.ends_with(
-            "ride/climb  (after synthetic button 1 code 1; shows time,power,hr,cad,grade)"
-        ),
+        page.ends_with("ride/climb  (after synthetic button 1 code 1; shows time,power,hr,grade)"),
         "{page}"
     );
 }
@@ -526,7 +524,7 @@ fn power_shows_dashes_while_the_meter_is_out() {
     );
     assert_eq!(field(&shown, "hr"), Some("--"));
     assert_eq!(
-        sim.screen().field("HEART BPM").as_deref(),
+        sim.screen().field("HEART").as_deref(),
         Some("--"),
         "hr on screen"
     );

@@ -2,9 +2,10 @@
 //! optional symbol before it and the zone tag (`Z4`) at its right, over a
 //! big number at the bottom left. A `%` sits on the number's baseline at
 //! two-thirds its size. A field filled by its zone or steepness writes in
-//! the fill's ink. Its looks keep room for its slot, the widest number it
+//! the fill's ink; one that only tags its zone sets it in a coloured pill.
+//! Its looks keep room for its slot, the widest number it
 //! shows at full size; a wider one takes the smaller digits.
-use super::{px, specs};
+use super::{pill, px, specs};
 use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
@@ -27,6 +28,9 @@ pub enum Fill {
     Zone(Effort),
     /// The grade's steepness band.
     Steep,
+    /// No fill, but the effort's zone as a coloured tag: at the right of
+    /// the title, or of the number where the title has no room.
+    Tag(Effort),
 }
 
 /// How the number reads. A number sheds precision or holds at an end
@@ -48,6 +52,8 @@ pub enum Digits {
 pub enum Ladder {
     Large,
     Medium,
+    /// The least digits, where a map and a chart take most of the page.
+    Small,
 }
 
 #[derive(Debug)]
@@ -69,10 +75,20 @@ impl Spec {
         self.title
     }
 
-    fn write(&self, value: Option<i32>, out: &mut Text<12>) {
-        let _ = match (self.digits, value) {
+    pub(super) fn write(&self, value: Option<i32>, out: &mut Text<12>) {
+        self.digits.write(self.metric, value, out);
+    }
+
+    const fn percent(&self) -> bool {
+        matches!(self.slot.as_bytes().last(), Some(b'%'))
+    }
+}
+
+impl Digits {
+    pub(super) fn write(self, metric: Metric, value: Option<i32>, out: &mut Text<12>) {
+        let _ = match (self, value) {
             (Digits::Upto(most), Some(value)) => {
-                self.metric.write(Some(value.min(most)), out);
+                metric.write(Some(value.min(most)), out);
                 Ok(())
             }
             (Digits::Km, Some(metres)) => {
@@ -84,19 +100,15 @@ impl Spec {
                 write!(out, "{percent}%")
             }
             _ => {
-                self.metric.write(value, out);
+                metric.write(value, out);
                 Ok(())
             }
         };
     }
-
-    const fn percent(&self) -> bool {
-        matches!(self.slot.as_bytes().last(), Some(b'%'))
-    }
 }
 
 specs! {
-    /// A ride-grid field. Ids: Stats 0–31, Climb 32–63, Workout 64–95.
+    /// A ride-grid field. Ids: Ride 0–31, Climb 32–63, Workout 64–95.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -258,6 +270,88 @@ specs! {
             slot: "8.88",
             ladder: Ladder::Large,
         },
+        HeartTag = 16 => Spec {
+            title: "HEART",
+            symbol: None,
+            metric: Metric::Heart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::Tag(Effort::Heart),
+            slot: "188",
+            ladder: Ladder::Large,
+        },
+        PwrTag = 17 => Spec {
+            title: "PWR 3S W",
+            symbol: None,
+            metric: Metric::Power,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::Tag(Effort::Power),
+            slot: "888",
+            ladder: Ladder::Large,
+        },
+        // Speed under a page that power leads; where speed leads instead,
+        // the ride's climbing.
+        SpdUnderPower = 18 => Spec {
+            title: "SPD KM/H",
+            symbol: None,
+            metric: Metric::Speed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Large,
+        },
+        LapTime = 19 => Spec {
+            title: "LAP TIME",
+            symbol: None,
+            metric: Metric::LapTime,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Medium,
+        },
+        LapDist = 20 => Spec {
+            title: "LAP KM",
+            symbol: None,
+            metric: Metric::LapDistance,
+            digits: Digits::Km,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        AvgHeart = 21 => Spec {
+            title: "AVG BPM",
+            symbol: None,
+            metric: Metric::AvgHeart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "188",
+            ladder: Ladder::Large,
+        },
+        AvgPwr = 22 => Spec {
+            title: "AVG W",
+            symbol: None,
+            metric: Metric::AvgPower,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Large,
+        },
+        AvgSpd = 23 => Spec {
+            title: "AVG KM/H",
+            symbol: None,
+            metric: Metric::AvgSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Large,
+        },
         ClimbGrade = 32 => Spec {
             title: "GRADE",
             symbol: Some(Symbol::Ramp),
@@ -269,22 +363,22 @@ specs! {
             ladder: Ladder::Medium,
         },
         ClimbPwr = 33 => Spec {
-            title: "PWR 3S W",
-            symbol: Some(Symbol::Power),
+            title: "PWR 3S",
+            symbol: None,
             metric: Metric::Power,
             digits: Digits::Metric,
             tone: Tone::Power,
-            fill: Fill::Zone(Effort::Power),
+            fill: Fill::Tag(Effort::Power),
             slot: "888",
             ladder: Ladder::Medium,
         },
         ClimbHeart = 34 => Spec {
-            title: "HEART BPM",
-            symbol: Some(Symbol::Heart),
+            title: "HEART",
+            symbol: None,
             metric: Metric::Heart,
             digits: Digits::Metric,
             tone: Tone::Heart,
-            fill: Fill::Zone(Effort::Heart),
+            fill: Fill::Tag(Effort::Heart),
             slot: "188",
             ladder: Ladder::Medium,
         },
@@ -358,6 +452,26 @@ specs! {
             slot: "8888",
             ladder: Ladder::Medium,
         },
+        MapPwr = 42 => Spec {
+            title: "PWR 3S W",
+            symbol: None,
+            metric: Metric::Power,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::Tag(Effort::Power),
+            slot: "888",
+            ladder: Ladder::Small,
+        },
+        MapHeart = 43 => Spec {
+            title: "HEART BPM",
+            symbol: None,
+            metric: Metric::Heart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::Tag(Effort::Heart),
+            slot: "188",
+            ladder: Ladder::Small,
+        },
     }
 }
 
@@ -372,7 +486,7 @@ struct Look {
 /// A field's margins: the page's gutter, or a tight left margin and the
 /// box's right edge less the ink a glyph spills, so a long title keeps its
 /// words beside a radar.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Margins {
     Wide,
     Tight,
@@ -401,11 +515,15 @@ const LARGE: [Look; 5] = looks(LAYOUT.face.digits, LAYOUT.face.digits_small);
 const MEDIUM: [Look; 5] = looks(LAYOUT.face.digits_mid, LAYOUT.face.percent_mid);
 const LEAST: Look = LARGE[LARGE.len() - 1];
 
+/// The small ladder's tag stands beside the number, never the title.
+const SMALL: [Look; 2] = [LARGE[3], LARGE[4]];
+
 impl Ladder {
-    const fn looks(self) -> &'static [Look; 5] {
+    const fn looks(self) -> &'static [Look] {
         match self {
             Self::Large => &LARGE,
             Self::Medium => &MEDIUM,
+            Self::Small => &SMALL,
         }
     }
 
@@ -415,6 +533,7 @@ impl Ladder {
         match self {
             Self::Large => LEAST,
             Self::Medium => MEDIUM[0],
+            Self::Small => SMALL[0],
         }
     }
 
@@ -432,7 +551,7 @@ impl Ladder {
 }
 
 /// The zone tag the field shows beside its title.
-fn tag(zone: u8) -> Text<4> {
+pub(super) fn tag(zone: u8) -> Text<4> {
     let mut text = Text::new();
     let _ = write!(text, "Z{zone}");
     text
@@ -463,6 +582,9 @@ fn title_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
     };
     let zone = match (spec.fill, look.margins) {
         (Fill::Zone(_), Margins::Wide) => px(at, LAYOUT.space.tight) + tag_face.fit_width(b"Z7"),
+        (Fill::Tag(_), Margins::Wide) if spec.ladder != Ladder::Small => {
+            px(at, LAYOUT.space.tight) + pill::width(at)
+        }
         _ => 0,
     };
     symbol + tag_face.fit_width(spec.title.as_bytes()) + zone
@@ -472,6 +594,9 @@ fn zone_beside_number(spec: &Spec, look: Look, at: &Scaled) -> usize {
     match (spec.fill, look.margins) {
         (Fill::Zone(_), Margins::Tight) => {
             px(at, LAYOUT.space.tight) + at.face(LAYOUT.face.tag).fit_width(b"Z7")
+        }
+        (Fill::Tag(_), margins) if spec.ladder == Ladder::Small || margins == Margins::Tight => {
+            px(at, LAYOUT.space.tight) + pill::width(at)
         }
         _ => 0,
     }
@@ -524,11 +649,17 @@ impl Tile for FieldTile {
             width: spec.ladder.width(at) as u16,
             height: size(spec, spec.ladder.asks(), at).1 as u16,
             shapes: shown(!matches!(spec.fill, Fill::None)) + shown(spec.symbol.is_some()),
-            runs: 2 + shown(matches!(spec.fill, Fill::Zone(_))) + shown(spec.percent()),
+            runs: 2
+                + shown(matches!(spec.fill, Fill::Zone(_) | Fill::Tag(_)))
+                + shown(spec.percent()),
         }])
     }
 
     fn prepare(field: Field, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let field = match field {
+            Field::SpdUnderPower if !data.powered() => Field::Climb,
+            field => field,
+        };
         let spec = field.spec();
         let rect = placed.rect.rect();
         let look = spec
@@ -544,7 +675,7 @@ impl Tile for FieldTile {
         let theme = data.theme();
         let space = &LAYOUT.space;
         let (zone, filled) = match spec.fill {
-            Fill::None => (None, None),
+            Fill::None | Fill::Tag(_) => (None, None),
             Fill::Zone(effort) => {
                 let zone = data.zone(effort);
                 (zone, zone.and_then(|zone| theme.fill(effort.zones(), zone)))
@@ -604,6 +735,25 @@ impl Tile for FieldTile {
                 ink,
             );
             let left_of = run.left.saturating_sub(px(at, space.tight));
+            if above {
+                title_right = left_of;
+            } else {
+                number_right = left_of;
+            }
+        }
+        if let Fill::Tag(effort) = spec.fill
+            && let Some(zone) = data.zone(effort)
+        {
+            let above = spec.ladder != Ladder::Small
+                && matches!(look.margins, Margins::Wide)
+                && x + beside + pill::width(at) <= right;
+            let line = if above {
+                base
+            } else {
+                rect.bottom - px(at, space.pad)
+            };
+            let pill = pill::draw(effort.zones(), zone, (right, line), at, theme, out);
+            let left_of = pill.saturating_sub(px(at, space.tight));
             if above {
                 title_right = left_of;
             } else {

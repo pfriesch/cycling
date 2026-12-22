@@ -1,5 +1,17 @@
 use super::*;
 
+/// The ride's average power, under AVG beside the leading number.
+#[track_caller]
+fn expect_average(sim: &Sim, watts: &str) {
+    let screen = sim.screen();
+    let title = screen.run("AVG").expect("AVG");
+    let runs = screen.frame().read().into_iter();
+    let under = runs
+        .filter(|run| run.y > title.y && run.x + 40 > title.x)
+        .min_by_key(|run| run.y);
+    assert_eq!(under.map(|run| run.text).as_deref(), Some(watts));
+}
+
 #[test]
 fn ride_shows_live_metrics_and_records_the_gps_track() {
     let mut sim = rider();
@@ -14,7 +26,7 @@ fn ride_shows_live_metrics_and_records_the_gps_track() {
         "{speed}"
     );
     sim.expect_field("PWR 3S W", "210");
-    sim.expect_field("HEART BPM", "142");
+    sim.expect_field("HEART", "142");
     assert_eq!(sim.screen().elapsed().as_deref(), Some("0:05:00"));
     use vana::compose::data::Metric;
     assert_eq!(sim.reading(Metric::Power).as_deref(), Some("210"));
@@ -54,14 +66,15 @@ fn gps_tunnel_records_samples_without_a_position() {
     sim.start_ride();
     sim.advance(seconds(30));
     ride_page(&mut sim, "ride/map");
-    let gps = sim.screen().run("GPS").unwrap();
-    assert_eq!(gps.color, GREEN, "GPS shown as fixed");
+    assert!(top_line_shows(&sim, GREEN), "GPS shown as fixed");
     sim.checkpoint("gps fixed");
 
     sim.set_gps_fix(false);
     sim.advance(seconds(30));
-    let gps = sim.screen().run("GPS").unwrap();
-    assert_ne!(gps.color, GREEN, "GPS still shown as fixed in the tunnel");
+    assert!(
+        !top_line_shows(&sim, GREEN),
+        "GPS still shown as fixed in the tunnel"
+    );
     ride_page(&mut sim, "ride/main");
     // Wheel speed keeps working without satellites. The truncated decimal
     // depends on where the sample lands between wheel revolutions.
@@ -164,13 +177,13 @@ fn a_steady_ten_minutes_reads_on_the_main_page_and_totals_on_the_summary() {
     // Sensors take a few seconds to report after the start.
     expect_near(&mut sim, "DIST KM", 5.0, 0.05);
     sim.expect_field("CAD RPM", "90");
-    sim.expect_field("NP W", "200");
+    expect_average(&sim, "200");
     sim.checkpoint("stats page after ten minutes");
 
     // Ride done keeps the totals; TopLeft is Home.
     sim.stop_ride();
-    assert_eq!(done_stat(&sim, "distance").as_deref(), Some("5.0"));
-    assert_eq!(done_stat(&sim, "time").as_deref(), Some("0:10"));
+    assert_eq!(sim.screen().field("km").as_deref(), Some("5.0"));
+    assert_eq!(done_stat(&sim, "moving").as_deref(), Some("0:09"));
     sim.checkpoint("ride done after saving");
     sim.press(Role::Back);
     assert!(sim.on_home(), "{}", sim.screen().text());
@@ -190,7 +203,7 @@ fn a_saved_ride_keeps_the_calories_of_its_work() {
 
 #[test]
 fn pause_leaves_the_totals_untouched() {
-    const TOTALS: [&str; 3] = ["DIST KM", "NP W", "CLIMB M"];
+    const TOTALS: [&str; 1] = ["DIST KM"];
     let mut sim = rider();
     sim.pair(&["HEART RATE", "POWER METER", "SPEED/CAD"]);
     sim.start_ride();
@@ -211,7 +224,7 @@ fn pause_leaves_the_totals_untouched() {
     for (label, before) in TOTALS.iter().zip(&before) {
         assert_eq!(&screen.field(label), before, "{label} changed while paused");
     }
-    sim.expect_field("NP W", "250");
+    expect_average(&sim, "250");
     sim.checkpoint("stats after five paused minutes");
 
     sim.resume_ride();
@@ -220,7 +233,7 @@ fn pause_leaves_the_totals_untouched() {
     // Past the auto-lap toast at 5 km, which covers the distance.
     sim.wait_gone("LAP 1", seconds(5)).unwrap();
     expect_near(&mut sim, "DIST KM", 5.0, 0.08);
-    sim.expect_field("NP W", "250");
+    expect_average(&sim, "250");
     sim.checkpoint("stats after resuming");
     // The pause is not ride time.
     let active = sim.screen().elapsed().unwrap();
@@ -235,12 +248,12 @@ fn numbers_jump_to_each_reading() {
     sim.ride_at(28.0, 200.0, 130.0, 88.0);
     sim.start_ride();
     sim.advance(seconds(10));
-    sim.expect_field("HEART BPM", "130");
+    sim.expect_field("HEART", "130");
     sim.ride_at(28.0, 200.0, 170.0, 88.0);
     let mut numbers = vec![String::from("130")];
     for _ in 0..100 {
         sim.advance(10);
-        let bpm = sim.screen().field("HEART BPM").unwrap();
+        let bpm = sim.screen().field("HEART").unwrap();
         if numbers.last() != Some(&bpm) {
             numbers.push(bpm);
         }

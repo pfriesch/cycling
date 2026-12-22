@@ -285,7 +285,16 @@ impl Runtime {
     }
 
     pub(super) fn ride_pages(&self) -> Deck {
-        Deck::new(self.workout_pages())
+        let off = self.preferences.options.pages_off;
+        Deck::of(|page| {
+            !off.contains(page)
+                && match page {
+                    RidePage::Workout => self.workout_pages(),
+                    RidePage::ClimbMap => self.course_climb(),
+                    RidePage::Lap => self.ride.laps().count() > 0,
+                    RidePage::Main | RidePage::Climb | RidePage::Map => true,
+                }
+        })
     }
 
     pub(super) fn workout_command(

@@ -84,6 +84,11 @@ impl Runtime {
                 self.close_sheet();
                 self.open_phone_page();
             }
+            SheetAct::Pages if self.ride.recording() => {}
+            SheetAct::Pages => {
+                self.close_sheet();
+                self.open_setup();
+            }
             SheetAct::History if self.ride.recording() => {}
             SheetAct::History => {
                 self.close_sheet();

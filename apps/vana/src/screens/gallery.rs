@@ -1,16 +1,25 @@
 use super::format::{Goes, Shows};
-use super::home::{Home, Strip};
+use super::home::{Course, Home, Strip, Today};
 use super::phone::Shown;
 use super::power::Sheet;
-use super::ride::{ClimbLent, RidePage};
-use super::sensors::Menu;
+use super::ride::laps::LapSheet;
+use super::ride::{ClimbLent, Outlook, RidePage};
+use super::sensors::{Glance, Menu};
 use super::workout::{Page, View};
 use crate::clock::Local;
 use crate::compose::builtin::{Laids, ScreenId};
 use std::string::String;
 use std::vec::Vec;
 use vana_domain::ride::climb::Summary;
-use vana_domain::ride::log::Status;
+use vana_domain::ride::climb_ahead::{self, Forecast, Pinned};
+use vana_domain::ride::course::nav::{Distance, Glyph, Sign};
+use vana_domain::ride::laps::Laps;
+use vana_domain::ride::log::{Sample, Status};
+use vana_domain::sensors::ant::device_type;
+use vana_domain::sensors::radar;
+use vana_domain::workout::fixtures::{FTP_TWENTY, VO2_MAX};
+use vana_domain::workout::player::Player;
+use vana_domain::workout::shape::Shape;
 use vana_draw::chrome::{Battery, Gps, Row, Toast, Tone};
 use vana_draw::panels::ALL;
 use vana_draw::{Device, look};
@@ -29,6 +38,19 @@ const PAGES: &[(&str, &str, Fill)] = &[
         v.reveal = vana_draw::brand::DONE;
     }),
     ("home", "no-sensors", |v| home(v)),
+    ("home", "sensors-course", |v| {
+        home(v);
+        sensors_and_course(v);
+    }),
+    ("home-today", "sensors-course", |v| {
+        home(v);
+        sensors_and_course(v);
+        planned(v);
+    }),
+    ("home-today", "alone", |v| {
+        home(v);
+        planned(v);
+    }),
     ("home", "toast", |v| {
         home(v);
         v.toast = Some(Toast::new("RIDE SAVED", Tone::Good));
@@ -54,6 +76,15 @@ const PAGES: &[(&str, &str, Fill)] = &[
     ("ride-main", "radar", |v| {
         ride(v, RidePage::Main, Status::Recording);
         v.radar_paired = true;
+        for (slot, range_mm) in [48_000, 130_000].into_iter().enumerate() {
+            v.graphics.radar.targets[slot] = Some(radar::Target {
+                threat: radar::Threat::Approach,
+                side: radar::Side::Behind,
+                range_mm,
+                closing_speed_cm_s: 900,
+            });
+        }
+        v.graphics.radar.status = radar::Status::Ready;
     }),
     ("ride-main", "toast", |v| {
         ride(v, RidePage::Main, Status::Recording);
@@ -83,21 +114,79 @@ const PAGES: &[(&str, &str, Fill)] = &[
             ..ClimbLent::NONE
         });
     }),
+    ("ride-climb", "course", |v| {
+        course_climb(v, RidePage::Climb, 2_100);
+    }),
+    ("ride-climb", "course-turn", |v| {
+        course_climb(v, RidePage::Climb, 2_100);
+        v.nav = turn(120);
+    }),
+    ("ride-climb", "course-ahead", |v| {
+        course_climb(v, RidePage::Climb, 0);
+    }),
+    ("ride-climb-map", "ahead", |v| {
+        course_climb(v, RidePage::ClimbMap, 0);
+    }),
+    ("ride-climb-map", "on", |v| {
+        course_climb(v, RidePage::ClimbMap, 2_100);
+    }),
+    ("ride-climb-map", "radar", |v| {
+        course_climb(v, RidePage::ClimbMap, 2_100);
+        v.radar_paired = true;
+    }),
+    ("ride-climb-map", "turn", |v| {
+        course_climb(v, RidePage::ClimbMap, 2_100);
+        v.nav = turn(60);
+    }),
+    ("ride-lap", "fourth", |v| laps(v)),
+    ("ride-lap", "radar", |v| {
+        laps(v);
+        v.radar_paired = true;
+    }),
+    ("ride-main", "turn", |v| {
+        ride(v, RidePage::Main, Status::Recording);
+        v.nav = turn(120);
+    }),
+    ("ride-main", "off-course", |v| {
+        ride(v, RidePage::Main, Status::Recording);
+        v.nav = Sign::OffCourse {
+            back: Distance::from_mm(180_000),
+        };
+    }),
+    ("ride-main", "turn-around", |v| {
+        ride(v, RidePage::Main, Status::Recording);
+        v.nav = Sign::TurnAround;
+    }),
+    ("ride-main", "arrived", |v| {
+        ride(v, RidePage::Main, Status::Recording);
+        v.nav = Sign::Arrived;
+    }),
+    ("ride-main", "no-power-meter", |v| {
+        ride(v, RidePage::Main, Status::Recording);
+        v.power_3s = None;
+        v.sample.power_watts = None;
+        v.totals = Default::default();
+    }),
     ("ride-workout", "ftp-twenty", |v| {
         ride(v, RidePage::Workout, Status::Recording);
-        let player = leak(vana_domain::workout::player::Player::new(
-            vana_domain::workout::fixtures::FTP_TWENTY,
-        ));
-        v.training = Some(super::ride::Training::of(player, &v.profile));
-        v.compose_main();
-        let laid = v.composed().expect("the workout page has a tree");
-        let rect = crate::compose::kit::chart::plotted(
-            laid.box_of(crate::compose::registry::CHART)
-                .expect("a chart"),
-            &v.device.scaled,
-        );
-        let theme = crate::compose::data::Data::theme(&*v);
-        v.show_workout(super::ride::workout_chart(player, &v.profile, rect, theme));
+        workout(v, Player::new(FTP_TWENTY));
+    }),
+    ("ride-workout", "interval", |v| {
+        ride(v, RidePage::Workout, Status::Recording);
+        workout(v, interval(240));
+    }),
+    ("ride-workout", "too-low", |v| {
+        ride(v, RidePage::Workout, Status::Recording);
+        v.radar_paired = true;
+        workout(v, interval(190));
+    }),
+    ("ride-workout", "done", |v| {
+        ride(v, RidePage::Workout, Status::Recording);
+        let mut player = Player::new(FTP_TWENTY);
+        while !player.done() {
+            player.skip();
+        }
+        workout(v, player);
     }),
     ("ride-map", "no-track", |v| {
         ride(v, RidePage::Map, Status::Recording);
@@ -117,15 +206,16 @@ const PAGES: &[(&str, &str, Fill)] = &[
         ride(v, RidePage::Main, Status::Paused);
         v.page = Page::EndRide;
     }),
-    ("ride-done", "distance", |v| {
-        v.page = Page::Done;
-        v.state = Status::Saved;
-        v.show_done(leak(super::done::Done::new(
-            None,
-            &[],
-            &Default::default(),
-            &Default::default(),
-        )));
+    ("ride-done", "no-power", |v| {
+        done(v, &Default::default());
+        v.totals = Default::default();
+    }),
+    ("ride-done", "zones", |v| {
+        let time = vana_domain::ride::zones::ZoneTime {
+            power_ms: [18, 47, 29, 19, 7, 2, 1].map(|minutes| minutes * 60_000),
+            ..Default::default()
+        };
+        done(v, &time);
     }),
     ("history", "rides", |v| {
         v.page = Page::History;
@@ -151,6 +241,62 @@ const PAGES: &[(&str, &str, Fill)] = &[
         bikes.push(1, 2100, 2);
         bikes.push(2, 2136, 0);
         v.show_bikes(leak(bikes));
+    }),
+    ("setup", "pages", |v| {
+        use super::setup::{Note, Row, Setup, Title};
+        let row = |name, note, focused| {
+            Some(Row {
+                name,
+                note,
+                focused,
+            })
+        };
+        setup(
+            v,
+            Setup {
+                title: Title::Pages,
+                place: (0, 0),
+                rows: [
+                    row("Ride", Note::Fields(5), true),
+                    row("Climb", Note::On, false),
+                    row("Climb map", Note::On, false),
+                    row("Lap", Note::Off, false),
+                    row("Map", Note::On, false),
+                    row("Workout", Note::Auto, false),
+                ],
+            },
+        );
+    }),
+    ("setup", "ride", |v| {
+        use super::setup::{Setup, Title};
+        v.power_meter = true;
+        setup(
+            v,
+            Setup {
+                title: Title::Ride,
+                place: (2, 5),
+                ..Setup::EMPTY
+            },
+        );
+        v.compose_focus(1);
+    }),
+    ("setup", "field", |v| {
+        use super::setup::{CHOICES, Note, Row, Setup, Title};
+        let row = |index: usize| {
+            Some(Row {
+                name: CHOICES[index].name,
+                note: if index == 0 { Note::Chosen } else { Note::None },
+                focused: index == 1,
+            })
+        };
+        setup(
+            v,
+            Setup {
+                title: Title::Field(2),
+                place: (0, 0),
+                rows: core::array::from_fn(row),
+            },
+        );
     }),
     ("lose-rides", "unsaved", |v| {
         v.page = Page::LoseRides;
@@ -210,7 +356,40 @@ fn home(view: &mut View<'static>) {
         sensors: heapless::Vec::new(),
         today: None,
         strip: Strip::default(),
+        course: None,
     });
+}
+
+fn sensors_and_course(view: &mut View<'static>) {
+    let home = view.home_mut();
+    for (kind, live) in [
+        (device_type::HEART_RATE, true),
+        (device_type::POWER, true),
+        (device_type::SHIFTING_DI2, false),
+    ] {
+        let _ = home.sensors.push(Glance::ble(kind, live, None));
+    }
+    let mut name = vana_draw::text::Text::new();
+    let _ = name.push_str("LAKE LOOP");
+    home.course = Some(Course {
+        name,
+        length_m: 62_300,
+    });
+    view.gps = Gps::Fixed;
+}
+
+fn planned(view: &mut View<'static>) {
+    view.home_mut().today = Some(Today {
+        name: VO2_MAX.name,
+        planned_secs: VO2_MAX.planned_secs(),
+    });
+    view.compose_main();
+    let card = view
+        .composed()
+        .and_then(|laid| laid.box_of(crate::compose::registry::TODAY))
+        .expect("today's card");
+    let rect = crate::compose::tiles::home::strip(card, &view.device.scaled);
+    view.home_mut().strip = Strip::lay(Shape::of(&VO2_MAX).pieces(), rect);
 }
 
 fn ride(view: &mut View<'static>, page: RidePage, state: Status) {
@@ -225,6 +404,118 @@ fn ride(view: &mut View<'static>, page: RidePage, state: Status) {
     view.sample.heart_bpm = Some(142);
     view.sample.cadence_tenths = Some(880);
     view.sample.gradient_tenths = Some(32);
+    let average = Sample {
+        power_watts: Some(198),
+        speed_mm_s: Some(7_800),
+        ..view.sample
+    };
+    view.totals.add(1000, 42_600_000, &average, Some(95_000));
+}
+
+fn turn(metres: u32) -> Sign {
+    Sign::Turn {
+        glyph: Glyph::Right,
+        distance: Distance::from_mm(metres * 1000),
+    }
+}
+
+/// Four hundred metres before a climb of 3.5 km, then `on` metres further.
+fn course_climb(view: &mut View<'static>, page: RidePage, on: u64) {
+    ride(view, page, Status::Recording);
+    view.sample.gradient_tenths = Some(if on > 0 { 84 } else { 6 });
+    let hill = |m: f64| {
+        let up = (m - 400.0).clamp(0.0, 3_500.0);
+        up * 0.07 + (up - 1_600.0).clamp(0.0, 500.0) * 0.05 - (up - 3_000.0).max(0.0) * 0.03
+    };
+    let mut forecast = Forecast::NONE;
+    forecast.map = true;
+    forecast.update(&vana_domain::testing::ahead(1, 4, hill));
+    let mut pinned: Option<Pinned> = None;
+    climb_ahead::follow(&mut pinned, Some(&forecast), 20_000_000);
+    let sample = view.sample;
+    view.totals = Default::default();
+    view.totals
+        .add(1000, 20_000_000 + on * 1000, &sample, Some(95_000));
+    view.show_climb(ClimbLent {
+        pinned: leak(pinned).as_ref(),
+        outlook: Outlook {
+            next_grade_tenths: Some(96),
+            climb_rate_m_h: Some(860),
+        },
+        ..ClimbLent::NONE
+    });
+}
+
+fn workout(v: &mut View<'static>, player: Player) {
+    let player = leak(player);
+    v.training = Some(super::ride::Training::of(player, &v.profile));
+    v.compose_main();
+    let laid = v.composed().expect("the workout page has a tree");
+    let rect = crate::compose::kit::chart::plotted(
+        laid.box_of(crate::compose::registry::CHART)
+            .expect("a chart"),
+        &v.device.scaled,
+    );
+    let theme = crate::compose::data::Data::theme(&*v);
+    v.show_workout(super::ride::workout_chart(player, &v.profile, rect, theme));
+}
+
+/// Forty seconds into the third of a block's intervals, at `watts`.
+fn interval(watts: u16) -> Player {
+    let mut player = Player::new(VO2_MAX);
+    for _ in 0..5 {
+        player.skip();
+    }
+    let sample = Sample {
+        power_watts: Some(watts),
+        ..Sample::default()
+    };
+    for _ in 0..40 {
+        player.add(1000, 8000, &sample, &Default::default());
+    }
+    player
+}
+
+fn laps(view: &mut View<'static>) {
+    ride(view, RidePage::Lap, Status::Recording);
+    let mut laps = Laps::new();
+    let rows = [
+        (680, 205, 147),
+        (631, 222, 154),
+        (604, 231, 158),
+        (372, 236, 161),
+    ];
+    for (at, (secs, watts, bpm)) in rows.into_iter().enumerate() {
+        if at > 0 {
+            laps.lap(10_000 * at as u64);
+        }
+        let sample = Sample {
+            power_watts: Some(watts),
+            heart_bpm: Some(bpm),
+            ..Sample::default()
+        };
+        laps.add_every(secs * 1000, secs * 9_140, &sample, 0, None);
+    }
+    view.show_laps(leak(LapSheet::of(&laps)));
+}
+
+fn done(v: &mut View<'static>, time: &vana_domain::ride::zones::ZoneTime) {
+    ride(v, RidePage::Main, Status::Saved);
+    v.page = Page::Done;
+    v.compose_main();
+    let mut done = super::done::Done::new(&[], time);
+    done.keep(super::done::Kept::Saved);
+    let laid = v.composed().expect("Ride done has a tree");
+    let rect = laid
+        .box_of(crate::compose::registry::PICTURE)
+        .expect("a picture");
+    done.place(rect, &[], &v.device.scaled);
+    v.show_done(leak(done));
+}
+
+fn setup(view: &mut View<'static>, setup: super::setup::Setup) {
+    view.page = Page::Setup;
+    view.show_setup(leak(setup));
 }
 
 fn phone(view: &mut View<'static>, shown: Shown) {
@@ -275,7 +566,9 @@ struct Cell {
 }
 
 fn paint_view(mut view: View<'static>) -> (ScreenId, Painted) {
-    view.compose_main();
+    if view.composed().is_none() {
+        view.compose_main();
+    }
     let id = view.screen_id();
     assert!(view.composed().is_some(), "{id:?} has no tree");
     let mut painted = Painted::blank(view.device);
@@ -397,7 +690,6 @@ const UNDRAWN: &[(ScreenId, &str)] = &[
         "needs sensors the menu found nearby",
     ),
     (ScreenId::ControlSheet, "needs the pulled sheet's facts"),
-    (ScreenId::HomeToday, "needs a workout planned for today"),
 ];
 
 fn write(dir: &std::path::Path, cells: &[Cell]) {

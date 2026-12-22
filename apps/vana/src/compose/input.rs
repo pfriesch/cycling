@@ -45,9 +45,9 @@ pub enum Plan {
 
 impl Action {
     /// Accept lets it go without a key path: the sheet opens only to a
-    /// finger.
+    /// finger, and a tap on a list's item does what its MOVE and ACT do.
     pub const fn touch_only(self) -> bool {
-        matches!(self, Self::Sheet(_))
+        matches!(self, Self::Sheet(_) | Self::List(ListAct::Tap(_)))
     }
 }
 
@@ -61,6 +61,7 @@ pub enum SheetAct {
     Sensors,
     Phone,
     History,
+    Pages,
 }
 
 /// A press or a tap on a list's items.
@@ -200,6 +201,14 @@ impl Controls {
         Self {
             buttons,
             cues: Some(cues(&buttons, keys)),
+        }
+    }
+
+    /// Buttons that show no cue.
+    pub const fn plain(buttons: Buttons) -> Self {
+        Self {
+            buttons,
+            cues: None,
         }
     }
 

@@ -42,6 +42,8 @@ pub enum Page {
     History,
     /// The stored bike profiles.
     Bikes,
+    /// The ride pages and fields the rider chooses.
+    Setup,
 }
 
 impl Page {
@@ -58,6 +60,7 @@ impl Page {
             Self::Phone => "phone",
             Self::History => "history",
             Self::Bikes => "bikes",
+            Self::Setup => "setup",
         }
     }
 }
@@ -98,7 +101,11 @@ pub(super) enum Extra<'a> {
     Climb {
         lent: ClimbLent<'a>,
         frame: ClimbFrame,
+        /// The map over the profile, on the Climb map page.
+        map: Option<ride::FilledMap<'a>>,
     },
+    /// The Lap page's laps.
+    Laps(&'a ride::LapSheet),
     Workout(ride::WorkoutChart),
     /// The track, projected and kept beside the breadcrumb.
     Map(Option<ride::FilledMap<'a>>),
@@ -110,6 +117,7 @@ pub(super) enum Extra<'a> {
     Phone(super::phone::Shown),
     History(&'a super::history::History),
     Bikes(&'a super::bikes::Bikes),
+    Setup(&'a super::setup::Setup),
 }
 
 /// `$name` is the variant's field, or none when `$pat` is another variant.
@@ -130,13 +138,15 @@ impl<'a> Extra<'a> {
         climb_frame -> &ClimbFrame = Self::Climb { frame, .. } => frame;
         #[cfg(test)]
         chart -> &ride::WorkoutChart = Self::Workout(chart) => chart;
-        map -> Option<&'a ride::MapFrame> = Self::Map(map) => map.map(|map| map.frame());
+        laps -> &'a ride::LapSheet = Self::Laps(laps) => *laps;
+        map -> Option<&'a ride::MapFrame> = Self::Map(map) | Self::Climb { map, .. } => map.map(|map| map.frame());
         home -> &Home = Self::Home(home) => home;
         sensors -> &'a super::sensors::Menu = Self::Sensors(menu) => *menu;
         done -> &'a super::done::Done = Self::Done(done) => *done;
         phone -> super::phone::Shown = Self::Phone(shown) => *shown;
         history -> &'a super::history::History = Self::History(history) => *history;
         bikes -> &'a super::bikes::Bikes = Self::Bikes(bikes) => *bikes;
+        setup -> &'a super::setup::Setup = Self::Setup(setup) => *setup;
     }
 }
 
@@ -169,7 +179,7 @@ enum Kind {
 #[derive(Clone, Copy, Hash)]
 enum Painted<'v> {
     None,
-    Climb(&'v ClimbFrame),
+    Climb(&'v ClimbFrame, Option<&'v ride::FilledMap<'v>>),
     Workout(&'v ride::WorkoutChart),
     Home(&'v super::home::Strip),
     Map(Option<&'v ride::FilledMap<'v>>),
@@ -178,9 +188,9 @@ enum Painted<'v> {
 
 impl<'v> Painted<'v> {
     picks! {
-        climb -> &'v ClimbFrame = Self::Climb(frame) => *frame;
+        climb -> &'v ClimbFrame = Self::Climb(frame, _) => *frame;
         chart -> &'v ride::WorkoutChart = Self::Workout(chart) => *chart;
-        map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) => *map;
+        map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) | Self::Climb(_, map) => *map;
     }
 }
 
@@ -188,12 +198,16 @@ impl Extra<'_> {
     fn painted(&self) -> Painted<'_> {
         match self {
             Self::None => Painted::None,
-            Self::Climb { lent: _, frame } => Painted::Climb(frame),
+            Self::Climb {
+                lent: _,
+                frame,
+                map,
+            } => Painted::Climb(frame, map.as_ref()),
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
             Self::Sensors(_) | Self::Phone(_) | Self::History(_) => Painted::None,
-            Self::Bikes(_) => Painted::None,
+            Self::Bikes(_) | Self::Setup(_) | Self::Laps(_) => Painted::None,
             Self::Done(done) => Painted::Done(done),
         }
     }
@@ -416,7 +430,7 @@ impl Scene<'_> {
         }
         let panel = self.device.scaled.screen();
         if let Kind::Ride(page) = self.kind {
-            let breaks = self.canvas_breaks(page);
+            let breaks = self.canvas_breaks();
             assert!(
                 breaks.is_empty(),
                 "{} on {:?} breaks its layout:\n{}",
@@ -461,18 +475,8 @@ impl Scene<'_> {
 
 #[cfg(any(test, feature = "invariants"))]
 impl Scene<'_> {
-    fn canvas_breaks(&self, page: RidePage) -> std::vec::Vec<std::string::String> {
-        if self.theme.is_some() {
-            return self.breaks_within(std::vec![("page", self.device.scaled.screen())], 0);
-        }
-        let mut regions = std::vec::Vec::new();
-        regions.push((
-            "status bar",
-            vana_draw::chrome::status_bar(&self.device.scaled),
-        ));
-        let page_first = regions.len() + usize::from(self.radar.is_some());
-        regions.extend(ride::canvas_regions(self, page));
-        self.breaks_within(regions, page_first)
+    fn canvas_breaks(&self) -> std::vec::Vec<std::string::String> {
+        self.breaks_within(std::vec![("page", self.device.scaled.screen())], 0)
     }
 
     fn breaks_within(
@@ -511,13 +515,6 @@ impl Scene<'_> {
     }
 }
 
-impl Scene<'_> {
-    #[cfg(any(test, feature = "invariants"))]
-    pub(super) fn device(&self) -> &'static Device {
-        self.device
-    }
-}
-
 static NO_CANVAS: Canvas = Canvas::EMPTY;
 static NO_CLIMB_FRAME: ClimbFrame = ClimbFrame::EMPTY;
 static NO_CHART: ride::WorkoutChart = ride::WorkoutChart::EMPTY;
@@ -548,6 +545,8 @@ pub struct View<'a> {
     pub state: Status,
     /// A radar is paired, so the ride screen keeps its strip.
     pub radar_paired: bool,
+    /// A power meter is saved.
+    pub power_meter: bool,
     /// Gears and the shifting battery, while the shifting sensor reports.
     pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
     /// Today's sunrise and sunset at the last position.
@@ -627,6 +626,7 @@ impl<'a> View<'a> {
             active_secs: 0,
             state: Status::Ready,
             radar_paired: false,
+            power_meter: false,
             shifting: None,
             sun: Sun::NONE,
             local_minute: NO_TIME,
@@ -736,6 +736,15 @@ impl<'a> View<'a> {
         self.extra.bikes()
     }
 
+    #[inline(never)]
+    pub fn show_setup(&mut self, setup: &'a super::setup::Setup) {
+        self.extra = Extra::Setup(setup);
+    }
+
+    pub(super) fn setup(&self) -> Option<&'a super::setup::Setup> {
+        self.extra.setup()
+    }
+
     /// Show the sensor page `menu` is on.
     pub fn show_sensors(&mut self, menu: &'a super::sensors::Menu) {
         self.extra = Extra::Sensors(menu);
@@ -811,7 +820,26 @@ impl<'a> View<'a> {
         self.extra = Extra::Climb {
             lent,
             frame: ClimbFrame::EMPTY,
+            map: None,
         };
+    }
+
+    /// The Climb map page's map over the climb `show_climb` lent.
+    pub fn show_climb_map(&mut self, shown: Option<ride::FilledMap<'a>>) {
+        match &mut self.extra {
+            Extra::Climb { map, .. } => *map = shown,
+            _ => debug_assert!(false, "{:?} has no climb", self.page),
+        }
+    }
+
+    #[inline(never)]
+    pub fn show_laps(&mut self, laps: &'a ride::LapSheet) {
+        self.extra = Extra::Laps(laps);
+    }
+
+    /// The Lap page's laps, while it shows.
+    pub(super) fn lap_sheet(&self) -> Option<&'a ride::LapSheet> {
+        self.extra.laps()
     }
 
     pub(super) fn set_climb_frame(&mut self, frame: ClimbFrame) {
@@ -843,7 +871,8 @@ impl<'a> View<'a> {
             | Page::LoseRides
             | Page::Phone
             | Page::History
-            | Page::Bikes => true,
+            | Page::Bikes
+            | Page::Setup => true,
             Page::Sensors => !self.bar_has_room(),
             _ => self.paused_screen_shown(),
         }
@@ -960,7 +989,7 @@ impl<'a> View<'a> {
         match (self.sensor_pages(), self.phone()) {
             (Some(menu), _) if id == crate::compose::builtin::ScreenId::Sensors => menu.screen(),
             (_, Some(shown)) if self.page == Page::Phone => shown.screen(),
-            _ => id,
+            _ => self.setup().map_or(id, |setup| setup.screen()),
         }
     }
 
@@ -978,9 +1007,6 @@ impl<'a> View<'a> {
     fn prepare_composed(&mut self, laid: &crate::compose::builtin::Laid) -> Cues {
         let riding = self.page == Page::Ride && !self.pause_screen;
         if riding {
-            let pages = ride::Deck::new(self.training.is_some());
-            self.bar
-                .set_pages(pages.position(self.ride_page), pages.count());
             self.marks = ride::marks(self);
             ride::prepare_tiles(self, laid);
         }
@@ -990,7 +1016,7 @@ impl<'a> View<'a> {
             canvas
         });
         if riding {
-            ride::hide_banner(self, Some(laid));
+            ride::hide_banner(self);
         }
         laid.controls().shown(laid.focus()).collect()
     }
@@ -1142,7 +1168,7 @@ mod tests {
             let rows = sent(&view(page, 120, 60), &view(page, 110, 60));
             assert!(!rows.is_empty(), "{page:?}");
             assert!(
-                rows.iter().all(|y| (20..104).contains(y)),
+                rows.iter().all(|y| (20..60).contains(y)),
                 "{page:?}: {rows:?}"
             );
         }
@@ -1201,30 +1227,22 @@ mod tests {
                     .unwrap()
                     .rect();
                 let canvas = bare.canvas();
-                // Stats hides only words the banner crosses; its rules and
-                // fills show on past the banner's edge.
-                let kit = page == RidePage::Main;
-                let shapes = canvas
-                    .shapes
-                    .iter()
-                    .filter(|_| !kit)
-                    .map(|shape| shape.bounds());
+                // It hides only words it crosses; rules and fills show on
+                // past its edge.
                 let runs = canvas.runs.iter().map(|run| Rect {
                     left: run.left.saturating_sub(SPILL),
                     top: run.top,
                     right: run.left + run.line.width() + SPILL,
                     bottom: run.bottom(),
                 });
-                let straddling = shapes
-                    .chain(runs)
+                let straddling = runs
                     .filter(|rect| rect.top < banner.bottom && banner.bottom < rect.bottom)
                     .collect::<std::vec::Vec<_>>();
-                if page == RidePage::Climb {
-                    assert!(
-                        !straddling.is_empty(),
-                        "{what}: a reading straddles the banner's edge"
-                    );
-                }
+                let tallest = |rect: &Rect| rect.height() > 30;
+                assert!(
+                    !straddling.iter().any(tallest),
+                    "{what}: the banner covers the page's number"
+                );
                 let hidden = |x: usize, y| {
                     straddling
                         .iter()
@@ -1551,6 +1569,11 @@ mod tests {
                     RidePage::Workout => view.show_workout(ride::WorkoutChart::default()),
                     RidePage::Climb => view.show_climb(ClimbLent::NONE),
                     RidePage::Map => view.show_map(None),
+                    RidePage::ClimbMap => {
+                        view.show_climb(ClimbLent::NONE);
+                        view.show_climb_map(None);
+                    }
+                    RidePage::Lap => view.show_laps(&ride::LapSheet::NONE),
                     RidePage::Main => {}
                 }
                 view.compose_main();

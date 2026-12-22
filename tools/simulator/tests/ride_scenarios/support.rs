@@ -67,19 +67,25 @@ pub fn shows(sim: &Sim, color: u16) -> bool {
     sim.screen().pixels.contains(&color)
 }
 
+/// Whether the top line has any pixel of exactly `color`.
+pub fn top_line_shows(sim: &Sim, color: u16) -> bool {
+    let screen = sim.screen();
+    screen.pixels[..22 * screen.width].contains(&color)
+}
+
 pub fn ble_heart_strap(sim: &mut Sim) {
     sim.ble_heart_strap(true);
     sim.start_ride();
     sim.ride_at(22.0, 0.0, 131.0, 0.0);
     // A strap in range is not used until it is selected.
     sim.advance(seconds(15));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
 
     // Selected: a 10 s scan, then connection and discovery.
     sim.select_ble_heart_strap();
     sim.advance(seconds(9));
-    sim.expect_field("HEART BPM", "--");
-    sim.wait_for_field("HEART BPM", "131", seconds(5));
+    sim.expect_field("HEART", "--");
+    sim.wait_for_field("HEART", "131", seconds(5));
     sim.checkpoint("ble heart rate");
 
     // The link survives a short gap; the reading goes stale, then the link drops.
@@ -87,20 +93,20 @@ pub fn ble_heart_strap(sim: &mut Sim) {
     sim.advance(seconds(3));
     assert_eq!(sim.device.sim_mut().ble.snapshot.link, Link::Connected);
     sim.advance(seconds(4));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
     assert_ne!(sim.device.sim_mut().ble.snapshot.link, Link::Connected);
     sim.checkpoint("strap out of range");
 
     // Back in range, it reconnects on the next scan after the backoff.
     sim.advance(seconds(20));
     sim.ble_heart_strap(true);
-    sim.wait_for_field("HEART BPM", "131", seconds(30));
+    sim.wait_for_field("HEART", "131", seconds(30));
 
     // Forgotten, it is never used again even in range.
     let (status, _) = sim.command("BLE FORGET");
     assert_eq!(status, "ACCEPTED");
     sim.advance(seconds(20));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
 }
 
 pub fn a_ride_with_a_pause(sim: &mut Sim) {
@@ -543,7 +549,8 @@ pub const COURSE_LOOP: [(f64, f64); 8] = [
 
 pub fn map_pixels(sim: &Sim, color: u16) -> usize {
     let screen = sim.screen();
-    (22..290)
+    // Between the top line's rule and the readings at the foot.
+    (25..271)
         .flat_map(|y| screen.pixels[y * screen.width..][..screen.width].iter())
         .filter(|&&pixel| pixel == color)
         .count()

@@ -18,6 +18,7 @@ pub mod sensor_head;
 pub mod sensor_hint;
 pub mod sensor_list;
 pub mod sensor_search;
+pub mod setup;
 pub mod sheet;
 pub mod space;
 pub mod status;

@@ -302,7 +302,8 @@ fn serviced(page: Page, seen: Seen, before: Status) -> Step {
         | Page::Done
         | Page::Phone
         | Page::History
-        | Page::Bikes => None,
+        | Page::Bikes
+        | Page::Setup => None,
     };
     Step {
         go,

@@ -304,6 +304,8 @@ pub struct Climbs {
     vam: Ring<(i16, u16), { VAM_LEN + 1 }>,
     current: Option<Climb>,
     last: Option<Summary>,
+    /// Climbs finished this ride.
+    finished: u16,
 }
 
 impl Climbs {
@@ -320,6 +322,7 @@ impl Climbs {
         vam: Ring::empty((0, 0)),
         current: None,
         last: None,
+        finished: 0,
     };
 
     /// Account one recorded step of `elapsed_ms` that covered `distance_mm`
@@ -451,6 +454,7 @@ impl Climbs {
             if climb.confirmed {
                 let summary = climb.summary(climb.peak.distance_mm, climb.peak.time_ms);
                 self.last = Some(summary);
+                self.finished = self.finished.saturating_add(1);
                 event = Some(Event::Finished(summary));
             }
         }
@@ -467,6 +471,11 @@ impl Climbs {
     /// The last finished climb.
     pub fn last_climb(&self) -> Option<Summary> {
         self.last
+    }
+
+    /// Climbs finished this ride.
+    pub fn count(&self) -> u16 {
+        self.finished
     }
 
     /// Vertical ascent speed over about the last minute, in metres per hour;

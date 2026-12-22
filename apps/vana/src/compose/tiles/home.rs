@@ -6,15 +6,17 @@ use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use crate::screens::home::{self, Home};
 use crate::screens::sensors::Glance;
 use crate::screens::workout::Page;
+use core::fmt::Write;
 use vana_domain::sensors::ant::{BatteryStatus, device_type};
 use vana_draw::canvas::{Canvas, Shape};
-use vana_draw::chrome::{Align, Gps, Rect, mix};
-use vana_draw::icons::{Icon, Size, StaticIcon, Symbol};
+use vana_draw::chrome::{Align, LOW_BATTERY, Rect, mix};
 use vana_draw::scaled::Scaled;
+use vana_draw::text::Text;
 use vana_draw::theme::{LAYOUT, Theme, Tone};
 
 const RING_GAP: usize = 2;
 const CARD_RADIUS: usize = 18;
+const COURSE_RADIUS: usize = 12;
 const CARD_PAD: usize = 12;
 const DISC_GAP: usize = 10;
 
@@ -25,13 +27,13 @@ const BATTERY_LINE: usize = 24;
 const FACE_INSET: usize = 14;
 const BATTERY_INSET: usize = 12;
 
-pub const WIDGET_UNITS: u8 = 26;
-const WIDGET_PAD: usize = 10;
-const WIDGET_GAP: usize = 8;
-const DIVIDER: (usize, usize) = (14, 3);
-const DOT: usize = 6;
+pub const WIDGET_UNITS: u8 = 32;
+const WIDGET_PAD: usize = 12;
+const WIDGET_GAP: usize = 10;
+const DOT: usize = 8;
+const DOT_GAP: usize = 5;
 
-pub const TODAY_UNITS: u8 = 88;
+pub const TODAY_UNITS: u8 = 84;
 const TITLE_ROW: usize = 36;
 const STRIP_GAP: usize = 9;
 const STRIP_BOX: usize = 26;
@@ -121,7 +123,17 @@ impl Tile for Face {
         if let Some(level) = data.status().battery {
             let middle = rect.top + at.unit(BATTERY_LINE) / 2;
             let right = rect.right - at.unit(BATTERY_INSET);
-            battery(out, at, theme, level, (right, middle), theme.bg);
+            let left = battery(out, at, theme, level, (right, middle), theme.bg);
+            // Under `LOW_BATTERY` the glyph writes its own percent.
+            if level.charging || level.percent >= LOW_BATTERY {
+                let note = at.face(LAYOUT.face.note);
+                let mut percent = Text::<5>::new();
+                let _ = write!(percent, "{}%", level.percent);
+                let right = left - at.unit(usize::from(LAYOUT.space.gap));
+                let base = middle + usize::from(note.cap) / 2;
+                let text = percent.as_bytes();
+                out.fit(&[note], text, width, right, base, Align::Right, theme.sub);
+            }
         }
         if let Some(local) = home.local {
             let date = home::date(local);
@@ -152,11 +164,11 @@ impl Tile for Face {
     }
 }
 
-/// The fix, then up to three sensors, each with a dot: green live, amber
-/// not yet. ACT or a tap opens the sensors.
+/// The fix, then up to three sensors, each by name behind its dot: green
+/// live, amber not yet. ACT or a tap opens the sensors.
 pub struct Widget;
 
-/// A sensor's icon and dot colours: a live one in its metric's colour with
+/// A sensor's name and dot colours: a live one in its metric's colour with
 /// a green dot, amber for a low battery and red for a critical one; one not
 /// live yet grey with an amber dot.
 pub(super) fn sensor_colors(theme: &Theme, glance: &Glance) -> (u16, u16) {
@@ -181,61 +193,27 @@ pub(super) const fn sensor_tone(kind: u8) -> Tone {
     }
 }
 
-struct Pill {
-    rect: Rect,
-    satellite: usize,
-    divider: usize,
-    sensors: heapless::Vec<usize, { home::SENSORS }>,
-}
-
-impl Pill {
-    fn of(sensors: &[Glance], left: usize, top: usize, at: &Scaled) -> Self {
-        let (pad, gap) = (at.unit(WIDGET_PAD), at.unit(WIDGET_GAP));
-        let satellite = left + pad;
-        let after = satellite + at.art.symbol(Symbol::SatelliteWide).ink(0, 0).width();
-        let mut x = after + gap;
-        let divider = x + at.unit(DIVIDER.1);
-        x = divider + 1 + at.unit(DIVIDER.1) + gap;
-        let mut at_x = heapless::Vec::new();
-        for glance in sensors {
-            let _ = at_x.push(x);
-            x += sensor_icon(glance.kind, at).ink(0, 0).width() + gap;
-        }
-        let right = if sensors.is_empty() { after } else { x - gap } + pad;
-        Self {
-            rect: Rect {
-                left,
-                top,
-                right,
-                bottom: top + at.unit(usize::from(WIDGET_UNITS)),
-            },
-            satellite,
-            divider,
-            sensors: at_x,
-        }
+/// A sensor as the widget names it.
+const fn said(kind: u8) -> &'static [u8] {
+    match kind {
+        device_type::HEART_RATE => b"HR",
+        device_type::POWER => b"PWR",
+        device_type::SPEED | device_type::SPEED_CADENCE => b"SPD",
+        device_type::CADENCE => b"CAD",
+        device_type::RADAR => b"RADAR",
+        device_type::SHIFTING_DI2 => b"DI2",
+        device_type::SHIFTING => b"SHIFT",
+        device_type::FITNESS_EQUIPMENT => b"TRAINER",
+        device_type::BIKE_LIGHTS => b"LIGHTS",
+        _ => b"SENSOR",
     }
 }
 
-fn sensor_icon(kind: u8, at: &Scaled) -> &'static Icon {
-    at.art.sensor(super::sensor_icon(kind), Size::Small)
-}
+const FIX: &[u8] = b"GPS";
 
-fn marked(
-    out: &mut Canvas,
-    icon: &'static Icon,
-    (left, middle): (usize, usize),
-    (color, dot_color): (u16, u16),
-    at: &Scaled,
-) {
-    let ink = icon.ink(0, 0);
-    let top = middle - ink.height() / 2;
-    out.shape(Shape::Icon {
-        icon: StaticIcon(icon),
-        left: left - ink.left,
-        top: top - ink.top,
-        color,
-    });
-    disc(out, (left + ink.width(), top), at.unit(DOT), dot_color);
+/// The columns a name and its dot take.
+fn named(name: &[u8], at: &Scaled) -> usize {
+    at.unit(DOT + DOT_GAP) + at.face(LAYOUT.face.tag).fit_width(name)
 }
 
 fn widget(placed: &Placed, at: &Scaled, data: &dyn Data, focused: bool, out: &mut Canvas) {
@@ -244,43 +222,44 @@ fn widget(placed: &Placed, at: &Scaled, data: &dyn Data, focused: bool, out: &mu
     };
     let theme = data.theme();
     let rect = placed.rect.rect();
-    let pill = Pill::of(&home.sensors, rect.left, rect.top, at);
-    let radius = pill.rect.height() / 2;
+    let (pad, gap) = (at.unit(WIDGET_PAD), at.unit(WIDGET_GAP));
+    let fix = (FIX, gps_color(theme, data.status().gps));
+    let sensors = home.sensors.iter();
+    let names = core::iter::once(fix)
+        .chain(sensors.map(|glance| (said(glance.kind), sensor_colors(theme, glance).1)));
+    // Four of the longest names outgrow a small panel; the last ones drop.
+    let most = rect.right - pad;
+    let mut shown = heapless::Vec::<_, { 1 + home::SENSORS }>::new();
+    let mut x = rect.left + pad;
+    for (name, dot) in names {
+        let width = named(name, at);
+        if x + width > most {
+            break;
+        }
+        let _ = shown.push((x, name, dot));
+        x += width + gap;
+    }
+    let pill = Rect {
+        right: (x - gap + pad).min(rect.right),
+        ..rect
+    };
+    let radius = pill.height() / 2;
     if focused {
-        ring(out, pill.rect, radius, at, theme);
+        ring(out, pill, radius, at, theme);
     }
     out.shape(Shape::Panel {
-        rect: pill.rect,
+        rect: pill,
         radius,
         color: theme.card,
     });
-    let middle = (pill.rect.top + pill.rect.bottom) / 2;
-    let gps = data.status().gps;
-    let ink = if gps == Gps::Fixed {
-        theme.text
-    } else {
-        theme.sub
-    };
-    let satellite = at.art.symbol(Symbol::SatelliteWide);
-    let colors = (ink, gps_color(theme, gps));
-    marked(out, satellite, (pill.satellite, middle), colors, at);
-    if home.sensors.is_empty() {
-        return;
-    }
-    let tall = at.unit(DIVIDER.0);
-    out.shape(Shape::Bar {
-        rect: Rect {
-            left: pill.divider,
-            top: middle - tall / 2,
-            right: pill.divider + 1,
-            bottom: middle - tall / 2 + tall,
-        },
-        radius: 0,
-        color: theme.rule,
-    });
-    for (glance, &left) in home.sensors.iter().zip(&pill.sensors) {
-        let icon = sensor_icon(glance.kind, at);
-        marked(out, icon, (left, middle), sensor_colors(theme, glance), at);
+    let tag = at.face(LAYOUT.face.tag);
+    let middle = (pill.top + pill.bottom) / 2;
+    let base = middle + usize::from(tag.cap) / 2;
+    for (left, name, dot) in shown {
+        disc(out, (left + at.unit(DOT) / 2, middle), at.unit(DOT), dot);
+        let left = left + at.unit(DOT + DOT_GAP);
+        let width = named(name, at);
+        out.fit(&[tag], name, width, left, base, Align::Left, theme.text);
     }
 }
 
@@ -289,13 +268,14 @@ impl Tile for Widget {
     const NAME: &'static str = "status widget";
 
     fn forms((): (), at: &Scaled) -> Forms {
-        let widest = [Glance::ble(device_type::SPEED_CADENCE, true, None); home::SENSORS];
-        let pill = Pill::of(&widest, 0, 0, at);
+        let common = [FIX, b"HR", b"PWR", b"DI2"];
+        let names: usize = common.iter().map(|name| named(name, at)).sum();
+        let around = 2 * WIDGET_PAD + home::SENSORS * WIDGET_GAP;
         forms(&[Form {
-            width: pill.rect.width() as u16,
-            height: pill.rect.height() as u16,
-            shapes: 6 + 2 * home::SENSORS as u8,
-            runs: 0,
+            width: (at.unit(around) + names) as u16,
+            height: at.unit(usize::from(WIDGET_UNITS)) as u16,
+            shapes: 4 + home::SENSORS as u8,
+            runs: 1 + home::SENSORS as u8,
         }])
     }
 
@@ -309,6 +289,71 @@ impl Tile for Widget {
 
     fn action((): ()) -> Option<Action> {
         Some(Action::Go(Go::Open(Page::Sensors)))
+    }
+}
+
+/// The course loaded: its name, and its length at the right. Nothing
+/// without one.
+pub struct CourseRow;
+
+pub const COURSE_UNITS: u8 = 28;
+
+impl Tile for CourseRow {
+    type Arg = ();
+    const NAME: &'static str = "course";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        let note = at.face(LAYOUT.face.note);
+        forms(&[Form {
+            width: (at.unit(3 * CARD_PAD) + note.fit_width(b"COURSE") + note.fit_width(b"888 km"))
+                as u16,
+            height: at.unit(usize::from(COURSE_UNITS)) as u16,
+            shapes: 1,
+            runs: 2,
+        }])
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let Some(course) = home(data).and_then(|home| home.course.as_ref()) else {
+            return;
+        };
+        let theme = data.theme();
+        let card = placed.rect.rect();
+        out.shape(Shape::Panel {
+            rect: card,
+            radius: at.unit(COURSE_RADIUS),
+            color: theme.card,
+        });
+        let note = at.face(LAYOUT.face.note);
+        let pad = at.unit(CARD_PAD);
+        let (left, right) = (card.left + pad, card.right - pad);
+        let base = (card.top + card.bottom + usize::from(note.cap)) / 2;
+        let length = course.length();
+        let text = length.as_bytes();
+        let run = out.fit(
+            &[note],
+            text,
+            right - left,
+            right,
+            base,
+            Align::Right,
+            theme.sub,
+        );
+        let room = run.left.saturating_sub(left + pad);
+        let name = match course.name.as_str() {
+            "" => "COURSE",
+            name => name,
+        };
+        let label = at.face(LAYOUT.face.note);
+        out.fit(
+            &[label],
+            name.as_bytes(),
+            room,
+            left,
+            base,
+            Align::Left,
+            theme.text,
+        );
     }
 }
 
@@ -459,8 +504,8 @@ pub enum Begin {
     JustRide,
 }
 
-pub const RIDE_UNITS: u8 = 74;
-pub const JUST_RIDE_UNITS: u8 = 48;
+pub const RIDE_UNITS: u8 = 76;
+pub const JUST_RIDE_UNITS: u8 = 36;
 
 impl Begin {
     const fn units(self) -> usize {
@@ -473,7 +518,7 @@ impl Begin {
     const fn disc(self) -> usize {
         match self {
             Self::Ride => 46,
-            Self::JustRide => TODAY_DISC,
+            Self::JustRide => 22,
         }
     }
 

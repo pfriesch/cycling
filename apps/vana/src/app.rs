@@ -9,6 +9,7 @@ use vana_domain::sensors::{ble::Client, ble_profile::Profile};
 
 mod bikes;
 mod calibration;
+mod climb_page;
 pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
 pub use vana_domain::ride::course::stored::Finder as CourseFinder;
 pub use vana_domain::ride::course::turns::{TURNS as COURSE_TURNS, Turn};
@@ -47,6 +48,7 @@ mod readings;
 mod recording;
 mod ride_control;
 mod seen;
+mod setup;
 mod sheet;
 mod storage;
 mod sync;
@@ -92,6 +94,7 @@ pub struct Observations<'a, P, I> {
 pub struct Runtime {
     product: vana_domain::Product,
     navigation: navigation::Navigation,
+    climb_pages: climb_page::ClimbPages,
     phone: phone::Phone,
     display: presentation::Display,
     startup: Option<device_api::sensors::Startup>,
@@ -131,6 +134,7 @@ pub struct Runtime {
     bikes_retry_at: u64,
     bikes_dirty: bool,
     bike_view: crate::screens::bikes::Bikes,
+    setup: setup::Setup,
     alerts: vana_domain::ride::alerts::Alerts,
     track: Option<&'static mut course::RideTrack>,
     /// The screens the rider changed. Until the device attaches their memory
@@ -213,6 +217,7 @@ impl Runtime {
         Self {
             product,
             navigation: navigation::Navigation::new(),
+            climb_pages: climb_page::ClimbPages::new(),
             phone: phone::Phone::new(),
             display: presentation::Display::Active { next_frame_ms: 0 },
             startup: None,
@@ -245,6 +250,7 @@ impl Runtime {
             bikes_retry_at: 0,
             bikes_dirty: false,
             bike_view: crate::screens::bikes::Bikes::EMPTY,
+            setup: setup::Setup::EMPTY,
             alerts: vana_domain::ride::alerts::Alerts::new(),
             track: None,
             overrides: None,

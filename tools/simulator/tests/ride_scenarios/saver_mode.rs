@@ -71,8 +71,7 @@ fn frames_drawn(sim: &mut Sim, secs: u64, mut feed: impl FnMut(&mut Sim, u64)) -
         frames.push(Drawn {
             at: sim.now() - start,
             drawn_ms: sim.now(),
-            numbers: ["SPD KM/H", "PWR 3S W", "HEART BPM", "CAD RPM"]
-                .map(|label| screen.field(label)),
+            numbers: ["SPD KM/H", "PWR 3S W", "HEART", "CAD RPM"].map(|label| screen.field(label)),
             clock,
             texts,
         });

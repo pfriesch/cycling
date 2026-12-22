@@ -10,7 +10,7 @@ pub fn status_field<'a>(status: &'a str, name: &str) -> Option<&'a str> {
 }
 
 const ONE_PASS_MS: u64 = 100;
-const WIDGET_RING: (usize, usize) = (40, vana::compose::tiles::home::FACE_UNITS as usize + 9);
+const WIDGET_RING: (usize, usize) = (30, vana::compose::tiles::home::FACE_UNITS as usize + 1);
 
 impl Sim {
     /// The host reads its last outcome (`RIDE STATUS`) before VANA accepts another ride action.

@@ -150,7 +150,7 @@ fn reserved_battery_values_and_battery_pages_never_disturb_readings() {
     sim.start_ride();
     sim.advance(minutes(1));
     sim.expect_field("PWR 3S W", "205");
-    sim.expect_field("HEART BPM", "138");
+    sim.expect_field("HEART", "138");
     sim.stop_ride();
     let ride = &sim.rides()[0];
     assert!(

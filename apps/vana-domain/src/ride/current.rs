@@ -36,7 +36,6 @@ use crate::ride::laps::{AutoLap, Lap, Laps};
 use crate::ride::log::{Altitude, Sample, Status};
 use crate::ride::medium::Medium;
 use crate::ride::metrics::Step;
-use crate::ride::power_trace::PowerTrace;
 use crate::ride::recorder::{Action, Recorder, Refused, ResultEvent};
 use crate::ride::storage::RideStorage;
 use crate::ride::totals::Totals;
@@ -104,7 +103,6 @@ pub struct Ride {
     /// `totals`.
     trace: Trace,
     /// Power over the whole ride for Ride done, kept and reset with `totals`.
-    power: PowerTrace,
     /// Climb detection and the elevation profile, fed and reset with `totals`.
     climbs: Climbs,
     /// The last step wholly inside active time. A step cut short by an accepted
@@ -193,7 +191,6 @@ impl Ride {
             counted_ms: 0,
             laps: Laps::new(),
             zone_time: ZoneTime::new(),
-            power: PowerTrace::new(),
             trace: Trace::new(),
             climbs: Climbs::NONE,
             settled: None,
@@ -248,9 +245,6 @@ impl Ride {
         &self.zone_time
     }
 
-    pub fn power_trace(&self) -> &PowerTrace {
-        &self.power
-    }
     pub fn climbs(&self) -> &Climbs {
         &self.climbs
     }
@@ -514,7 +508,6 @@ impl Ride {
         self.totals = Totals::default();
         self.zone_time = ZoneTime::default();
         self.trace.reset();
-        self.power = PowerTrace::default();
     }
 
     pub fn scanning(&self) -> bool {
@@ -608,7 +601,6 @@ impl Ride {
         self.totals
             .add(credited, distance_mm, &sample, pressure_centi_pa);
         self.zone_time.add(credited, &sample, profile);
-        self.power.add(credited, sample.power_watts);
         // Only a fresh reading is altitude for the climbs; the totals keep
         // their last one through a gap, which would read as a level road.
         let altitude = pressure_centi_pa.and(self.totals.altitude_dm());
@@ -976,7 +968,6 @@ impl why::State for Ride {
         out.field("totals", &self.totals);
         out.field("counted_ms", &self.counted_ms);
         out.field("zone_time", &self.zone_time);
-        out.field("power", &self.power);
         out.field("settled", &self.settled);
         out.field("altitude_fresh", &self.altitude_fresh);
         out.field("auto", &self.auto);

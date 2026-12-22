@@ -19,10 +19,10 @@ power. None draws in the 5 × 7 bitmap font.
 ## The kit and its two looks
 
 Kit screens are built from one small set of tiles, the kit
-(`apps/vana/src/compose/kit`), drawn in one of two looks. The Stats
-(`ride/main`), Climb (`ride/climb`) and Workout (`ride/workout`) ride
-pages are three; Home and the swipe-down sheet draw in the looks too (see
-below). Other screens follow the rules in the rest of this document.
+(`apps/vana/src/compose/kit`), drawn in one of two looks. Every ride page,
+Ride saved and the page settings are kit screens (see [Ride
+pages](#ride-pages)); Home and the swipe-down sheet draw in the looks too
+(see below). Other screens follow the rules in the rest of this document.
 
 - **Looks are data.** `vana-draw`'s `theme` holds one `Theme` of colours by role.
   `DARK` (night) is main's palette. `LIGHT` (day) writes every word and
@@ -35,7 +35,7 @@ below). Other screens follow the rules in the rest of this document.
   radius and face from `LAYOUT`.
 - **Kit pages paint unmapped.** A screen that `ScreenId::themed` names
   fills the theme's background and paints its tiles without the light
-  transform of `look.rs`. The radar strip, the course sign, toasts and cues
+  transform of `look.rs`. The map's ground, the radar strip, toasts and cues
   still paint through the transform until they are rebuilt.
 - **A tile's setting byte names a spec.** Each kit tile has a spec table:
   an enum with one fixed id per entry, whose `spec()` says what the entry
@@ -44,41 +44,59 @@ below). Other screens follow the rules in the rest of this document.
   not compile.
 - **Tiles in the kit.** `field` is a ride-grid cell: a capital title that
   carries the unit, with an optional symbol and zone tag, over 40 px
-  tabular digits (34 px where a chart shares the page), filled by zone or
-  steepness with black ink, and a `%` at two-thirds size on the baseline.
-  Beside a radar a field drops its symbol, then its wide margins, before
-  its digits shrink; with tight margins a zone tag that does not fit
-  beside the title stands right of the number, on its baseline. `road field` is a field that follows the road: a
-  different field on the flat, on a climb and on a course's climb. `road
-  profile` is a three-column summary over the climb chart. `top line` shows the recording dot and
-  time, the satellite coloured by the fix and the battery glyph: a 19 × 10
-  pill with a nub, its outline in `sub` and its fill as full as the charge,
-  in `text`, `warn` at 30% or less, `bad` under 20% (with the red
-  percentage left of it) and `good` while it charges, its fill climbing to
-  full. Home draws the same glyph. `rule` is a 1 px
-  line in the rule colour. `text` is one line of words or a metric, in
-  sentence case where the face has lowercase. `symbol` is one icon in a
-  tone. `item` is an Apple-Watch-style rounded button with a focus ring and
-  an action. `bar` shows zone segments, a level, or a workout step's
-  target band: a wide track with the target range lit in its zone's colour
-  over the middle half and the reading as a marker ringed in the
-  background. `step` is a line of the workout step: the target range high
-  over low with a rule in its zone colour between, the hero reading with
-  its unit over `3s`, the time left, or the next step with its zone as a
-  square. `chart` is the box a page's chart painter fills under the tiles.
-  `facts` is an
-  inset-grouped list. `kit::grid` lays out rows of cells with rules between
-  them that line up. The kit's faces are under Type scale below.
+  tabular digits (34 px where a chart shares the page). Beside a radar a
+  field drops its symbol, then its wide margins, before its digits shrink.
+  `lead` is the band a page is about: the 78 px number filled by its zone or
+  steepness in black ink, its title and zone over it and a second reading at
+  its right. `strip` is a row of three small readings, which changes with
+  the road. `top line` shows the ride's state as a dot (red recording, amber
+  paused), the ride time, the clock, the satellite coloured by the fix and
+  the battery glyph: a 19 × 10 pill with a nub, its outline in `sub` and its
+  fill as full as the charge, in `text`, `warn` at 30% or less, `bad` under
+  20% (with the red percentage left of it) and `good` while it charges, its
+  fill climbing to full. Home draws the same glyph. `rule` is a 1 px line in
+  the rule colour. `text` is one line of words or a metric, in sentence case
+  where the face has lowercase. `item` is an Apple-Watch-style rounded button
+  with a focus ring and an action. `bar` shows a workout step's target band:
+  a wide track with the target range lit in its zone's colour over the middle
+  half and the reading as a marker ringed in the background. `step` is a line
+  of the workout step, `laps` the last laps as a table, `stat` a total on
+  Ride saved, `pill` words over the map, and `picture` or `chart` the box a
+  page's painter fills under the tiles. `kit::grid` lays out rows of cells
+  with rules between them that line up. The kit's faces are under Type scale
+  below.
+
+### Ride pages
+
+Each page leads with one number, and [UX flows](ux-flows.md#ride-pages) says
+which pages there are and when each shows. All start with the 24-unit top
+line. Beside a paired radar the body moves right of the strip.
+
+| Page | Tree | From top to foot |
+| --- | --- | --- |
+| Ride | `ride_main.rs` | The lead: 3 s power in its zone with the ride's average, or speed without a saved power meter. Then two rows of two fields. |
+| Lap | `ride_lap.rs` | The lead: this lap's average with the difference to the last lap. Lap time and distance, then the laps before it. |
+| Climb | `ride_climb.rs` | The lead: the grade in its steepness colour with the grade over the next 500 m. Power and heart rate, a strip about the climb, the profile. |
+| Climb map | `ride_climb_map.rs` | The map over the climb's profile, a strip in the steepness colour, then power and heart rate. |
+| Map | `ride_map.rs` | The map, then speed, power and the distance to go. |
+| Workout | `ride_workout.rs` | The step and its target, the 3 s reading, the target band, time left and heart rate, the next step, the whole workout. |
+
+Under a radar's track stands the nearest vehicle's distance in metres, red
+once it is close.
+
+The page settings (`compose/builtin/setup.rs`) are a list of `item`-shaped
+rows. Edit Ride draws the Ride page's own tree with example readings and a
+3 px ring round the field to change, so what the rider picks is what the page
+shows.
 
 ### Home and the swipe-down sheet
 
 Home is a watch face (`compose/builtin/home.rs`, tiles in
 `compose/tiles/home.rs`, ids 107–110). The battery glyph sits top right,
 then the date (`Tuesday 24 Nov`) in `HEADING` and `sub` and the time in the
-64 px clock face. Under them, one status widget: the satellite with
-a dot for the fix, a rule, and the first three saved sensors in their metric
-colours, each with a dot: green when live, amber while not yet or with a low
-battery, red with a critical one (the sheet's Sensors row does the same). The start
+64 px clock face. Under them, one status widget: GPS and the first three
+saved sensors by name, each after a dot: green when live, amber while not yet
+or with a low battery, red with a critical one. The start
 is at the bottom. With a workout planned for today, its card comes first: a
 zone 4 fill in black ink with a play disc, the name, `Today's workout ·
 1:04` and a strip of its steps, each as wide as it is long, as tall as it is
@@ -95,7 +113,8 @@ look's own colours over the dimmed screen. It shows the brightness bar, lit
 in `info` up to the level over a `raised` track, with a small sun and a big
 one in `text`, so both read in either look, the Sensors row with each sensor's live dot and a
 chevron, the Day/Night tile, which names the look in force, the Phone row,
-and the Rides row that opens the ride history screen.
+and one row of two: Rides opens the ride history, and Pages the ride pages'
+settings. Pages is dimmed while a ride records.
 
 The Rides screen lists the newest kept rides, one row per ride: local
 weekday, date and month, distance to a tenth of a kilometre, and moving
@@ -539,9 +558,9 @@ looks. Its digits jump to each new distance: 10 m steps under 1 km, then
 
 | Form | Where | Box | Content |
 | --- | --- | --- | --- |
-| Banner | Main and climb | Rows 22 to 104, full width, square corners | The glyph, then the distance in `SIGN_50` with its unit in `SIGN_20`; off course a second line TURN BACK in `SIGN_18`; arrived ARRIVED in `SIGN_27`; turn around the U-turn glyph and TURN over AROUND in `SIGN_27` on baselines 58 and 86 (`SIGN_20` on 56 and 78 in the badge) |
+| Banner | Every ride page but the maps | 33 rows under the top line, full width, square corners. It covers the lead's title, never its number. | The glyph and the distance with its unit on one line; off course TURN BACK after it (BACK where that does not fit); arrived ARRIVED; turn around TURN AROUND |
 | Chip | Main, at rest | `RAISED` where the main page's tree places it, under the time; 28 tall, radius 8, as wide as its text; the glyph on a 28 × 28 turn-fill square | The distance in `SIGN_20`, its unit in `SIGN_13` `MUTED` |
-| Badge | The map | At (8, 30), 60 tall, radius 12, as wide as its text | The banner at 60/82 of its size |
+| Badge | The maps | At (8, 33), 60 tall, radius 12, as wide as its text | The glyph, then the distance; off course TURN BACK under it, turn around TURN over AROUND |
 
 Fills are `#0a6fe0` for a turn, `#d67400` off course and turn around, and
 `#1b9a45` arrived. A
@@ -549,21 +568,6 @@ unit sits 4 px after its digits' ink, and a fitted chip or badge ends 8.25 px
 past its furthest ink, both in the mockups' fractional pixels; tests lock the
 widths the mockups draw. With a radar paired the banner starts at x 28 and its
 contents move 14 px right, as a data page's body does.
-
-The main page is a tree of tiles (`screens/ride/main.rs`, #496): the status
-bar, elapsed time in `VALUE` with grade in `CAPTION`, the chip on a course,
-speed, power and heart rate in `LARGE` with their gauges, and the lower line
-in `VALUE`. Its middle column grows no tile, so the room left over becomes
-even gaps above, between and below the rows. Speed takes `HERO` where it fits
-and no course is loaded, `LARGE` on a course. Without a radar the tree spans
-the whole panel; beside one it re-tiles right of the strip. A reading's look
-is measured on the widest text it can show, so a number never changes size
-mid-ride; a lower-line reading that does not fit `VALUE` takes `BODY`. On a
-course the time and the chip sit above the banner's bottom edge, which a test
-holds on every panel. When main shows the ride's totals after arriving, the
-banner's room replaces the time; the captions are `TOTAL_11`, distance
-`TOTAL_60`, ride time `VALUE` and the three averages `TOTAL_30` at left,
-centre and right. A toast may cover the lower line for a moment.
 
 ## Charts
 
@@ -592,7 +596,7 @@ Applied to the cycling-specific charts:
 | Chart | Design |
 | --- | --- |
 | Zone gauge (main page) | One segment per zone, 5 px. Zones below the current one are lit in their colours. The current zone fills left to right as the reading moves through it. Zones above are `TERTIARY`. The zone chip (`Z4`) beside the reading is `BODY` in the zone colour, `Z-` without a zone. |
-| Elevation profile (climb) | A solid area per column in the look's zone colour for the steepness of that column's grade, under a 2 px outline in the look's text colour, with a 10 px disc for the rider in the text colour on a 2 px ring of the background. The road behind the rider mixes its colour half way to the background ([UX flows](ux-flows.md#climb) says which stretch the profile spans). Over it, LAST or CLIMB, AVG and MAX in `TAG`, each over its number in `DIGITS_19`. |
+| Elevation profile (climb) | A solid area per column in the look's zone colour for the steepness of that column's grade, under a 2 px outline in the look's text colour, with a 10 px disc for the rider in the text colour on a 2 px ring of the background. The road behind the rider mixes its colour half way to the background ([UX flows](ux-flows.md#climb) says which stretch the profile spans). |
 | Workout (workout page) | One bar per played step across the chart's box inside its gutters, with a 1 px gap. Its width is proportional to the step's planned time (distance and open steps get an estimate), its height to the target's intensity, scaled so the hardest step nearly fills the chart. A ramp is one stair per stage, up to the first stage at 150% of FTP (and always the stage on now), with width in proportion to its minutes and each stair's height and zone colour from its watts. The colour is the theme's zone colour of the target's middle, Z3's for cadence and the unlit colour without a target. Steps already ridden keep a third of their colour over the background; the step on now and those ahead are full colour. A 2 px line in the text colour runs the chart's height where the ride is now. |
 | Target band (main page) | During a workout, a 2 px `WHITE` bar under the power or heart gauge spans the step's target. |
 | Track (map) | See [Map page](#map-page) below. |
@@ -607,10 +611,10 @@ a moment only.
 the scale, how far the course is drawn, and the rider's place on it. It
 draws them with this geometry:
 
-- **Ground.** The whole screen from the status bar to row 290, on ground
-  `#101012`. With a radar paired the radar strip keeps columns 0 to 26 and
+- **Ground.** From the top line to the readings at the foot, rows 25 to 271,
+  on ground `#101012`; on Climb map, down to the profile. With a radar paired the radar strip keeps columns 0 to 26 and
   the map's ground starts at x 28.
-- **Puck.** Row 223, three quarters of the way down the map, and centred
+- **Puck.** Row 209 on Map, three quarters of the way down the map, and centred
   across it when the map is not panned: x 120, or x 134 beside a radar. A
   vertical drag moves the map and the puck together up to 60 km from the
   rider. A 14.5 px black ring, a 12.5 px
@@ -620,6 +624,8 @@ draws them with this geometry:
   `#04264c` casing with round caps and joins. Screen clipping hides what is
   off the map, and the way back from a turnaround past the top edge stops
   short of the puck.
+- **Steepness.** With a map pack, the parts of the route that climb carry
+  their steepness colour over the blue, for as far as the look-ahead reads.
 - **Next turn.** The next turn's corner carries a 5 px white arrow on an
   8.5 px casing: 26 px of route from up to 10 px before the corner (a
   quarter of the way to the rider when nearer), then a head 10.5 px long and
@@ -640,7 +646,7 @@ draws them with this geometry:
   puck, each pointing the way the course runs. They stay put on the ground
   as the rider moves and as the scale eases, and thin out or fill in only
   where the scale doubles.
-- **Badge.** The sign's badge sits at 8,30 over the map, at 36,30 with a
+- **Badge.** The sign's badge sits at 8,33 over the map, at 36,33 with a
   radar paired, and may cover the route; it never reaches the puck.
 - **Base map and roads.** With a version 4 pack, the map draws the base-map
   tile pyramid under the course: sea, water, green, landuse, buildings and
@@ -655,14 +661,9 @@ draws them with this geometry:
   the course lies on the bare ground.
 - **Own track.** The ride's own track, when the map draws it, is 5 px
   `#1f4a78`.
-- **Footer.** The black footer, rows 290 to 320, keeps the whole width. It
-  holds a 3 px `SECONDARY` scale bar from x 12, its length in `CAPTION`,
-  and the distance in `FOOT_20`, `WHITE`, ending at x 203, with `KM` in
-  `CAPTION` ending at x 228. The bar is the longest of 50 KM to 50 M (50,
-  20, 10, 5, 2 and 1 km, then 500, 250, 100 and 50 m) that is at most 90 px
-  and leaves its label 6 px clear of the distance. Under 10 km the distance leaves the
-  whole 90 px; from 10 km the bar is at most 82 px, and from 1000 km at
-  most 70 px. A bar that cannot fit at all is not drawn, nor its label.
+- **Scale.** A 3 px `sub` bar at the map's lower right corner under its
+  length. The bar is the longest of 50 KM to 50 M (50, 20, 10, 5, 2 and
+  1 km, then 500, 250, 100 and 50 m) that fits. Climb map has none.
 
 The map paints its strokes as row spans: solid pixels are stored and only the
 edges are blended. With base-map tiles it rasterises the area/line classes

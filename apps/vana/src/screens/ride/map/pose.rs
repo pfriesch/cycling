@@ -264,20 +264,21 @@ mod tests {
     #[test]
     fn a_projection_puts_the_heading_up_and_the_rider_where_posed() {
         let pose = Pose::new(Reach::new(335, Detail::Streets), &FREE, TURN / 4);
-        assert_eq!(pose.rider, (120, 223));
+        assert_eq!(pose.rider, (120, 209));
         let at = pose.projection((100.0, 50.0));
-        assert_eq!(at.at((100.0, 50.0)), (120.0, 223.0));
+        assert_eq!(at.at((100.0, 50.0)), (120.0, 209.0));
+        let east_px = 100.0 * pose.px_per_m();
         let east = at.at((200.0, 50.0));
-        assert!((east.0 - 120.0).abs() < 1e-3 && (east.1 - 163.0).abs() < 1e-3);
+        assert!((east.0 - 120.0).abs() < 1e-3 && (east.1 - (209.0 - east_px)).abs() < 1e-3);
         let north = at.at((100.0, 150.0));
-        assert!((north.0 - 60.0).abs() < 1e-3 && (north.1 - 223.0).abs() < 1e-3);
+        assert!((north.0 - (120.0 - east_px)).abs() < 1e-3 && (north.1 - 209.0).abs() < 1e-3);
     }
 
     #[test]
     fn beside_a_radar_the_rider_is_in_the_middle_of_what_is_left() {
         assert_eq!(
             Pose::new(Reach::new(300, Detail::Streets), &BESIDE_RADAR, 0).rider,
-            (134, 223)
+            (134, 209)
         );
     }
 
@@ -360,12 +361,12 @@ mod tests {
         let bar = |ahead_m| {
             Pose::new(Reach::new(ahead_m, Detail::Streets), &FREE, 0).bar(|px, _| px <= 90)
         };
-        assert_eq!(bar(150), Some((67, &b"50 M"[..])));
-        assert_eq!(bar(278), Some((72, &b"100 M"[..])));
-        assert_eq!(bar(335), Some((60, &b"100 M"[..])));
-        assert_eq!(bar(444), Some((45, &b"100 M"[..])));
-        assert_eq!(bar(1_000), Some((50, &b"250 M"[..])));
+        assert_eq!(bar(150), Some((61, &b"50 M"[..])));
+        assert_eq!(bar(278), Some((66, &b"100 M"[..])));
+        assert_eq!(bar(335), Some((55, &b"100 M"[..])));
+        assert_eq!(bar(444), Some((41, &b"100 M"[..])));
+        assert_eq!(bar(1_000), Some((46, &b"250 M"[..])));
         let closest = Pose::new(Reach::new(150, Detail::Streets), &FREE, 0);
-        assert_eq!(closest.bar(|px, _| px <= 66), None, "50 M is 67 px here");
+        assert_eq!(closest.bar(|px, _| px <= 60), None, "50 M is 61 px here");
     }
 }

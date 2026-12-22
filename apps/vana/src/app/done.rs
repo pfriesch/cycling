@@ -9,18 +9,7 @@ use vana_domain::ride::log::Status;
 
 impl Runtime {
     pub(super) fn ride_done(&self) -> Done {
-        let zone = self.preferences.options.zone;
-        let day = self
-            .shown
-            .live()
-            .utc_ms
-            .map(|ms| zone.local(ms / 1000).day());
-        Done::new(
-            day,
-            super::course::crumbs(&self.track),
-            self.ride.power_trace(),
-            &self.preferences.profile,
-        )
+        Done::new(super::course::crumbs(&self.track), self.ride.zone_time())
     }
 
     fn kept(&self) -> Kept {

@@ -6,10 +6,12 @@ const MOCKUP: &str = include_str!("../../../../docs/design/course-navigation/map
 const SANTIAGO: &[u8] =
     include_bytes!("../../../../packages/terrain/tests/data/santiago-centro.terrain");
 const PX_PER_M: f64 = 240.0 / 400.0;
-const RIDER: (f64, f64) = (120.0, 223.0);
-const RIDER_BESIDE_RADAR: (usize, usize) = (134, 223);
+/// Where the mockup draws its rider.
+const MOCKUP_RIDER: (f64, f64) = (120.0, 223.0);
+const RIDER: (usize, usize) = (120, 209);
+const RIDER_BESIDE_RADAR: (usize, usize) = (134, 209);
 const AHEAD_S: f64 = 40.0;
-const ROWS_AHEAD: f64 = 201.0;
+const ROWS_AHEAD: f64 = 185.0;
 const START_TO_MOCKUP_RIDER_M: f64 = 1_000.0;
 const FIX_CATCHES_UP_S: u64 = 2;
 const SPACING_PAST_COURSE_MIN_STEP_M: f64 = 5.5;
@@ -26,8 +28,8 @@ fn mockup_course() -> Vec<(f64, f64)> {
             let (x, y) = pair.split_once(',').unwrap();
             let (x, y): (f64, f64) = (x.parse().unwrap(), y.parse().unwrap());
             (
-                (x - RIDER.0) / PX_PER_M,
-                START_TO_MOCKUP_RIDER_M + (RIDER.1 - y) / PX_PER_M,
+                (x - MOCKUP_RIDER.0) / PX_PER_M,
+                START_TO_MOCKUP_RIDER_M + (MOCKUP_RIDER.1 - y) / PX_PER_M,
             )
         })
         .collect();
@@ -166,10 +168,9 @@ fn without_a_terrain_pack_the_map_draws_the_course_on_bare_ground() {
     let mut sim = on_the_map_of(SANTIAGO_COURSE, SANTIAGO_COURSE, None, &EVERY_SENSOR);
     ride_to(&mut sim, 1_200.0);
     expect_map(&sim);
-    assert_eq!(
-        map_pixels(&sim, MINOR_ROAD) + map_pixels(&sim, MAJOR_ROAD),
-        0
-    );
+    // The edges of the writing over the map blend into a few such greys.
+    let roads = map_pixels(&sim, MINOR_ROAD) + map_pixels(&sim, MAJOR_ROAD);
+    assert!(roads < 20, "{roads} road px");
     assert!(course_pixels(&sim) > 1_000);
     sim.checkpoint("map-no-pack");
 }
@@ -230,11 +231,7 @@ fn the_puck_holds_one_pixel_on_every_fix_on_course_and_off() {
     let sensors = ["HEART RATE", "POWER METER", "SPEED/CAD", "RADAR"];
     for radar in [false, true] {
         let paired = if radar { &sensors[..] } else { &sensors[..3] };
-        let centre = if radar {
-            RIDER_BESIDE_RADAR
-        } else {
-            (120, 223)
-        };
+        let centre = if radar { RIDER_BESIDE_RADAR } else { RIDER };
         let mut sim = on_the_map_with(&course, &route, paired);
         let mut seen = std::collections::BTreeMap::new();
         let mut off = false;
@@ -274,7 +271,7 @@ fn beside_a_radar_the_rider_and_the_scale_stay_whole() {
     assert!(puck[0] >= 30, "its ring starts at x {}, cut", puck[0]);
     assert_eq!(
         scale(&screen),
-        (50, "100 M".into()),
+        (46, "100 M".into()),
         "400 m ahead at 36 km/h"
     );
     // About 90 m to the turn; the sign steps by ten metres.
@@ -314,15 +311,19 @@ fn far_off_course_the_chevrons_still_point_back_to_the_junction() {
 }
 
 fn scale(screen: &Screen) -> (usize, String) {
-    let bar = (0..screen.width)
-        .skip_while(|&x| at(screen, x, 304) != SECONDARY)
-        .take_while(|&x| at(screen, x, 304) == SECONDARY)
-        .count();
+    let run = |y: usize| {
+        (0..screen.width)
+            .rev()
+            .skip_while(|&x| at(screen, x, y) != SECONDARY)
+            .take_while(|&x| at(screen, x, y) == SECONDARY)
+            .count()
+    };
+    let bar = (240..268).map(run).max().unwrap();
     let label: Vec<String> = screen
         .frame()
         .read()
         .into_iter()
-        .filter(|run| run.y >= 290 && run.x < 110)
+        .filter(|run| (230..268).contains(&run.y) && run.x > 120)
         .map(|run| run.text)
         .collect();
     (bar, label.join(" "))
@@ -339,9 +340,9 @@ fn the_map_shows_about_40_s_ahead_and_eases_from_speed_to_speed() {
     let course = [(0.0, 0.0), (0.0, 9_000.0)];
     let mut sim = on_the_map_with(&course, &course, &["HEART RATE", "POWER METER"]);
     for (kmh, bar) in [
-        (10.0, (67, "50 M")),
-        (25.0, (72, "100 M")),
-        (40.0, (45, "100 M")),
+        (10.0, (61, "50 M")),
+        (25.0, (66, "100 M")),
+        (40.0, (41, "100 M")),
     ] {
         sim.ride_at(kmh, 210.0, 150.0, 88.0);
         sim.advance(seconds(60));

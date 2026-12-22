@@ -18,18 +18,21 @@ pub mod digits;
 pub mod facts;
 pub mod field;
 pub mod item;
+pub mod laps;
+pub mod lead;
 pub mod picture;
+mod pill;
 pub mod profile;
-pub mod road_field;
 pub mod rule;
 pub mod stat;
 pub mod step;
+pub mod strip;
 pub mod symbol;
 pub mod text;
 pub mod top_line;
 
 use super::node::{Node, Size};
-use super::registry::{FACTS, FIELD, ITEM, RULE, SPACE, SYMBOL, TEXT};
+use super::registry::{FACTS, FIELD, ITEM, LEAD, RULE, SPACE, SYMBOL, TEXT};
 use vana_draw::scaled::Scaled;
 use vana_draw::theme::LAYOUT;
 
@@ -93,6 +96,11 @@ pub const fn rule() -> Node {
 /// A ride-grid field that shares its row's or column's room.
 pub const fn field(field: field::Field) -> Node {
     Node::leaf(FIELD, field as u8, Size::grow(1))
+}
+
+/// The band a page leads with, as tall as the design's 78 px digits need.
+pub const fn lead(lead: lead::Lead, size: Size) -> Node {
+    Node::leaf(LEAD, lead.id(), size)
 }
 
 pub const fn space(units: u8) -> Node {

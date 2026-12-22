@@ -1,7 +1,7 @@
 use super::*;
 use crate::compose::builtin::{Laid, ScreenId};
 use crate::compose::kit::profile;
-use crate::compose::registry::{FIELD, ROAD_FIELD, ROAD_PROFILE, RULE, TOP_LINE};
+use crate::compose::registry::{FIELD, LEAD, ROAD_PROFILE, STRIP, TOP_LINE};
 use crate::screens::workout::Page;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -83,6 +83,7 @@ impl Ride {
             climbs: &ride.climbs,
             climbing: ride.climbs.climbing(),
             pinned: ride.pinned.as_ref(),
+            outlook: Outlook::NONE,
         });
         view.compose_main();
         view
@@ -123,14 +124,14 @@ fn assert_paints_reference(view: &mut View) {
 }
 
 #[test]
-fn on_the_flat_the_page_shows_the_altitude_ascent_and_the_last_2_km() {
+fn on_the_flat_the_page_draws_the_last_2_km() {
     let mut view = Ride::new().ridden(3000, |m| (m as i32 / 100) % 3).view();
     view.prepare();
     let canvas = view.canvas();
-    for text in ["ALTITUDE M", "ASCENT M", "LAST", "2 km", "AVG", "MAX"] {
+    for text in ["GRADE", "PWR 3S", "HEART"] {
         assert!(canvas.shows(text), "{text}");
     }
-    assert!(!canvas.shows("LENGTH KM"));
+    assert!(!canvas.shows("KM TO TOP") && !canvas.shows("CLIMB"));
     let frame = chart(&view);
     let columns = frame.columns();
     assert!(frame.tops()[..columns].iter().all(Option::is_some));
@@ -139,7 +140,6 @@ fn on_the_flat_the_page_shows_the_altitude_ascent_and_the_last_2_km() {
         "all behind"
     );
     assert_eq!(usize::from(frame.rider), columns - 1);
-    assert_eq!(frame.sums.map(|sums| sums.length_mm), Some(FLAT_WINDOW_MM));
     assert_paints_reference(&mut view);
 }
 
@@ -148,16 +148,9 @@ fn climbing_without_a_map_shows_the_climb_so_far_from_its_foot() {
     let mut view = Ride::new().ridden(2600, hill).view();
     view.prepare();
     let canvas = view.canvas();
-    for text in ["LENGTH KM", "HEIGHT M", "CLIMB"] {
-        assert!(canvas.shows(text), "{text}");
-    }
-    assert!(!canvas.shows("ALTITUDE M"));
+    assert!(!canvas.shows("KM TO TOP"), "no map says where the top is");
     let climb = view.climb_lent().climbing.expect("climbing");
     let frame = chart(&view);
-    let sums = frame.sums.unwrap();
-    assert_eq!(sums.length_mm, climb.length_mm);
-    assert_eq!(sums.average_tenths, climb.grade_tenths());
-    assert!(sums.steepest_tenths >= Some(95), "the 10% kilometre");
     let columns = frame.columns();
     let tops = frame.tops();
     assert!(tops[..columns].iter().all(Option::is_some));
@@ -176,7 +169,7 @@ fn on_a_course_the_whole_climb_shows_and_the_road_behind_is_dimmed() {
     let mut view = Ride::new().mapped(5, mapped_climb).on(700).view();
     view.prepare();
     let canvas = view.canvas();
-    for text in ["TO TOP KM", "TO TOP M", "CLIMB", "1 km", "8.0%"] {
+    for text in ["KM TO TOP", "M UP", "TOP IN", "CLIMB 1"] {
         assert!(canvas.shows(text), "{text}");
     }
     let frame = chart(&view);
@@ -201,7 +194,7 @@ fn on_a_course_the_whole_climb_shows_and_the_road_behind_is_dimmed() {
 fn ahead_of_a_mapped_climb_the_chart_runs_from_the_rider_to_its_top() {
     let mut view = Ride::new().mapped(5, mapped_climb).view();
     view.prepare();
-    assert!(view.canvas().shows("TO TOP KM"));
+    assert!(view.canvas().shows("LENGTH KM") && !view.canvas().shows("KM TO TOP"));
     let frame = chart(&view);
     assert_eq!(frame.rider, 0);
     assert!(
@@ -213,22 +206,23 @@ fn ahead_of_a_mapped_climb_the_chart_runs_from_the_rider_to_its_top() {
     assert_eq!(view.metric(Metric::UpToGo), Some(80));
 }
 
+/// One filled band to a page: the grade's. Power and heart rate carry
+/// their zones as tags beside their numbers.
 #[test]
-fn grade_fills_with_its_steepness_and_power_and_heart_with_their_zones() {
+fn grade_fills_its_band_and_power_and_heart_carry_their_zones_as_tags() {
     for light in [false, true] {
         let theme = if light { &LIGHT } else { &DARK };
         let mut view = Ride::new().view_on(&vana_draw::C606, light);
         view.sample.gradient_tenths = Some(84);
         view.power_3s = Some(285);
         view.sample.heart_bpm = Some(161);
-        view.sample.cadence_tenths = Some(710);
         view.prepare();
         let canvas = view.canvas();
-        let fills: Vec<u16> = canvas
+        let fills: Vec<(u16, usize)> = canvas
             .shapes
             .iter()
             .filter_map(|shape| match shape {
-                Shape::Panel { color, .. } => Some(*color),
+                Shape::Panel { color, rect, .. } => Some((*color, rect.height())),
                 _ => None,
             })
             .collect();
@@ -236,20 +230,18 @@ fn grade_fills_with_its_steepness_and_power_and_heart_with_their_zones() {
         let heart = view.profile.heart_zone(161);
         let effort = crate::compose::data::Effort::Power;
         let pulse = crate::compose::data::Effort::Heart;
+        let colors: Vec<u16> = fills.iter().map(|&(color, _)| color).collect();
         assert_eq!(
-            fills,
+            colors,
             [
                 theme.steep(84).0,
                 theme.fill(effort.zones(), power).unwrap().0,
                 theme.fill(pulse.zones(), heart).unwrap().0,
             ]
         );
+        assert!(fills[0].1 > 3 * fills[1].1, "{fills:?}");
         assert_eq!(canvas.find("8.4").map(|run| run.color), Some(theme.on_fill));
-        assert_eq!(canvas.find("71").map(|run| run.color), Some(theme.cadence));
-        assert_eq!(
-            canvas.find("CAD RPM").map(|run| run.color),
-            Some(theme.cadence)
-        );
+        assert_eq!(canvas.find("285").map(|run| run.color), Some(theme.power));
         assert!(canvas.shows(&std::format!("Z{power}")));
     }
 }
@@ -306,44 +298,26 @@ fn the_fields_keep_their_full_look_and_the_profile_takes_the_rest() {
                     }
                 })
                 .collect();
-            let fields: Vec<Rect> = leaves
-                .iter()
-                .filter(|(kind, _)| [FIELD, ROAD_FIELD].contains(kind))
-                .map(|(_, rect)| *rect)
-                .collect();
-            assert_eq!(fields.len(), 6, "{what}");
-            let tall = fields.iter().map(Rect::height).collect::<Vec<_>>();
-            let full = at.face(LAYOUT.face.digits_mid).fit_height();
-            assert!(
-                tall.iter().all(|&rows| rows > full && rows == tall[0]),
-                "{what}: {tall:?}"
-            );
-            let widths = fields.iter().map(Rect::width).collect::<Vec<_>>();
-            assert!(
-                widths.iter().max().unwrap() - widths.iter().min().unwrap() <= 1,
-                "{what}"
-            );
+            let of = |wanted: u8| -> Vec<Rect> {
+                let of_kind = leaves.iter().filter(|(kind, _)| *kind == wanted);
+                of_kind.map(|(_, rect)| *rect).collect()
+            };
+            let (lead, fields, strip) = (of(LEAD), of(FIELD), of(STRIP));
+            assert_eq!((lead.len(), fields.len(), strip.len()), (1, 2, 1), "{what}");
+            assert!(lead[0].height() > fields[0].height(), "{what}");
+            assert_eq!(fields[0].height(), fields[1].height(), "{what}");
+            assert!(fields[0].width().abs_diff(fields[1].width()) <= 1, "{what}");
             let profile = laid.box_of(ROAD_PROFILE).unwrap();
-            let grid_bottom = fields.iter().map(|rect| rect.bottom).max().unwrap();
             assert_eq!(profile.bottom, at.panel.height, "{what}");
-            assert_eq!(profile.top, grid_bottom + px_rule(at), "{what}");
+            assert!(profile.top >= strip[0].bottom, "{what}");
             let chart = profile::chart(profile, at);
             assert!(
                 chart.height() >= at.unit(usize::from(LAYOUT.space.chart)),
                 "{what}"
             );
-            assert!(leaves.iter().any(|(kind, _)| *kind == TOP_LINE));
-            assert_eq!(
-                leaves.iter().filter(|(kind, _)| *kind == RULE).count(),
-                1 + 2 + 3 + 1,
-                "{what}"
-            );
+            assert_eq!(of(TOP_LINE).len(), 1, "{what}");
         }
     }
-}
-
-fn px_rule(at: &Scaled) -> usize {
-    at.unit(usize::from(LAYOUT.space.rule))
 }
 
 #[test]
@@ -395,90 +369,20 @@ fn the_chart_paints_as_its_reference_in_the_largest_box_on_every_panel() {
 }
 
 #[test]
-fn a_climb_longer_than_the_profile_keeps_its_steepest_grade() {
-    // 500 m at 20%, then 5% for 6 km: the 20% leaves the 4 km profile.
-    let steep_then_steady = |m: u32| {
-        let m = m as i32;
-        if m <= 500 {
-            2 * m
-        } else {
-            1000 + (m - 500) / 2
-        }
-    };
-    let mut view = Ride::new().ridden(6500, steep_then_steady).view();
-    view.prepare();
-    let climb = view.climb_lent().climbing.expect("climbing");
-    let sums = chart(&view).sums.unwrap();
-    assert!(climb.length_mm > 6_000_000, "{}", climb.length_mm);
-    assert_eq!(sums.length_mm, climb.length_mm);
-    assert_eq!(sums.average_tenths, climb.grade_tenths());
-    assert!(
-        sums.steepest_tenths >= Some(190),
-        "{:?}",
-        sums.steepest_tenths
-    );
-}
-
-#[test]
-fn a_single_altitude_reading_has_no_average_and_no_steepest_grade() {
+fn a_single_altitude_reading_shows_no_grade() {
     let mut view = Ride::new().ridden(5, |_| 0).view();
     view.prepare();
-    let sums = chart(&view).sums.unwrap();
-    assert_eq!((sums.average_tenths, sums.steepest_tenths), (None, None));
     let missing = view
         .canvas()
         .runs
         .iter()
         .filter(|run| run.line.text() == b"--%")
         .count();
-    assert_eq!(missing, 2, "AVG and MAX both say there is no reading");
+    assert_eq!(missing, 1, "the band says there is no grade");
 }
 
 #[test]
-fn the_summary_writes_lengths_and_grades_to_fit_its_columns() {
-    let length = |mm| {
-        let mut text = Text::<12>::new();
-        Sums {
-            length_mm: mm,
-            ..Sums::default()
-        }
-        .write_length(&mut text);
-        text
-    };
-    assert_eq!(length(750_000).as_str(), "0.75 km");
-    assert_eq!(length(2_000_000).as_str(), "2 km");
-    assert_eq!(length(4_120_000).as_str(), "4.1 km");
-    assert_eq!(length(123_400_000).as_str(), "123 km");
-    let grade = |tenths| {
-        let mut text = Text::<12>::new();
-        Sums::write_grade(tenths, &mut text);
-        text
-    };
-    assert_eq!(grade(Some(58)).as_str(), "5.8%");
-    assert_eq!(grade(Some(124)).as_str(), "12%");
-    assert_eq!(grade(Some(-31)).as_str(), "-3.1%");
-    assert_eq!(grade(None).as_str(), "--%");
-}
-
-#[test]
-fn the_page_reads_grade_power_heart_rate_and_cadence() {
+fn the_page_reads_grade_power_and_heart_rate() {
     let readings = crate::screens::ride::RidePage::Climb.readings().unwrap();
-    assert_eq!(readings.to_vec(), ["time", "power", "hr", "cad", "grade"]);
-}
-
-#[test]
-fn a_road_slot_asks_for_one_box_on_every_stretch() {
-    use crate::compose::kit::road_field::RoadSlot;
-    use crate::compose::registry::tile;
-    let field = tile(FIELD);
-    for device in vana_draw::panels::ALL {
-        let at = &device.scaled;
-        for slot in RoadSlot::ALL {
-            let slot = slot.spec();
-            let boxes = [slot.flat, slot.climb, slot.course]
-                .map(|kind| field.forms(kind as u8, at)[0])
-                .map(|form| (form.width, form.height));
-            assert!(boxes.iter().all(|&size| size == boxes[0]), "{boxes:?}");
-        }
-    }
+    assert_eq!(readings.to_vec(), ["time", "power", "hr", "grade"]);
 }

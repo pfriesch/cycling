@@ -26,6 +26,7 @@ mod recording;
 mod saved_sensors;
 mod screens;
 mod sensor_links;
+mod setup;
 mod sheet;
 mod shifting;
 mod state;

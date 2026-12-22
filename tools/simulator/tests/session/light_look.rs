@@ -16,13 +16,16 @@ fn reach(name: &str) -> Sim {
 #[test]
 fn reads_home_and_a_ride_page_in_the_light_look() {
     let mut sim = reach("home light");
-    assert_eq!(sim.screen().text(), "Wednesday 14 Oct\n7:00\nRide");
+    assert_eq!(
+        sim.screen().text(),
+        "Wednesday 14 Oct\n7:00\nGPS\nHR\nPWR\nRide"
+    );
     sim.start_ride();
     sim.ride_at(28.0, 230.0, 142.0, 88.0);
     sim.advance(seconds(20));
     assert_eq!(
         sim.screen().text(),
-        "0:00:20\nPWR 3S W\nZ5\nHEART BPM\nZ1\n230\n142\nSPD KM/H\nCAD RPM\n28.0\n88\nGRADE\nCLIMB M\n2.4\n3\n%\nDIST KM\nNP W\n0.1\n--"
+        "0:00:20\n7:00\nPWR 3S W\nZ5\n230\nAVG\n230\nHEART\nZ1\nCAD RPM\n142\n88\nSPD KM/H\nDIST KM\n28.0\n0.1"
     );
 }
 
@@ -70,6 +73,9 @@ const PALETTE: [u16; 16] = [
 ];
 
 const SIGN_FILLS: [u16; 3] = [TURN_FILL, OFF_FILL, ARRIVED_FILL];
+
+/// The map between the top line's rule and the readings at the foot.
+const MAP_ROWS: core::ops::Range<usize> = 25..271;
 
 const SIGN_RADIUS: usize = 12;
 
@@ -120,12 +126,23 @@ fn map_paints_its_colours_through_the_light_look(name: &str) {
     assert_eq!(unlit.look.ink(0).0, 0, "{name}: read in the dark look");
     let width = unlit.width;
     let sign = sign_box(&shown, width, name);
+    // The page draws its own rows and what it writes over the map in the
+    // theme's colours; only the map goes through the look.
+    let themed = |x: usize, y: usize| {
+        let near = |v: usize, end: usize| v.saturating_sub(3)..(v + 4).min(end);
+        !MAP_ROWS.contains(&y)
+            || near(y, MAP_ROWS.end)
+                .any(|y| near(x, width).any(|x| shown.kinds[y * width + x] == Kind::Fixed))
+    };
     let mut most = [Most::default(); 2];
     for (i, (&was, &now)) in dark.pixels.iter().zip(&shown.pixels).enumerate() {
         let (x, y) = (i % width, i / width);
+        if themed(x, y) {
+            continue;
+        }
         match shown.kinds[i] {
             Kind::Mapped => assert_eq!(now, light(was), "{name}: mapped at {x},{y}"),
-            Kind::Fixed => assert_eq!(now, was, "{name}: fixed at {x},{y}"),
+            Kind::Fixed => unreachable!("the page's own"),
             Kind::Computed if sign.is_some_and(|sign| inside(sign, x, y)) => {}
             Kind::Computed if solid(&dark.pixels, width, i) => {
                 let want = light(was);
@@ -160,14 +177,14 @@ fn map_paints_its_colours_through_the_light_look(name: &str) {
         .read()
         .into_iter()
         .filter(|run| !sign.is_some_and(|sign| inside(sign, run.x, run.y)))
-        .map(|run| (run.text, run.x, run.y, light(run.color)))
+        .map(|run| (run.text, run.x, run.y))
         .collect();
     let read: Vec<_> = lit
         .frame()
         .read()
         .into_iter()
         .filter(|run| !sign.is_some_and(|sign| inside(sign, run.x, run.y)))
-        .map(|run| (run.text, run.x, run.y, run.color))
+        .map(|run| (run.text, run.x, run.y))
         .collect();
     assert_eq!(read, expected, "{name}");
 }
@@ -203,16 +220,12 @@ fn bounds(width: usize, at: impl Iterator<Item = usize>) -> Option<[usize; 4]> {
 }
 
 fn sign_box(shown: &Painted, width: usize, name: &str) -> Option<[usize; 4]> {
-    let fixed = || (0..shown.kinds.len()).filter(|&i| shown.kinds[i] == Kind::Fixed);
+    let map = MAP_ROWS.start * width..MAP_ROWS.end * width;
+    let fixed = || map.clone().filter(|&i| shown.kinds[i] == Kind::Fixed);
     let sign = bounds(
         width,
         fixed().filter(|&i| SIGN_FILLS.contains(&shown.pixels[i])),
     );
-    for i in fixed() {
-        let (x, y) = (i % width, i / width);
-        let on_sign = sign.is_some_and(|sign| inside(sign, x, y));
-        assert!(on_sign, "{name}: fixed at {x},{y} outside the sign");
-    }
     if let Some([left, top, right, bottom]) = sign {
         let fill = |x: usize, y: usize| {
             let i = y * width + x;

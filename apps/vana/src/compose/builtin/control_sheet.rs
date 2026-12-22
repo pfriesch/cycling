@@ -2,7 +2,7 @@ use super::{Builtin, Nodes};
 use crate::compose::input::{Action, Button, Buttons, SheetAct};
 use crate::compose::node::{Node, Size};
 use crate::compose::registry::{
-    DAY_NIGHT, LEVEL, SHEET_HISTORY, SHEET_PHONE, SHEET_SENSORS, SPACE,
+    DAY_NIGHT, LEVEL, SHEET_HISTORY, SHEET_PAGES, SHEET_PHONE, SHEET_SENSORS, SPACE,
 };
 use vana_draw::cue::Icon;
 
@@ -29,7 +29,7 @@ const fn space(size: Size) -> Node {
     Node::leaf(SPACE, 0, size)
 }
 
-const TREE: [Node; 17] = [
+const TREE: [Node; 20] = [
     Node::col(3, Size::grow(1)),
     space(Size::units(8)),
     Node::row(3, Size::CONTENT),
@@ -44,7 +44,10 @@ const TREE: [Node; 17] = [
     space(Size::units(4)),
     Node::leaf(SHEET_PHONE, 0, Size::units(40)),
     space(Size::units(4)),
-    Node::leaf(SHEET_HISTORY, 0, Size::units(40)),
+    Node::row(3, Size::units(40)),
+    Node::leaf(SHEET_HISTORY, 0, Size::grow(1)),
+    space(Size::units(8)),
+    Node::leaf(SHEET_PAGES, 0, Size::grow(1)),
     space(Size::units(10)),
     space(Size::grow(1)),
 ];
