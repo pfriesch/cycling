@@ -28,9 +28,10 @@ pub const BUSY_REST_MS: u64 = 5;
 /// The longest rest on a still page. Anything without a deadline or an
 /// input edge, such as a toast's end or radio data, is this late at most.
 pub const STILL_REST_MS: u64 = 50;
-/// Five passes a second stay under the trace's flag for a task that wakes
-/// ten times a second or more while the screen is dark.
-pub const STANDBY_DARK_PASS_MS: u64 = 200;
+/// A dark charging screen has nothing to animate; one pass a second keeps
+/// time and station status current without waking the application core five
+/// times as often. An input edge still ends the rest immediately.
+pub const STANDBY_DARK_PASS_MS: u64 = 1000;
 /// The ANT+ device type whose pages end a rest, so a vehicle closing from
 /// behind sounds and shows at once.
 pub const WAKING_ANT_TYPE: u8 = device_type::RADAR;
