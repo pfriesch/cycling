@@ -1,5 +1,5 @@
 //! Sensor data intake and the live ride sample built from it.
-use super::{Observations, Runtime};
+use super::{Observations, Runtime, sensing};
 use device_api::ant::{Ant, CHANNEL_CAPACITY, LinkState, PACKET_CAPACITY, Packet};
 use device_api::ble_transport::Ble;
 use device_api::gps::FixState;
@@ -10,6 +10,7 @@ use firmware_services::network_time;
 use firmware_services::why;
 use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
+use vana_domain::ride::cornering::Handling;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
 use vana_domain::ride::log::{Gears, Sample, Status, Surroundings, Temperature};
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
@@ -586,6 +587,7 @@ impl Runtime {
             {
                 self.links.note_page(&self.preferences.sensors, &packet);
                 self.hear_calibration(&packet, now);
+                self.sensing.hear_wheel(&packet);
                 self.readings.receive(packet);
             }
         }
@@ -722,6 +724,8 @@ impl Runtime {
                 temperature: temperature.map(Temperature::from_centi_c),
                 vehicles: vehicles(readings.radar.snapshot(now)),
             },
+            handling: Handling::NONE,
+            road: None,
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;
@@ -744,6 +748,14 @@ impl Runtime {
                 self.workout_events(now);
             }
         }
+        if step.is_some() {
+            self.sense_second(sensing::Second {
+                now,
+                speed_mm_s,
+                fix: reported,
+            });
+        }
+        (sample.handling, sample.road) = self.sensed_motion();
         sample.altitude = self.ride.recorded_altitude(pressure);
         self.readings.power_3s_watts = self.readings.power_3s.update(now, sample.power_watts);
         self.readings.live = sample;

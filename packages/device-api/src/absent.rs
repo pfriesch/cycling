@@ -146,6 +146,9 @@ impl Sensors for Absent {
             losses: 0,
         }
     }
+    fn take_motion(&mut self) -> Option<sensors::MotionSample> {
+        None
+    }
     fn light(&self, _: u64) -> Observation<sensors::Light> {
         Observation::Unavailable
     }

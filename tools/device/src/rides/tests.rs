@@ -33,7 +33,13 @@ fn slot(kind: u8, ride: u32, sequence: u32, samples: Samples) -> Vec<u8> {
         value[37] = if index == 0 { 0 } else { 0xff };
         value[46..48].copy_from_slice(&0xFFFFu16.to_le_bytes());
     }
+    data[224..252].fill(0xff);
+    sealed(data)
+}
+
+fn sealed(mut data: Vec<u8>) -> Vec<u8> {
     data[252..256].copy_from_slice(&COMMIT.to_le_bytes());
+    data[28..32].fill(0);
     let crc = crc32fast::hash(&data[..252]);
     data[28..32].copy_from_slice(&crc.to_le_bytes());
     data
@@ -82,6 +88,51 @@ fn a_saved_ride_decodes_and_dates_its_samples_before_the_first_fix() {
         gpx.contains("<time>2023-11-14T22:13:21.000Z</time>"),
         "{gpx}"
     );
+}
+
+#[test]
+fn potholes_and_rough_stretches_are_listed_with_where_they_were() {
+    let away = |step: i32| Some((-334_500_000 + step, -706_600_000));
+    let mut ridden = slot(
+        2,
+        7,
+        1,
+        &[
+            (1000, None, away(0)),
+            (2000, None, away(100)),
+            (3000, None, away(200)),
+            (4000, None, None),
+        ],
+    );
+    ridden[LEAN..LEAN + 4].copy_from_slice(&[69, 0xff, 0xff, 0xff]);
+    ridden[ACCEL..ACCEL + 4].copy_from_slice(&[83, 0xff, 0xff, 0xff]);
+    // Smooth, a 2.5 g hole on it, then gravel twice, the last with no fix.
+    ridden[ROAD..ROAD + 4].copy_from_slice(&[0x10, 0xa8, 0x93, 0x93]);
+    let (rides, invalid) = decode(&[slot(1, 7, 0, &[]), sealed(ridden), slot(5, 7, 2, &[])]);
+    assert!(invalid.is_empty());
+    let ride = &rides[0];
+    assert_eq!(ride.samples[0].lean_deg, Some(-31));
+    assert_eq!(ride.samples[0].accel_cg, Some(-45));
+    assert_eq!(ride.samples[1].lean_deg, None);
+    let json = ride.json();
+    let hazards = json["hazards"].as_array().unwrap();
+    let seen: Vec<_> = (hazards.iter())
+        .map(|hazard| {
+            (
+                hazard["kind"].as_str().unwrap(),
+                hazard["active_ms"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(seen, [("pothole", Some(2000)), ("gravel", Some(3000))]);
+    assert_eq!(hazards[0]["pothole_g"], 2.5);
+    assert_eq!(hazards[0]["latitude_e7"], -334_499_900);
+    let gpx = gpx(ride).unwrap();
+    assert!(
+        gpx.contains("<wpt lat=\"-33.4499900\" lon=\"-70.6600000\"><name>POTHOLE</name>"),
+        "{gpx}"
+    );
+    assert_eq!(gpx.matches("<type>road</type>").count(), 2, "{gpx}");
 }
 
 #[test]

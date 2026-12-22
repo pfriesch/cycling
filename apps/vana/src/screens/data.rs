@@ -195,6 +195,12 @@ impl Data for View<'_> {
                 .zip(self.rider.weight_kg())
                 .map(|(score, kg)| (score / u32::from(kg)) as i32),
             Metric::PowerZone => self.zone(Effort::Power).map(i32::from),
+            Metric::Lean => self.handled.now.lean_deg.map(|deg| i32::from(deg).abs()),
+            Metric::MaxLean => Some(i32::from(self.handled.max_lean_deg)),
+            Metric::Acceleration => self.handled.now.accel_cg.map(i32::from),
+            Metric::MaxBraking => Some(i32::from(self.handled.max_brake_cg)),
+            Metric::Roughness => self.handled.roughness_cg.map(i32::from),
+            Metric::Potholes => Some(i32::from(self.handled.potholes)),
         }
     }
 
@@ -321,7 +327,7 @@ impl Data for View<'_> {
     }
 
     fn zone_time(&self, effort: Effort) -> Option<Shares> {
-        let time = &self.zone_time;
+        let time = self.zone_time?;
         match effort {
             Effort::Power => shares(&time.power_ms),
             Effort::Heart => shares(&time.heart_ms),

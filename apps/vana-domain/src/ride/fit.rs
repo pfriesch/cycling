@@ -59,6 +59,7 @@ use crate::Product;
 use crate::ride::laps::Lap;
 use crate::ride::log::{self, Entry, Kind, LapStart, Sample, Slot, Timeline};
 use crate::ride::rider::Rider;
+use crate::ride::road::Stored;
 use crate::ride::totals::Totals;
 use firmware_services::fit::{
     self, BaseType, Counter, Field, Message, Sink, Value, Writer, semicircles,
@@ -211,20 +212,33 @@ const RECORD: Message = Message {
         Field::developer(LIGHT_FIELD, BaseType::Uint16),
         Field::developer(TEMPERATURE_FIELD, BaseType::Sint16),
         Field::developer(VEHICLES_FIELD, BaseType::Uint8),
+        Field::developer(LEAN_FIELD, BaseType::Sint8),
+        Field::developer(ACCEL_FIELD, BaseType::Sint8),
+        Field::developer(ROAD_FIELD, BaseType::Enum),
+        Field::developer(POTHOLE_FIELD, BaseType::Uint8),
     ],
 };
 
 const LIGHT_FIELD: u8 = 0;
 const TEMPERATURE_FIELD: u8 = 1;
 const VEHICLES_FIELD: u8 = 2;
+const LEAN_FIELD: u8 = 3;
+const ACCEL_FIELD: u8 = 4;
+const ROAD_FIELD: u8 = 5;
+const POTHOLE_FIELD: u8 = 6;
 
 const UNITS: u8 = 8;
 
 /// Each developer field: number, base type, name and units.
-const DEVELOPER_FIELDS: [(u8, BaseType, &str, &str); 3] = [
+const DEVELOPER_FIELDS: [(u8, BaseType, &str, &str); 7] = [
     (LIGHT_FIELD, BaseType::Uint16, "light", "raw"),
     (TEMPERATURE_FIELD, BaseType::Sint16, "temperature", "0.1 C"),
     (VEHICLES_FIELD, BaseType::Uint8, "vehicles", "count"),
+    (LEAN_FIELD, BaseType::Sint8, "lean", "deg"),
+    (ACCEL_FIELD, BaseType::Sint8, "accel", "0.01 g"),
+    // A `road::Surface` code; on the pothole field, the jolt.
+    (ROAD_FIELD, BaseType::Enum, "road", "surface"),
+    (POTHOLE_FIELD, BaseType::Uint8, "pothole", "0.25 g"),
 ];
 
 /// Names this firmware as the owner of its developer fields: a random UUID.
@@ -348,7 +362,7 @@ const DEFINITIONS: [&Message; 10] = [
 ];
 
 const LAP_RECORD: usize = 60;
-const RECORD_SIZE: usize = 38;
+const RECORD_SIZE: usize = 42;
 
 /// Largest output of one [`Export::slot`] call: a resume, four records each
 /// closing a lap and shifting both gears, and a pause. Sinks that drain
@@ -356,7 +370,7 @@ const RECORD_SIZE: usize = 38;
 pub const MAX_SLOT_OUTPUT: usize =
     2 * 7 + log::SAMPLES_PER_BATCH * (RECORD_SIZE + LAP_RECORD + 2 * GEAR_CHANGE_RECORD);
 /// Output of [`Export::start`]: header, definitions, `file_id` and `device_info`.
-pub const MAX_START_OUTPUT: usize = 416
+pub const MAX_START_OUTPUT: usize = 428
     + BIKE_PROFILE.definition_size()
     + DEVELOPER_DATA_ID.definition_size()
     + FIELD_DESCRIPTION.definition_size()
@@ -776,6 +790,15 @@ impl Export {
                 Value::U16(around.light),
                 Value::I16(deci_c),
                 Value::U8(around.vehicles),
+                Value::I8(sample.handling.lean_deg),
+                Value::I8(sample.handling.accel_cg),
+                Value::Enum(
+                    sample
+                        .road
+                        .and_then(Stored::surface)
+                        .map(|surface| surface as u8),
+                ),
+                Value::U8(sample.road.and_then(Stored::pothole)),
             ],
         );
         self.shifts(out, sample, ts);

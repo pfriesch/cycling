@@ -51,7 +51,11 @@ impl Runtime {
     ) {
         let clock = self.latency_clock;
         let clock = &|| clock.map_or(now, |clock| clock());
+        let due = self.ride.active().sample_due_ms();
         let serviced = self.ride.service(store, bulk, now, sample, clock);
+        if due.is_some_and(|due| now >= due) {
+            self.sensing.recorded();
+        }
         for medium in serviced.reset.into_iter().flatten() {
             // The reset has reported its outcome already; a card that
             // refuses keeps the old records, as a card that is out does.

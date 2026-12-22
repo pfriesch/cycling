@@ -298,6 +298,18 @@ pub enum Metric {
     StressPerKg,
     /// Current power zone.
     PowerZone,
+    /// Degrees the bike leans, either way.
+    Lean,
+    /// The furthest lean of the ride, either way.
+    MaxLean,
+    /// Hundredths of a g along the road; braking is negative.
+    Acceleration,
+    /// The hardest braking of the ride, in hundredths of a g.
+    MaxBraking,
+    /// How rough the road is, in hundredths of a g at 20 km/h.
+    Roughness,
+    /// Potholes crossed this ride.
+    Potholes,
 }
 
 /// The C706-style data-item categories.
@@ -317,10 +329,12 @@ pub enum Category {
     Radar,
     Workout,
     Training,
+    Handling,
+    Road,
 }
 
 impl Metric {
-    pub const COUNT: usize = 64;
+    pub const COUNT: usize = 70;
 
     #[cfg(test)]
     pub const ALL: [Self; Self::COUNT] = [
@@ -388,6 +402,12 @@ impl Metric {
         Self::MaxPowerFtpPercent,
         Self::StressPerKg,
         Self::PowerZone,
+        Self::Lean,
+        Self::MaxLean,
+        Self::Acceleration,
+        Self::MaxBraking,
+        Self::Roughness,
+        Self::Potholes,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -456,6 +476,12 @@ impl Metric {
             61 => Some(Self::MaxPowerFtpPercent),
             62 => Some(Self::StressPerKg),
             63 => Some(Self::PowerZone),
+            64 => Some(Self::Lean),
+            65 => Some(Self::MaxLean),
+            66 => Some(Self::Acceleration),
+            67 => Some(Self::MaxBraking),
+            68 => Some(Self::Roughness),
+            69 => Some(Self::Potholes),
             _ => None,
         }
     }
@@ -531,6 +557,12 @@ impl Metric {
             Self::MaxPowerFtpPercent => "MAX FTP%",
             Self::StressPerKg => "TSS/KG",
             Self::PowerZone => "POWER ZONE",
+            Self::Lean => "LEAN",
+            Self::MaxLean => "MAX LEAN",
+            Self::Acceleration => "ACCEL",
+            Self::MaxBraking => "MAX BRAKE",
+            Self::Roughness => "ROUGHNESS",
+            Self::Potholes => "POTHOLES",
         }
     }
 
@@ -598,6 +630,10 @@ impl Metric {
             | Self::StressPerHour
             | Self::StressPerKm
             | Self::StressPerKg => Category::Training,
+            Self::Lean | Self::MaxLean | Self::Acceleration | Self::MaxBraking => {
+                Category::Handling
+            }
+            Self::Roughness | Self::Potholes => Category::Road,
         }
     }
 
@@ -666,6 +702,8 @@ impl Metric {
             Self::MaxPowerFtpPercent => "%",
             Self::StressPerKg => "TSS/KG",
             Self::PowerZone => "ZONE",
+            Self::Lean | Self::MaxLean => "DEG",
+            Self::Acceleration | Self::MaxBraking | Self::Roughness => "G",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -673,7 +711,8 @@ impl Metric {
             | Self::Intensity
             | Self::Paused
             | Self::FrontGear
-            | Self::RearGear => "",
+            | Self::RearGear
+            | Self::Potholes => "",
         }
     }
 
@@ -764,7 +803,13 @@ impl Metric {
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
             | Self::StressPerKg
-            | Self::PowerZone => WHITE,
+            | Self::PowerZone
+            | Self::Lean
+            | Self::MaxLean
+            | Self::Acceleration
+            | Self::MaxBraking
+            | Self::Roughness
+            | Self::Potholes => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -838,6 +883,10 @@ impl Metric {
             Self::PowerPerHeart | Self::MaxPowerFtpPercent => (0, 999),
             Self::KcalPerKg | Self::DistancePerKcal | Self::StressPerKg => (0, 99_999),
             Self::PowerZone => (0, 9),
+            Self::Lean | Self::MaxLean => (0, 90),
+            Self::Acceleration => (-128, 127),
+            Self::MaxBraking => (0, 128),
+            Self::Roughness | Self::Potholes => (0, 999),
         }
     }
 
@@ -949,7 +998,15 @@ impl Metric {
                     let _ = out.push_str("--");
                 }
             },
-            Self::Intensity | Self::PowerPerHeart => hundredths(out, unsigned),
+            Self::Intensity | Self::PowerPerHeart | Self::MaxBraking | Self::Roughness => {
+                hundredths(out, unsigned)
+            }
+            Self::Acceleration => {
+                if value.is_some_and(|value| value < 0) {
+                    let _ = out.push_str("-");
+                }
+                hundredths(out, value.map(i32::unsigned_abs));
+            }
             Self::Kcal => thousands(out, unsigned),
             Self::Cadence
             | Self::NormalizedPower
@@ -995,7 +1052,10 @@ impl Metric {
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
             | Self::StressPerKg
-            | Self::PowerZone => whole(out),
+            | Self::PowerZone
+            | Self::Lean
+            | Self::MaxLean
+            | Self::Potholes => whole(out),
         }
     }
 }

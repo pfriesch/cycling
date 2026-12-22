@@ -34,6 +34,8 @@ pub struct World {
     /// The barometer stops reporting while set.
     pub barometer_lost: bool,
     pub ambient_light: Option<u16>,
+    /// The onboard motion sensor; without one nothing is reported.
+    pub motion: Option<crate::motion::MotionSensor>,
     /// Where the rider is, by distance along this route.
     pub route: Option<Route>,
 }

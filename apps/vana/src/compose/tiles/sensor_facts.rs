@@ -9,7 +9,9 @@ use crate::compose::kit::px;
 use crate::compose::kit::top_line::{BATTERY_SHAPES, battery_glyph, battery_glyph_width};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
-use crate::screens::sensors::{CalibrationNote, Connection, Menu, Part, Selected, widest};
+use crate::screens::sensors::{
+    CalibrationNote, Connection, Menu, Part, Selected, WheelNote, widest,
+};
 use core::fmt::Write;
 use firmware_shell::rendering::font::SPILL;
 use vana_domain::sensors::ant::BatteryStatus;
@@ -50,13 +52,14 @@ fn id_line(menu: &Menu, sensor: Selected) -> Text<24> {
 }
 
 fn state(menu: &Menu, sensor: Selected) -> (Text<24>, Tone) {
-    match menu.calibration() {
-        Some(note) => (text(note.text().as_str()), note.tone()),
-        None => {
-            let (words, tone) = sensor.state();
-            (text(words), tone)
-        }
+    if let Some(note) = menu.calibration() {
+        return (text(note.text().as_str()), note.tone());
     }
+    let (words, tone) = match menu.wheel_check() {
+        Some(note) => (note.text(), note.tone()),
+        None => sensor.state(),
+    };
+    (text(words), tone)
 }
 
 fn chip(out: &mut Canvas, theme: &Theme, rect: Rect) {
@@ -71,7 +74,9 @@ fn widest_state(at: &Scaled) -> usize {
     let note = at.face(LAYOUT.face.note);
     let notes = CalibrationNote::ALL.map(|note| note.text());
     let states = Connection::ALL.map(Connection::text);
-    widest::of(note, states.iter().map(|state| state.as_bytes()))
+    let wheel = WheelNote::ALL.map(WheelNote::text);
+    let fixed = states.iter().chain(&wheel);
+    widest::of(note, fixed.map(|words| words.as_bytes()))
         .max(widest::of(note, notes.iter().map(|note| note.as_bytes())))
 }
 

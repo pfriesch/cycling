@@ -244,6 +244,16 @@ impl World {
         (sensors.snapshot(now), sensors.light(now), sensors.fitted())
     }
 
+    /// Hand VANA the motion reports since the last pass.
+    #[inline(always)]
+    pub fn feel(&mut self, trace: &Trace, sdk: &mut vana::app::Runtime) {
+        sdk.feel(&mut SensorsRecorder::new(
+            &mut self.sensors,
+            trace.log,
+            &trace.observed.sensors,
+        ));
+    }
+
     pub fn ant(&self) -> &device::board::Ant {
         &self.ant
     }

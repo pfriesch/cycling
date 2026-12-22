@@ -29,6 +29,7 @@ mod sensor_links;
 mod sheet;
 mod shifting;
 mod state;
+mod surroundings;
 mod sync;
 mod touch;
 

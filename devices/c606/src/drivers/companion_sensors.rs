@@ -74,6 +74,58 @@ pub fn decode(group: u8, payload: &[u8]) -> Decode {
     }
 }
 
+/// Every motion report since the last take, apart from `State`, whose copies
+/// stay small. A full queue drops the oldest.
+pub struct MotionQueue {
+    reports: [Option<MotionSample>; MOTION_CAPACITY],
+    first: usize,
+    len: usize,
+}
+
+impl Default for MotionQueue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MotionQueue {
+    pub const fn new() -> Self {
+        Self {
+            reports: [None; MOTION_CAPACITY],
+            first: 0,
+            len: 0,
+        }
+    }
+
+    /// Unrelated and malformed traffic adds nothing.
+    pub fn receive(&mut self, group: u8, payload: &[u8], received_ms: u64) {
+        let Decode::Report(Report::Motion { subtype, value }) = decode(group, payload) else {
+            return;
+        };
+        if self.len == MOTION_CAPACITY {
+            self.first = (self.first + 1) % MOTION_CAPACITY;
+            self.len -= 1;
+        }
+        self.reports[(self.first + self.len) % MOTION_CAPACITY] = Some(MotionSample {
+            stream: if subtype == 1 {
+                MotionStream::Acceleration
+            } else {
+                MotionStream::Rotation
+            },
+            motion: value,
+            received_ms,
+        });
+        self.len += 1;
+    }
+
+    pub fn take(&mut self) -> Option<MotionSample> {
+        self.len = self.len.checked_sub(1)?;
+        let report = self.reports[self.first].take();
+        self.first = (self.first + 1) % MOTION_CAPACITY;
+        report
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct State {
     pressure: Option<(Pressure, u64)>,
@@ -204,6 +256,25 @@ mod tests {
         let snapshot = state.snapshot(3, 5);
         assert!(matches!(snapshot.motion[0], Observation::Unavailable));
         assert!(matches!(snapshot.motion[1], Observation::Fresh { .. }));
+    }
+
+    #[test]
+    fn the_motion_queue_keeps_order_and_drops_the_oldest() {
+        let mut queue = MotionQueue::new();
+        assert_eq!(queue.take(), None);
+        queue.receive(16, &pressure(0, 10_000_000), 1);
+        queue.receive(16, &[0xf1, 1, 0], 1);
+        assert_eq!(queue.take(), None);
+        for at in 0..MOTION_CAPACITY as u64 + 3 {
+            queue.receive(16, &[0xf1, 1 + (at % 2) as u8, at as u8, 0, 0, 0, 0, 0], at);
+        }
+        for at in 3..MOTION_CAPACITY as u64 + 3 {
+            let report = queue.take().unwrap();
+            assert_eq!((report.received_ms, report.motion.axes[0]), (at, at as i16));
+            let rotation = report.stream == MotionStream::Rotation;
+            assert_eq!(rotation, at % 2 == 1);
+        }
+        assert_eq!(queue.take(), None);
     }
 
     #[test]

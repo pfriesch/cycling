@@ -358,6 +358,7 @@ impl Runtime {
                 self.request_sensor(action, ant, now)
             }
             Some(Action::Calibrate(meter)) => self.calibrate(meter, ant, now),
+            Some(Action::CheckWheel(sensor)) => self.check_wheel(sensor, now),
             Some(Action::Ride) => {
                 self.cancel_search(ant, now);
                 self.navigation.go(To::Page(Page::Home));

@@ -26,6 +26,7 @@ mod climb;
 mod clock;
 mod course_following;
 mod course_map;
+mod handling;
 mod laps;
 mod marks;
 mod mutations;

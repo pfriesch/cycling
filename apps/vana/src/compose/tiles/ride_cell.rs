@@ -26,10 +26,13 @@ pub struct Celled {
     pub centre: bool,
 }
 
-const _: () = assert!(Metric::COUNT <= 64, "a cell keeps six bits for its metric");
+/// The metrics a cell can name: its byte keeps six bits for one. A later
+/// metric shows in a ride-grid field instead.
+pub const METRICS: u8 = 64;
 
 impl Celled {
     pub const fn byte(self) -> u8 {
+        assert!(self.metric.id() < METRICS, "no cell shows this metric");
         self.metric.id() | (self.large as u8) << 6 | (self.centre as u8) << 7
     }
 

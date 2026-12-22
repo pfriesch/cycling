@@ -113,7 +113,8 @@ impl Spec {
 }
 
 specs! {
-    /// A ride-grid field. Ids: Stats 0–31, Climb 32–63, Workout 64–95.
+    /// A ride-grid field. Ids: Stats 0–31, Climb 32–63, Workout 64–95,
+    /// handling and road 140–145.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -573,6 +574,66 @@ specs! {
             tone: Tone::Power,
             fill: Fill::None,
             slot: "888",
+            ladder: Ladder::Medium,
+        },
+        Lean = 140 => Spec {
+            title: "LEAN DEG",
+            symbol: None,
+            metric: Metric::Lean,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
+        MaxLean = 141 => Spec {
+            title: "MAX LEAN",
+            symbol: None,
+            metric: Metric::MaxLean,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
+        Acceleration = 142 => Spec {
+            title: "ACCEL G",
+            symbol: None,
+            metric: Metric::Acceleration,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "-0.88",
+            ladder: Ladder::Medium,
+        },
+        MaxBraking = 143 => Spec {
+            title: "BRAKE MAX G",
+            symbol: None,
+            metric: Metric::MaxBraking,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "0.88",
+            ladder: Ladder::Medium,
+        },
+        Roughness = 144 => Spec {
+            title: "ROUGH G",
+            symbol: None,
+            metric: Metric::Roughness,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "0.88",
+            ladder: Ladder::Medium,
+        },
+        Potholes = 145 => Spec {
+            title: "POTHOLES",
+            symbol: None,
+            metric: Metric::Potholes,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
             ladder: Ladder::Medium,
         },
     }

@@ -79,6 +79,7 @@ device_api::gps::Snapshot: state identity latitude_e7 longitude_e7 satellites hd
 positioning::Snapshot: gps transport sequence received_at_ms fault_at_ms
 sensors::Pressure: pressure_centi_pa temperature_centi_c
 sensors::Motion: axes
+sensors::MotionSample: stream motion received_ms
 sensors::Identity: fields
 sensors::Snapshot: pressure motion identity reports invalid_reports losses
 sensors::SensorSet: barometer light

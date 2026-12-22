@@ -122,6 +122,8 @@ pub enum OnPage {
     Back,
     /// Zero the power meter shown.
     Calibrate,
+    /// Check the wheel the speed sensor shown counts.
+    CheckWheel,
     /// Ask to forget the sensor shown.
     Forget,
     /// Search for sensors again.
@@ -862,6 +864,7 @@ pub(super) mod tests {
             ("page", Action::Page(OnPage::Answer(false))),
             ("page", Action::Page(OnPage::Back)),
             ("page", Action::Page(OnPage::Calibrate)),
+            ("page", Action::Page(OnPage::CheckWheel)),
             ("page", Action::Page(OnPage::Forget)),
             ("page", Action::Page(OnPage::Search)),
             ("sheet", Action::Sheet(SheetAct::Close)),

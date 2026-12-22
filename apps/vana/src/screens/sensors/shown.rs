@@ -2,7 +2,7 @@
 //! lands on.
 use super::menu::{Action, Menu, Mine, View, bars};
 use super::slot::Selected;
-use super::{CalibrationNote, MenuMessage, names};
+use super::{CalibrationNote, MenuMessage, WheelNote, names};
 use crate::compose::builtin::{Laid, ScreenId};
 use crate::compose::data::Metric;
 use crate::compose::registry::{self, ITEM, NAV_HEADER, SENSOR_LIST, SENSOR_SEARCH};
@@ -151,6 +151,7 @@ impl Menu {
             View::Mine(_) => ScreenId::Sensors,
             View::Nearby(_) => ScreenId::SensorsNearby,
             View::Detail(slot) if state.calibratable(slot) => ScreenId::PowerMeter,
+            View::Detail(slot) if state.counts_a_wheel(slot) => ScreenId::SpeedSensor,
             View::Detail(_) => ScreenId::SensorDetail,
             View::Forget(_) => ScreenId::ForgetSensor,
         }
@@ -268,6 +269,17 @@ impl Menu {
             View::Detail(slot) if self.state.calibratable(slot) => {
                 let (meter, note) = self.state.calibration?;
                 (self.state.selected[slot]?.identity == meter).then_some(note)
+            }
+            _ => None,
+        }
+    }
+
+    /// How the wheel check stands, on its speed sensor's page.
+    pub fn wheel_check(&self) -> Option<WheelNote> {
+        match self.state.view {
+            View::Detail(slot) => {
+                let (sensor, note) = self.state.wheel_check?;
+                (self.state.selected[slot]?.identity == sensor).then_some(note)
             }
             _ => None,
         }

@@ -1,4 +1,5 @@
 //! Page feedback shown on the sensor screen.
+use vana_domain::ride::wheel_check::{Failure, Phase};
 use vana_draw::theme::Tone;
 
 /// Sensor-page feedback from discovery, startup and rider requests.
@@ -182,6 +183,83 @@ impl CalibrationNote {
             Self::Failed | Self::NeedsRestart | Self::NotConnected | Self::WhileRiding => {
                 Tone::Warn
             }
+        }
+    }
+}
+
+/// How the wheel check stands, as the rider is told.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WheelNote {
+    /// Lift the wheel and spin it.
+    Spin,
+    /// It runs down; the bike has to stay still.
+    Running,
+    Free,
+    /// It runs free, but the motion sensor said nothing of its shaking.
+    FreeShakeUnknown,
+    Drags,
+    Shakes,
+    DragsAndShakes,
+    NotSpun,
+    SensorLost,
+    TooShort,
+    WhileRiding,
+}
+
+impl WheelNote {
+    pub const ALL: [Self; 11] = [
+        Self::Spin,
+        Self::Running,
+        Self::Free,
+        Self::FreeShakeUnknown,
+        Self::Drags,
+        Self::Shakes,
+        Self::DragsAndShakes,
+        Self::NotSpun,
+        Self::SensorLost,
+        Self::TooShort,
+        Self::WhileRiding,
+    ];
+
+    pub fn of(phase: Phase) -> Self {
+        match phase {
+            Phase::Waiting => Self::Spin,
+            Phase::Running => Self::Running,
+            Phase::Done(found) => match (found.drags(), found.shakes()) {
+                (true, true) => Self::DragsAndShakes,
+                (true, false) => Self::Drags,
+                (false, true) => Self::Shakes,
+                (false, false) if found.shake_mg.is_none() => Self::FreeShakeUnknown,
+                (false, false) => Self::Free,
+            },
+            Phase::Failed(Failure::NotSpun) => Self::NotSpun,
+            Phase::Failed(Failure::SensorLost) => Self::SensorLost,
+            Phase::Failed(Failure::TooShort) => Self::TooShort,
+            Phase::Failed(Failure::Riding) => Self::WhileRiding,
+        }
+    }
+
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Spin => "Lift and spin wheel",
+            Self::Running => "Hold the bike still",
+            Self::Free => "Wheel spins free",
+            Self::FreeShakeUnknown => "Does not drag",
+            Self::Drags => "Wheel drags",
+            Self::Shakes => "Wheel shakes",
+            Self::DragsAndShakes => "Drags and shakes",
+            Self::NotSpun => "Wheel not spun",
+            Self::SensorLost => "Sensor lost",
+            Self::TooShort => "Stopped too soon",
+            Self::WhileRiding => "Not during a ride",
+        }
+    }
+
+    pub const fn tone(self) -> Tone {
+        match self {
+            Self::Spin | Self::Running => Tone::Info,
+            Self::Free | Self::FreeShakeUnknown => Tone::Good,
+            _ => Tone::Warn,
         }
     }
 }

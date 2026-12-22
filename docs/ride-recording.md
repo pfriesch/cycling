@@ -105,6 +105,11 @@ here as `--from` that export.
   (0), `temperature` (1, tenths of a degree) and `vehicles` (2). The sensors
   sit in the device's case, so sun on it reads warmer than the air. The
   phone's light map and ride story read these fields.
+- Each sample keeps how the bike moved ([Handling and road](#handling-and-road)),
+  in developer fields too: `lean` (3, degrees, right positive), `accel` (4,
+  hundredths of a g, braking negative), `road` (5: 0 smooth, 1 rough,
+  2 cobbles, 3 gravel) and, only where one was crossed, `pothole` (6, its jolt
+  in steps of 0.25 g).
 - Distance comes from wheel speed only. Without a wheel sensor the file has
   none and readers use GPS.
   Altitude is the barometric one (below); a ride with no recorded altitude
@@ -621,6 +626,55 @@ record (`apps/vana-domain/src/workout/history.rs`). The newest 32 are kept. A sa
 never replaces or rotates out a file of another version or shape; it is
 refused instead. `WORKOUT HISTORY INTERNAL|BULK id` reports one. A
 ride recovered after a power cut has no record.
+
+## Handling and road
+
+The companion's motion sensor reports raw counts whose scale, axes and rate
+nobody has established
+([research](../devices/c606/research/foundation-research.md)), so VANA works
+them out from the ride. Every second it closes one reading of each:
+
+- **Scale and up.** The average acceleration is gravity: its length is 1 g
+  and its direction is up. A length that fits no sensor range counts as no
+  sensor.
+- **Braking and pushing** are read along the way forward, which VANA learns
+  from the first changes of speed. Until then, and without the sensor, the
+  change of the measured speed stands in.
+- **Lean** is computed, not felt: in a corner the bike's apparent weight
+  still points through its frame. It is `atan(speed x turn rate / g)`, the
+  lean of a rider in line with the bike. The turn rate comes from the GPS
+  course, and from the second motion stream once that has agreed with GPS in
+  enough corners. A corner counts from 12 degrees, hard braking from 0.30 g.
+- **Road surface** is the shaking scaled to 20 km/h: smooth, rough, or past
+  that cobbles when the shaking gathers at the pitch of setts, else gravel.
+  A surface has to last three seconds. A sensor that reports too slowly for
+  the pitch leaves the road rough: at 100 reports a second that is from
+  25 km/h.
+- **Potholes** are single jolts of 1.2 g or more, four times the shaking
+  around them. The rear wheel in the same hole is not a second one.
+
+A sample carries the strongest lean, braking and jolt since the last one.
+`cargo dev files get rides/` lists each pothole and each change onto a rougher surface
+under `hazards`, with where it was, and puts them in the GPX as waypoints.
+
+`RIDE LEAN` shows the current reading, the ride's most and what has been
+learned. `RIDE ROAD` shows the road, the readings behind the verdict and the
+four newest hazards. The ride fields `LEAN DEG`, `MAX LEAN`, `ACCEL G`,
+`BRAKE MAX G`, `ROUGH G` and `POTHOLES` go on any ride page.
+
+The limits for surfaces and potholes are first estimates. No ride with this
+sensor has been compared with a known road, and tyre pressure and mount change
+them. Compare `RIDE ROAD` on a road you know before relying on them.
+
+### Wheel check
+
+SPIN on a speed sensor's page, or `RIDE SPIN START`, checks a wheel spun by
+hand with the bike on a stand: how fast it slows (drag, from a rubbing brake
+or a tight bearing) and how much the bike shakes in step with it (a heavy or
+bent wheel). The wheel has to reach 1.5 turns a second within a minute. It
+does not measure how far a rim is out of true: nothing here sees the rim, and
+a buckle that touches nothing shakes little. Only the wheel that carries the
+speed sensor can be checked. `RIDE SPIN` shows the numbers.
 
 ## What this does not prove
 

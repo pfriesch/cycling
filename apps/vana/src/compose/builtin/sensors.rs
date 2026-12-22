@@ -64,6 +64,16 @@ pub const POWER_METER: &Builtin = &Builtin {
     },
 };
 
+pub const SPEED_SENSOR: &Builtin = &Builtin {
+    tree: || page(Part::Detail, Item::Forget, Some(Item::CheckWheel)),
+    buttons: Buttons {
+        act: button(Action::Page(OnPage::CheckWheel), Icon::Calibrate),
+        back: Some(BACK),
+        move_: button(Action::Page(OnPage::Forget), Icon::Trash),
+        held: None,
+    },
+};
+
 pub const FORGET: &Builtin = &Builtin {
     tree: || page(Part::Forget, Item::Keep, Some(Item::ForgetNow)),
     buttons: Buttons {

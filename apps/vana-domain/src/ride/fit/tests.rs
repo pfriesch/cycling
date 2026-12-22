@@ -376,6 +376,39 @@ fn records_carry_the_light_temperature_and_vehicles_around_the_rider() {
 }
 
 #[test]
+fn records_carry_the_lean_the_braking_and_the_road() {
+    use crate::ride::cornering::Handling;
+    use crate::ride::road::{Reading, Surface};
+    let ridden = |at: u64, surface, pothole_cg| Sample {
+        handling: Handling {
+            lean_deg: Some(-28),
+            accel_cg: Some(-45),
+        },
+        road: Stored::of(Reading {
+            surface,
+            roughness_cg: Some(20),
+            pothole_cg,
+        }),
+        ..sample(at, true)
+    };
+    let samples = [
+        ridden(0, Some(Surface::Cobbles), None),
+        ridden(1_000, None, Some(210)),
+        sample(2_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let records: Vec<&Decoded> = messages.iter().filter(|m| m.global == 20).collect();
+    let developed = |record: usize, field: u8| records[record].developed.get(&field).copied();
+    assert_eq!(developed(0, LEAN_FIELD), Some(u64::from(-28i8 as u8)));
+    assert_eq!(developed(0, ACCEL_FIELD), Some(u64::from(-45i8 as u8)));
+    assert_eq!(developed(0, ROAD_FIELD), Some(Surface::Cobbles as u64));
+    assert_eq!(developed(0, POTHOLE_FIELD), None);
+    assert_eq!(developed(1, ROAD_FIELD), None);
+    assert_eq!(developed(1, POTHOLE_FIELD), Some(8), "2.1 g is nearest 2 g");
+    assert!(records[2].developed.is_empty());
+}
+
+#[test]
 fn an_hour_at_one_hertz_stays_small() {
     let mut slots = vec![slot(&Entry::event(Kind::Start, 3, 0, 0))];
     for batch in 0..900u64 {
@@ -387,7 +420,7 @@ fn an_hour_at_one_hertz_stays_small() {
     slots.push(slot(&Entry::event(Kind::Finish, 3, 901, 3_600_000)));
     let (plan, bytes) = file(&slots, None).unwrap();
     assert_eq!(plan.samples, 3600);
-    assert!(bytes.len() < 140_000, "{} bytes", bytes.len());
+    assert!(bytes.len() < 155_000, "{} bytes", bytes.len());
     let session = decode(&bytes).into_iter().find(|m| m.global == 18).unwrap();
     assert_eq!(session.get(34), Some(200), "normalized power");
     // 200 W for an hour is 720 kJ, about 720 kcal (see `Totals::kcal`).

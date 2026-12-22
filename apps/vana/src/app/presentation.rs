@@ -255,6 +255,7 @@ impl Runtime {
         view.units = self.preferences.app.units;
         view.temperature = self.preferences.app.temperature;
         view.temperature_centi_c = self.readings.temperature_centi_c;
+        view.handled = self.sensing.handled();
         view.set_clock(local, clock24);
         view.page = page;
         view.device = self.device;
@@ -290,7 +291,7 @@ impl Runtime {
         let readout = self.shown.readout();
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
         view.totals = readout.totals;
-        view.zone_time = readout.zone_time;
+        view.zone_time = Some(&readout.zone_time);
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
         view.light = light;

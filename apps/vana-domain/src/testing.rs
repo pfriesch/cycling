@@ -69,6 +69,17 @@ impl Draw for Rng {
                     .option(|rng| crate::ride::log::Temperature::from_centi_c(rng.next() as i16)),
                 vehicles: self.option(|rng| rng.range(0, 8) as u8),
             },
+            handling: crate::ride::cornering::Handling {
+                lean_deg: self.option(|rng| (rng.range(0, 121) as i16 - 60) as i8),
+                accel_cg: self.option(|rng| (rng.range(0, 254) as i16 - 128) as i8),
+            },
+            road: self
+                .option(|rng| crate::ride::road::Reading {
+                    surface: crate::ride::road::Surface::from_code(rng.range(0, 5) as u8),
+                    roughness_cg: Some(rng.range(0, 200) as u16),
+                    pothole_cg: (rng.range(0, 4) == 0).then(|| rng.range(120, 500) as u16),
+                })
+                .and_then(crate::ride::road::Stored::of),
         }
     }
 }

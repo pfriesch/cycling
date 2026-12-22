@@ -123,6 +123,7 @@ codes! {
         WakePending = 6, AlreadyRunning = 7, RunningDegraded = 8, Ready = 9, Uncertain = 10,
         TimedOut = 11, Unavailable = 12, PowerTransition = 13,
     }
+    sensors::MotionStream { Acceleration = 0, Rotation = 1 }
     device_api::observation::Error { Unsupported = 0, Unavailable = 1, Failed = 2, Invalid = 3 }
     Method { Get = 0, Head = 1, Delete = 2, Put = 3, Post = 4, Options = 5 }
     Listen { Off = 0, Network = 1, Bluetooth = 2 }
@@ -188,6 +189,7 @@ record! {
     positioning::Snapshot { gps, transport, sequence, received_at_ms: times, fault_at_ms: times }
     sensors::Pressure { pressure_centi_pa, temperature_centi_c }
     sensors::Motion { axes }
+    sensors::MotionSample { stream, motion, received_ms: time }
     sensors::Identity { fields }
     sensors::Snapshot { pressure, motion, identity, reports, invalid_reports, losses }
     sensors::SensorSet { barometer, light }

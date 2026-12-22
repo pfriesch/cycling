@@ -23,6 +23,10 @@
 //! samples saw around the rider ([`Surroundings`]), one kind after another:
 //! ambient light (u16, 0xFFFF for none), temperature (0.5 degree steps from
 //! -40 °C, 0xFF for none) and vehicles the radar saw (0xFF for no radar).
+//! Bytes 240..252 hold how the bike moved, again one kind after another:
+//! lean (degrees + 100, right positive), acceleration along the road
+//! (hundredths of a g + 128, braking negative) and the road
+//! ([`road::Stored`](crate::ride::road::Stored)); 0xFF is none in each.
 //! The CRC covers these bytes; older slots left them erased and older
 //! decoders never read them.
 //!
@@ -30,7 +34,9 @@
 //! space. Scanning recovers an open ride at its last committed active duration,
 //! excluding downtime. The final slot is reserved for a terminal record.
 
+use crate::ride::cornering::Handling;
 use crate::ride::load::{Effort, PowerLoad};
+use crate::ride::road;
 use crate::sensors::shifting::Counts;
 use firmware_services::checksum::crc32;
 use firmware_services::le::{get_u16, get_u32, get_u64, put_u16, put_u32, put_u64};
@@ -277,7 +283,35 @@ impl Gears {
 const LIGHT_OFFSET: usize = HEADER_SIZE + SAMPLES_PER_BATCH * SAMPLE_SIZE;
 const TEMPERATURE_OFFSET: usize = LIGHT_OFFSET + 2 * SAMPLES_PER_BATCH;
 const VEHICLES_OFFSET: usize = TEMPERATURE_OFFSET + SAMPLES_PER_BATCH;
-const _: () = assert!(VEHICLES_OFFSET + SAMPLES_PER_BATCH <= COMMIT_OFFSET);
+const LEAN_OFFSET: usize = VEHICLES_OFFSET + SAMPLES_PER_BATCH;
+const ACCEL_OFFSET: usize = LEAN_OFFSET + SAMPLES_PER_BATCH;
+const ROAD_OFFSET: usize = ACCEL_OFFSET + SAMPLES_PER_BATCH;
+const _: () = assert!(ROAD_OFFSET + SAMPLES_PER_BATCH <= COMMIT_OFFSET);
+
+const LEAN_ZERO: i16 = 100;
+const ACCEL_ZERO: i16 = 128;
+
+fn encode_motion(sample: &Sample, slot: &mut [u8], index: usize) {
+    // 0xFF is none, so no reading may reach it.
+    let byte = |value: Option<i8>, zero: i16| {
+        value.map_or(0xff, |value| (i16::from(value) + zero).clamp(0, 0xfe) as u8)
+    };
+    slot[LEAN_OFFSET + index] = byte(sample.handling.lean_deg, LEAN_ZERO);
+    slot[ACCEL_OFFSET + index] = byte(sample.handling.accel_cg, ACCEL_ZERO);
+    slot[ROAD_OFFSET + index] = sample.road.map_or(0xff, road::Stored::byte);
+}
+
+fn decode_motion(sample: &mut Sample, slot: &[u8], index: usize) {
+    let value = |offset: usize, zero: i16| {
+        let byte = slot[offset + index];
+        (byte != 0xff).then(|| (i16::from(byte) - zero).min(127) as i8)
+    };
+    sample.handling = Handling {
+        lean_deg: value(LEAN_OFFSET, LEAN_ZERO),
+        accel_cg: value(ACCEL_OFFSET, ACCEL_ZERO),
+    };
+    sample.road = road::Stored::from_byte(slot[ROAD_OFFSET + index]);
+}
 
 /// What the device's own sensors and the radar saw around the rider. The
 /// ride pages never read it: the phone's light map and ride story do.
@@ -350,6 +384,8 @@ pub struct Sample {
     /// Left power contribution in percent, from a dual-sided power meter.
     pub balance: Option<u8>,
     pub surroundings: Surroundings,
+    pub handling: Handling,
+    pub road: Option<road::Stored>,
 }
 
 impl Default for Sample {
@@ -375,6 +411,8 @@ impl Sample {
             gears: Gears::NONE,
             balance: None,
             surroundings: Surroundings::NONE,
+            handling: Handling::NONE,
+            road: None,
         }
     }
 
@@ -417,6 +455,8 @@ impl Entry {
                 gears: Gears::NONE,
                 balance: None,
                 surroundings: Surroundings::NONE,
+                handling: Handling::NONE,
+                road: None,
             }; SAMPLES_PER_BATCH],
             count: 0,
         }
@@ -452,6 +492,7 @@ pub fn encode(entry: &Entry) -> Slot {
             &mut slot.0[HEADER_SIZE + index * SAMPLE_SIZE..][..SAMPLE_SIZE],
         );
         sample.surroundings.encode(&mut slot.0, index);
+        encode_motion(sample, &mut slot.0, index);
     }
     let crc = crc32(&slot.0[..COMMIT_OFFSET]);
     put_u32(&mut slot.0, 28, crc);
@@ -492,6 +533,7 @@ pub fn decode(slot: &Slot) -> Option<Entry> {
     for (index, sample) in samples[..count].iter_mut().enumerate() {
         *sample = decode_sample(&slot.0[HEADER_SIZE + index * SAMPLE_SIZE..][..SAMPLE_SIZE])?;
         sample.surroundings = Surroundings::decode(&slot.0, index);
+        decode_motion(sample, &slot.0, index);
     }
     let active_ms = get_u64(&slot.0, 16);
     if kind == Kind::Samples && samples[count - 1].active_ms != active_ms {
@@ -1106,6 +1148,8 @@ fn decode_sample(bytes: &[u8]) -> Option<Sample> {
             .then_some(bytes[BALANCE_BYTE])
             .filter(|value| *value <= 100),
         surroundings: Surroundings::NONE,
+        handling: Handling::NONE,
+        road: None,
     })
 }
 
@@ -1288,6 +1332,51 @@ mod tests {
         let entry = decode(&slot).unwrap();
         assert_eq!(entry.samples[0], seen);
         assert_eq!(entry.samples[1].surroundings, Surroundings::NONE);
+    }
+
+    #[test]
+    fn motion_round_trips_past_the_surroundings() {
+        use crate::ride::road::{Reading, Stored, Surface};
+        let ridden = |lean: i8, accel: i8, reading: Reading| Sample {
+            handling: Handling {
+                lean_deg: Some(lean),
+                accel_cg: Some(accel),
+            },
+            road: Stored::of(reading),
+            ..sample(1_000)
+        };
+        let gravel = Reading {
+            surface: Some(Surface::Gravel),
+            roughness_cg: Some(41),
+            pothole_cg: None,
+        };
+        let hole = Reading {
+            surface: None,
+            roughness_cg: Some(5),
+            pothole_cg: Some(u16::MAX),
+        };
+        let samples = [
+            ridden(-31, -45, gravel),
+            ridden(60, 126, hole),
+            sample(1_000),
+        ];
+        let slot = committed(&Entry::batch(1, 1, &samples).unwrap());
+        assert_eq!(slot.0[240..244], [69, 160, 0xff, 0xff]);
+        assert_eq!(slot.0[244..248], [83, 254, 0xff, 0xff]);
+        assert_eq!(slot.0[248..252], [0x83, 0xef, 0xff, 0xff]);
+        let back = decode(&slot).unwrap();
+        assert_eq!(back.samples[..3], samples);
+        let road = back.samples[0].road.unwrap();
+        assert_eq!((road.surface(), road.pothole()), (gravel.surface, None));
+        let road = back.samples[1].road.unwrap();
+        assert_eq!((road.surface(), road.pothole()), (None, Some(14)));
+        assert_eq!(Stored::of(Reading::NONE), None);
+        // The extremes of a reading never read as none, nor wrap.
+        for (value, back) in [(i8::MIN, i8::MIN), (i8::MAX, 126)] {
+            let slot = committed(&Entry::batch(1, 1, &[ridden(0, value, gravel)]).unwrap());
+            let read = decode(&slot).unwrap().samples[0].handling.accel_cg;
+            assert_eq!(read, Some(back));
+        }
     }
 
     #[test]

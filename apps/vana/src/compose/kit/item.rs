@@ -79,6 +79,13 @@ specs! {
             solid: true,
             action: Action::Page(OnPage::Calibrate),
         },
+        CheckWheel = 132 => Spec {
+            label: "SPIN",
+            symbol: Some(Symbol::Target),
+            tone: Tone::Good,
+            solid: true,
+            action: Action::Page(OnPage::CheckWheel),
+        },
         Keep = 130 => Spec {
             label: "BACK",
             symbol: Some(Symbol::Chevron),

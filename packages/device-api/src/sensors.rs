@@ -15,6 +15,29 @@ pub struct Motion {
     pub axes: [i16; 3],
 }
 
+/// Which of the companion's two motion streams a report belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MotionStream {
+    /// Subtype one, which answers to gravity.
+    Acceleration,
+    /// Subtype two. The vendor firmware scales it as a turn rate; whether a
+    /// gyroscope is fitted is unverified.
+    Rotation,
+}
+
+/// One motion report. `Snapshot` holds only the latest of each stream; this
+/// is every report in order, for a consumer that needs them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MotionSample {
+    pub stream: MotionStream,
+    pub motion: Motion,
+    /// Receive uptime, so its steps carry the transport's jitter.
+    pub received_ms: u64,
+}
+
+/// Reports held for a consumer that is late. A full queue drops the oldest.
+pub const MOTION_CAPACITY: usize = 64;
+
 /// Ambient light as the companion reports it, in the companion's own unit.
 /// Larger is brighter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -149,4 +172,8 @@ pub trait Sensors {
     fn query_identity(&mut self, #[clock] now: u64) -> Result<(), Error>;
     #[observe]
     fn fitted(&self) -> SensorSet;
+    /// The oldest motion report not yet taken. A part that is absent or
+    /// silent gives none.
+    #[take]
+    fn take_motion(&mut self) -> Option<crate::sensors::MotionSample>;
 }
