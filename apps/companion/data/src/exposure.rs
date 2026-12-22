@@ -8,7 +8,7 @@
 use crate::analytics;
 use crate::device::Civil;
 use crate::shapes::{Exposure, ExposureRide, ExposureStretch, LightLine};
-use crate::surroundings::{seen, Seen};
+use crate::surroundings::{judged, sunny, Seen};
 use crate::sun;
 use crate::track::{camera, metres, thinned, Frame, Track, JOIN_M};
 use std::collections::{HashMap, HashSet};
@@ -23,6 +23,8 @@ const STRETCH_M: f64 = 300.0;
 const GAP_M: f64 = 60.0;
 /// A ride with less of its road judged than this is not ranked.
 const RANKED_M: f64 = 1_000.0;
+/// Cells reached this many steps ago lie behind the rider, not underneath.
+const BEHIND: usize = 6;
 const LISTED: usize = 8;
 /// The map holds what lies this near the middle of the rides: one ride on
 /// holiday would shrink every road at home to a dot.
@@ -67,6 +69,8 @@ struct Road {
     start: i64,
     /// Every judged sample at least ten metres after the one before.
     points: Vec<((f64, f64), bool)>,
+    /// What the open sky gave, on a ride by day.
+    open: Option<f64>,
 }
 
 #[derive(Default)]
@@ -86,13 +90,14 @@ fn road(id: &str, track: &Track, search: Search) -> Option<Road> {
     let first = (0..track.len()).find_map(|i| track.place(i))?;
     let summer = sun::declination(start as f64) * first.0.signum() >= SUMMER_DEG;
     let mut points: Vec<((f64, f64), bool)> = Vec::new();
-    for (i, seen) in seen(track).into_iter().enumerate() {
+    let (seen, open) = judged(track);
+    for (i, seen) in seen.into_iter().enumerate() {
         let (Some(place), Some(found)) = (track.place(i), seen.and_then(|seen| search.wants(seen, summer))) else { continue };
         if points.last().is_none_or(|&(last, _)| metres(last, place) >= 10.0) {
             points.push((place, found));
         }
     }
-    (points.len() > 1).then(|| Road { id: id.into(), start, points })
+    (points.len() > 1).then(|| Road { id: id.into(), start, points, open })
 }
 
 fn tally(roads: &[Road]) -> HashMap<Cell, Tally> {
@@ -124,6 +129,10 @@ fn home(roads: &[Road]) -> Option<(f64, f64)> {
 
 pub fn exposure(rides: &[(&str, Track)], search: Search, tz_min: i64) -> Exposure {
     let mut roads: Vec<Road> = rides.iter().filter_map(|(id, track)| road(id, track, search)).collect();
+    if search == Search::Shade {
+        let best = roads.iter().filter_map(|road| road.open).fold(0.0, f64::max);
+        roads.retain(|road| road.open.is_some_and(|open| sunny(open, best)));
+    }
     roads.sort_by_key(|road| std::cmp::Reverse(road.start));
     let cells = tally(&roads);
     let lines = home(&roads).map_or(Vec::new(), |home| map(&roads, &cells, home, search));
@@ -147,14 +156,24 @@ fn note(search: Search, none: bool, used: usize) -> String {
     }
 }
 
+/// Whether the cell or one beside it was reached [`BEHIND`] steps ago.
+fn known(reached: &HashMap<Cell, usize>, (row, column): Cell, now: usize) -> bool {
+    (row - 1..=row + 1).any(|r| (column - 1..=column + 1).any(|c| reached.get(&(r, c)).is_some_and(|&then| then + BEHIND <= now)))
+}
+
 fn map(roads: &[Road], cells: &HashMap<Cell, Tally>, home: (f64, f64), search: Search) -> Vec<LightLine> {
     let near = |place: (f64, f64)| metres(home, place) <= HOME_M;
     let Some(frame) = Frame::around(roads.iter().flat_map(|r| &r.points).map(|&(place, _)| place).filter(|&p| near(p))) else {
         return Vec::new();
     };
     let mut drawn: HashSet<(Cell, Cell)> = HashSet::new();
+    // The step that first reached each cell, to measure a road once however
+    // often it is ridden: a receiver strays into the next cell and back.
+    let mut reached: HashMap<Cell, usize> = HashMap::new();
+    let mut now = 0;
     let mut paths = [(String::new(), 0.0), (String::new(), 0.0)];
     for road in roads {
+        now += BEHIND;
         let mut from = road.points[0].0;
         for &(place, _) in &road.points[1..] {
             let (a, b) = (cell(from), cell(place));
@@ -163,13 +182,16 @@ fn map(roads: &[Road], cells: &HashMap<Cell, Tally>, home: (f64, f64), search: S
             }
             let last = std::mem::replace(&mut from, place);
             let step = metres(last, place);
+            now += 1;
+            let again = known(&reached, a, now) && known(&reached, b, now);
+            reached.entry(b).or_insert(now);
             // A road ridden again is drawn once.
             if step > JOIN_M || !near(last) || !near(place) || !drawn.insert((a.min(b), a.max(b))) {
                 continue;
             }
             let (path, length) = &mut paths[usize::from(!cells[&b].is_found())];
             frame.stroke(path, last, place);
-            *length += step;
+            *length += if again { 0.0 } else { step };
         }
     }
     let total: f64 = paths.iter().map(|(_, length)| length).sum();
@@ -241,7 +263,10 @@ fn stretches(roads: &[Road], cells: &HashMap<Cell, Tally>, search: Search) -> Ve
         if own.intersection(&covered).count() * 2 > own.len() {
             continue;
         }
-        let rides = own.iter().map(|cell| cells[cell].rides).max().unwrap_or(0);
+        // The median: a busy road crossing a quiet lane does not speak for it.
+        let mut ridden: Vec<u32> = own.iter().map(|cell| cells[cell].rides).collect();
+        ridden.sort_unstable();
+        let rides = ridden[ridden.len() / 2];
         covered.extend(&own);
         let (map_latitude, map_longitude, map_zoom) = camera(&places);
         listed.push(ExposureStretch {
@@ -276,7 +301,7 @@ fn ranked(roads: &[Road], tz_min: i64) -> Vec<ExposureRide> {
                     wanted += if pair[1].1 { step } else { 0.0 };
                 }
             }
-            (total >= RANKED_M).then(|| (wanted / total, total, road))
+            (total >= RANKED_M && wanted / total >= 0.005).then(|| (wanted / total, total, road))
         })
         .collect();
     rides.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -357,5 +382,44 @@ mod tests {
     #[test]
     fn no_rides_say_so() {
         assert_eq!(exposure(&[], Search::Dark, 0).note, "No rides on this iPhone yet.");
+    }
+    #[test]
+    fn a_road_is_measured_once_however_far_the_receiver_strays() {
+        let mut rides = Vec::new();
+        for n in 0..30 {
+            let mut fit = ride(60.0, 60.0);
+            for (i, lon) in fit.lon.iter_mut().enumerate() {
+                *lon += 0.00008 * ((i + 37 * n) as f64 / 40.0).sin();
+            }
+            rides.push(fit);
+        }
+        let tracks: Vec<_> = rides.iter().map(|fit| ("a", Track::new(fit, Some(JUNE_NIGHT)))).collect();
+        let found = exposure(&tracks, Search::Dark, 0);
+        let km: f64 = found.lines[0].distance.trim_end_matches(" km").parse().unwrap();
+        assert!((4.8..=5.3).contains(&km), "{km}");
+        assert!(found.rides.is_empty(), "a lit ride is none of the darkest");
+    }
+
+    #[test]
+    fn a_busy_crossing_does_not_count_as_rides_of_the_lane() {
+        let lane = ride(3.0, 3.0);
+        let mut across = ride(3.0, 3.0);
+        across.lon = (0..1000).map(|i| 11.0 + (i as f64 - 500.0) * 0.00007).collect();
+        across.lat = vec![48.0225; 1000];
+        let mut rides = vec![("a", Track::new(&lane, Some(JUNE_NIGHT)))];
+        rides.extend((1..20).map(|n| ("b", Track::new(&across, Some(JUNE_NIGHT - n * 86_400)))));
+        let details: Vec<_> = exposure(&rides, Search::Dark, 0).stretches.into_iter().map(|s| s.detail).collect();
+        assert_eq!(details.len(), 2);
+        assert!(details.contains(&"Ridden once".to_string()) && details.contains(&"Ridden 19 times".to_string()));
+    }
+
+    #[test]
+    fn a_ride_under_thick_cloud_has_no_say_in_shade() {
+        let (sun, cloud) = (ride(300.0, 3_000.0), ride(200.0, 200.0));
+        let day = |n: i64| Some(JUNE_NOON - n * 86_400);
+        let rides = [("a", Track::new(&sun, day(0))), ("b", Track::new(&cloud, day(1))), ("c", Track::new(&cloud, day(2)))];
+        let found = exposure(&rides, Search::Shade, 0);
+        assert_eq!(found.stretches[0].title, "1.0 km shaded");
+        assert_eq!(found.note, "From 1 ride by day in the leafy half of the year.");
     }
 }

@@ -229,6 +229,7 @@ shape LightLine
   share: string
 
 shape RideLight
+  note: string
   hasLight: bool
   hasTemperature: bool
   light: LightLine[]
@@ -2035,7 +2036,7 @@ component Companion
                                   text "Temperature"
                             if story.light.hasLight and (lightKind == "light" or not story.light.hasTemperature)
                               LightMap(lines=story.light.light, label="The ride by sun, shade and darkness")
-                              text "Shade is judged against the brightest parts of this ride. Stretches with the sun too low to tell are left out." font="-exact-footnote" color="vana.secondary"
+                              text "Shade is judged against the brightest parts of this ride. Clouds count as shade, and stretches with the sun too low to tell are left out." font="-exact-footnote" color="vana.secondary"
                             else
                               LightMap(lines=story.light.temperature, label="The ride by temperature against its average")
                               row gap=8
@@ -2050,7 +2051,7 @@ component Companion
                                   text story.light.warmest color="vana.white" testId="light-warmest"
                               text "Measured inside the bike computer, so sun on it reads warmer than the air." font="-exact-footnote" color="vana.secondary"
                         else
-                          text "This ride has no light or temperature readings. The bike computer records them from this version on." font="-exact-footnote" color="vana.secondary" testId="light-none"
+                          text story.light.note font="-exact-footnote" color="vana.secondary" testId="light-none"
                       else if failed(story)
                         text match failure(story) { case some(f) => f.message, case none => "Could not read this ride." } color="vana.red" testId="story-error"
                       else

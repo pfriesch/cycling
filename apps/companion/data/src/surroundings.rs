@@ -35,6 +35,11 @@ pub enum Seen {
 /// What each sample saw, or `None` in twilight, without a light reading or
 /// without a place and a time.
 pub fn seen(track: &Track) -> Vec<Option<Seen>> {
+    judged(track).0
+}
+
+/// [`seen`], with what the open sky gave on this ride if it rode by day.
+pub fn judged(track: &Track) -> (Vec<Option<Seen>>, Option<f64>) {
     let light = smooth(&track.fit.light);
     let sun: Vec<Option<f64>> = (0..track.len()).map(|i| track.sun(i).filter(|_| light[i].is_finite())).collect();
     // What the sensor would read with the sun overhead.
@@ -42,13 +47,21 @@ pub fn seen(track: &Track) -> Vec<Option<Seen>> {
     let mut day: Vec<f64> = (0..track.len()).filter_map(overhead).collect();
     day.sort_by(f64::total_cmp);
     let open = (day.len() >= FEWEST).then(|| day[day.len() * 9 / 10]).filter(|&open| open > DARK);
-    (0..track.len())
+    let seen = (0..track.len())
         .map(|i| match sun[i]? {
             deg if deg >= DAY_DEG => Some(if overhead(i)? < SHADE * open? { Seen::Shade } else { Seen::Sun }),
             deg if deg <= NIGHT_DEG => Some(if light[i] <= DARK { Seen::Dark } else { Seen::Lit }),
             _ => None,
         })
-        .collect()
+        .collect();
+    (seen, open)
+}
+
+/// Whether a ride whose open sky gave `open` can tell shade from sun, when the
+/// brightest ride gave `best`. One under thick cloud, or in a wood all the
+/// way, saw no sun to judge by.
+pub fn sunny(open: f64, best: f64) -> bool {
+    open >= SHADE * best
 }
 
 fn smooth(values: &[f64]) -> Vec<f64> {
@@ -90,7 +103,13 @@ pub fn ride_light(track: &Track) -> RideLight {
     let temperature = &track.fit.temperature;
     let frame = Frame::around((0..track.len()).filter_map(|i| track.place(i)));
     let order = [Seen::Sun, Seen::Shade, Seen::Lit, Seen::Dark];
-    let light = lines(track, frame.as_ref(), order.map(light_line), |i| {
+    // Without a contrast, a ride in the sun and one under cloud look alike.
+    let even = !seen.contains(&Some(Seen::Shade));
+    let name = |seen| match light_line(seen) {
+        (key, _, ink, dashed) if even && seen == Seen::Sun => (key, "Even daylight", ink, dashed),
+        line => line,
+    };
+    let light = lines(track, frame.as_ref(), order.map(name), |i| {
         seen[i].and_then(|seen| order.iter().position(|&o| o == seen))
     });
     let mean = crate::fit::mean(temperature);
@@ -102,7 +121,15 @@ pub fn ride_light(track: &Track) -> RideLight {
     let stretch = |found: Option<(f64, usize)>| {
         found.map_or(String::new(), |(degrees, i)| format!("{degrees:.1} °C from km {:.1}", track.km[i]))
     };
+    let read = track.fit.light.iter().chain(temperature).any(|v| v.is_finite());
+    let note = match (light.is_empty() && bands.is_empty(), read, frame.is_some()) {
+        (false, ..) => "",
+        (_, false, _) => "This ride has no light or temperature readings. The bike computer records them from this version on.",
+        (_, true, false) => "This ride has no position, so its light and temperature cannot be drawn.",
+        (_, true, true) => "The sun was too low on this ride to tell shade from sun.",
+    };
     RideLight {
+        note: note.into(),
         has_light: !light.is_empty(),
         has_temperature: !bands.is_empty(),
         light,
@@ -258,5 +285,25 @@ mod tests {
         assert_eq!(bands, [("coldest", "25%"), ("warmer", "75%")]);
         assert_eq!(light.coolest, "14.0 °C from km 3.0");
         assert!(light.warmest.starts_with("20.0 °C from km 0.0"));
+    }
+    #[test]
+    fn a_ride_without_contrast_claims_no_sun() {
+        let mut fit = northward(600);
+        fit.light = vec![50.0; 600];
+        let light = ride_light(&Track::new(&fit, Some(NOON)));
+        assert_eq!(light.light[0].label, "Even daylight");
+        assert_eq!(light.note, "");
+    }
+
+    #[test]
+    fn the_note_tells_missing_readings_from_ones_that_cannot_be_drawn() {
+        let note = |fit: &crate::fit::Fit, start| ride_light(&Track::new(fit, Some(start))).note;
+        let mut fit = northward(600);
+        assert!(note(&fit, NOON).contains("no light or temperature"));
+        fit.light = vec![60.0; 600];
+        assert!(note(&fit, NOON + 8 * 3600 + 1200).contains("too low"));
+        fit.temperature = vec![15.0; 600];
+        fit.lat = vec![f64::NAN; 600];
+        assert!(note(&fit, NOON).contains("no position"));
     }
 }

@@ -20,7 +20,7 @@ const SPRINT_FTP: f64 = 2.5;
 const SPRINT_W: f64 = 500.0;
 const SPRINT_S: usize = 5;
 /// Two efforts closer than this are one sprint.
-const SPRINT_GAP: usize = 20;
+const SPRINT_GAP_S: f64 = 20.0;
 const SPRINTS: usize = 3;
 
 const STOP_S: f64 = 180.0;
@@ -36,6 +36,9 @@ const ROUGHS: usize = 4;
 /// The busiest minutes are told once this many vehicles passed in them.
 const TRAFFIC_S: f64 = 300.0;
 const TRAFFIC: u32 = 5;
+
+/// The sun is seen to cross the horizon between samples this close.
+const HORIZON_GAP_S: f64 = 60.0;
 
 struct Moment {
     at: usize,
@@ -137,26 +140,46 @@ fn ridden(track: &Track, from: usize, to: usize) -> f64 {
     track.fit.t[from..=to].windows(2).map(|t| t[1] - t[0]).filter(|step| *step <= 10.0).sum()
 }
 
+/// The part of `low..=high` that rises most above [`CLIMB_GRADE`].
+fn steepest(track: &Track, known: &[(usize, f64)], low: usize, high: usize) -> Option<(usize, usize)> {
+    let above = |k: usize| known[k].1 - CLIMB_GRADE * track.km[known[k].0] * 1000.0;
+    let (mut foot, mut best) = (low, None);
+    let mut most = 0.0;
+    for k in low..=high {
+        if above(k) < above(foot) {
+            foot = k;
+        }
+        if above(k) - above(foot) > most {
+            most = above(k) - above(foot);
+            best = Some((foot, k));
+        }
+    }
+    best
+}
+
 fn climbs(track: &Track) -> Vec<Moment> {
     let known: Vec<(usize, f64)> = (0..track.len()).map(|i| (i, track.fit.altitude[i])).filter(|(_, a)| a.is_finite()).collect();
     let Some(&first) = known.first() else { return Vec::new() };
     let mut found: Vec<(f64, Moment)> = Vec::new();
     let mut close = |low: usize, high: usize| {
-        let gain = known[high].1 - known[low].1;
-        // The climb begins where the road last lay near its low, not
-        // kilometres of flat before it.
-        let foot = (low..=high).rev().find(|&k| known[k].1 <= known[low].1 + 2.0).unwrap_or(low);
-        let (from, to) = (known[foot].0, known[high].0);
-        let length = (track.km[to] - track.km[from]) * 1000.0;
-        if gain < CLIMB_M || length <= 0.0 || gain / length < CLIMB_GRADE {
-            return;
+        // A plateau between two climbs, or the flat before one, is neither.
+        let mut spans = vec![(low, high)];
+        while let Some((low, high)) = spans.pop() {
+            let Some((foot, top)) = steepest(track, &known, low, high) else { continue };
+            let gain = known[top].1 - known[foot].1;
+            if gain < CLIMB_M {
+                continue;
+            }
+            spans.extend([(low, foot), (top, high)]);
+            let (from, to) = (known[foot].0, known[top].0);
+            let length = (track.km[to] - track.km[from]) * 1000.0;
+            let hours = ridden(track, from, to) / 3600.0;
+            let mut detail = format!("{:.1} km at {:.1}%", length / 1000.0, gain / length * 100.0);
+            if hours > 0.0 {
+                detail.push_str(&format!(", {:.0} m/h", gain / hours));
+            }
+            found.push((gain, Moment { at: from, kind: "climb", title: format!("Climbed {gain:.0} m"), detail }));
         }
-        let hours = ridden(track, from, to) / 3600.0;
-        let mut detail = format!("{:.1} km at {:.1}%", length / 1000.0, gain / length * 100.0);
-        if hours > 0.0 {
-            detail.push_str(&format!(", {:.0} m/h", gain / hours));
-        }
-        found.push((gain, Moment { at: from, kind: "climb", title: format!("Climbed {gain:.0} m"), detail }));
     };
     let (mut low, mut high) = (0, 0);
     let mut least = first.1;
@@ -191,7 +214,8 @@ fn sprints(track: &Track, rider: Rider) -> Vec<Moment> {
         if mean.is_nan() || mean < floor {
             continue;
         }
-        match efforts.last_mut().filter(|(_, _, last)| from <= last + SPRINT_GAP) {
+        let t = &track.fit.t;
+        match efforts.last_mut().filter(|(_, _, last)| from <= *last || t[from] - t[*last] <= SPRINT_GAP_S) {
             Some(effort) => *effort = (effort.0.max(mean), effort.1, end - 1),
             None => efforts.push((mean, from, end - 1)),
         }
@@ -318,14 +342,15 @@ fn traffic(track: &Track) -> Option<Moment> {
 /// The sun coming up or going down during the ride.
 fn horizon(track: &Track) -> Vec<Moment> {
     let mut found = Vec::new();
-    let mut before: Option<bool> = None;
+    let mut before: Option<(bool, f64)> = None;
     for i in 0..track.len() {
         let Some(up) = track.sun(i).map(|deg| deg > sun::HORIZON_DEG) else { continue };
-        if before.is_some_and(|before| before != up) {
+        // Over a pause the rider may have seen it anywhere, or not at all.
+        if before.is_some_and(|(before, t)| before != up && track.fit.t[i] - t <= HORIZON_GAP_S) {
             let (kind, title) = if up { ("sunrise", "Sunrise") } else { ("sunset", "Sunset") };
             found.push(Moment { at: i, kind, title: title.into(), detail: "On the road for it".into() });
         }
-        before = Some(up);
+        before = Some((up, track.fit.t[i]));
     }
     found
 }
@@ -426,5 +451,44 @@ mod tests {
         assert!(when.starts_with("21:1"), "{when}");
         assert!(story.highlights[0].placed);
         assert_eq!(story.summary, "A sunset");
+    }
+    #[test]
+    fn flat_road_around_a_climb_does_not_hide_it() {
+        let profile = |rise: std::ops::Range<f64>, grade: f64, drift: f64| {
+            let mut fit = northward(4000);
+            fit.altitude = (0..4000)
+                .map(|i| {
+                    let m = i as f64 * 5.0;
+                    400.0 + (m.clamp(rise.start, rise.end) - rise.start) * grade + m * drift
+                })
+                .collect();
+            told(&fit, None, 0.0)
+        };
+        let plateau = profile(0.0..5_000.0, 0.06, 0.001);
+        assert_eq!(titles(&plateau), ["Climbed 305 m"]);
+        let approach = profile(10_000.0..12_000.0, 0.08, 0.005);
+        assert_eq!(titles(&approach), ["Climbed 170 m"]);
+        assert_eq!(approach.highlights[0].when, "10.0 km");
+    }
+
+    #[test]
+    fn two_climbs_with_a_plateau_between_are_two() {
+        let mut fit = northward(2000);
+        fit.altitude = (0..2000).map(|i| i as f64 * 5.0).map(|m| 400.0 + (m.min(2_000.0) + (m - 7_000.0).max(0.0)) * 0.06).collect();
+        assert_eq!(titles(&told(&fit, None, 0.0)), ["Climbed 120 m", "Climbed 180 m"]);
+    }
+
+    #[test]
+    fn a_pause_parts_two_sprints_and_hides_the_sunset_in_it() {
+        let mut fit = northward(1200);
+        fit.power = (0..1200).map(|i| if (590..610).contains(&i) { 700.0 } else { 150.0 }).collect();
+        for t in &mut fit.t[600..] {
+            *t += 7_200.0;
+        }
+        // The pause runs from about 20:27 to 22:27, over the sunset.
+        let story = told(&fit, Some(1_782_039_600 + 7 * 3600 + 1020), 0.0);
+        let mut seen = titles(&story);
+        seen.sort();
+        assert_eq!(seen, ["Sprint at 700 W", "Sprint at 700 W", "Stopped for 2 h 00"]);
     }
 }
