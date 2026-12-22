@@ -118,6 +118,41 @@ fn fly(source: &str, args: &[Value], replies: &[String]) -> (Vec<Json>, Result<A
 }
 
 #[test]
+fn climb_plans_use_the_device_api() {
+    let mut bench = Bench::connected();
+    let args = [
+        Value::str("Summit"),
+        Value::str("480000000"),
+        Value::str("115000000"),
+        Value::str("4200"),
+        Value::str("640"),
+        Value::str("5"),
+    ];
+    let answer = bench.run("saveClimb", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(
+        bench.heard[0]["path"],
+        "/api/climbs?name=Summit&lat_e7=480000000&lon_e7=115000000&length_m=4200&gain_m=640&category=5"
+    );
+    let answer = bench.run(
+        "useClimb",
+        &[Value::Number(3.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[1]["method"], "POST");
+    assert_eq!(bench.heard[1]["path"], "/api/climbs/route?index=3");
+    let answer = bench.run(
+        "deleteClimb",
+        &[Value::Number(3.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[2]["method"], "DELETE");
+    assert_eq!(bench.heard[2]["path"], "/api/climbs?index=3");
+}
+
+#[test]
 fn saved_places_use_the_device_api() {
     let mut bench = Bench::connected();
     let args = [
