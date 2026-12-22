@@ -632,8 +632,11 @@ fn rows_paint_what_the_per_pixel_original_says() {
     ];
     for (n, track) in cases.into_iter().enumerate() {
         for light in [false, true] {
-            let look = vana_draw::look::look(light);
-            let frame = filled(&Track { light, ..track });
+            let look = vana_draw::look::look(vana_draw::theme::Style::lit(light));
+            let frame = filled(&Track {
+                style: vana_draw::theme::Style::lit(light),
+                ..track
+            });
             for y in 0..HEIGHT {
                 let mut pixels = [0x1234u16; WIDTH];
                 paint(&frame, &mut Row::new(y, &mut pixels).looked(look));
@@ -779,7 +782,7 @@ fn every_reach_draws_its_scale_whole_over_the_map() {
 #[test]
 fn beside_a_radar_the_strip_ends_above_the_foot() {
     for device in vana_draw::panels::ALL {
-        let strip = crate::screens::ride::strip(&device.scaled);
+        let strip = crate::screens::ride::strip(&device.scaled, 0);
         let last = strip.track_bottom + strip.radius;
         assert!(
             last < laid(device).foot.top,
@@ -1706,7 +1709,7 @@ mod santiago {
                 steeps: Steeps::NONE,
                 reach: Reach::default(),
                 radar: false,
-                light: false,
+                style: vana_draw::theme::Style::NIGHT,
             }
         }
     }
@@ -1745,7 +1748,7 @@ mod santiago {
             let approach = Approach::new((0.0, -150.0), 0, 250.0);
             let track = Track {
                 reach: settled_at(8_375),
-                light,
+                style: vana_draw::theme::Style::lit(light),
                 ..approach.track()
             };
             let mut frame = Box::new(Frame::default());
@@ -1757,7 +1760,7 @@ mod santiago {
                 "{:?}",
                 frame.roads_drawn
             );
-            let look = look::look(light);
+            let look = look::look(vana_draw::theme::Style::lit(light));
             let screen = painted_in(frame, look);
             for y in GROUND.start..GROUND.end {
                 for x in 0..WIDTH {
@@ -1990,7 +1993,7 @@ mod santiago {
 fn a_map_grown_over_the_whole_panel_paints_on_every_panel() {
     use crate::compose::registry::MAP;
     let c = follower_course(&MOCKUP_COURSE);
-    let look = vana_draw::look::look(false);
+    let look = vana_draw::look::look(vana_draw::theme::Style::lit(false));
     for device in vana_draw::panels::ALL {
         let at = &device.scaled;
         let ground = ground(at, crate::screens::ride::largest_box(device, MAP));

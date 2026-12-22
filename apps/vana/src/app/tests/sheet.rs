@@ -100,10 +100,10 @@ fn a_finger_sets_the_level_flips_the_look_and_opens_the_sensors() {
     assert_eq!(level(&runtime), 100);
     assert!(runtime.sheet_open(), "the bar keeps the sheet open");
 
-    let light = runtime.light();
+    let light = runtime.style().is_day();
     let (x, y) = centre(tile(&runtime, DAY_NIGHT));
     touch(&mut runtime, &mut radio, &[(x, y)], 5000);
-    assert_eq!(runtime.light(), !light);
+    assert_eq!(runtime.style().is_day(), !light);
 
     let (x, y) = centre(tile(&runtime, SHEET_SENSORS));
     touch(&mut runtime, &mut radio, &[(x, y)], 6000);

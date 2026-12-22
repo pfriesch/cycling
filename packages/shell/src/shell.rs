@@ -193,6 +193,8 @@ pub struct Shell<D, I, P, B> {
     idle: Idle,
     effective: u8,
     full_light: bool,
+    followed: Option<u8>,
+    touch_ignored: bool,
     power: P,
     display: D,
     input: I,
@@ -291,6 +293,8 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
             idle: Idle::new(now),
             effective: 0,
             full_light: false,
+            followed: None,
+            touch_ignored: false,
             power,
             display,
             input,
@@ -327,6 +331,18 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
     /// rider's brightness; it applies on the next tick.
     pub fn hold_full_light(&mut self, full: bool) {
         self.full_light = full;
+    }
+    /// Light the screen at `percent`, which follows the light around it, in
+    /// place of the rider's brightness; none goes back to that. It applies
+    /// on the next tick, and idle dimming still dims.
+    pub fn follow_light(&mut self, percent: Option<u8>) {
+        self.followed = percent;
+    }
+    /// Drop every touch from the next input on: it neither reaches the
+    /// application nor wakes a dimmed screen. A contact in progress still
+    /// ends.
+    pub fn ignore_touch(&mut self, ignored: bool) {
+        self.touch_ignored = ignored;
     }
     pub fn full_light(&self) -> bool {
         self.full_light
@@ -474,7 +490,8 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
             if self.full_light {
                 100
             } else {
-                self.idle.effective(self.settings.brightness, config)
+                let level = self.followed.unwrap_or(self.settings.brightness);
+                self.idle.effective(level, config)
             }
         };
         self.power_error = self.power.availability() == Availability::Failed;
@@ -506,6 +523,7 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
     /// `at` is when the input happened, which can precede `now` while a frame renders.
     fn consume(&mut self, input: Input, now: u64, at: u64) {
         let gate = match input {
+            Input::Touch(_) if self.touch_ignored => return,
             Input::Touch(_) => self.idle.contact(now),
             Input::Release | Input::Cancel => self.idle.release(now),
             Input::Button { .. } => self.idle.button(now),

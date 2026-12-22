@@ -4,6 +4,13 @@ use vana_draw::chrome::{Battery, CADENCE, GRADE, Gps, HEART, POWER, SECONDARY, S
 use vana_draw::text::Text;
 use vana_draw::theme::{self, Theme};
 
+/// The nearest vehicle a paired radar sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vehicle {
+    None,
+    Behind { metres: u32, close: bool },
+}
+
 pub trait Data {
     /// The metric's value in its base unit (see [`Metric::write`]), or none
     /// without a reading.
@@ -41,6 +48,10 @@ pub trait Data {
     }
     /// The laps the Lap page lists, while it shows.
     fn laps(&self) -> Option<&ride::LapSheet> {
+        None
+    }
+    /// What the radar sees behind; none without one paired.
+    fn vehicle(&self) -> Option<Vehicle> {
         None
     }
     /// A turn's sign shows on the page.

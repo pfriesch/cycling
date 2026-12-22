@@ -624,7 +624,7 @@ impl Sim {
     }
 
     fn look(&self) -> Look {
-        vana_draw::look::look(self.device.sdk.light())
+        vana_draw::look::look(self.device.sdk.style())
     }
 
     /// Advance until `needle` is on screen. Returns the waiting time, or the

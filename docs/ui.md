@@ -16,10 +16,10 @@ paused screen, End ride, the brand
 reveal, the power sheets and the charge shown while the device is off on USB
 power. None draws in the 5 × 7 bitmap font.
 
-## The kit and its two looks
+## The kit and its looks
 
 Kit screens are built from one small set of tiles, the kit
-(`apps/vana/src/compose/kit`), drawn in one of two looks. Every ride page,
+(`apps/vana/src/compose/kit`), drawn in the look the rider chose. Every ride page,
 Ride saved and the page settings are kit screens (see [Ride
 pages](#ride-pages)); Home and the swipe-down sheet draw in the looks too
 (see below). Other screens follow the rules in the rest of this document.
@@ -27,9 +27,10 @@ pages](#ride-pages)); Home and the swipe-down sheet draw in the looks too
 - **Looks are data.** `vana-draw`'s `theme` holds one `Theme` of colours by role.
   `DARK` (night) is main's palette. `LIGHT` (day) writes every word and
   number black on white, and only bars, charts and zone or steepness fills
-  carry colour. `LAYOUT` holds the gaps, radii and faces that both looks
-  share, so a screen solves to the same boxes in both. The look in force
-  follows `Runtime::light()`.
+  carry colour. The red look, high contrast and the colour-blind palettes are
+  built from these two (see [Looks](#looks)). `LAYOUT` holds the gaps, radii
+  and faces that all looks share, so a screen solves to the same boxes in
+  each. The look in force is `Runtime::style()`.
 - **Tiles never name a value.** A kit tile reads its colours from
   `data.theme()` in `prepare`, by role or by `Tone`. It reads every gap,
   radius and face from `LAYOUT`.
@@ -89,6 +90,17 @@ rows. Edit Ride draws the Ride page's own tree with example readings and a
 3 px ring round the field to change, so what the rider picks is what the page
 shows.
 
+The glance strip (`compose/kit/glance.rs`) is a 23-unit line at the foot of
+every ride page, for a rider who turns it on: speed, heart rate, power and,
+with a radar paired, the metres to the nearest vehicle or CLEAR. It is no
+tile. The page's tree is solved in the room above it, so a page the rider
+laid out takes it too, and a page with no room for it goes without. Climb map
+drops its power and heart row, which the strip shows. Each cell is as wide as
+its widest reading, so no number moves its neighbours; beside a radar's cell
+speed goes without its unit. The strip keeps its readings outside the page's
+canvas, which a page may fill, and lays them out as it paints. Toasts and the
+radar's column end above it.
+
 ### Home and the swipe-down sheet
 
 Home is a watch face (`compose/builtin/home.rs`, tiles in
@@ -113,8 +125,10 @@ look's own colours over the dimmed screen. It shows the brightness bar, lit
 in `info` up to the level over a `raised` track, with a small sun and a big
 one in `text`, so both read in either look, the Sensors row with each sensor's live dot and a
 chevron, the Day/Night tile, which names the look in force, the Phone row,
-and one row of two: Rides opens the ride history, and Pages the ride pages'
-settings. Pages is dimmed while a ride records.
+and one row of two: Rides opens the ride history, and Settings the
+[settings](ux-flows.md#settings). While the backlight follows the light the
+bar says Auto. With large targets the tiles grow to fill the panel; with
+buttons only a ring shows the tile ACT runs.
 
 The Rides screen lists the newest kept rides, one row per ride: local
 weekday, date and month, distance to a tenth of a kilometre, and moving
@@ -255,9 +269,18 @@ alerts keep their full contrast at night.
 `OPTION BRIGHTNESS` sets a fixed brightness, 10 to 100% in steps of 10; 100%
 is the default. Dimming after inactivity keeps its own level on top of it.
 
+`OPTION AUTO_BRIGHTNESS ON` lets the backlight follow the light sensor
+(`packages/shell/src/backlight.rs`). It moves in small steps after a change
+has held, so trees and passing lamps do not make it pump. A sudden dark after
+daylight is a tunnel: after 1.2 s the backlight falls to 40%, which still
+reads from a bright road, and daylight at the far end brings it back within a
+second. A dark that lasts 3 minutes is night. Without a reading the rider's
+own level stays. The thresholds between bright and dark are provisional: no
+daylight reading of the C606's sensor is known yet.
+
 ### Light
 
-`OPTION THEME` chooses NIGHT or DAY, the light look. NIGHT is the default.
+DAY is the light look.
 
 The light look is derived from the one palette, applied to each colour as it
 is painted. A screen paints through a row that carries the look, and the row
@@ -273,6 +296,24 @@ dark enough to read on white. Mid-bright colours such as `RED`, `HEART` and
 pulled down towards a luma of 90, about 4:1 against white, in proportion to
 its chroma. Greys keep the plain inversion. The brand frame at power on and
 the power sheets take the look too. In dark mode the row maps nothing.
+
+### Looks
+
+`vana-draw`'s `theme::Style` names a look: a base (Night, Day or Red), high
+contrast or not, and a palette. `theme()` and `look::look()` give it its
+colours, so kit pages and the pages painted through the transform agree.
+
+- `OPTION THEME` takes NIGHT (the default), DAY, RED, AUTO or AUTO_RED. AUTO is
+  Day in daylight and Night in a tunnel and in the dark; AUTO_RED turns Red
+  once the dark lasts.
+- **Red** uses the red channel alone, which spares night vision. Zones and
+  alerts differ by brightness, and their numbers and words say which.
+- `OPTION CONTRAST ON` puts every word at 7:1 or more on its ground, removes
+  the greys and strengthens rules and rings.
+- `OPTION COLORS` takes STANDARD, RED_GREEN (for protanopia and deuteranopia)
+  or BLUE_YELLOW (for tritanopia). These recolour zones, metrics and good,
+  warning and bad. Tests simulate each deficiency and hold neighbouring zones
+  and the three states apart.
 
 ### Metric colours
 
@@ -751,6 +792,15 @@ holding TopLeft to reboot are in [UX flows](ux-flows.md#buttons).
 | Swipe | 10 px of mostly sideways travel, then at least 48 px and twice as far as vertically, within 1 s | Next page (right to left) or previous page (left to right) on ride pages |
 | Long press | Still for 1 s, then lifted | On the map, stops following the course (COURSE OFF; [UX flows](ux-flows.md#map)) |
 | Tap on the course sign | As a tap, on the banner or the chip | Opens the map page ([UX flows](ux-flows.md#course)) |
+
+With large targets (`OPTION LARGE ON`) a touch up to 24 px beside a control
+hits it, a tap may roll further and rest longer, the settings show four rows
+rather than more, and the sheet's tiles grow. With hold to confirm
+(`OPTION DWELL ON`) a finger must rest on a control for 0.8 s, and it acts
+while the finger is still down; a tap does nothing. A bar along the top edge,
+clear of the finger, fills meanwhile (`screens/resting.rs`). Swipes and the
+sheet's pull work as before. With buttons only (`OPTION BUTTONS_ONLY ON`) the
+shell drops touch before it can wake or act on anything.
 
 ### How touch is routed
 

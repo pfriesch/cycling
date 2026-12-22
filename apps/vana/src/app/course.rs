@@ -510,7 +510,7 @@ pub(super) fn crumbs<'a>(track: &'a Option<&'static mut RideTrack>) -> &'a [Crum
 /// How the shown page draws the map.
 pub(super) struct MapLook {
     pub radar: bool,
-    pub light: bool,
+    pub style: vana_draw::theme::Style,
     pub ground: Ground,
     pub steeps: Steeps,
 }
@@ -524,7 +524,7 @@ pub(super) fn refresh_map(
 ) {
     let MapLook {
         radar,
-        light,
+        style,
         ground,
         steeps,
     } = look;
@@ -548,7 +548,7 @@ pub(super) fn refresh_map(
         reach: state.zoom.reach(),
         pan: state.zoom.pan(),
         radar,
-        light,
+        style,
     };
     let started = clock.map(|clock| clock());
     if state.map.update(&drawn, ground) {

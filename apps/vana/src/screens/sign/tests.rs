@@ -207,7 +207,10 @@ fn painted_signs_match_the_per_pixel_reference() {
                         placed.paint(&mut Row::new(y, &mut pixels));
                         for (x, &painted) in pixels.iter().enumerate() {
                             let under = Shown(under(x, y));
-                            let want = placed.pixel(x, y, under).unwrap_or(under).0;
+                            let want = placed
+                                .pixel(vana_draw::chrome::Look::PLAIN, x, y, under)
+                                .unwrap_or(under)
+                                .0;
                             assert_eq!(
                                 painted, want,
                                 "{sign:?} {form:?} radar {radar} on {:?} at ({x}, {y})",
@@ -235,11 +238,13 @@ fn turn_around_is_an_amber_u_turn_whose_words_stay_inside_it() {
             let placed = on_c606(Sign::TurnAround, form, radar).unwrap();
             let bounds = placed.rect();
             assert!(
-                bounds.right <= chrome::WIDTH,
+                bounds.right <= vana_draw::chrome::WIDTH,
                 "{form:?} radar {radar}: {bounds:?}"
             );
-            let inked =
-                |x: usize, y: usize| placed.pixel(x, y, Shown(BLACK)) != Some(Shown(OFF_FILL));
+            let inked = |x: usize, y: usize| {
+                placed.pixel(vana_draw::chrome::Look::PLAIN, x, y, Shown(BLACK))
+                    != Some(Shown(OFF_FILL))
+            };
             let edge = bounds.right - 6;
             let words_left = bounds.left + 50;
             for y in bounds.top + 4..bounds.bottom - 4 {

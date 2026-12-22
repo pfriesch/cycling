@@ -363,6 +363,7 @@ mod tests {
             &TrainingProfile::default(),
             Some(GAUGES.main()),
             &vana_draw::C606,
+            0,
         )
     }
 

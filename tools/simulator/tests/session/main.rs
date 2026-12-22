@@ -1,4 +1,5 @@
 mod climb_ahead;
+mod display_modes;
 mod harness;
 mod idle_frames;
 mod light_look;

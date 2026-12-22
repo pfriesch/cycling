@@ -1,17 +1,133 @@
-//! The light look: screens paint with the one dark palette, and in the light
-//! look each palette colour goes through `light` as it is painted.
+//! The looks: screens paint their chrome with the one dark palette, and in
+//! every style but night each palette colour goes through a map as it is
+//! painted.
 use super::chrome::{
     ACCENT, AMBER, BLACK, CARD, CASING, GREEN, HEART, MUTED, POWER, PRESSED, RAISED, RED, RIDDEN,
-    SECONDARY, SPEED, TERTIARY, WHITE, ZONES, rgb,
+    SECONDARY, SIGN_ARRIVED, SIGN_OFF, SIGN_TURN, SPEED, TERTIARY, WHITE, ZONES, rgb,
 };
+use super::theme::{Base, COUNT, Style, build};
 use firmware_shell::rendering::row::Look;
 
-pub const fn look(light: bool) -> Look {
-    if light {
-        Look::new(self::light)
-    } else {
-        Look::PLAIN
+/// How chrome painted in the dark palette shows in `style`. Night paints it
+/// as it is and day through `light`; every other style gives each palette
+/// colour the theme's colour for its role, and works out the rest.
+pub const fn look(style: Style) -> Look {
+    match style.index() {
+        NIGHT => Look::PLAIN,
+        1 => Look::new(styled::<1>),
+        2 => Look::new(styled::<2>),
+        3 => Look::new(styled::<3>),
+        4 => Look::new(styled::<4>),
+        5 => Look::new(styled::<5>),
+        DAY => Look::new(light),
+        7 => Look::new(styled::<7>),
+        8 => Look::new(styled::<8>),
+        9 => Look::new(styled::<9>),
+        10 => Look::new(styled::<10>),
+        11 => Look::new(styled::<11>),
+        12 => Look::new(styled::<12>),
+        _ => Look::new(styled::<13>),
     }
+}
+
+const NIGHT: usize = Style::NIGHT.index();
+const DAY: usize = Style::DAY.index();
+const _: () = assert!(COUNT == 14);
+
+/// How the course sign shows in `style`. Its fills and white words read on
+/// any ground, so most styles leave it alone.
+pub const fn sign(style: Style) -> Look {
+    match (style.base(), style.contrast()) {
+        (Base::Red, _) => Look::new(red_sign),
+        (_, true) => Look::new(strong_sign),
+        (_, false) => Look::PLAIN,
+    }
+}
+
+fn red_sign(pixel: u16) -> u16 {
+    match pixel {
+        BLACK => BLACK,
+        WHITE | MUTED => rgb(0xff, 0, 0),
+        _ => rgb(0x38, 0, 0),
+    }
+}
+
+/// The fills dark enough for 7:1 under white words.
+fn strong_sign(pixel: u16) -> u16 {
+    match pixel {
+        SIGN_TURN => rgb(0x08, 0x4c, 0xa8),
+        SIGN_OFF => rgb(0x80, 0x44, 0x00),
+        SIGN_ARRIVED => rgb(0x0a, 0x5c, 0x26),
+        MUTED => WHITE,
+        _ => pixel,
+    }
+}
+
+fn styled<const STYLE: usize>(pixel: u16) -> u16 {
+    let (known, shown) = Styled::<STYLE>::KNOWN[slot(pixel)];
+    if known == pixel {
+        shown
+    } else {
+        other(Style::at(STYLE), pixel)
+    }
+}
+
+struct Styled<const STYLE: usize>;
+
+impl<const STYLE: usize> Styled<STYLE> {
+    const KNOWN: &'static [(u16, u16); SLOTS] = &known(Style::at(STYLE));
+}
+
+/// The palette colour `pixel` in `style`: its role's colour in the theme.
+const fn role(style: Style, pixel: u16) -> u16 {
+    let theme = build(style);
+    match pixel {
+        BLACK => theme.bg,
+        WHITE => theme.text,
+        SECONDARY | MUTED => theme.sub,
+        TERTIARY => theme.off,
+        CARD => theme.card,
+        RAISED => theme.raised,
+        PRESSED => theme.rule,
+        ACCENT => theme.focus,
+        GREEN => theme.good,
+        AMBER => theme.warn,
+        RED => theme.bad,
+        SPEED => theme.speed,
+        POWER => theme.power,
+        HEART => theme.heart,
+        Z7 => theme.zone[6],
+        _ => other(style, pixel),
+    }
+}
+
+const Z7: u16 = ZONES[6];
+
+/// A colour outside the palette, such as the map's ground and roads.
+const fn other(style: Style, pixel: u16) -> u16 {
+    let pixel = if style.contrast() {
+        stretch(pixel)
+    } else {
+        pixel
+    };
+    match style.base() {
+        Base::Night => pixel,
+        Base::Day => shade(pixel),
+        Base::Red => {
+            let luma = luma(pixel);
+            rgb(clamp(min(255, luma + luma / 2)), 0, 0)
+        }
+    }
+}
+
+/// `pixel` further from the ground: the darkest greys go black and the rest
+/// get twice as bright.
+const fn stretch(pixel: u16) -> u16 {
+    let (r, g, b) = channels(pixel);
+    if luma(pixel) < 0x18 {
+        return BLACK;
+    }
+    rgb(clamp(2 * r), clamp(2 * g), clamp(2 * b))
 }
 
 const fn channels(pixel: u16) -> (i32, i32, i32) {
@@ -54,21 +170,30 @@ const PALETTE: [u16; 18] = [
 /// A colour and its answer in each slot: the palette's, and in the slots
 /// it leaves free colours of their own, so whatever a slot holds is right
 /// and a colour that finds another there is worked out instead.
-const KNOWN: [(u16, u16); SLOTS] = {
+const KNOWN: [(u16, u16); SLOTS] = known(Style::DAY);
+
+const fn known(style: Style) -> [(u16, u16); SLOTS] {
+    let day = style.index() == DAY;
     let mut known = [(0, 0); SLOTS];
     let mut i = 0;
     while i < SLOTS {
         let free = (i << 1) as u16;
-        known[i] = (free, shade(free));
+        known[i] = (free, other(style, free));
         i += 1;
     }
     let mut i = 0;
     while i < PALETTE.len() {
-        known[slot(PALETTE[i])] = (PALETTE[i], shade(PALETTE[i]));
+        let color = PALETTE[i];
+        let shown = if day {
+            shade(color)
+        } else {
+            role(style, color)
+        };
+        known[slot(color)] = (color, shown);
         i += 1;
     }
     known
-};
+}
 
 const SLOTS: usize = 64;
 
@@ -123,6 +248,48 @@ mod tests {
     fn each_palette_colour_keeps_a_slot_of_its_own() {
         for color in PALETTE {
             assert_eq!(KNOWN[slot(color)].0, color, "{color:04x} shares a slot");
+        }
+    }
+
+    /// Every colour as `style` shows it.
+    fn shown(style: Style, color: u16) -> u16 {
+        look(style).ink(color).0
+    }
+
+    #[test]
+    fn chrome_takes_its_role_s_colour_from_the_theme() {
+        for style in Style::ALL {
+            if [Style::NIGHT, Style::DAY].contains(&style) {
+                continue;
+            }
+            let theme = style.theme();
+            for (color, want) in [
+                (BLACK, theme.bg),
+                (WHITE, theme.text),
+                (SECONDARY, theme.sub),
+                (CARD, theme.card),
+                (ACCENT, theme.focus),
+                (GREEN, theme.good),
+                (AMBER, theme.warn),
+                (RED, theme.bad),
+                (HEART, theme.heart),
+                (ZONES[6], theme.zone[6]),
+            ] {
+                assert_eq!(shown(style, color), want, "{style:?} {color:04x}");
+            }
+        }
+        assert_eq!(shown(Style::NIGHT, AMBER), AMBER);
+        assert_eq!(shown(Style::DAY, AMBER), light(AMBER));
+    }
+
+    #[test]
+    fn the_red_look_shows_only_red_whatever_is_painted() {
+        for contrast in [false, true] {
+            let style = Style::new(Base::Red, contrast, crate::theme::Palette::Standard);
+            for pixel in 0..=u16::MAX {
+                assert_eq!(shown(style, pixel) & 0x07ff, 0, "{pixel:04x}");
+                assert_eq!(sign(style).ink(pixel).0 & 0x07ff, 0, "{pixel:04x}");
+            }
         }
     }
 

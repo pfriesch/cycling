@@ -44,6 +44,48 @@ const SWIPE_MIN: i32 = 48;
 const SWIPE_MAX_MS: u64 = 1000;
 const PULL_MIN: i32 = 40;
 
+/// With large targets a gloved finger may roll and rest longer: these take
+/// the place of `TAP_SLOP`, `DRAG_SLOP` and `TAP_MAX_MS`.
+const GLOVE_SLOP: i32 = 28;
+const GLOVE_DRAG_SLOP: i32 = 20;
+const GLOVE_TAP_MAX_MS: u64 = 950;
+/// With hold to confirm, a finger rests this long before its control acts.
+pub const DWELL_MS: u64 = 800;
+/// The steps the dwell's bar fills in.
+pub const DWELL_STEPS: u8 = 8;
+
+/// How touches are judged, as the rider set it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Feel {
+    /// Large targets: more slop, longer taps.
+    pub large: bool,
+    /// Hold to confirm: a control acts once the finger has rested on it,
+    /// before it lifts, and a tap does nothing.
+    pub dwell: bool,
+}
+
+impl Feel {
+    const fn tap_slop(self) -> i32 {
+        if self.large { GLOVE_SLOP } else { TAP_SLOP }
+    }
+
+    const fn drag_slop(self) -> i32 {
+        if self.large {
+            GLOVE_DRAG_SLOP
+        } else {
+            DRAG_SLOP
+        }
+    }
+
+    const fn tap_max_ms(self) -> u64 {
+        if self.large {
+            GLOVE_TAP_MAX_MS
+        } else {
+            TAP_MAX_MS
+        }
+    }
+}
+
 /// What the screen showed when an edge arrived; a contact that began under
 /// one owner never completes under another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -158,6 +200,7 @@ enum Contact {
 #[derive(Clone, Copy, Debug)]
 pub struct Touches {
     contact: Contact,
+    feel: Feel,
 }
 
 impl Default for Touches {
@@ -170,6 +213,67 @@ impl Touches {
     pub const fn new() -> Self {
         Self {
             contact: Contact::Idle,
+            feel: Feel {
+                large: false,
+                dwell: false,
+            },
+        }
+    }
+
+    pub fn set_feel(&mut self, feel: Feel) {
+        self.feel = feel;
+    }
+
+    /// Time passes under a resting finger: with hold to confirm, the control
+    /// it rests on acts once it has been `DWELL_MS`, and the lift that
+    /// follows does nothing.
+    pub fn rest(&mut self, now: u64, owner: Owner) -> Events {
+        let mut events = Events::new();
+        if self.dwelt(now) != Some(DWELL_STEPS) {
+            return events;
+        }
+        let Contact::Down {
+            owner: began,
+            hit,
+            last,
+            claim,
+            pressed,
+            ..
+        } = &mut self.contact
+        else {
+            return events;
+        };
+        if *began != owner {
+            return events;
+        }
+        *pressed = false;
+        if let Some(control) = hit.control {
+            let _ = events.push(TouchEvent::Released(control));
+            if control.tracks() {
+                *claim = Claim::Track;
+                let _ = events.push(TouchEvent::Drag(control, *last));
+            } else {
+                *claim = Claim::Spent;
+                let _ = events.push(TouchEvent::Activated(control));
+            }
+        }
+        events
+    }
+
+    /// How far a finger waiting for hold to confirm has got, out of
+    /// `DWELL_STEPS`; none while no control waits.
+    pub fn dwelt(&self, now: u64) -> Option<u8> {
+        match self.contact {
+            Contact::Down {
+                since,
+                claim: Claim::Open,
+                pressed: true,
+                ..
+            } if self.feel.dwell => {
+                let steps = now.saturating_sub(since) * u64::from(DWELL_STEPS) / DWELL_MS;
+                Some(steps.min(u64::from(DWELL_STEPS)) as u8)
+            }
+            _ => None,
         }
     }
 
@@ -249,7 +353,7 @@ impl Touches {
     fn land(&mut self, point: Point, now: u64, owner: Owner, hit: Hit, events: &mut Events) {
         let (mut pressed, mut claim) = (false, Claim::Open);
         match hit.control {
-            Some(control) if control.tracks() => {
+            Some(control) if control.tracks() && !self.feel.dwell => {
                 let _ = events.push(TouchEvent::Drag(control, point));
                 claim = Claim::Track;
             }
@@ -271,6 +375,7 @@ impl Touches {
     }
 
     fn slide(&mut self, point: Point, events: &mut Events) {
+        let (tap_slop, drag_slop) = (self.feel.tap_slop(), self.feel.drag_slop());
         let Contact::Down {
             hit,
             start,
@@ -293,7 +398,7 @@ impl Touches {
         }
         if *claim == Claim::Open
             && hit.control == Some(Control::Map)
-            && dy.abs() >= DRAG_SLOP
+            && dy.abs() >= drag_slop
             && dy.abs() >= dx.abs()
         {
             if core::mem::take(pressed)
@@ -312,11 +417,11 @@ impl Touches {
             None => 0,
         };
         if *claim == Claim::Open {
-            let next = if pulled >= DRAG_SLOP && pulled > dx.abs() {
+            let next = if pulled >= drag_slop && pulled > dx.abs() {
                 Claim::Vertical
-            } else if hit.swipes && dx.abs() >= DRAG_SLOP && dx.abs() > dy.abs() {
+            } else if hit.swipes && dx.abs() >= drag_slop && dx.abs() > dy.abs() {
                 Claim::Sideways
-            } else if dx.abs() >= TAP_SLOP || dy.abs() >= TAP_SLOP {
+            } else if dx.abs() >= tap_slop || dy.abs() >= tap_slop {
                 Claim::Spent
             } else {
                 Claim::Open
@@ -358,7 +463,8 @@ impl Touches {
             let _ = events.push(TouchEvent::Released(control));
         }
         match (claim, hit.control) {
-            (Claim::Open, Some(control)) if held <= TAP_MAX_MS => {
+            (Claim::Open, _) if self.feel.dwell => {}
+            (Claim::Open, Some(control)) if held <= self.feel.tap_max_ms() => {
                 let _ = events.push(TouchEvent::Activated(control));
             }
             (Claim::Open, Some(control)) if held >= HOLD_MS => {
@@ -842,5 +948,104 @@ mod map_drag_tests {
                 TouchEvent::Activated(Control::Map),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod feels {
+    use super::*;
+
+    const OWNER: Owner = Owner(1);
+
+    fn down(x: u16, y: u16) -> Input {
+        Input::Touch(Point { x, y })
+    }
+
+    fn on(control: Control) -> Hit {
+        Hit {
+            control: Some(control),
+            ..Hit::default()
+        }
+    }
+
+    const HOLDS: Feel = Feel {
+        large: false,
+        dwell: true,
+    };
+
+    #[test]
+    fn with_hold_to_confirm_a_control_acts_under_the_finger_and_once() {
+        let mut touches = Touches::new();
+        touches.set_feel(HOLDS);
+        let hit = on(Control::Sign);
+        let feed = |touches: &mut Touches, input, now| touches.feed(input, now, OWNER, |_| hit);
+        feed(&mut touches, down(50, 50), 1_000);
+        assert_eq!(touches.dwelt(1_400), Some(DWELL_STEPS / 2));
+        assert!(touches.rest(1_799, OWNER).is_empty());
+        assert_eq!(
+            touches.rest(1_800, OWNER)[..],
+            [
+                TouchEvent::Released(Control::Sign),
+                TouchEvent::Activated(Control::Sign)
+            ]
+        );
+        assert_eq!(touches.dwelt(1_900), None);
+        assert!(touches.rest(2_900, OWNER).is_empty(), "it acts once");
+        assert!(feed(&mut touches, Input::Release, 3_000).is_empty());
+    }
+
+    #[test]
+    fn with_hold_to_confirm_taps_brushes_and_other_screens_do_nothing() {
+        let hit = on(Control::Sign);
+        let acts = |events: &[TouchEvent]| {
+            let acts = |event: &TouchEvent| !matches!(event, TouchEvent::Released(_));
+            events.iter().any(acts)
+        };
+        let mut touches = Touches::new();
+        touches.set_feel(HOLDS);
+        touches.feed(down(50, 50), 0, OWNER, |_| hit);
+        assert!(!acts(&touches.feed(Input::Release, 200, OWNER, |_| hit)));
+        // Drops running down the glass leave the slop.
+        touches.feed(down(50, 50), 1_000, OWNER, |_| hit);
+        touches.feed(down(50, 50 + TAP_SLOP as u16), 1_300, OWNER, |_| hit);
+        assert!(touches.rest(2_500, OWNER).is_empty());
+        touches.feed(Input::Release, 2_600, OWNER, |_| hit);
+        // The screen changed under the finger.
+        touches.feed(down(50, 50), 3_000, OWNER, |_| hit);
+        assert!(touches.rest(4_000, Owner(OWNER.0 + 1)).is_empty());
+    }
+
+    #[test]
+    fn with_hold_to_confirm_the_brightness_bar_moves_after_the_hold() {
+        let bar = Control::Level {
+            left: 10,
+            right: 230,
+        };
+        let mut touches = Touches::new();
+        touches.set_feel(HOLDS);
+        let first = touches.feed(down(120, 50), 0, OWNER, |_| on(bar));
+        assert_eq!(first[..], [TouchEvent::Pressed(bar)]);
+        let held = touches.rest(DWELL_MS, OWNER);
+        assert!(matches!(held.last(), Some(TouchEvent::Drag(_, _))));
+        let dragged = touches.feed(down(200, 50), DWELL_MS + 50, OWNER, |_| on(bar));
+        assert!(matches!(dragged[..], [TouchEvent::Drag(_, _)]));
+    }
+
+    #[test]
+    fn a_gloved_finger_may_roll_and_rest_longer() {
+        let hit = on(Control::Sign);
+        let tapped = |large: bool| {
+            let mut touches = Touches::new();
+            touches.set_feel(Feel {
+                large,
+                dwell: false,
+            });
+            touches.feed(down(50, 50), 0, OWNER, |_| hit);
+            touches.feed(down(50, 70), 400, OWNER, |_| hit);
+            let lifted = touches.feed(Input::Release, 900, OWNER, |_| hit);
+            lifted.contains(&TouchEvent::Activated(Control::Sign))
+        };
+        assert!(tapped(true));
+        assert!(!tapped(false));
     }
 }

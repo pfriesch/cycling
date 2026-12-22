@@ -5,15 +5,13 @@ use core::fmt::Write;
 use firmware_shell::rendering::font::{Align, FaceRole, Label, Line};
 use vana_domain::ride::course::nav::{Distance, Glyph, Sign, Unit};
 use vana_draw::Device;
-use vana_draw::chrome::{
-    self, MUTED, RAISED, Rect, Row, WHITE, blend, paint_rounded_over, rounded,
-};
+use vana_draw::chrome::{MUTED, RAISED, Rect, Row, WHITE, blend, paint_rounded_over, rounded};
 use vana_draw::icons::{SignForm, SignGlyph, StaticIcon};
 use vana_draw::scaled::{Scaled, Track};
 
-pub const TURN_FILL: u16 = chrome::rgb(0x0a, 0x6f, 0xe0);
-pub const OFF_FILL: u16 = chrome::rgb(0xd6, 0x74, 0x00);
-pub const ARRIVED_FILL: u16 = chrome::rgb(0x1b, 0x9a, 0x45);
+pub use vana_draw::chrome::{
+    SIGN_ARRIVED as ARRIVED_FILL, SIGN_OFF as OFF_FILL, SIGN_TURN as TURN_FILL,
+};
 
 const UNIT_GAP: f32 = 4.0;
 const INK_TO_EDGE: f32 = 8.25;
@@ -441,7 +439,8 @@ fn round(value: f32) -> usize {
 
 impl Placed {
     /// Paint the sign over the row, writing every pixel of `bounds` it covers.
-    /// Its colours read the same in every look, so `row` takes none.
+    /// `row` carries `vana_draw::look::sign`, not the page's look: the fills
+    /// read on any ground.
     pub fn paint(&self, row: &mut Row) {
         let y = row.y();
         let bounds = self.rect();
@@ -461,12 +460,18 @@ impl Placed {
     }
 
     #[cfg(test)]
-    pub fn pixel(&self, x: usize, y: usize, under: chrome::Shown) -> Option<chrome::Shown> {
+    pub fn pixel(
+        &self,
+        look: vana_draw::chrome::Look,
+        x: usize,
+        y: usize,
+        under: vana_draw::chrome::Shown,
+    ) -> Option<vana_draw::chrome::Shown> {
         let bounds = self.rect();
         if !bounds.contains(x, y) {
             return None;
         }
-        let ink = |color| chrome::Look::PLAIN.ink(color);
+        let ink = |color| look.ink(color);
         let (fill, radius) = self.fill_rect();
         let mut color = under;
         if self.form == SignForm::Chip {
@@ -481,9 +486,7 @@ impl Placed {
             .pixel(x, y, left, top, ink(WHITE), color)
             .unwrap_or(color);
         for label in &self.lines {
-            color = label
-                .pixel(chrome::Look::PLAIN, x, y, color)
-                .unwrap_or(color);
+            color = label.pixel(look, x, y, color).unwrap_or(color);
         }
         Some(color)
     }

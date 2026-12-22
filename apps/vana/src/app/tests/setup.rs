@@ -24,8 +24,20 @@ struct Settings {
 }
 
 impl Settings {
-    /// Home with the sheet's Pages just tapped.
+    /// The ride pages' settings, opened from the sheet over Home.
     fn opened() -> Self {
+        let mut settings = Self::at_top();
+        settings.enter("Ride pages");
+        settings
+    }
+
+    fn enter(&mut self, name: &str) {
+        self.step_to(name);
+        self.press(Role::Act);
+    }
+
+    /// Home with the sheet's Settings just tapped.
+    fn at_top() -> Self {
         let mut runtime = booted(Profile::HeartRate);
         runtime.attach_screens(Box::leak(Box::new(Overrides::new())));
         runtime.navigation.go(To::Page(Page::Home));
@@ -42,7 +54,7 @@ impl Settings {
     }
 
     fn open(&mut self) {
-        let (action, now) = (Action::Sheet(SheetAct::Pages), self.now);
+        let (action, now) = (Action::Sheet(SheetAct::Settings), self.now);
         self.runtime
             .carry(action, false, (now, now), &mut self.radio);
     }
@@ -118,6 +130,8 @@ fn act_turns_a_page_off_and_on_and_move_passes_the_workout() {
     settings.step_to("Map");
     settings.press(Role::Move);
     assert!(settings.row("Ride").1, "Workout has nothing to set");
+    settings.press(Role::Back);
+    assert_eq!(settings.title(), Title::Settings);
     settings.press(Role::Back);
     assert_eq!(settings.runtime.navigation.page(), Page::Home);
 }
@@ -210,8 +224,8 @@ fn a_tap_on_a_row_acts_on_it() {
     assert_eq!(settings.row("Climb"), (Note::Off, true));
 }
 
-#[test]
-fn a_ride_keeps_the_settings_shut() {
+/// A ride recording, with the settings opened from the sheet.
+fn settings_on_a_ride() -> (Runtime, Radio) {
     let mut journal = Journal::erased();
     let mut radio = Radio::new();
     let mut runtime = ready_runtime(&mut journal, &mut radio);
@@ -220,14 +234,102 @@ fn a_ride_keeps_the_settings_shut() {
     tick(&mut runtime, &mut journal, &mut radio, 1000);
     assert!(runtime.ride.recording());
     runtime.open_sheet();
-    let action = Action::Sheet(SheetAct::Pages);
+    let action = Action::Sheet(SheetAct::Settings);
     runtime.carry(action, false, (2000, 2000), &mut radio);
+    (runtime, radio)
+}
+
+#[test]
+fn a_ride_keeps_its_pages_but_not_how_they_look() {
+    let (mut runtime, mut radio) = settings_on_a_ride();
+    assert_eq!(runtime.navigation.page(), Page::Setup);
+    let mut now = 2000;
+    let mut press = |runtime: &mut Runtime, role| {
+        now += 400;
+        runtime.input_received(super::press(role), now, now, &mut radio);
+        runtime.refresh_setup();
+    };
+    let title = |runtime: &Runtime| runtime.setup.shown().title;
+    let row = |runtime: &Runtime, at: usize| runtime.setup.shown().rows[at].unwrap();
+    runtime.refresh_setup();
+    assert_eq!(row(&runtime, 2).note, Note::Word("After ride"));
+    press(&mut runtime, Role::Move);
+    press(&mut runtime, Role::Move);
+    press(&mut runtime, Role::Act);
+    assert_eq!(title(&runtime), Title::Settings, "the pages wait");
+    press(&mut runtime, Role::Move);
+    press(&mut runtime, Role::Move);
+    press(&mut runtime, Role::Act);
+    assert_eq!(title(&runtime), Title::Display);
+    press(&mut runtime, Role::Act);
+    assert_eq!(row(&runtime, 0).note, Note::Word("Day"));
+    assert!(runtime.style().is_day());
+    press(&mut runtime, Role::Back);
+    press(&mut runtime, Role::Back);
     assert_eq!(runtime.navigation.page(), Page::Ride);
-    assert!(runtime.sheet_open(), "the dimmed row does nothing");
-    // One that starts while they show takes the screen.
+    // A ride that starts over the ride pages' settings takes the screen.
     runtime.navigation.go(To::Page(Page::Setup));
+    runtime.setup.show_pages();
     runtime.refresh_setup();
     assert_eq!(runtime.navigation.page(), Page::Ride);
+}
+
+#[test]
+fn every_choice_comes_round_again_and_is_kept_with_the_options() {
+    let mut settings = Settings::at_top();
+    for (list, names) in [
+        (
+            "Display",
+            &[
+                "Theme",
+                "Backlight",
+                "High contrast",
+                "Colors",
+                "Glance strip",
+            ][..],
+        ),
+        (
+            "Controls",
+            &["Large targets", "Hold to confirm", "Buttons only"],
+        ),
+    ] {
+        settings.enter(list);
+        for name in names {
+            settings.step_to(name);
+            let (first, options) = (settings.row(name).0, settings.runtime.preferences.options);
+            let mut steps = 0;
+            loop {
+                settings.press(Role::Act);
+                steps += 1;
+                if settings.row(name).0 == first {
+                    break;
+                }
+                assert_ne!(settings.runtime.preferences.options, options, "{name}");
+                assert!(steps < 6, "{name} never comes round");
+            }
+            assert!(steps > 1, "{name}");
+            assert_eq!(settings.runtime.preferences.options, options, "{name}");
+        }
+        settings.press(Role::Back);
+    }
+}
+
+#[test]
+fn large_targets_show_four_rows_and_move_scrolls_to_the_rest() {
+    let mut settings = Settings::at_top();
+    settings.enter("Controls");
+    settings.press(Role::Act);
+    settings.press(Role::Back);
+    settings.step_to("Display");
+    settings.press(Role::Act);
+    assert_eq!(settings.runtime.setup.screen(), ScreenId::SetupListLarge);
+    assert_eq!(
+        settings.runtime.setup.shown().rows.iter().flatten().count(),
+        4
+    );
+    settings.step_to("Glance strip");
+    settings.press(Role::Act);
+    assert!(settings.runtime.preferences.options.strip);
 }
 
 #[test]

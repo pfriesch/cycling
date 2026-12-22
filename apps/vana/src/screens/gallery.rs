@@ -22,6 +22,7 @@ use vana_domain::workout::player::Player;
 use vana_domain::workout::shape::Shape;
 use vana_draw::chrome::{Battery, Gps, Row, Toast, Tone};
 use vana_draw::panels::ALL;
+use vana_draw::theme::{Base, Palette, Style};
 use vana_draw::{Device, look};
 
 type Fill = fn(&mut View<'static>);
@@ -264,6 +265,58 @@ const PAGES: &[(&str, &str, Fill)] = &[
                     row("Map", Note::On, false),
                     row("Workout", Note::Auto, false),
                 ],
+                large: false,
+            },
+        );
+    }),
+    ("setup", "display", |v| {
+        use super::setup::{Note, Row, Setup, Title};
+        let row = |name, note, focused| {
+            Some(Row {
+                name,
+                note,
+                focused,
+            })
+        };
+        setup(
+            v,
+            Setup {
+                title: Title::Display,
+                rows: [
+                    row("Theme", Note::Word("Auto red"), true),
+                    row("Backlight", Note::Word("Auto"), false),
+                    row("High contrast", Note::Off, false),
+                    row("Colors", Note::Word("Blue-yellow"), false),
+                    row("Glance strip", Note::On, false),
+                    None,
+                ],
+                ..Setup::EMPTY
+            },
+        );
+    }),
+    ("setup", "large", |v| {
+        use super::setup::{Note, Row, Setup, Title};
+        let row = |name, note, focused| {
+            Some(Row {
+                name,
+                note,
+                focused,
+            })
+        };
+        setup(
+            v,
+            Setup {
+                title: Title::Controls,
+                rows: [
+                    row("Large targets", Note::On, false),
+                    row("Hold to confirm", Note::On, true),
+                    row("Buttons only", Note::Off, false),
+                    None,
+                    None,
+                    None,
+                ],
+                large: true,
+                ..Setup::EMPTY
             },
         );
     }),
@@ -295,6 +348,7 @@ const PAGES: &[(&str, &str, Fill)] = &[
                 title: Title::Field(2),
                 place: (0, 0),
                 rows: core::array::from_fn(row),
+                large: false,
             },
         );
     }),
@@ -523,10 +577,10 @@ fn phone(view: &mut View<'static>, shown: Shown) {
     view.show_phone(shown);
 }
 
-fn fresh(device: &'static Device, light: bool) -> View<'static> {
+fn fresh(device: &'static Device, style: Style) -> View<'static> {
     let mut view = View::new(Page::Home, 0, Some(MORNING));
     view.device = device;
-    view.light = light;
+    view.style = style;
     view.battery = Some(Battery {
         percent: 64,
         charging: false,
@@ -580,7 +634,7 @@ fn paint_view(mut view: View<'static>) -> (ScreenId, Painted) {
     (id, painted)
 }
 
-fn paint_sheet(device: &'static Device, light: bool, sheet: Sheet) -> (ScreenId, Painted) {
+fn paint_sheet(device: &'static Device, style: Style, sheet: Sheet) -> (ScreenId, Painted) {
     let built_in = crate::compose::Screens::EMPTY;
     let mut laids = Laids::new(device, Default::default(), &built_in);
     laids.show(sheet.screen(), device, &built_in);
@@ -592,7 +646,7 @@ fn paint_sheet(device: &'static Device, light: bool, sheet: Sheet) -> (ScreenId,
     let mut painted = Painted::blank(device);
     for (y, row) in painted.rows() {
         let mut row = Row::new(y, row);
-        Sheet::paint(&canvas, &cues, device, &mut row.looked(look::look(light)));
+        Sheet::paint(&canvas, &cues, device, &mut row.looked(look::look(style)));
     }
     (sheet.screen(), painted)
 }
@@ -600,8 +654,13 @@ fn paint_sheet(device: &'static Device, light: bool, sheet: Sheet) -> (ScreenId,
 fn cells() -> Vec<Cell> {
     let mut cells = Vec::new();
     for &device in &ALL {
-        for light in [false, true] {
-            let look = if light { "-light" } else { "" };
+        // Every panel in day and night, and the C606 in every style.
+        let c606 = device.scaled == vana_draw::C606.scaled;
+        let styles = Style::ALL
+            .into_iter()
+            .filter(|style| c606 || [Style::NIGHT, Style::DAY].contains(style));
+        for style in styles {
+            let look = &look_name(style);
             let mut push = |screen, variant: &str, (id, painted)| {
                 cells.push(Cell {
                     id,
@@ -611,22 +670,47 @@ fn cells() -> Vec<Cell> {
                 });
             };
             for &(screen, variant, fill) in PAGES {
-                let mut view = fresh(device, light);
+                let mut view = fresh(device, style);
                 fill(&mut view);
                 push(screen, variant, paint_view(view));
+                if STRIPPED.contains(&screen) {
+                    let mut view = fresh(device, style);
+                    fill(&mut view);
+                    view.compose_glance();
+                    push(screen, &std::format!("{variant}-glance"), paint_view(view));
+                }
             }
             for &(variant, goes) in GOES {
-                let mut view = fresh(device, light);
+                let mut view = fresh(device, style);
                 view.page = Page::Format;
                 view.format = Shows::Question(goes);
                 push("format", variant, paint_view(view));
             }
             for &(variant, sheet) in SHEETS {
-                push("power", variant, paint_sheet(device, light, sheet));
+                push("power", variant, paint_sheet(device, style, sheet));
             }
         }
     }
     cells
+}
+
+/// The ride pages a glance strip fits under; the map and the workout chart
+/// are filled by the app for the boxes their pages have.
+const STRIPPED: [&str; 4] = ["ride-main", "ride-climb", "ride-climb-map", "ride-lap"];
+
+fn look_name(style: Style) -> String {
+    let base = match style.base() {
+        Base::Night => "",
+        Base::Day => "-light",
+        Base::Red => "-red",
+    };
+    let palette = match style.palette() {
+        Palette::Standard => "",
+        Palette::RedGreen => "-red-green",
+        Palette::BlueYellow => "-blue-yellow",
+    };
+    let contrast = if style.contrast() { "-contrast" } else { "" };
+    std::format!("{base}{contrast}{palette}")
 }
 
 fn hash(pixels: &[u16]) -> u64 {

@@ -74,7 +74,7 @@ impl Ride {
         let ride: &'static Ride = Box::leak(Box::new(self));
         let mut view = View::new(Page::Ride, 0, None);
         view.device = device;
-        view.light = light;
+        view.style = vana_draw::theme::Style::lit(light);
         view.ride_page = crate::screens::ride::RidePage::Climb;
         let sample = view.sample;
         view.totals

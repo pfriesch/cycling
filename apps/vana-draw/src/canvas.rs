@@ -564,8 +564,8 @@ mod tests {
             radius: 1,
             color: WHITE,
         });
-        for light in [false, true] {
-            assert_edges_blend_over_the_shapes_beneath(&canvas, look(light));
+        for style in crate::theme::Style::ALL {
+            assert_edges_blend_over_the_shapes_beneath(&canvas, look(style));
         }
     }
 

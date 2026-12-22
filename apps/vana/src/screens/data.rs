@@ -2,7 +2,7 @@
 //! gliding graphics alone for asking where a glide lands.
 use super::ride::{ClimbRoad, GAUGE_WIDTH, Mark, Training, gauges};
 use super::workout::{Graphics, View};
-use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Shares};
+use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Shares, Vehicle};
 use vana_domain::ride::zones::TrainingProfile;
 
 impl Data for View<'_> {
@@ -111,6 +111,11 @@ impl Data for View<'_> {
         self.lap_sheet()
     }
 
+    fn vehicle(&self) -> Option<Vehicle> {
+        self.radar_paired
+            .then(|| super::ride::vehicle(&self.graphics.radar))
+    }
+
     fn turning(&self) -> bool {
         super::sign::form(self.ride_page, self.nav).is_some()
     }
@@ -141,11 +146,7 @@ impl Data for View<'_> {
     }
 
     fn theme(&self) -> &'static vana_draw::theme::Theme {
-        if self.light {
-            &vana_draw::theme::LIGHT
-        } else {
-            &vana_draw::theme::DARK
-        }
+        self.style.theme()
     }
 
     fn status(&self) -> crate::compose::data::Status {

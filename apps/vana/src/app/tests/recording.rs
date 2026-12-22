@@ -1735,6 +1735,7 @@ pub(super) fn tick_with(
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

@@ -74,7 +74,7 @@ fn view(case: Case, device: &'static Device, flags: Flags, light: bool) -> View<
     let mut view = View::new(Page::Ride, 0, Some(crate::clock::Local(86_399)));
     view.device = device;
     view.ride_page = RidePage::Main;
-    view.light = light;
+    view.style = vana_draw::theme::Style::lit(light);
     view.course = flags.contains(Flags::COURSE);
     view.radar_paired = flags.contains(Flags::RADAR);
     view.state = Status::Recording;

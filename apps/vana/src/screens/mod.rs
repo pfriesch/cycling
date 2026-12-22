@@ -10,6 +10,7 @@ pub mod history;
 pub mod home;
 pub mod phone;
 pub mod power;
+pub mod resting;
 pub mod ride;
 pub mod sensors;
 pub mod setup;

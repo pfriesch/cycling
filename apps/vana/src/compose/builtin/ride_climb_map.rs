@@ -14,21 +14,38 @@ use device_api::input::Role;
 
 pub const BUILTIN: &Builtin = &Builtin {
     tree: || tree(),
-    buttons: Buttons {
-        act: Some(Button {
-            action: Action::Ride(Role::Act),
-            cue: None,
-        }),
-        back: Some(Button {
-            action: Action::Ride(Role::Back),
-            cue: None,
-        }),
-        move_: Some(Button {
-            action: Action::Go(Go::Next),
-            cue: None,
-        }),
-        held: Some(Action::CourseOff),
+    buttons: BUTTONS,
+};
+
+/// The page over the glance strip, which shows power and heart rate in
+/// place of the last row.
+pub const OVER_STRIP: &Builtin = &Builtin {
+    tree: || {
+        let mut nodes = tree();
+        nodes.truncate(nodes.len() - 4);
+        nodes[COLUMN] = Node::col(3, Size::grow(1));
+        nodes
     },
+    buttons: BUTTONS,
+};
+
+/// The column of the map, the profile and the readings.
+const COLUMN: usize = 5;
+
+const BUTTONS: Buttons = Buttons {
+    act: Some(Button {
+        action: Action::Ride(Role::Act),
+        cue: None,
+    }),
+    back: Some(Button {
+        action: Action::Ride(Role::Back),
+        cue: None,
+    }),
+    move_: Some(Button {
+        action: Action::Go(Go::Next),
+        cue: None,
+    }),
+    held: Some(Action::CourseOff),
 };
 
 const RADAR_UNITS: u8 = crate::screens::ride::RADAR_WIDTH as u8;

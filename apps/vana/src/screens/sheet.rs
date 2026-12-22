@@ -13,7 +13,11 @@ pub const SENSORS: usize = 3;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Facts {
     pub level: u8,
-    pub light: bool,
+    /// The backlight follows the light around it.
+    pub follows: bool,
+    pub style: theme::Style,
+    /// The light picks between day and night.
+    pub auto_theme: bool,
     pub sensors: heapless::Vec<Glance, SENSORS>,
     pub phone: PhoneRow,
     pub recording: bool,
@@ -41,11 +45,7 @@ impl Data for Facts {
     }
 
     fn theme(&self) -> &'static Theme {
-        if self.light {
-            &theme::LIGHT
-        } else {
-            &theme::DARK
-        }
+        self.style.theme()
     }
 }
 
@@ -69,7 +69,7 @@ pub fn bottom(laid: &Laid, at: &Scaled) -> usize {
     bottom.min(at.panel.height)
 }
 
-pub const ROOM: (usize, usize) = (19, 6);
+pub const ROOM: (usize, usize) = (20, 7);
 
 pub fn prepare(laid: &Laid, facts: &Facts, bottom: usize, canvas: &mut Canvas) {
     canvas.hide_within(0..bottom);
@@ -182,7 +182,9 @@ mod tests {
     fn facts(light: bool) -> Facts {
         Facts {
             level: 60,
-            light,
+            follows: false,
+            style: theme::Style::lit(light),
+            auto_theme: false,
             sensors: [device_type::HEART_RATE, device_type::POWER]
                 .map(|kind| Glance::ble(kind, kind == device_type::POWER, None))
                 .into_iter()

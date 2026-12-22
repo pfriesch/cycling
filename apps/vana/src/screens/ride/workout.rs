@@ -382,7 +382,7 @@ mod tests {
         let mut view = View::new(Page::Ride, 0, None);
         view.device = device;
         view.radar_paired = radar;
-        view.light = light;
+        view.style = vana_draw::theme::Style::lit(light);
         view.ride_page = RidePage::Workout;
         view.state = Status::Recording;
         view.sample.power_watts = watts;

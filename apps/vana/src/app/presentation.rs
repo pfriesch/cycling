@@ -85,7 +85,7 @@ impl Runtime {
         let mut view = View::new(Page::Boot, 0, None);
         view.device = self.device;
         view.laids = Some(self.composition.laids());
-        view.light = self.light();
+        view.style = self.style();
         let scene = view.prepare();
         #[cfg(any(test, feature = "invariants"))]
         scene.check_layout();
@@ -224,7 +224,7 @@ impl Runtime {
                 let (canvas, cues) = (sheet.canvas(laid), PowerSheet::cues(laid));
                 #[cfg(any(test, feature = "invariants"))]
                 PowerSheet::check_layout(&canvas, self.device);
-                let look = look::look(self.light());
+                let look = look::look(self.style());
                 system.draw_rows(|y, pixels| {
                     let mut row = Row::new(y, pixels);
                     PowerSheet::paint(&canvas, &cues, self.device, &mut row.looked(look));
@@ -236,7 +236,7 @@ impl Runtime {
             Shows::Page { gps, radar_paired } => (gps, radar_paired),
         };
         let course = self.course().is_some();
-        let light = self.light();
+        let style = self.style();
         let navigation = &self.navigation;
         let page = match self.pairing_takeover() {
             Some(_) => Page::Phone,
@@ -299,7 +299,8 @@ impl Runtime {
         view.zone_time = readout.zone_time;
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
-        view.light = light;
+        view.style = style;
+        view.resting = navigation.touches().dwelt(now).unwrap_or(0);
         if page == Page::Ride {
             view.training = readout.training;
             if view.ride_page == RidePage::Workout {
@@ -397,6 +398,7 @@ impl Runtime {
                 &view.profile,
                 self.motion_visible().main.then(|| self.composition.main()),
                 view.device,
+                self.composition.laids().foot(self.screen_id()),
             ),
         }
     }
@@ -652,12 +654,13 @@ impl Runtime {
         let profile = self.preferences.profile;
         let visible = self.motion_visible();
         let (main, device) = (visible.main.then(|| self.composition.main()), self.device);
+        let foot = self.composition.laids().foot(self.screen_id());
         self.motion.due(
             visible,
             shown,
             self.policy().min_motion_frame_gap_ms,
             now,
-            |graphics| crate::screens::ride::pixels(graphics, &profile, main, device),
+            |graphics| crate::screens::ride::pixels(graphics, &profile, main, device, foot),
         )
     }
 }

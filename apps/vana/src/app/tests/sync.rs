@@ -541,6 +541,7 @@ fn a_volatile_boot_forgets_what_files_kept_about_its_ride_ids() {
                     network_time: Default::default(),
                     input: &Absent,
                     physical: no_physical_sensors(),
+                    light: Observation::Unavailable,
                     fitted: FITTED,
                 },
             );
@@ -651,6 +652,7 @@ fn tick_on(
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

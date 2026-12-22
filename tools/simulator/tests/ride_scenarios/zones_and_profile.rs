@@ -174,11 +174,14 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         ("ZONE", "UTC-4"),
         ("CHAINRINGS", "34,50"),
         ("CASSETTE", "34,30,12"),
+        ("COLORS", "BLUE_YELLOW"),
+        ("GLANCE", "ON"),
+        ("DWELL", "ON"),
     ] {
         let (status, reply) = sim.command(&format!("OPTION {name} {value}"));
         assert_eq!(status, "OK", "OPTION {name} {value}: {reply}");
     }
-    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=-";
+    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=- contrast=off colors=blue_yellow auto_brightness=off glance=on large=off dwell=on buttons_only=off";
     assert_eq!(
         sim.command("OPTION").1,
         format!("{set} stored=missing persistence=pending"),
@@ -198,6 +201,8 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         "OPTION ZONE UTC+20",
         "OPTION SOUNDS",
         "OPTION DECK MAP",
+        "OPTION THEME DUSK",
+        "OPTION COLORS MONO",
         "OPTION CHAINRINGS 50,19",
         "OPTION CASSETTE 34,30,9",
         "OPTION CHAINRINGS",

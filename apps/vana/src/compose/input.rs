@@ -61,7 +61,7 @@ pub enum SheetAct {
     Sensors,
     Phone,
     History,
-    Pages,
+    Settings,
 }
 
 /// A press or a tap on a list's items.

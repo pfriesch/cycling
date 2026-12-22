@@ -1,4 +1,5 @@
 use super::Runtime;
+use super::looks::{self, Controls, Looks};
 use super::mode::DisplayMode;
 use crate::clock::Zone;
 use crate::screens::ride::RidePage;
@@ -138,32 +139,6 @@ impl Drivetrain {
 /// decode and check them. All off but the radar.
 pub const ALERTS_DEFAULT: [u8; ALERTS_LENGTH] = [0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-/// Which look the screens have: Night, the dark palette as painted, or Day,
-/// the same screens with luminance inverted (`vana_draw::look`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Theme {
-    Day,
-    #[default]
-    Night,
-}
-
-impl Theme {
-    const fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0 => Some(Self::Night),
-            1 => Some(Self::Day),
-            _ => None,
-        }
-    }
-
-    const fn byte(self) -> u8 {
-        match self {
-            Self::Night => 0,
-            Self::Day => 1,
-        }
-    }
-}
-
 /// The wheel circumference speed and distance are measured with, and who
 /// chose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,7 +207,7 @@ pub struct Options {
     /// Ride cues and battery warnings sound; safety alerts always do.
     pub sounds: bool,
     pub auto_lap: AutoLap,
-    pub theme: Theme,
+    pub looks: Looks,
     pub zone: Zone,
     pub wheel: Wheel,
     /// Weight, age and sex, for heart-rate calories and W/kg.
@@ -240,6 +215,9 @@ pub struct Options {
     /// Ride alert settings, carried for `ride::alerts`.
     pub alerts: [u8; ALERTS_LENGTH],
     pub mode: DisplayMode,
+    /// Speed, heart rate, power and radar in a strip on every ride page.
+    pub strip: bool,
+    pub controls: Controls,
     pub drivetrain: Drivetrain,
     pub pages_off: PagesOff,
 }
@@ -291,12 +269,18 @@ impl Options {
             auto_pause: true,
             sounds: true,
             auto_lap: AutoLap::Every(5),
-            theme: Theme::Night,
+            looks: Looks::new(),
             zone: Zone::Chile,
             wheel: Wheel::new(),
             rider: Rider::new(),
             alerts: ALERTS_DEFAULT,
             mode: DisplayMode::new(),
+            strip: false,
+            controls: Controls {
+                large: false,
+                dwell: false,
+                buttons_only: false,
+            },
             drivetrain: Drivetrain::new(),
             pages_off: PagesOff::NONE,
         }
@@ -315,12 +299,12 @@ impl Options {
         for field in [
             &[flags, auto_lap_byte(self.auto_lap)][..],
             &self.alerts,
-            &[self.theme.byte()],
+            &[self.looks.byte()],
             &self.zone.encode(),
             &self.wheel.encode(),
             &self.rider.encode(),
             &self.drivetrain.encode(),
-            &[self.mode.byte()],
+            &[looks::mode_byte(self.mode, self.strip, self.controls)],
         ] {
             bytes[at..at + field.len()].copy_from_slice(field);
             at += field.len();
@@ -344,16 +328,19 @@ impl Options {
         if !rest.is_empty() {
             return None;
         }
+        let (mode, strip, controls) = looks::from_mode_byte(mode)?;
         Some(Self {
             auto_pause: flags & AUTO_PAUSE != 0,
             sounds: flags & SOUNDS != 0,
             auto_lap: auto_lap_from_byte(auto_lap)?,
-            theme: Theme::from_byte(theme)?,
+            looks: Looks::from_byte(theme)?,
             zone: Zone::decode(zone)?,
             wheel: Wheel::decode(wheel)?,
             rider: Rider::decode(rider)?,
             alerts,
-            mode: DisplayMode::from_byte(mode)?,
+            mode,
+            strip,
+            controls,
             drivetrain: Drivetrain::decode(drivetrain)?,
             pages_off: PagesOff::from_flags(flags),
         })
@@ -761,16 +748,12 @@ impl Runtime {
     pub fn training_profile(&self) -> TrainingProfile {
         self.preferences.profile
     }
-
-    /// Whether the screens take the light look now.
-    pub fn light(&self) -> bool {
-        self.preferences.options.theme == Theme::Day
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::looks::{PALETTES, Theme};
 
     fn sensor(device_type: u8, device_number: u16) -> device_api::ant::Identity {
         device_api::ant::Identity {
@@ -813,7 +796,10 @@ mod tests {
             sounds: true,
             pages_off: PagesOff(RidePage::Lap.bit() | RidePage::Map.bit()),
             auto_lap: AutoLap::Every(10),
-            theme: Theme::Day,
+            looks: Looks {
+                theme: Theme::Day,
+                ..Looks::new()
+            },
             zone: Zone::utc(-3),
             wheel: Wheel {
                 mm: Some(2105),
@@ -822,6 +808,12 @@ mod tests {
             rider: Rider::decode([72, 41, 2]).unwrap(),
             alerts: [50, 180, 100, 0, 0x2c, 1, 70, 30, 0],
             mode: DisplayMode::from_byte(1).unwrap(),
+            strip: true,
+            controls: Controls {
+                large: true,
+                dwell: false,
+                buttons_only: false,
+            },
             drivetrain: Drivetrain::new(),
         };
         let chosen = record(profile, sensors, options);
@@ -831,7 +823,7 @@ mod tests {
             [
                 17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b11_0010, 10, 50, 180,
                 100, 0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0b111
             ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
@@ -854,7 +846,7 @@ mod tests {
         let bytes = encode(&chosen);
         assert_eq!(bytes[bytes.len() - 1], 1);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
-        for row in [2, 9, 255] {
+        for row in [32, 64, 255] {
             let mut damaged = bytes.to_vec();
             *damaged.last_mut().unwrap() = row;
             assert_eq!(
@@ -1042,13 +1034,14 @@ mod tests {
             ("one byte long", FTP, [&good[..], &[0]].concat()),
             ("unknown flag", FTP, with(FLAGS, good[FLAGS] | 1 << 6)),
             ("lap too long", FTP, with(AUTO_LAP, AUTO_LAP_FIRST_UNUSED)),
-            ("unknown theme", FTP, with(THEME, 2)),
+            ("unknown theme", FTP, with(THEME, 5)),
+            ("unknown palette", FTP, with(THEME, 3 << 4)),
             ("unknown zone", FTP, with(ZONE, 2)),
             ("implausible wheel", FTP, with(WHEEL, 0xdb)),
             ("unknown wheel source", FTP, with(WHEEL_MANUAL, 2)),
             ("rider weight out of range", FTP, with(RIDER, 29)),
             ("rider age out of range", FTP, with(RIDER + 1, 100)),
-            ("unknown display mode", FTP, with(MODE, 2)),
+            ("unknown display mode", FTP, with(MODE, 1 << 5)),
             ("impossible FTP", [0, 0], good.to_vec()),
         ] {
             let damaged = [&[VERSION, profile[0], profile[1], 170, 0, 0][..], &options].concat();
@@ -1135,7 +1128,18 @@ mod tests {
                 1 => AutoLap::AtStart,
                 _ => AutoLap::Every(rng.range(1, u64::from(AUTO_LAP_MAX_KM)) as u8),
             },
-            theme: rng.pick(&[Theme::Day, Theme::Night]),
+            looks: Looks {
+                theme: rng.pick(&Theme::ALL),
+                contrast: rng.one_in(2),
+                palette: rng.pick(&PALETTES),
+                auto_brightness: rng.one_in(2),
+            },
+            strip: rng.one_in(2),
+            controls: Controls {
+                large: rng.one_in(2),
+                dwell: rng.one_in(2),
+                buttons_only: rng.one_in(2),
+            },
             alerts: core::array::from_fn(|_| rng.byte()),
             wheel: Wheel {
                 mm: rng.one_in(2).then(|| rng.range(1_500, 2_400) as u16),

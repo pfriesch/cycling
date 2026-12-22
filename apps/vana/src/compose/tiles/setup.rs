@@ -50,7 +50,7 @@ impl Head {
     /// The widest title, and the widest words at the right.
     const fn widest(self) -> (&'static [u8], &'static [u8]) {
         match self {
-            Self::List => (b"Field 88", b"88:88"),
+            Self::List => (b"Ride pages", b"88:88"),
             Self::Edit => (b"Edit Ride", b"88 of 88"),
         }
     }
@@ -101,7 +101,10 @@ impl Tile for SetupTitle {
         let mut title = Text::<12>::new();
         let mut side = Text::<8>::new();
         let _ = match setup.title {
-            Title::Pages => title.push_str("Pages"),
+            Title::Settings => title.push_str("Settings"),
+            Title::Display => title.push_str("Display"),
+            Title::Controls => title.push_str("Controls"),
+            Title::Pages => title.push_str("Ride pages"),
             Title::Ride => title.push_str("Edit Ride"),
             Title::Field(number) => write!(title, "Field {number}"),
         };
@@ -164,6 +167,11 @@ fn note(note: Note, theme: &Theme) -> (Text<12>, u16) {
             let _ = write!(words, "{count} fields");
             ("", theme.sub)
         }
+        Note::Percent(percent) => {
+            let _ = write!(words, "{percent}%");
+            ("", theme.sub)
+        }
+        Note::Word(word) => (word, theme.sub),
         Note::On => ("On", theme.good),
         Note::Off => ("Off", theme.sub),
         Note::Auto => ("Auto", theme.sub),
@@ -184,7 +192,7 @@ impl Tile for SetupRow {
         let name = names.map(|name| label.fit_width(name.as_bytes())).max();
         let check = usize::from(at.art.symbol(Symbol::Check).size);
         let pages =
-            label.fit_width(b"Climb map") + at.face(LAYOUT.face.note).fit_width(b"88 fields");
+            label.fit_width(b"Glance strip") + at.face(LAYOUT.face.note).fit_width(b"Blue-yellow");
         let inner = (name.unwrap_or(0) + check).max(pages);
         let width = 4 * px(at, space.gutter) + px(at, space.gap) + inner;
         forms(&[Form {

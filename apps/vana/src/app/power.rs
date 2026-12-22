@@ -539,7 +539,7 @@ impl Runtime {
         let canvas = sheet.canvas(laid);
         #[cfg(any(test, feature = "invariants"))]
         View::check_layout(&canvas, self.device);
-        let look = vana_draw::look::look(self.light());
+        let look = vana_draw::look::look(self.style());
         system.draw_rows(|y, pixels| {
             let row = &mut vana_draw::chrome::Row::new(y, pixels);
             View::paint(&canvas, &[], self.device, &mut row.looked(look));

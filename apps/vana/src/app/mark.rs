@@ -42,6 +42,12 @@ impl Runtime {
         self.mark_apply(step(self.marks.hold, event), now, ant);
     }
 
+    /// The MOVE hold still going has done what it does, such as opening the
+    /// sheet, which takes no key from its tail.
+    pub(super) fn move_hold_spent(&self) -> bool {
+        self.marks.hold == Hold::Spent
+    }
+
     pub(super) fn mark_input_lost(&mut self, now: u64, ant: &mut impl Ant) {
         self.mark_apply(step(self.marks.hold, Event::Cancel), now, ant);
     }
@@ -57,6 +63,9 @@ pub(super) struct Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MoveHold {
     Mark,
+    /// The buttons are all there is, so the hold opens the sheet a finger
+    /// would pull down.
+    Sheet,
     /// What the screen shown holds MOVE for, as its buttons name it.
     Screen(Action),
 }
@@ -182,6 +191,8 @@ fn step(hold: Hold, event: Event) -> Step {
             Effect::None,
         ),
         (Event::Pressed(_), Hold::Idle | Hold::Spent) => to(hold, Effect::None),
+        // Nor does the page it opened.
+        (Event::Move { held: true, .. }, Hold::Spent) => to(Hold::Spent, Effect::None),
         (Event::Move { view, .. }, _) if !view.marks() => to(Hold::Idle, Effect::Press),
         (
             Event::Move {
@@ -221,9 +232,7 @@ fn step(hold: Hold, event: Event) -> Step {
             }),
             Effect::None,
         ),
-        (Event::Move { .. }, Hold::Idle | Hold::Holding(_) | Hold::Spent) => {
-            to(Hold::Spent, Effect::None)
-        }
+        (Event::Move { .. }, Hold::Idle | Hold::Holding(_)) => to(Hold::Spent, Effect::None),
     }
 }
 
@@ -248,6 +257,7 @@ impl Runtime {
         self.composed_focus(restore.focus);
         match move_hold {
             MoveHold::Mark => self.mark(pressed_ms, page, now),
+            MoveHold::Sheet => self.open_sheet(),
             MoveHold::Screen(action) => self.carry(action, true, (pressed_ms, now), ant),
         }
         self.display.redraw();
@@ -269,8 +279,11 @@ impl Runtime {
     }
 
     fn move_hold(&mut self) -> MoveHold {
-        self.composed_hold()
-            .map_or(MoveHold::Mark, MoveHold::Screen)
+        match self.composed_hold() {
+            Some(action) => MoveHold::Screen(action),
+            None if self.preferences.options.controls.buttons_only => MoveHold::Sheet,
+            None => MoveHold::Mark,
+        }
     }
 }
 
