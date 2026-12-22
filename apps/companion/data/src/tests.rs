@@ -644,7 +644,7 @@ fn history_and_analysis_read_the_fit_files_on_the_phone() {
         start: Some(1_795_500_000),
         session_timer_s: Some(60.0),
         session_distance_km: Some(6.0),
-        ..Default::default()
+        ..crate::track::tests::northward(60)
     };
     let rider = crate::fit::Rider::default();
     let one =
@@ -660,6 +660,20 @@ fn history_and_analysis_read_the_fit_files_on_the_phone() {
     let fit_again = crate::fit::Fit::default();
     let _ = fit_again;
     assert!(matches!(detail, Value::Record(_)));
+    for (source, arg) in [("story", "f1-2"), ("exposure", "dark")] {
+        let answer = bench.run(source, &[Value::str(arg)], &[]);
+        assert!(matches!(answer, Ok(Answer::Now(Value::Record(_)))), "{source}");
+    }
+    // An error at once would refuse the tap that opens the page.
+    for source in ["analysis", "story"] {
+        let args = [Value::str("not-synced")];
+        let first = bench.vana.answer(&mut bench.store, source, &args);
+        assert!(matches!(first, Ok(Answer::Later(_))), "{source} opens first");
+        let Err(super::DataError::Unavailable(why)) = bench.run(source, &args, &[]) else {
+            panic!()
+        };
+        assert!(why.starts_with("This ride is not on this iPhone yet."), "{why}");
+    }
     let Ok(Answer::Now(stats)) = bench.run(
         "stats",
         &[Value::str("all"), Value::Number(1_795_500_720_000.0)],

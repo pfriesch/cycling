@@ -9,6 +9,7 @@ mod course;
 mod gpx_climbs;
 mod device;
 mod diag;
+mod exposure;
 mod extra;
 mod fit;
 mod link;
@@ -21,7 +22,11 @@ mod sensor;
 mod settings;
 mod state;
 mod status;
+mod story;
+mod sun;
+mod surroundings;
 mod sync;
+mod track;
 mod wifi;
 
 #[allow(dead_code, clippy::all)]
@@ -478,7 +483,7 @@ impl Vana {
             "sendTestNotification" => Ok(self.test_notification()),
             "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
             "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
-            "history" | "calendar" | "stats" | "pmc" | "analysis" => self.analysis_answer(source, args),
+            "history" | "calendar" | "stats" | "pmc" | "analysis" | "story" | "exposure" => self.analysis_answer(source, args),
             "screen" => self.screen_answer(args),
             "saveScreen" => self.save_screen(args),
             "editScreen" => self.edit_screen(args),

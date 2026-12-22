@@ -50,7 +50,7 @@ fn ride_name_number(name: &str) -> Option<u64> {
 }
 
 /// The start a ride file names when its records have no usable timestamp.
-fn start_of(fit: &Fit, name: &str) -> Option<i64> {
+pub fn start_of(fit: &Fit, name: &str) -> Option<i64> {
     fit.start.or_else(|| {
         let tail = name.rsplit('-').next()?;
         if tail.len() >= 9 && tail.bytes().all(|b| b.is_ascii_digit()) {
@@ -69,7 +69,7 @@ fn iso_date(c: &Civil) -> String {
     format!("{:04}-{:02}-{:02}", c.year, c.month, c.day)
 }
 
-fn short_date(c: &Civil) -> String {
+pub fn short_date(c: &Civil) -> String {
     format!("{} {} {}", c.weekday(), c.day, c.month_name())
 }
 
