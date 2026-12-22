@@ -47,6 +47,15 @@ opt-level = 3
 [profile.firmware.package.device-api]
 opt-level = 3
 
+[profile.firmware.package.embassy-executor]
+opt-level = 3
+
+[profile.firmware.package.embassy-sync]
+opt-level = 3
+
+[profile.firmware.package.embassy-time]
+opt-level = 3
+
 [profile.firmware.package.terrain]
 opt-level = 3
 
