@@ -26,7 +26,10 @@ use firmware_services::input::{Poll, TouchContact};
 
 /// With nothing due, the task still runs this often: the bound on anything
 /// a `wake` misses.
-const IDLE_MS: u64 = 1_000;
+// With nothing due, the acquisition task still drains the companion and
+// checks the sensors this often as a fallback; UART frames, input edges,
+// power boundaries and touch deadlines wake it directly.
+const IDLE_MS: u64 = 5_000;
 /// A deadline its tick did not move is retried at this pace, never in a spin.
 const RETRY_MS: u64 = 10;
 
