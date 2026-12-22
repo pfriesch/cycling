@@ -67,6 +67,13 @@ impl Runtime {
             } => self.navigation.reported(button, received, HOLD_GAP_MS) == Report::Held,
             _ => false,
         };
+        // Whoever finds the device quiets it: that touch or press does no more.
+        if self.find.on() {
+            if matches!(input, Input::Release | Input::Press { code: 1, .. }) && !held {
+                self.find_stop();
+            }
+            return;
+        }
         // A power sheet covers every page and takes buttons first; touch never
         // turns the device off.
         if self.power.view().is_some() {

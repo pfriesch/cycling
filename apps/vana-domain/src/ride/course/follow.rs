@@ -1,6 +1,6 @@
 use crate::ride::breadcrumb::{Crumb, Fix};
 use crate::ride::course::nav::{
-    self, Event, Guidance, MatchedFix, Navigation, Navigator, OFF_M, ON_M, Observed, Sign,
+    self, Event, Guidance, MatchedFix, Navigation, Navigator, OFF_M, ON_M, Observed, Sign, Told,
 };
 use crate::ride::course::turns::{PlacedScan, SCAN_STEPS, Turn};
 use crate::ride::course::{self, along_m};
@@ -518,6 +518,12 @@ impl<'a> Follower<'a> {
             _ => return false,
         };
         nav.still_due(cue, &self.turns[..self.turn_count], now)
+    }
+
+    /// The turn the last `cue` was about.
+    pub fn told(&self, cue: Navigation) -> Option<Told> {
+        let nav = self.life.nav()?;
+        nav.told(cue, &self.turns[..self.turn_count])
     }
 
     fn observe(

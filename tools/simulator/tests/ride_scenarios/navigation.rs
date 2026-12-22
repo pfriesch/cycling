@@ -104,7 +104,7 @@ fn a_turn_banner_moves_no_reading_and_leaves_the_top_line() {
     let at_rest = readings_at(&sim);
     assert_eq!(at_rest.len(), 6, "{at_rest:?}");
 
-    let soon = ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 6_850.0);
+    let soon = ride_until_only(&mut sim, "turn_soon_left", &LEFT_SOON, 6_850.0);
     assert!((6_690.0..6_710.0).contains(&soon), "{soon}");
     ride_until_sign(&mut sim, BANNER, &["120", "M"], 6_900.0);
     assert_eq!(readings_at(&sim), at_rest, "the banner moves no reading");
@@ -114,7 +114,7 @@ fn a_turn_banner_moves_no_reading_and_leaves_the_top_line() {
     );
     sim.checkpoint("ride-turns");
 
-    let now = ride_until_only(&mut sim, "turn_now", &TURN_NOW, 7_000.0);
+    let now = ride_until_only(&mut sim, "turn_now_left", &LEFT_NOW, 7_000.0);
     assert!((6_960.0..6_980.0).contains(&now), "{now}");
     ride_to(&mut sim, 7_100.0);
     assert_eq!(readings_at(&sim), at_rest, "nor does it leaving");
@@ -132,8 +132,8 @@ fn a_missed_turn_turns_the_sign_amber_until_the_rider_rejoins() {
     let mut sim = on_course(&course, &route);
     sim.ride_at(26.1, 205.0, 141.0, 84.0);
     start_following(&mut sim);
-    ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 2_000.0);
-    ride_until_only(&mut sim, "turn_now", &TURN_NOW, 2_000.0);
+    ride_until_only(&mut sim, "turn_soon_right", &RIGHT_SOON, 2_000.0);
+    ride_until_only(&mut sim, "turn_now_right", &RIGHT_NOW, 2_000.0);
 
     let off = ride_until_only(&mut sim, "off_course", &OFF_COURSE, 2_120.0);
     assert!((2_070.0..2_090.0).contains(&off), "40 m off for 5 s: {off}");
@@ -210,7 +210,7 @@ fn tapping_the_banner_opens_the_map() {
         Some("ride/main"),
         "a loaded course keeps the map in the cycle"
     );
-    ride_until_cue(&mut sim, "turn_soon", 6_900.0);
+    ride_until_cue(&mut sim, "turn_soon_right", 6_900.0);
     sim.tap(120, 200);
     assert_eq!(
         sim.ride_page_name().as_deref(),

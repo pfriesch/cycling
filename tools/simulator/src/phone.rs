@@ -24,6 +24,8 @@ pub struct SimServer {
     pub bond: Option<device_api::server::Bond>,
     /// The sync revision VANA last announced for the phone.
     pub revision: Option<u32>,
+    /// The navigation events VANA told the phone, oldest first.
+    pub guided: Vec<u32>,
     exchange: Option<Exchange>,
     next_id: u32,
     /// The request handed to the device's trace downloads, which answer
@@ -169,6 +171,9 @@ impl Server for SimServer {
     }
     fn announce(&mut self, revision: u32, _: bool) {
         self.revision = Some(revision);
+    }
+    fn guide(&mut self, word: u32) {
+        self.guided.push(word);
     }
     fn bond(&mut self) -> Option<device_api::server::Bond> {
         self.bond

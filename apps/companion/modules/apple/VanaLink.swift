@@ -1,3 +1,4 @@
+import AVFoundation
 import AccessorySetupKit
 import CoreBluetooth
 import Foundation
@@ -37,6 +38,9 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     static let revisionCharacteristic = CBUUID(string: "56414E41-0003-4C69-6E6B-C606C606C606")
     /// The revision the phone did all it can for, u32 LE, written back.
     static let ackCharacteristic = CBUUID(string: "56414E41-0004-4C69-6E6B-C606C606C606")
+    /// A navigation event to speak, u32 LE, notified while the rider
+    /// navigates by ear. An older bike computer has none.
+    static let guideCharacteristic = CBUUID(string: "56414E41-0006-4C69-6E6B-C606C606C606")
     static let readUnderBond: Set<CBUUID> = [psmCharacteristic, revisionCharacteristic]
     static let restore = "computer.cycling.vana.link"
     /// The bonded peripheral's identifier, which CoreBluetooth's restore needs.
@@ -51,6 +55,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private var looking = UserDefaults.standard.string(forKey: Link.peripheralKey) != nil
     private var peripheral: CBPeripheral?
     private var ack: CBCharacteristic?
+    private lazy var voice = Voice()
     private var channel: CBL2CAPChannel?
     private var psm: Int?
     /// The device's sync revision on this link, as last read or notified.
@@ -370,7 +375,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == Self.service }) else { return }
-        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic], for: s)
+        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic, Self.guideCharacteristic], for: s)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
@@ -393,6 +398,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 p.readValue(for: c)
                 p.setNotifyValue(true, for: c)
             case Self.ackCharacteristic: ack = c
+            case Self.guideCharacteristic: p.setNotifyValue(true, for: c)
             default: break
             }
         }
@@ -412,13 +418,18 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             psm = Int(v[0]) | Int(v[1]) << 8
             if !opening.isEmpty { p.openL2CAPChannel(CBL2CAPPSM(psm!)) }
         case Self.revisionCharacteristic where v.count >= 4:
-            let revision = UInt32(v[0]) | UInt32(v[1]) << 8 | UInt32(v[2]) << 16 | UInt32(v[3]) << 24
+            let revision = Self.word(v)
             self.revision = revision
             emit(["revision": revision])
             // The data module's pass decides what the revision asks for.
             wake("\(revision)")
+        case Self.guideCharacteristic where v.count >= 4: voice.say(Self.word(v))
         default: break
         }
+    }
+
+    private static func word(_ v: Data) -> UInt32 {
+        UInt32(v[0]) | UInt32(v[1]) << 8 | UInt32(v[2]) << 16 | UInt32(v[3]) << 24
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
@@ -680,6 +691,68 @@ final class SheetDiscovery: Discovery {
             session.removeAccessory(accessory) { error in
                 if let error { NSLog("VanaLink: removing the accessory failed: \(error)") }
             }
+        }
+    }
+}
+
+/// Speaks the navigation events the bike computer tells, over whatever plays,
+/// which it ducks. `apps/vana/src/app/guide.rs` gives the word's bits.
+final class Voice: NSObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var last: UInt32 = 0
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    /// The newest event replaces one still being spoken: it is the one ahead.
+    func say(_ word: UInt32) {
+        guard word != last, let words = Self.words(word) else { return }
+        last = word
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            try session.setActive(true)
+        } catch {
+            return NSLog("VanaLink: no audio for \(words): \(error)")
+        }
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: words)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        synthesizer.speak(utterance)
+    }
+
+    static func words(_ word: UInt32) -> String? {
+        let metres = Int(word >> 8 & 0xffff)
+        let turn: String
+        switch word & 0xf {
+        case 1: turn = "turn left"
+        case 2: turn = "turn right"
+        case 3: turn = "turn sharp left"
+        case 4: turn = "turn sharp right"
+        case 5: turn = "make a U-turn"
+        case 6: return metres == 0 ? "Off course." : "Off course. The course is \(rounded(metres)) meters away."
+        case 7: return "On course."
+        case 8: return "You have arrived."
+        default: return nil
+        }
+        let ahead = word & 0x10 != 0
+        return ahead ? "In \(rounded(metres)) meters, \(turn)." : "Now \(turn)."
+    }
+
+    /// To the nearest 50 m, or 10 m when near, as people say it.
+    private static func rounded(_ metres: Int) -> Int {
+        let step = metres < 100 ? 10 : 50
+        return max(step, (metres + step / 2) / step * step)
+    }
+
+    /// Give the music its volume back. A cut-off event is followed by the
+    /// one that cut it, so only an end does.
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [self] in
+            guard !self.synthesizer.isSpeaking else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }

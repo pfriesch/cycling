@@ -324,19 +324,22 @@ the bike may be wheeled anywhere; after the ride resumes the count starts
 again from the next fix. However far off they ride, the course stays
 followed and off course until they are back within 25 m of it, riding its
 way: one rising pair of tones. Near its end, along it, following ends with
-the ride-start chime. After that, or after the rider stops it on MAP, the
+the arrival chime. After that, or after the rider stops it on MAP, the
 course is not followed again for the rest of the ride; the next ride follows
 it again.
 
-While following, each turn on the course sounds twice: two rising beeps when
-it comes 300 m ahead, at any speed, and one beep 30 m before it. Turns whose
+While following, each turn on the course sounds twice: when it comes 300 m
+ahead, at any speed, and 30 m before it. The notes step the way the turn goes,
+as on a piano: down for left, up for right, there and back for a U-turn. The
+turn 30 m ahead plays them once; the turn 300 m ahead plays them, rests and
+plays them again. Turns whose
 next one is within 300 m when the first's 40 m past it ends, or under 25 s
-apart, are one run: the rising beeps sound for the first only, and each turn
-of the run beeps 30 m before it. A turn first met nearer than 300 m sounds its
-rising beeps at once, and one the rider is already in sounds nothing. At most
+apart, are one run: the turn-ahead sound plays for the first only, and each
+turn of the run sounds 30 m before it. A turn first met nearer than 300 m
+sounds its turn-ahead sound at once, and one the rider is already in sounds nothing. At most
 one navigation sound plays per fix: another due on the same fix waits for the
-next, and is dropped if it no longer holds, so a turn beeping 30 m ahead
-right after rejoining the course drops its rising beeps. How a navigation
+next, and is dropped if it no longer holds, so a turn sounding 30 m ahead
+right after rejoining the course drops its turn-ahead sound. How a navigation
 sound waits behind other sounds is under [Sounds](#sounds).
 A turn is where the course turns by 60 degrees or more, turning at least as
 sharply as 60 degrees in 50 m: LEFT or RIGHT, SHARP LEFT or SHARP RIGHT past
@@ -398,7 +401,7 @@ course keeps the main page with the large speed.
 - **At rest** (following, no turn near), main shows a chip under the time: the
   next turn's arrow on a blue square and how far it is (`6.4 KM`), or a flag
   and the distance to the end after the last turn. Climb shows nothing.
-- **Turn ahead.** When the rising beeps sound, a blue banner covers the
+- **Turn ahead.** When the turn-ahead sound plays, a blue banner covers the
   sign's band on main and climb: the turn's arrow and its distance in large
   digits (`120 M`). The time and grade under it are hidden, and on climb so
   are the readings it covers; nothing moves. The banner always shows
@@ -587,6 +590,48 @@ name and number; ACT forgets it and returns to SENSORS, BACK returns to its
 page. MOVE does nothing on these pages but a power meter's. A forgotten
 sensor is never connected again until it is chosen on NEARBY.
 
+### By ear
+
+By ear, in the swipe-down sheet or `OPTION AUDIO_NAV ON`, leaves the course to
+the ears. While a ride records and follows its course, the screen goes dark
+after 10 s, and the turns, off course, back on course and the arrival sound
+even with SOUNDS off. A turn does not light the screen; a press or a touch
+does, and that first one does nothing else. A pause, the end of the course and
+leaving By ear light it again. The switch keeps through a restart, and is off
+until the rider turns it on.
+
+The paired iPhone is told each of these events over Bluetooth. The app speaks
+it over the music ("In 300 meters, turn left"), so it can say how far and how
+sharp, which the buzzer cannot. A phone that was not connected at that moment
+is never told: a late turn is a wrong one.
+
+## Bell
+
+Bell, in the swipe-down sheet, lists the bells: Ring and five phrases. MOVE
+steps, ACT or a tap rings, and the bell last rung keeps the focus, so it is
+one press away. It opens on a ride too, and ringing one there goes back to the
+ride. `BELL` rings from the terminal, `BELL PASSING_LEFT` rings a phrase, and
+the paired iPhone may `POST /api/bell?say=thanks`. A bell sounds with SOUNDS
+off: the rider asked for it.
+
+| Bell | Notes |
+| --- | --- |
+| Ring | high, high |
+| Passing left | high, high, rest, high, high |
+| Car back | the alarm, three times |
+| Thanks | low, high, high |
+| Stopping | high, middle, low |
+| Coffee stop | middle, high, rest, middle, high |
+
+## Find the device
+
+Find My Bike Computer, on the iPhone app's Device tab, makes the device beep
+every 3 s and flash its whole screen once a second at full light, for a
+minute, under TAP TO STOP. A touch or a button stops it and does nothing else.
+The phone's Bluetooth has to reach the device, and the device has to be on.
+While the bike moves, or a ride records without a speed, it refuses (409), and
+it stops as the bike moves off, so the screen never flashes under a rider. `FIND` and `FIND STOP` do the same from the terminal.
+
 ## Connect phone
 
 The terminal's `PHONE START` opens a phone session on VANA's own Wi-Fi
@@ -603,8 +648,8 @@ the device's Phone page, or forgets the device in the app. The phone and
 the device show the same six digits; the rider confirms them on the phone
 and the device confirms by itself. From then on the device keeps one
 encrypted Bluetooth link with the phone whenever it is near, through rides
-too, and answers its requests as they come. While a ride records, the app can read the status only; every
-other request answers 503 `ride` with a `Retry-After`, and the app syncs
+too, and answers its requests as they come. While a ride records, the app can
+read the status, ring the bell and find the parked bike only; every other request answers 503 `ride` with a `Retry-After`, and the app syncs
 once the ride is saved, which is also when the device next tells it to. A
 Wi-Fi session takes the phone's requests over while it is open. Only the
 bonded phone reads or writes the sync service; a new bond replaces the one
@@ -715,10 +760,14 @@ it for every note. Rising runs mean go, falling ones stop.
 | A limit broken (HR, power or cadence) | high, high |
 | EAT AND DRINK | middle, middle |
 | Following a course, or back on it | low, high |
-| A course's turn 300 m ahead | low, middle |
-| 30 m before the course's turn | high |
+| A course's turn 300 m ahead | the notes at the turn, a rest, and the same again |
+| 30 m before a left turn | middle, low |
+| 30 m before a right turn | low, middle |
+| 30 m before a U-turn | low, middle, low |
 | Off the course being followed, and once again 15 s later | high, low |
-| End of the course reached | middle, high (the ride-start chime) |
+| End of the course reached | high, rest, high, high |
+| The rider's bell | see [Bell](#bell) |
+| The iPhone looks for the device, every 3 s | alarm, high, alarm, high |
 | Vehicle appears behind | the alarm |
 | Nearest vehicle near (under 60 m or 7 s), repeating every 1.5 s | low, once |
 | Nearest vehicle close (under 30 m or 4 s), repeating every 1 s | middle, once |
@@ -730,17 +779,21 @@ Each note waits for the previous one's guard. A newer cue replaces one that
 waits or sounds, and a cue that cannot start within 1 s of its event is
 dropped. The radar's cues for vehicles are safety cues: while one waits or
 sounds, every other cue is dropped, and only another radar cue replaces it.
-SOUNDS OFF mutes every cue but those.
+SOUNDS OFF mutes every cue but those, the bell and the search; By ear keeps the
+navigation cues too. A rest is 0.4 s of silence.
 
-Navigation cues (off course, back on course, the turn ahead, the beep at a
+A bell waits only for a radar cue that sounds, for up to 2 s, then rings to
+its end. A vehicle that appears, or comes nearer than the radar last warned,
+cuts it; a warning only repeated gives way to it.
+
+Navigation cues (off course, back on course, the turn ahead, the sound at a
 turn and the end of the course) wait apart instead. One of each kind waits
 until no other cue waits or sounds, however long that takes, and one cut off
 by a newer cue waits again. Waiting cues play in this order: off course, back
-on course, the beep at a turn, the turn ahead and the end of the course. Each
+on course, the sound at a turn, the turn ahead and the end of the course. Each
 is dropped once it no longer holds: its turn is passed, the off-course or
 back-on-course state it told of has ended, or the end of the course was
-reached more than 10 s ago, since a later chime would sound like a ride
-starting.
+reached more than 10 s ago, since a later chime would tell of nothing.
 
 The nearest vehicle sets the radar's pace, by its range or its time to reach
 the rider, whichever is nearer. A vehicle holding the rider's speed sounds

@@ -32,6 +32,9 @@ mod mark;
 mod mode;
 mod motion;
 mod navigation;
+pub use bell::Bell;
+mod find;
+mod guide;
 mod option;
 mod overrides;
 pub use overrides::Overrides;
@@ -56,7 +59,6 @@ mod setup;
 mod sheet;
 mod storage;
 mod sync;
-pub use bell::Bell;
 pub use input::HOLD_GAP_MS;
 pub use seen::Seen;
 pub use storage::{Health, StorageHealth, Store};
@@ -126,6 +128,8 @@ pub struct Runtime {
     training: training::Training,
     cues: cues::Cues,
     marks: mark::Marks,
+    find: find::Find,
+    guide: guide::Guide,
     /// The look-ahead's state lives in the block composition gives it.
     lookahead: Option<&'static mut lookahead::Terrain>,
     motion: motion::Motion,
@@ -192,6 +196,8 @@ impl firmware_services::why::State for Runtime {
         out.owner("training", &self.training);
         out.owner("cues", &self.cues);
         out.owner("marks", &self.marks);
+        out.owner("find", &self.find);
+        out.owner("guide", &self.guide);
         if let Some(lookahead) = &self.lookahead {
             out.owner("lookahead", &**lookahead);
         }
@@ -249,6 +255,8 @@ impl Runtime {
             training: training::Training::new(),
             cues: cues::Cues::new(),
             marks: mark::Marks::new(),
+            find: find::Find::Off,
+            guide: guide::Guide::new(),
             lookahead: None,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),

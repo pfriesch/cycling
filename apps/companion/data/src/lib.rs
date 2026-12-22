@@ -412,6 +412,7 @@ impl Vana {
             "rides" => self.get("/api/activities"),
             "today" => self.get("/api/workouts"),
             "wifi" => self.get("/api/wifi"),
+            "find" => self.send("POST", "/api/find", "", 0, 15_000),
             "scan" | "join" | "forget" => {
                 let write = match source {
                     "scan" => Write::Scan,
@@ -467,6 +468,10 @@ impl Vana {
                 read.map_err(DataError::Unavailable)?
             }
             "wifi" => self.body(outcome).and_then(|body| wifi::wifi(&body)).map_err(DataError::Unavailable)?.to_value(),
+            "find" => {
+                self.raw(outcome).and_then(|raw| device::found(&raw)).map_err(DataError::Unavailable)?;
+                Done { ok: true, text: "It beeps and flashes for a minute. Touch it to stop.".into() }.to_value()
+            }
             "scan" | "join" | "forget" => {
                 let mut flight = self.flights.remove(source).ok_or_else(|| DataError::Unavailable("the Wi-Fi request was lost".into()))?;
                 let next = match self.raw(outcome) {

@@ -64,7 +64,7 @@ pub enum Action {
     Confirm {
         accept: bool,
     },
-    /// The phone holds the link: subscribe it to the revision, and publish
+    /// The phone holds the link: subscribe it to the service, and publish
     /// a bond it just made.
     Bonded {
         fresh: Option<Bond>,

@@ -32,6 +32,8 @@ const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH;
 const DEBOUNCE_MS: u64 = 2_000;
 const AUTO_PAUSE: u8 = 1 << 0;
 const SOUNDS: u8 = 1 << 1;
+/// Zero in every record older builds wrote, so those read as off.
+const AUDIO_NAV: u8 = 1 << 6;
 /// The first of the bits that turn a ride page off, one each in
 /// `RidePage::OPTIONAL`'s order. A record from before there were any has
 /// them clear, so every page shows.
@@ -39,8 +41,16 @@ const PAGES_OFF_SHIFT: u32 = 2;
 const PAGES_OFF: u8 = ((1 << RidePage::OPTIONAL.len()) - 1) << PAGES_OFF_SHIFT;
 /// The shift coach's toasts are off. A record from before the coach has it
 /// clear, so the coach speaks.
-const SHIFT_COACH_OFF: u8 = 1 << 6;
-const _: () = assert!(PAGES_OFF & SHIFT_COACH_OFF == 0);
+const SHIFT_COACH_OFF: u8 = 1 << 7;
+// Every bit has one owner, so no flags byte is foreign.
+const _: () = assert!(
+    AUTO_PAUSE as u32
+        + SOUNDS as u32
+        + PAGES_OFF as u32
+        + AUDIO_NAV as u32
+        + SHIFT_COACH_OFF as u32
+        == 0xff
+);
 /// The longest automatic lap a record may hold.
 pub const AUTO_LAP_MAX_KM: u8 = 100;
 const AUTO_LAP_AT_START: u8 = 255;
@@ -237,6 +247,9 @@ pub struct Options {
     pub sounds: bool,
     /// The shift coach says when to shift, as a toast on the ride pages.
     pub shift_coach: bool,
+    /// Navigate by ear: while a ride follows a course the screen rests
+    /// dark, and its turns sound with `sounds` off too.
+    pub audio_nav: bool,
     pub auto_lap: AutoLap,
     pub theme: Theme,
     pub zone: Zone,
@@ -297,6 +310,7 @@ impl Options {
             auto_pause: true,
             sounds: true,
             shift_coach: true,
+            audio_nav: false,
             auto_lap: AutoLap::Every(5),
             theme: Theme::Night,
             zone: Zone::Chile,
@@ -320,6 +334,9 @@ impl Options {
         if !self.shift_coach {
             flags |= SHIFT_COACH_OFF;
         }
+        if self.audio_nav {
+            flags |= AUDIO_NAV;
+        }
         let mut bytes = [0; OPTIONS_LENGTH];
         let mut at = 0;
         for field in [
@@ -341,9 +358,6 @@ impl Options {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; OPTIONS_LENGTH] = bytes.try_into().ok()?;
         let (&[flags, auto_lap], rest) = bytes.split_first_chunk()?;
-        if flags & !(AUTO_PAUSE | SOUNDS | PAGES_OFF | SHIFT_COACH_OFF) != 0 {
-            return None;
-        }
         let (&alerts, rest) = rest.split_first_chunk::<ALERTS_LENGTH>()?;
         let (&theme, rest) = rest.split_first()?;
         let (&zone, rest) = rest.split_first_chunk()?;
@@ -358,6 +372,7 @@ impl Options {
             auto_pause: flags & AUTO_PAUSE != 0,
             sounds: flags & SOUNDS != 0,
             shift_coach: flags & SHIFT_COACH_OFF == 0,
+            audio_nav: flags & AUDIO_NAV != 0,
             auto_lap: auto_lap_from_byte(auto_lap)?,
             theme: Theme::from_byte(theme)?,
             zone: Zone::decode(zone)?,
@@ -775,7 +790,7 @@ impl Runtime {
 
     /// Whether the screens take the light look now.
     pub fn light(&self) -> bool {
-        self.preferences.options.theme == Theme::Day
+        (self.preferences.options.theme == Theme::Day) != self.find.flipped()
     }
 }
 
@@ -823,6 +838,7 @@ mod tests {
             auto_pause: false,
             sounds: true,
             shift_coach: false,
+            audio_nav: true,
             pages_off: PagesOff(RidePage::Lap.bit() | RidePage::Map.bit()),
             auto_lap: AutoLap::Every(10),
             theme: Theme::Day,
@@ -841,9 +857,59 @@ mod tests {
         assert_eq!(
             bytes.as_slice(),
             [
-                17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b111_0010, 10, 50,
-                180, 100, 0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+                17,
+                2,
+                1,
+                170,
+                0,
+                2,
+                120,
+                0x34,
+                0x12,
+                1,
+                1,
+                40,
+                7,
+                0,
+                5,
+                0,
+                0b1111_0010,
+                10,
+                50,
+                180,
+                100,
+                0,
+                0x2c,
+                1,
+                70,
+                30,
+                0,
+                1,
+                1,
+                0xf4,
+                0x39,
+                0x08,
+                1,
+                72,
+                41,
+                2,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
             ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
@@ -1034,7 +1100,6 @@ mod tests {
             assert_eq!(decode(older), (defaults, Stored::Outdated), "{older:?}");
         }
         assert_eq!(Options::default().encode()[0], AUTO_PAUSE | SOUNDS);
-        const FLAGS: usize = 0;
         const AUTO_LAP: usize = 1;
         const THEME: usize = 2 + ALERTS_LENGTH;
         const ZONE: usize = THEME + 1;
@@ -1052,7 +1117,6 @@ mod tests {
         for (case, profile, options) in [
             ("one byte short", FTP, good[..OPTIONS_LENGTH - 1].to_vec()),
             ("one byte long", FTP, [&good[..], &[0]].concat()),
-            ("unknown flag", FTP, with(FLAGS, good[FLAGS] | 1 << 7)),
             ("lap too long", FTP, with(AUTO_LAP, AUTO_LAP_FIRST_UNUSED)),
             ("unknown theme", FTP, with(THEME, 2)),
             ("unknown zone", FTP, with(ZONE, 2)),
@@ -1142,6 +1206,7 @@ mod tests {
             auto_pause: rng.one_in(2),
             sounds: rng.one_in(2),
             shift_coach: rng.one_in(2),
+            audio_nav: rng.one_in(2),
             pages_off: PagesOff::from_flags(rng.byte()),
             auto_lap: match rng.below(4) {
                 0 => AutoLap::Off,

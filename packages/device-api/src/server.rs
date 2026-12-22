@@ -205,6 +205,11 @@ pub trait Server {
     /// with every byte zero.
     #[take(redact)]
     fn bond(&mut self) -> Option<Bond>;
+    /// Tell the paired phone `word`, a navigation event it can speak
+    /// (`vana`'s `app/guide.rs` gives its bits). The device passes it on at
+    /// once or, with no phone subscribed, never: a late turn is a wrong one.
+    #[request(refreshes)]
+    fn guide(&mut self, word: u32);
 }
 
 /// Soft access point settings. The password is WPA2-Personal, 8 to 63 bytes.

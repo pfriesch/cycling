@@ -288,7 +288,6 @@ impl Navigation {
         self.toast(message, tone, now);
     }
 
-    #[cfg(test)]
     pub(super) fn clear_toast(&mut self) {
         self.toast = None;
     }

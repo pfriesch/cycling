@@ -4,8 +4,8 @@
 //! one, ride control and `RIDE STATUS`/`HISTORY` address the medium the rider's
 //! ride uses, while `INIT`, `CLEAR` and `EXPORT` keep addressing the internal
 //! journal, so existing tools never act on bulk media by accident.
-use super::Runtime;
 use super::pace::Touched;
+use super::{Bell, Runtime};
 use core::fmt::Write;
 use device_api::ble_transport::Selection;
 use device_api::bulk::ReadWrite;
@@ -95,6 +95,25 @@ impl Runtime {
                 return "INVALID";
             }
             return self.phone_command(operation, argument, output);
+        }
+        if domain == Some("BELL") {
+            let bell = operation.map_or(Some(Bell::Ring), Bell::named);
+            let (None, None, None, Some(bell)) = (named, argument, bound, bell) else {
+                return "INVALID";
+            };
+            self.ring_bell(bell, now);
+            return "OK";
+        }
+        if domain == Some("FIND") {
+            return match (named, operation, argument, bound) {
+                (None, None, None, None) if self.find_start(now) => "OK",
+                (None, None, None, None) => "BUSY",
+                (None, Some("STOP"), None, None) => {
+                    self.find_stop();
+                    "OK"
+                }
+                _ => "INVALID",
+            };
         }
         if domain == Some("RADAR") {
             if named.is_some() || argument.is_some() || bound.is_some() {

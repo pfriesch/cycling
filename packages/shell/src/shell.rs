@@ -27,6 +27,11 @@ pub const MAX_HEIGHT: usize = 320;
 #[cfg(feature = "tall")]
 pub const MAX_HEIGHT: usize = 400;
 const BANDS: usize = MAX_HEIGHT / BAND_ROWS;
+/// The idle rule while the screen rests dark.
+const DARK: Config = Config {
+    timeout_ms: Some(10_000),
+    dim_level: 0,
+};
 const FNV_OFFSET: u32 = 0x811c_9dc5;
 const FNV_PRIME: u32 = 0x0100_0193;
 const _: () = assert!(
@@ -193,6 +198,7 @@ pub struct Shell<D, I, P, B> {
     idle: Idle,
     effective: u8,
     full_light: bool,
+    dark: bool,
     power: P,
     display: D,
     input: I,
@@ -291,6 +297,7 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
             idle: Idle::new(now),
             effective: 0,
             full_light: false,
+            dark: false,
             power,
             display,
             input,
@@ -327,6 +334,12 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
     /// rider's brightness; it applies on the next tick.
     pub fn hold_full_light(&mut self, full: bool) {
         self.full_light = full;
+    }
+    /// Let the backlight go out, not just dim, ten seconds after the
+    /// last input while `dark`, whatever the rider's idle choices; the input
+    /// that lights it again does nothing else, as with a dimmed screen.
+    pub fn rest_dark(&mut self, dark: bool) {
+        self.dark = dark;
     }
     pub fn full_light(&self) -> bool {
         self.full_light
@@ -459,10 +472,14 @@ impl<D: Display, I: InputSource, P: Power, B: device_api::storage::OwnedFlash> S
                 self.dirty = true;
             }
         }
-        let config = Config {
-            timeout_ms: (self.settings.dim_timeout_secs != 0)
-                .then_some(u64::from(self.settings.dim_timeout_secs) * 1000),
-            dim_level: self.settings.dim_brightness,
+        let config = if self.dark {
+            DARK
+        } else {
+            Config {
+                timeout_ms: (self.settings.dim_timeout_secs != 0)
+                    .then_some(u64::from(self.settings.dim_timeout_secs) * 1000),
+                dim_level: self.settings.dim_brightness,
+            }
         };
         let screen_off = !self.app_active && self.foreground == Screen::Blank;
         let effective = if screen_off {

@@ -87,6 +87,7 @@ impl Server for Transport {
         self.revision = Some(revision);
         self.held = held;
     }
+    fn guide(&mut self, _: u32) {}
     fn read(&mut self, id: u32, out: &mut [u8]) -> usize {
         if self.finished || self.request.as_ref().is_none_or(|r| r.id != id) {
             return 0;

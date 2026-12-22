@@ -3,9 +3,11 @@
 //! editor keeps it (`super::overrides`). The buttons do everything: MOVE
 //! steps, ACT opens or changes, BACK goes up a level. A choice saves at
 //! once. A ride keeps its pages: the settings stay shut while one records.
-use super::Runtime;
+//! The Bell page is the same list, with the bells to ring, and opens on a
+//! ride too: ringing one there goes back to the ride.
 use super::navigation::To;
 use super::overrides::{Change, NAMED, Saved};
+use super::{Bell, Runtime};
 use crate::compose::builtin::setup::Slot;
 use crate::compose::builtin::{self, Nodes, ScreenId};
 use crate::compose::input::{self, ListAct, Stop};
@@ -37,9 +39,12 @@ const PAGES: [(&str, Listed); ROWS] = [
 /// The rows of `PAGES` MOVE steps through.
 const SETTABLE: usize = PAGES.len() - 1;
 
+const _: () = assert!(Bell::ALL.len() <= ROWS, "every bell shows at once");
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Level {
     Pages,
+    Bells,
     Ride,
     /// The readings for the field at this node of the Ride page.
     Field {
@@ -52,6 +57,8 @@ pub(super) struct Setup {
     level: Level,
     /// The focused row of the list of pages.
     page: usize,
+    /// The focused row of the bells: the last one rung stays under ACT.
+    bell: usize,
     /// A choice waits for the journal.
     saving: bool,
     shown: Shown,
@@ -61,6 +68,7 @@ impl Setup {
     pub(super) const EMPTY: Self = Self {
         level: Level::Pages,
         page: 0,
+        bell: 0,
         saving: false,
         shown: Shown::EMPTY,
     };
@@ -72,7 +80,7 @@ impl Setup {
     pub(super) fn screen(&self) -> ScreenId {
         match self.level {
             Level::Ride => ScreenId::SetupRide,
-            Level::Pages | Level::Field { .. } => ScreenId::SetupList,
+            Level::Pages | Level::Bells | Level::Field { .. } => ScreenId::SetupList,
         }
     }
 
@@ -82,6 +90,7 @@ impl Setup {
             Level::Pages => 0,
             Level::Ride => 1,
             Level::Field { .. } => 2,
+            Level::Bells => 3,
         }
     }
 }
@@ -91,6 +100,7 @@ impl firmware_services::why::State for Setup {
     fn fields(&self, out: &mut firmware_services::why::Fields<'_>) {
         out.field("level", &self.level);
         out.field("page", &self.page);
+        out.field("bell", &self.bell);
         out.field("saving", &self.saving);
     }
 }
@@ -133,8 +143,27 @@ impl Runtime {
         self.refresh_setup();
     }
 
+    pub(super) fn open_bells(&mut self) {
+        self.setup.level = Level::Bells;
+        self.navigation.go(To::Page(Page::Setup));
+        self.refresh_setup();
+    }
+
+    pub(super) fn bells_open(&self) -> bool {
+        self.navigation.page() == Page::Setup && self.setup.level == Level::Bells
+    }
+
+    /// From the bells to the page they opened over.
+    fn leave_bells(&mut self) {
+        self.navigation.go(match self.ride.open() {
+            true => To::Page(Page::Ride),
+            false => To::Home,
+        });
+    }
+
     pub(super) fn setup_back(&mut self) {
         match self.setup.level {
+            Level::Bells => self.leave_bells(),
             Level::Pages => self.navigation.go(To::Home),
             Level::Ride => self.setup.level = Level::Pages,
             Level::Field { .. } => self.setup.level = Level::Ride,
@@ -174,6 +203,7 @@ impl Runtime {
     pub(super) fn setup_list(&mut self, act: ListAct, now: u64) {
         let (focus, count) = match self.setup.level {
             Level::Pages => (self.setup.page, SETTABLE),
+            Level::Bells => (self.setup.bell, Bell::ALL.len()),
             Level::Field { choice, .. } => (choice, CHOICES.len()),
             Level::Ride => return,
         };
@@ -188,10 +218,17 @@ impl Runtime {
         }
         match &mut self.setup.level {
             Level::Field { choice, .. } => *choice = focus,
+            Level::Bells => self.setup.bell = focus,
             _ => self.setup.page = focus,
         }
         match self.setup.level {
             Level::Pages if acts => self.set_page(PAGES[focus].1, now),
+            Level::Bells if acts => {
+                self.ring_bell(Bell::ALL[focus], now);
+                if self.ride.open() {
+                    self.leave_bells();
+                }
+            }
             Level::Field { node, .. } if acts => self.choose(node, &CHOICES[focus], now),
             _ => {}
         }
@@ -284,7 +321,7 @@ impl Runtime {
         if self.navigation.page() != Page::Setup {
             return;
         }
-        if self.ride.recording() {
+        if self.ride.recording() && self.setup.level != Level::Bells {
             self.navigation.go(To::Ride);
             return;
         }
@@ -314,6 +351,16 @@ impl Runtime {
                         name,
                         note,
                         focused: index == self.setup.page,
+                    });
+                }
+            }
+            Level::Bells => {
+                shown.title = Title::Bells;
+                for (index, bell) in Bell::ALL.into_iter().enumerate() {
+                    shown.rows[index] = Some(Row {
+                        name: bell.label(),
+                        note: Note::None,
+                        focused: index == self.setup.bell,
                     });
                 }
             }

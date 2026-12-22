@@ -113,8 +113,11 @@ look's own colours over the dimmed screen. It shows the brightness bar, lit
 in `info` up to the level over a `raised` track, with a small sun and a big
 one in `text`, so both read in either look, the Sensors row with each sensor's live dot and a
 chevron, the Day/Night tile, which names the look in force, the Phone row,
-and one row of two: Rides opens the ride history, and Pages the ride pages'
-settings. Pages is dimmed while a ride records.
+and two rows of two: Rides opens the ride history, and Pages the ride pages'
+settings; Bell opens the bells to ring, on a ride too, and By ear is a switch
+that names its state ([By ear](ux-flows.md#by-ear)). Pages is dimmed while a
+ride records. On the smallest panel the card leaves a fifth of the screen
+under it.
 
 The Rides screen lists the newest kept rides, one row per ride: local
 weekday, date and month, distance to a tenth of a kilometre, and moving

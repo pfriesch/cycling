@@ -102,6 +102,7 @@ impl Tile for SetupTitle {
         let mut side = Text::<8>::new();
         let _ = match setup.title {
             Title::Pages => title.push_str("Pages"),
+            Title::Bells => title.push_str("Bell"),
             Title::Ride => title.push_str("Edit Ride"),
             Title::Field(number) => write!(title, "Field {number}"),
         };

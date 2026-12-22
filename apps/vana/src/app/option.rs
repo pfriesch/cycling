@@ -143,7 +143,8 @@ impl Runtime {
         }
         write!(
             output,
-            " stored={} persistence={}",
+            " audio_nav={} stored={} persistence={}",
+            on(options.audio_nav),
             self.preferences.stored.name(),
             self.preferences.persistence().name()
         )
@@ -161,6 +162,7 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
         "AUTO_PAUSE" => options.auto_pause = flag()?,
         "SOUNDS" => options.sounds = flag()?,
         "SHIFT_COACH" => options.shift_coach = flag()?,
+        "AUDIO_NAV" => options.audio_nav = flag()?,
         "AUTO_LAP" => {
             options.auto_lap = match value {
                 "OFF" => AutoLap::Off,

@@ -17,6 +17,7 @@ pub struct Facts {
     pub sensors: heapless::Vec<Glance, SENSORS>,
     pub phone: PhoneRow,
     pub recording: bool,
+    pub audio_nav: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -69,7 +70,7 @@ pub fn bottom(laid: &Laid, at: &Scaled) -> usize {
     bottom.min(at.panel.height)
 }
 
-pub const ROOM: (usize, usize) = (19, 6);
+pub const ROOM: (usize, usize) = (21, 9);
 
 pub fn prepare(laid: &Laid, facts: &Facts, bottom: usize, canvas: &mut Canvas) {
     canvas.hide_within(0..bottom);
@@ -189,6 +190,7 @@ mod tests {
                 .collect(),
             phone: super::PhoneRow::Paired,
             recording: false,
+            audio_nav: false,
         }
     }
 
@@ -250,7 +252,7 @@ mod tests {
             };
             canvas.assert_laid_out_at(&device.scaled, card, &["Sensors"], "the sheet");
             assert!(
-                bottom < device.scaled.panel.height * 2 / 3,
+                bottom < device.scaled.panel.height * 4 / 5,
                 "{bottom}: the screen shows under it"
             );
         }

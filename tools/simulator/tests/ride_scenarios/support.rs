@@ -577,11 +577,15 @@ pub fn map_badge(sim: &Sim) -> Vec<String> {
         .collect()
 }
 
-pub const TURN_SOON: [u8; 2] = [21, 0];
-pub const TURN_NOW: [u8; 1] = [10];
+pub const LEFT_SOON: [u8; 4] = [0, 21, 0, 21];
+pub const LEFT_NOW: [u8; 2] = [0, 21];
+pub const RIGHT_SOON: [u8; 4] = [21, 0, 21, 0];
+pub const RIGHT_NOW: [u8; 2] = [21, 0];
+pub const U_TURN_SOON: [u8; 6] = [21, 0, 21, 21, 0, 21];
+pub const U_TURN_NOW: [u8; 3] = [21, 0, 21];
 pub const OFF_COURSE: [u8; 2] = [10, 21];
 pub const ON_COURSE: [u8; 2] = [21, 10];
-pub const ARRIVED: [u8; 2] = [0, 10];
+pub const ARRIVED: [u8; 3] = [10, 10, 10];
 pub const ARRIVAL_CUE: &str = "arrived";
 
 pub fn cues_since(sim: &Sim, from: usize) -> Vec<(String, Vec<u8>)> {
@@ -673,7 +677,8 @@ pub fn ride_until_cue(sim: &mut Sim, cue: &str, before_m: f64) -> f64 {
 pub fn ride_until_only(sim: &mut Sim, cue: &str, notes: &[u8], before_m: f64) -> f64 {
     let from = sim.device.sim().speaker.played.len();
     let at = ride_until_cue(sim, cue, before_m);
-    sim.advance(seconds(1));
+    // The longest turn cue: six notes and a rest.
+    sim.advance(seconds(4));
     assert_eq!(played_since(sim, from), notes, "{cue} at {at:.0} m");
     at
 }

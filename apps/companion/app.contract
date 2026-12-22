@@ -110,6 +110,7 @@ component Companion
   // Each background fetch's end is its own call: a newer send must not drop an older one's.
   mutation uploaded as shape Device queue refreshes device
   mutation noted as shape Device
+  mutation found as shape Outcome
   mutation clouded as shape Outcome refreshes device then afterCloud
   state aimed = ""
   state password = ""
@@ -122,12 +123,14 @@ component Companion
   derive still = media.prefersReducedMotion
   resource page = exactPage() as shape Page
   derive shown = page.visibilityState == "visible"
-  derive viewing = shown and device.connected and (nav.tab == "today" or nav.tab == "activities" or top(nav).name == "wifi")
+  derive viewing = shown and device.connected
   derive busy = pending(scanned) or pending(joined) or pending(forgot)
   derive joinOutcome = match joined { case some(j) => j.outcome, case none => "" }
   derive joinText = match joined { case some(j) => j.text, case none => "" }
   derive fitPath = match fit { case some(f) => f.path, case none => "" }
   derive wifiNote = match failure(scanned) { case some(f) => f.message, case none => match failure(joined) { case some(f) => f.message, case none => joinOutcome == "no_internet" and not pending(joined) ? joinText : "2.4 GHz networks only" } }
+
+  derive findNote = match failure(found) { case some(f) => f.message, case none => match found { case some(f) => f.text, case none => "" } }
 
   task endReplay when replaying
     after(650, replayed)
@@ -206,6 +209,9 @@ component Companion
   action pairAgain
     if not pending(looked)
       send looked = look()
+  action findNow
+    if not pending(found)
+      send found = find()
   action unpairNow
     send unlinked = unpair()
   action reloadDevice
@@ -317,6 +323,11 @@ component Companion
                           if deviceReady
                             text (wifi.configured ? wifi.ssid : "Off") color="-exact-secondary-label" testId="wifi-summary"
                           image "symbol:forward-chevron"
+                      section
+                        button press=findNow disabled=(not deviceReady or pending(found)) testId="find"
+                          text "Find My Bike Computer"
+                        footer
+                          text findNote color=(failed(found) ? "vana.red" : "-exact-secondary-label") testId="find-note"
                       section
                         button commandfor="unpair" command="show-modal" destructive=true testId="unpair"
                           text "Forget This Bike Computer" color="vana.red"

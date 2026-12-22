@@ -317,6 +317,84 @@ impl Tile for Pages {
     }
 }
 
+/// The bells to ring, on a ride too.
+pub struct Bells;
+
+impl Tile for Bells {
+    type Arg = ();
+    const NAME: &'static str = "sheet bells";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        entry_forms(b"Bell", at)
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        entry(b"Bell", false, placed, at, data, out);
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Sheet(SheetAct::Bells))
+    }
+}
+
+/// Navigation by ear: a switch that names its state.
+pub struct AudioNav;
+
+const AUDIO_NAV: &[u8] = b"By ear";
+
+impl Tile for AudioNav {
+    type Arg = ();
+    const NAME: &'static str = "sheet audio nav";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+        let words = label.fit_width(AUDIO_NAV) + at.unit(WORD_GAP) + note.fit_width(b"Off");
+        forms(&[Form {
+            width: (2 * at.unit(PAD) + words) as u16,
+            height: at.unit(40) as u16,
+            shapes: 1,
+            runs: 2,
+        }])
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let Some(facts) = data.sheet() else {
+            return;
+        };
+        let theme = data.theme();
+        let rect = placed.rect.rect();
+        out.shape(Shape::Panel {
+            rect,
+            radius: at.unit(TILE_RADIUS),
+            color: theme.raised,
+        });
+        let middle = usize::midpoint(rect.top, rect.bottom);
+        let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+        let (left, right) = (rect.left + at.unit(PAD), rect.right - at.unit(PAD));
+        let (state, ink): (&[u8], _) = match facts.audio_nav {
+            true => (b"On", theme.good),
+            false => (b"Off", theme.sub),
+        };
+        let base = middle + usize::from(note.cap) / 2;
+        let state = out.fit(&[note], state, right - left, right, base, Align::Right, ink);
+        let room = state.left.saturating_sub(left + at.unit(WORD_GAP));
+        let base = middle + usize::from(label.cap) / 2;
+        out.fit(
+            &[label],
+            AUDIO_NAV,
+            room,
+            left,
+            base,
+            Align::Left,
+            theme.text,
+        );
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Sheet(SheetAct::AudioNav))
+    }
+}
+
 pub struct DayNight;
 
 impl Tile for DayNight {
