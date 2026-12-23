@@ -63,14 +63,30 @@ the other on the phone.
 ## Builds with Apple Weather
 
 The wind forecast needs the `com.apple.developer.weatherkit` entitlement, which Exact does not
-write. Sign a build with it on a Mac, under a paid Apple Developer membership:
+write, and each of the three extensions that forward notifications needs one of its own. Sign a
+build with them on a Mac, under a paid Apple Developer membership:
 
-1. Turn WeatherKit on for the app's id, under both App Capabilities and App Services, then make
-   an iOS App Development profile for it that names the iPhone and a certificate on the Mac.
-   Another account needs an id of its own: change it in `app.json`, `app_id` in
-   `data/src/lib.rs` and `restore` in `modules/apple/TornanteLink.swift`.
-2. `bun exact.mjs ios --device --archive tornante.ipa --unsigned --development`
-3. `bun sign-weather.mjs tornante.ipa <profile> <identity> tornante-signed.ipa`
+1. Register these explicit app ids, each with its capability:
 
-A signature AppDrop makes is not known to keep the entitlement. Without it the app syncs as
-before and brings no wind.
+   | App id | Capability |
+   |---|---|
+   | `com.pfriesch.tornante` | WeatherKit, under both App Capabilities and App Services |
+   | `com.pfriesch.tornante.accessory-data` | Accessory Data Provider |
+   | `com.pfriesch.tornante.accessory-security` | Accessory Transport Security |
+   | `com.pfriesch.tornante.accessory-transport` | Accessory Transport Extension |
+
+   Another account needs ids of its own: change the first in `app.json`, `app_id` in
+   `data/src/lib.rs` and `restore` in `modules/apple/TornanteLink.swift`; Exact derives the others.
+2. Make an iOS App Development profile for each id. All four name the same iPhone and the same
+   certificate on the Mac.
+3. `bun exact.mjs ios --device --archive tornante.ipa --unsigned --development`
+4. `bun sign-weather.mjs tornante.ipa <identity> tornante-signed.ipa <profile> <profile> <profile> <profile>`,
+   the profiles in any order.
+
+`--without-extensions` leaves the extensions out: the app's own profile is then enough, and
+notifications are not forwarded. The extensions need iOS 26.5; the app needs iOS 17.
+
+A signature AppDrop makes is not known to keep the entitlements. Without WeatherKit the app syncs
+as before and brings no wind. The AppDrop links in this file and in `dev-client.mjs` were made for
+`computer.cycling.vana`, and AppDrop refuses an update with another bundle id: a Tornante build
+needs new links.

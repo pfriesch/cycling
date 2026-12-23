@@ -324,7 +324,7 @@ impl DataSource for Tornante {
     }
 
     fn app_id(&self) -> &str {
-        "computer.cycling.vana"
+        "com.pfriesch.tornante"
     }
 
     fn grants(&self) -> &str {

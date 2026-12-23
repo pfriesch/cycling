@@ -25,11 +25,11 @@
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Tornante",
   "short_name": "Tornante",
-  "id": "computer.cycling.vana",
+  "id": "com.pfriesch.tornante",
   "start_url": "/",
   "display": "standalone",
   "app": {
-    "id": "computer.cycling.vana",
+    "id": "com.pfriesch.tornante",
     "name": "Tornante"
   },
   "packages": {

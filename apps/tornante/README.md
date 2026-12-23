@@ -15,8 +15,7 @@ the Bluetooth service ids; the `vana.bond` and `vana.cloud` secrets and the
 `vana.link` topic and `vana.link.bonded` key; the `vana` HTTP cookie and
 `Host: vana` header; `app:/data/vana-log.jsonl` and the `vana-token` web
 storage key; the `vanaride` URL scheme and the `vanawake` launch module (its
-`VanaWake` type too); the app
-ids `computer.cycling.vana` and `computer.cycling.vana.link`, the
+`VanaWake` type too); the
 `vana-companion-dev` service and its AppDrop links; the `vana` WebAssembly
 import module and the `BH_PLATFORM_VANA` and `VANA_NO_LIBC` WAMR platform
 macros; and the trace labels `vana-features`, `vana.tick`, `vana.present`,

@@ -1,14 +1,25 @@
-// Signs an unsigned device build with WeatherKit, which Exact writes no entitlement for.
+// Signs an unsigned device build with WeatherKit, which Exact writes no entitlement for, and its
+// accessory extensions, each under a profile of its own.
 //   bun exact.mjs ios --device --archive tornante.ipa --unsigned --development
-//   bun sign-weather.mjs <unsigned .ipa or .app> <.mobileprovision> <signing identity> <new .ipa or .app>
+//   bun sign-weather.mjs [--without-extensions] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...
+// The profiles go in any order: each is matched by its app id. --without-extensions leaves the
+// extensions out, and with them the forwarding of notifications.
 // The identity is a name or SHA-1 `security find-identity -v -p codesigning` lists, or - for an
 // ad hoc signature, which no iPhone installs.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
-const WEATHER = 'com.apple.developer.weatherkit', TEAM = 'com.apple.developer.team-identifier';
+const TEAM = 'com.apple.developer.team-identifier';
+/** An entitlement to sign, and the capability that grants it, as the developer portal names it. */
+const WEATHER = { key: 'com.apple.developer.weatherkit', capability: 'WeatherKit' };
+/** What the system asks of an extension at each of these points. */
+const POINTS = {
+  'com.apple.accessory-data-provider': { key: 'com.apple.developer.accessory-data-provider', capability: 'Accessory Data Provider' },
+  'com.apple.accessory-transport-security': { key: 'com.apple.developer.accessory-transport-security', capability: 'Accessory Transport Security' },
+  'com.apple.accessory-transport-extension': { key: 'com.apple.developer.accessory-transport-extension', capability: 'Accessory Transport Extension' },
+};
 
 const fail = (why) => { throw new Error(`sign-weather: ${why}`); };
 const attempt = (cmd, args, input) => spawnSync(cmd, args, { input, maxBuffer: 1 << 28 });
@@ -35,29 +46,36 @@ const allows = (granted, wanted) => {
   return same(granted, wanted);
 };
 
-/** What the profile says, refused unless it grants WeatherKit to `bundleId` on iOS today. */
-function readProfile(path, bundleId) {
+/** What a profile says. */
+function readProfile(path) {
   const plist = run('security', ['cms', '-D', '-i', path]);
-  const granted = read(plist, 'Entitlements') ?? fail('the profile has no entitlements');
-  const appId = granted['application-identifier'], prefix = read(plist, 'ApplicationIdentifierPrefix')?.[0], team = read(plist, 'TeamIdentifier')?.[0];
-  if (!prefix || !team) fail('the profile names no team');
-  if (appId !== `${prefix}.${bundleId}`) fail(`the profile is for another app id, not ${bundleId}`);
-  if (granted[WEATHER] !== true) fail(`the profile does not grant ${WEATHER}: turn WeatherKit on for the app id, then make the profile again`);
-  if (!read(plist, 'Platform')?.includes('iOS')) fail('the profile is not for iOS');
-  if (Date.parse(text(plist, 'ExpirationDate')) < Date.now()) fail('the profile has expired');
+  const granted = read(plist, 'Entitlements') ?? fail(`${path} has no entitlements`);
+  const prefix = read(plist, 'ApplicationIdentifierPrefix')?.[0], team = read(plist, 'TeamIdentifier')?.[0];
+  if (!prefix || !team) fail(`${path} names no team`);
   const certificates = Array.from({ length: Number(text(plist, 'DeveloperCertificates')) }, (_, i) => text(plist, `DeveloperCertificates.${i}`));
-  return { granted, appId, prefix, team, certificates };
+  return { path, granted, appId: granted['application-identifier'], prefix, team, certificates, ios: !!read(plist, 'Platform')?.includes('iOS'), expires: Date.parse(text(plist, 'ExpirationDate')) };
 }
 
-/** The entitlements Exact derived, under the profile's team, and WeatherKit. */
-function entitlementsFor(derived, { granted, appId, prefix, team }) {
-  const wanted = { ...derived, 'application-identifier': appId, [TEAM]: team, 'get-task-allow': granted['get-task-allow'] === true, [WEATHER]: true };
+/** The one profile for the app id `id`, refused unless it grants `needs` on iOS today. */
+function profileFor(profiles, id, needs) {
+  const found = profiles.filter((profile) => profile.appId === `${profile.prefix}.${id}`);
+  if (found.length !== 1) fail(found.length ? `${found.length} profiles are for ${id}: give one` : `no profile given is for the app id ${id}`);
+  const [profile] = found;
+  if (profile.granted[needs.key] !== true) fail(`the profile for ${id} does not grant ${needs.key}: turn ${needs.capability} on for the app id, then make the profile again`);
+  if (!profile.ios) fail(`the profile for ${id} is not for iOS`);
+  if (profile.expires < Date.now()) fail(`the profile for ${id} has expired`);
+  return profile;
+}
+
+/** The entitlements Exact derived, under the profile's team, and the one the bundle needs. */
+function entitlementsFor(derived, id, { granted, appId, prefix, team }, needs) {
+  const wanted = { ...derived, 'application-identifier': appId, [TEAM]: team, 'get-task-allow': granted['get-task-allow'] === true, [needs.key]: true };
   // Exact has no team to name in an unsigned build: a placeholder stands in the Keychain groups.
   if (wanted['keychain-access-groups']) wanted['keychain-access-groups'] = wanted['keychain-access-groups'].map((group) => group.replace(/^SIMULATORX\./, `${prefix}.`));
   // Push is development or production as the profile is.
   if (wanted['aps-environment'] && granted['aps-environment']) wanted['aps-environment'] = granted['aps-environment'];
   const refused = Object.keys(wanted).filter((key) => key !== 'get-task-allow' && !allows(granted[key], wanted[key]));
-  if (refused.length) fail(`the profile does not grant ${refused.join(', ')}`);
+  if (refused.length) fail(`the profile for ${id} does not grant ${refused.join(', ')}`);
   return wanted;
 }
 
@@ -71,15 +89,17 @@ function addPlistKeys(path, keys) {
   }
 }
 
-/** Every framework and library in `dir`, the innermost first. */
-const nested = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name), stat = lstatSync(path), code = /\.(framework|dylib)$/.test(name) && !stat.isSymbolicLink();
-  return [...stat.isDirectory() ? nested(path) : [], ...code ? [path] : []];
+/** Every path in `dir` whose name matches, the innermost first. */
+const within = (dir, name) => readdirSync(dir).flatMap((entry) => {
+  const path = join(dir, entry), stat = lstatSync(path);
+  return [...stat.isDirectory() ? within(path, name) : [], ...name.test(entry) && !stat.isSymbolicLink() ? [path] : []];
 });
+const infoOf = (bundle) => json(readFileSync(join(bundle, 'Info.plist')));
 
-const [input, profilePath, identity, output, ...rest] = process.argv.slice(2);
-if (!output || rest.length) {
-  console.error('usage: bun sign-weather.mjs <unsigned .ipa or .app> <.mobileprovision> <signing identity> <new .ipa or .app>');
+const args = process.argv.slice(2), bare = args.includes('--without-extensions');
+const [input, identity, output, ...profilePaths] = args.filter((arg) => arg !== '--without-extensions');
+if (!profilePaths.length || args.some((arg) => arg.startsWith('--') && arg !== '--without-extensions')) {
+  console.error('usage: bun sign-weather.mjs [--without-extensions] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...');
   process.exit(2);
 }
 const scratch = mkdtempSync(join(tmpdir(), 'tornante-sign-'));
@@ -95,33 +115,47 @@ try {
   }
   const apps = readdirSync(payload).filter((name) => name.endsWith('.app'));
   if (apps.length !== 1) fail(`expected one app in ${input}, found ${apps.length}`);
-  const app = join(payload, apps[0]), info = join(app, 'Info.plist');
-  // Each of these is an app id of its own, with its own profile.
-  for (const kind of ['PlugIns', 'Extensions', 'Watch', 'AppClips']) if (existsSync(join(app, kind))) fail(`the app holds ${kind}, which need profiles of their own`);
+  const app = join(payload, apps[0]);
+  if (bare) rmSync(join(app, 'Extensions'), { recursive: true, force: true });
 
-  const bundleId = json(readFileSync(info)).CFBundleIdentifier ?? fail('the app has no bundle id');
-  const profile = readProfile(resolve(profilePath), bundleId), wanted = entitlementsFor(entitlementsOf(app), profile);
-  addPlistKeys(info, JSON.parse(readFileSync(resolve(import.meta.dir, 'ios-plist.json'), 'utf8')));
-  copyFileSync(resolve(profilePath), join(app, 'embedded.mobileprovision'));
+  // The extensions first: the app's signature seals theirs.
+  const bundles = within(app, /\.(appex|app|xpc)$/).map((path) => {
+    const point = dirname(path) === join(app, 'Extensions') && path.endsWith('.appex') ? infoOf(path).EXAppExtensionAttributes?.EXExtensionPointIdentifier : undefined;
+    return { path, needs: POINTS[point] ?? fail(`the app holds ${relative(app, path)}, which this script does not sign`) };
+  });
+  bundles.push({ path: app, needs: WEATHER });
+  const profiles = profilePaths.map((path) => readProfile(resolve(path)));
+  for (const bundle of bundles) {
+    bundle.id = infoOf(bundle.path).CFBundleIdentifier ?? fail(`${basename(bundle.path)} has no bundle id`);
+    bundle.profile = profileFor(profiles, bundle.id, bundle.needs);
+    bundle.wanted = entitlementsFor(entitlementsOf(bundle.path), bundle.id, bundle.profile, bundle.needs);
+  }
+  if (new Set(bundles.map(({ profile }) => profile.team)).size > 1) fail('the profiles are of different teams');
 
-  const entitlements = join(scratch, 'entitlements.plist');
-  writeFileSync(entitlements, run('plutil', ['-convert', 'xml1', '-o', '-', '-'], JSON.stringify(wanted)));
-  const sign = (path, ...args) => run('codesign', ['--force', '--sign', identity, '--timestamp=none', ...args, path]);
-  for (const path of nested(app)) sign(path);
-  sign(app, '--entitlements', entitlements);
+  addPlistKeys(join(app, 'Info.plist'), JSON.parse(readFileSync(resolve(import.meta.dir, 'ios-plist.json'), 'utf8')));
+  const sign = (path, ...options) => run('codesign', ['--force', '--sign', identity, '--timestamp=none', ...options, path]);
+  for (const path of within(app, /\.(framework|dylib)$/)) sign(path);
+  for (const { path, profile, wanted } of bundles) {
+    copyFileSync(profile.path, join(path, 'embedded.mobileprovision'));
+    const entitlements = join(scratch, 'entitlements.plist');
+    writeFileSync(entitlements, run('plutil', ['-convert', 'xml1', '-o', '-', '-'], JSON.stringify(wanted)));
+    sign(path, '--entitlements', entitlements);
+  }
 
   run('codesign', ['--verify', '--deep', '--strict', app]);
-  if (!same(entitlementsOf(app), wanted)) fail('the signature does not hold the entitlements asked for');
-  if (identity !== '-') {
-    run('codesign', ['-d', `--extract-certificates=${join(scratch, 'certificate')}`, app]);
-    if (!profile.certificates.includes(readFileSync(join(scratch, 'certificate0')).toString('base64'))) fail('the profile does not name the certificate that signed: choose another identity, or add it to the profile');
+  for (const { path, id, profile, wanted } of bundles) {
+    if (!same(entitlementsOf(path), wanted)) fail(`the signature of ${id} does not hold the entitlements asked for`);
+    if (identity === '-') continue;
+    run('codesign', ['-d', `--extract-certificates=${join(scratch, 'certificate')}`, path]);
+    if (!profile.certificates.includes(readFileSync(join(scratch, 'certificate0')).toString('base64'))) fail(`the profile for ${id} does not name the certificate that signed: choose another identity, or add it to the profile`);
   }
   if (out.endsWith('.app')) cpSync(app, out, { recursive: true, verbatimSymlinks: true });
   else {
     const zip = spawnSync('zip', ['-qry', out, 'Payload'], { cwd: scratch });
     if (zip.status !== 0) fail(`zip failed: ${zip.error?.message ?? zip.stderr}`);
   }
-  console.log(`sign-weather: signed ${bundleId}${identity === '-' ? ' ad hoc' : ''} with ${Object.keys(wanted).sort().join(', ')}\n${out}`);
+  for (const { id, wanted } of bundles) console.log(`sign-weather: signed ${id}${identity === '-' ? ' ad hoc' : ''} with ${Object.keys(wanted).sort().join(', ')}`);
+  console.log(out);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
