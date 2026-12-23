@@ -90,7 +90,7 @@ fn a_climb_with_a_course_shows_every_ride_page() {
     );
     sim.checkpoint("ride");
     page(&mut sim, "ride/map");
-    shows(&sim, &["KM/H", "W 3S", "TO GO"]);
+    shows(&sim, &["PWR 3S", "HEART", "KM/H", "TO GO"]);
     sim.checkpoint("map");
     page(&mut sim, "ride/climb");
     sim.checkpoint("climb ahead");

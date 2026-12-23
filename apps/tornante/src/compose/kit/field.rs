@@ -32,6 +32,9 @@ pub enum Fill {
     /// No fill, but the effort's zone as a coloured tag: at the right of
     /// the title, or of the number where the title has no room.
     Tag(Effort),
+    /// No fill, but the number in the zone's colour under a quiet title
+    /// with the zone's tag at its right.
+    Ink(Effort),
 }
 
 /// How the number reads. A number sheds precision or holds at an end
@@ -51,10 +54,14 @@ pub enum Digits {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ladder {
+    /// Power and heart rate where they are read at a glance beside a map
+    /// or a climb.
+    Huge,
     Large,
     Medium,
-    /// The least digits, where a map and a chart take most of the page.
-    Small,
+    /// The title and the least digits on one line, where a map takes most
+    /// of the page.
+    Line,
 }
 
 #[derive(Debug)]
@@ -103,6 +110,7 @@ impl Spec {
             return self.title;
         }
         match self.metric {
+            Metric::Speed if self.ladder == Ladder::Line => "MPH",
             Metric::Speed => "SPD MPH",
             Metric::AvgSpeed => "AVG MPH",
             Metric::MaxSpeed => "MAX MPH",
@@ -139,7 +147,7 @@ impl Digits {
                 let miles = units == Units::Imperial
                     && matches!(
                         metric,
-                        Metric::Distance | Metric::ClimbDistance | Metric::ToTop
+                        Metric::Distance | Metric::ClimbDistance | Metric::ToTop | Metric::ToGo
                     );
                 let metres = metres.clamp(0, 999_949);
                 let tenths = if miles {
@@ -164,7 +172,7 @@ impl Digits {
 specs! {
     /// A ride-grid field. Ids: Ride 0–31 and 104–127,
     /// Climb 32–63, Workout 64–95. The phone's own pages
-    /// add 42–66, the map 67–68, handling and the road 140–145.
+    /// add 42–66, the map 67–70, handling and the road 140–145.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -839,24 +847,44 @@ specs! {
             ladder: Ladder::Medium,
         },
         MapPwr = 67 => Spec {
-            title: "PWR 3S W",
+            title: "PWR 3S",
             symbol: None,
             metric: Metric::Power,
             digits: Digits::Metric,
             tone: Tone::Power,
-            fill: Fill::Tag(Effort::Power),
+            fill: Fill::Ink(Effort::Power),
             slot: "888",
-            ladder: Ladder::Small,
+            ladder: Ladder::Huge,
         },
         MapHeart = 68 => Spec {
-            title: "HEART BPM",
+            title: "HEART",
             symbol: None,
             metric: Metric::Heart,
             digits: Digits::Metric,
             tone: Tone::Heart,
-            fill: Fill::Tag(Effort::Heart),
+            fill: Fill::Ink(Effort::Heart),
             slot: "188",
-            ladder: Ladder::Small,
+            ladder: Ladder::Huge,
+        },
+        MapSpd = 69 => Spec {
+            title: "KM/H",
+            symbol: None,
+            metric: Metric::Speed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Line,
+        },
+        MapToGo = 70 => Spec {
+            title: "TO GO",
+            symbol: None,
+            metric: Metric::ToGo,
+            digits: Digits::Km,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Line,
         },
         Headwind = 104 => Spec {
             title: "HEADWIND",
@@ -1031,15 +1059,39 @@ const LARGE: [Look; 5] = looks(LAYOUT.face.digits, LAYOUT.face.digits_small);
 const MEDIUM: [Look; 5] = looks(LAYOUT.face.digits_mid, LAYOUT.face.percent_mid);
 const LEAST: Look = LARGE[LARGE.len() - 1];
 
-/// The small ladder's tag stands beside the number, never the title.
-const SMALL: [Look; 2] = [LARGE[3], LARGE[4]];
+const HUGE: [Look; 5] = {
+    let [_, large_wide, large_tight, small_wide, small_tight] = LARGE;
+    let digits = LAYOUT.face.hero_narrow;
+    [
+        Look {
+            digits,
+            ..large_wide
+        },
+        Look {
+            digits,
+            ..large_tight
+        },
+        large_tight,
+        small_wide,
+        small_tight,
+    ]
+};
+const LINE: [Look; 3] = [
+    LARGE[3],
+    LARGE[4],
+    Look {
+        digits: LAYOUT.face.summary,
+        ..LARGE[4]
+    },
+];
 
 impl Ladder {
     const fn looks(self) -> &'static [Look] {
         match self {
+            Self::Huge => &HUGE,
             Self::Large => &LARGE,
             Self::Medium => &MEDIUM,
-            Self::Small => &SMALL,
+            Self::Line => &LINE,
         }
     }
 
@@ -1047,9 +1099,10 @@ impl Ladder {
     /// its grid, a medium one leaves the rest of the page to a chart.
     const fn asks(self) -> Look {
         match self {
+            Self::Huge => HUGE[0],
             Self::Large => LEAST,
             Self::Medium => MEDIUM[0],
-            Self::Small => SMALL[0],
+            Self::Line => LINE[0],
         }
     }
 
@@ -1060,7 +1113,7 @@ impl Ladder {
             .iter()
             .map(|field| field.spec())
             .filter(|spec| spec.ladder == self)
-            .map(|spec| size(spec, LEAST, at).0)
+            .map(|spec| size(spec, *self.looks().last().unwrap_or(&LEAST), at).0)
             .max()
             .unwrap_or(0)
     }
@@ -1098,7 +1151,7 @@ fn title_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
     };
     let zone = match (spec.fill, look.margins) {
         (Fill::Zone(_), Margins::Wide) => px(at, LAYOUT.space.tight) + tag_face.fit_width(b"Z7"),
-        (Fill::Tag(_), Margins::Wide) if spec.ladder != Ladder::Small => {
+        (Fill::Tag(_), Margins::Wide) | (Fill::Ink(_), _) => {
             px(at, LAYOUT.space.tight) + pill::width(at)
         }
         _ => 0,
@@ -1111,9 +1164,7 @@ fn zone_beside_number(spec: &Spec, look: Look, at: &Scaled) -> usize {
         (Fill::Zone(_), Margins::Tight) => {
             px(at, LAYOUT.space.tight) + at.face(LAYOUT.face.tag).fit_width(b"Z7")
         }
-        (Fill::Tag(_), margins) if spec.ladder == Ladder::Small || margins == Margins::Tight => {
-            px(at, LAYOUT.space.tight) + pill::width(at)
-        }
+        (Fill::Tag(_), Margins::Tight) => px(at, LAYOUT.space.tight) + pill::width(at),
         _ => 0,
     }
 }
@@ -1125,13 +1176,17 @@ fn number_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
         at.face(digits).fit_width(number) + if percent { sign.fit_width(b"%") } else { 0 }
     };
     let slot = width(look.digits, spec.slot.as_bytes());
+    let least = match spec.ladder {
+        Ladder::Line => LAYOUT.face.summary,
+        _ => LAYOUT.face.digits_small,
+    };
     let (low, high) = spec.metric.ends();
     [None, Some(low), Some(high), spec.metric.turn()]
         .into_iter()
         .map(|value| {
             let mut text = Text::<12>::new();
             spec.write(value, Units::Metric, &mut text);
-            width(LAYOUT.face.digits_small, text.as_bytes())
+            width(least, text.as_bytes())
         })
         .fold(slot, usize::max)
         + zone_beside_number(spec, look, at)
@@ -1142,7 +1197,14 @@ fn size(spec: &Spec, look: Look, at: &Scaled) -> (usize, usize) {
     let space = &LAYOUT.space;
     let digits = at.face(look.digits);
     let (left, right) = insets(look, at);
-    let inner = title_width(spec, look, at).max(number_width(spec, look, at));
+    let (title, number) = (title_width(spec, look, at), number_width(spec, look, at));
+    if spec.ladder == Ladder::Line {
+        return (
+            left + title + px(at, space.tight) + number + right,
+            2 * px(at, space.gap) + digits.fit_height(),
+        );
+    }
+    let inner = title.max(number);
     let height = 2 * px(at, space.pad)
         + at.face(LAYOUT.face.tag).fit_height()
         + px(at, space.gap)
@@ -1166,7 +1228,10 @@ impl Tile for FieldTile {
             height: size(spec, spec.ladder.asks(), at).1 as u16,
             shapes: shown(!matches!(spec.fill, Fill::None)) + shown(spec.symbol.is_some()),
             runs: 2
-                + shown(matches!(spec.fill, Fill::Zone(_) | Fill::Tag(_)))
+                + shown(matches!(
+                    spec.fill,
+                    Fill::Zone(_) | Fill::Tag(_) | Fill::Ink(_)
+                ))
                 + shown(spec.percent()),
         }])
     }
@@ -1184,14 +1249,23 @@ impl Tile for FieldTile {
             .iter()
             .copied()
             .find(|&look| {
-                let (width, height) = size(spec, look, at);
-                width <= rect.width() && height <= rect.height()
+                let fits = |spec| {
+                    let (width, height) = size(spec, look, at);
+                    width <= rect.width() && height <= rect.height()
+                };
+                // The fields of one line read in one size.
+                match spec.ladder {
+                    Ladder::Line => (Field::ALL.iter().map(|field| field.spec()))
+                        .filter(|spec| spec.ladder == Ladder::Line)
+                        .all(fits),
+                    _ => fits(spec),
+                }
             })
             .unwrap_or(LEAST);
         let theme = data.theme();
         let space = &LAYOUT.space;
         let (zone, filled) = match spec.fill {
-            Fill::None | Fill::Tag(_) => (None, None),
+            Fill::None | Fill::Tag(_) | Fill::Ink(_) => (None, None),
             Fill::Zone(effort) => {
                 let zone = data.zone(effort);
                 (zone, zone.and_then(|zone| theme.fill(effort.zones(), zone)))
@@ -1212,9 +1286,40 @@ impl Tile for FieldTile {
             }
             None => theme.tone(spec.tone),
         };
+        let (ink, number_ink) = match spec.fill {
+            Fill::Ink(effort) => (theme.sub, theme.ink(data.zone(effort))),
+            _ => (ink, ink),
+        };
         let (left, right) = insets(look, at);
         let (left, right) = (rect.left + left, rect.right - right);
         let tag_face = at.face(LAYOUT.face.tag);
+        if spec.ladder == Ladder::Line {
+            let base = rect.bottom - px(at, space.gap);
+            let mut text = Text::<12>::new();
+            spec.write(data.metric(spec.metric), data.units(), &mut text);
+            let faces = [at.face(look.digits), at.face(LAYOUT.face.summary)];
+            let title = spec.title_units(data.units()).as_bytes();
+            let room = right - left - tag_face.fit_width(title) - px(at, space.tight);
+            out.fit(
+                &faces,
+                text.as_bytes(),
+                room,
+                right,
+                base,
+                Align::Right,
+                ink,
+            );
+            out.fit(
+                &[tag_face],
+                title,
+                right - left,
+                left,
+                base,
+                Align::Left,
+                ink,
+            );
+            return;
+        }
         let base = rect.top + px(at, space.pad) + tag_face.fit_height();
         let mut x = left;
         if let Some(symbol) = spec.symbol.filter(|_| look.symbol) {
@@ -1259,12 +1364,11 @@ impl Tile for FieldTile {
                 number_right = left_of;
             }
         }
-        if let Fill::Tag(effort) = spec.fill
+        if let Fill::Tag(effort) | Fill::Ink(effort) = spec.fill
             && let Some(zone) = data.zone(effort)
         {
-            let above = spec.ladder != Ladder::Small
-                && matches!(look.margins, Margins::Wide)
-                && x + beside + pill::width(at) <= right;
+            let above = matches!(spec.fill, Fill::Ink(_))
+                || matches!(look.margins, Margins::Wide) && x + beside + pill::width(at) <= right;
             let line = if above {
                 base
             } else {
@@ -1293,14 +1397,14 @@ impl Tile for FieldTile {
             at,
             data,
             (left, number_right, rect.bottom),
-            ink,
+            number_ink,
             out,
         );
     }
 }
 
 /// The field's number at the bottom left, its `%` beside it. A number wider
-/// than the look's slot takes the small digits where the box is too narrow.
+/// than the look's slot takes smaller digits where the box is too narrow.
 fn number(
     spec: &Spec,
     look: Look,
@@ -1317,7 +1421,7 @@ fn number(
     let sign = at.face(look.percent);
     let percent_width = if percent { sign.fit_width(b"%") } else { 0 };
     let base = bottom - px(at, LAYOUT.space.pad);
-    let faces = [at.face(look.digits), small];
+    let faces = [at.face(look.digits), at.face(LAYOUT.face.digits), small];
     let width = (right - left).saturating_sub(percent_width);
     let run = out.fit(&faces, number, width, left, base, Align::Left, ink);
     if percent {

@@ -163,7 +163,7 @@ pub(crate) mod scenes {
         },
         Scene {
             name: "map santiago 15 km/h",
-            reach: || densest_santiago((1_200.0, 0.0), 45.0, 60.0, 15.0, "50 M"),
+            reach: || densest_santiago((1_200.0, 0.0), 45.0, 60.0, 15.0, "100 M"),
         },
         Scene {
             name: "map santiago 25 km/h",
@@ -175,7 +175,7 @@ pub(crate) mod scenes {
         },
         Scene {
             name: "map santiago 90 km/h",
-            reach: || densest_santiago((-1_600.0, -1_200.0), 45.0, 1_500.0, 90.0, "250 M"),
+            reach: || densest_santiago((-1_600.0, -1_200.0), 45.0, 1_500.0, 90.0, "500 M"),
         },
         Scene {
             name: "paused",
@@ -476,7 +476,7 @@ pub(crate) mod scenes {
 
     fn map_course() -> Sim {
         let mut sim = following_on_the_map(750.0);
-        sim.expect_text("100 M");
+        sim.expect_text("250 M");
         sim
     }
 

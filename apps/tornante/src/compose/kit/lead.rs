@@ -224,12 +224,12 @@ impl Tile for LeadTile {
         let base = rect.bottom - px(at, space.pad);
 
         let zones = match spec.fill {
-            Fill::Zone(effort) | Fill::Tag(effort) => effort.zones(),
+            Fill::Zone(effort) | Fill::Tag(effort) | Fill::Ink(effort) => effort.zones(),
             Fill::None | Fill::Steep => 0,
         };
         let zone = match (lead, spec.fill) {
             (Lead::Lap, _) => data.lap_zone(),
-            (_, Fill::Zone(effort) | Fill::Tag(effort)) => data.zone(effort),
+            (_, Fill::Zone(effort) | Fill::Tag(effort) | Fill::Ink(effort)) => data.zone(effort),
             _ => None,
         };
         let filled = match lead {

@@ -29,6 +29,6 @@ mod tests {
     #[test]
     fn a_panel_taller_than_its_scale_lays_out() {
         let probe = Device::of(Scaled::of(180, 320), &C606_BUTTONS);
-        assert_eq!(super::ride::map::ground_rect(&probe.scaled).height(), 264);
+        assert_eq!(super::ride::map::ground_rect(&probe.scaled).height(), 220);
     }
 }

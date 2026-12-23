@@ -352,7 +352,7 @@ fn a_page_names_what_brought_it_up_and_the_readings_it_shows() {
         last_two,
         [
             "ride/climb  (after button 1 code 1; shows time,power,hr,grade)",
-            "ride/map  (after button 1 code 1; shows time,speed,power)"
+            "ride/map  (after button 1 code 1; shows time,speed,power,hr)"
         ],
         "{pages:?}"
     );

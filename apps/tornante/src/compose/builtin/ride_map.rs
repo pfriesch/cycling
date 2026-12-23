@@ -1,12 +1,13 @@
 //! The Map ride page: the map with its scale in the lower right corner, over
-//! speed, power and the way left. The road is coloured where it climbs.
+//! power and heart rate in their zones' colours, then speed and the way left.
+//! The road is coloured where it climbs.
 //! Holding MOVE stops following the course.
 use super::{Builtin, Nodes};
 use crate::compose::input::{Action, Button, Buttons, Go};
-use crate::compose::kit::rule;
-use crate::compose::kit::strip::Strip;
+use crate::compose::kit::field::Field;
+use crate::compose::kit::{field, rule};
 use crate::compose::node::{Flags, Node, Size, When};
-use crate::compose::registry::{MAP, SPACE, STRIP, TOP_LINE};
+use crate::compose::registry::{MAP, SPACE, TOP_LINE};
 use crate::compose::tiles::map::OnMap;
 use device_api::input::Role;
 
@@ -40,9 +41,18 @@ pub fn tree() -> Nodes {
         rule(),
         Node::row(2, grow),
         Node::leaf(SPACE, 0, Size::units(RADAR_UNITS)).when(radar),
-        Node::col(2, grow),
+        Node::col(5, grow),
         Node::leaf(MAP, OnMap::Scale as u8, grow),
-        Node::leaf(STRIP, Strip::Map as u8, Size::CONTENT),
+        rule(),
+        Node::row(3, Size::CONTENT),
+        field(Field::MapPwr),
+        rule(),
+        field(Field::MapHeart),
+        rule(),
+        Node::row(3, Size::CONTENT),
+        field(Field::MapSpd),
+        rule(),
+        field(Field::MapToGo),
     ]
     .into_iter()
     .collect()

@@ -905,7 +905,9 @@ impl Metric {
     /// The unit beside the value in the rider's chosen units.
     pub const fn unit_units(self, units: Units) -> &'static str {
         match (self, units) {
-            (Self::Distance | Self::ClimbDistance | Self::ToTop, Units::Imperial) => "MI",
+            (Self::Distance | Self::ClimbDistance | Self::ToTop | Self::ToGo, Units::Imperial) => {
+                "MI"
+            }
             (Self::Speed | Self::MaxSpeed, Units::Imperial) => "MPH",
             (Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo, Units::Imperial) => {
                 "FT"
@@ -1161,7 +1163,7 @@ impl Metric {
                 }
             },
             Self::Distance => miles(out, value.map_or(0, |v| v.max(0) as u64)),
-            Self::ClimbDistance | Self::ToTop => match value.filter(|v| *v >= 0) {
+            Self::ClimbDistance | Self::ToTop | Self::ToGo => match value.filter(|v| *v >= 0) {
                 Some(metres) => miles(out, metres as u64),
                 None => {
                     let _ = out.push_str("--");
