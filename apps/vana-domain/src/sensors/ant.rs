@@ -503,6 +503,14 @@ mod tests {
             }
         );
         assert_eq!(Power::decode([0x10, 0, 0, 0, 0, 0, 0, 0]).unwrap().watts, 0);
+        let right = |code| {
+            let power = Power::decode([0x10, 0, code, 0, 0, 0, 0, 0]).unwrap();
+            power.balance.and_then(Balance::right_percent)
+        };
+        assert_eq!(right(0x80 | 55), Some(55));
+        assert_eq!(right(55), None, "a side not said to be the right");
+        assert_eq!(right(0xff), None);
+        assert_eq!(right(0x80 | 120), None);
         for page in [0x01, 0x11, 0x12, 0x20, 0x50, 0x90] {
             assert_eq!(
                 Power::decode([page, 255, 255, 255, 255, 255, 255, 255]),

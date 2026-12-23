@@ -88,6 +88,9 @@ impl Ble for Absent {
     fn take_battery(&mut self) -> Option<ble_transport::BatteryLevel> {
         None
     }
+    fn take_notification(&mut self) -> Option<crate::connectivity::Text<32>> {
+        None
+    }
 }
 
 impl Wifi for Absent {

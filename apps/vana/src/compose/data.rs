@@ -1,3 +1,4 @@
+use crate::app::Units;
 use crate::screens::ride::{self, ClimbRoad as Road, Training};
 use core::fmt::Write;
 use vana_draw::chrome::{Battery, CADENCE, GRADE, Gps, HEART, POWER, SECONDARY, SPEED, WHITE};
@@ -15,6 +16,26 @@ pub trait Data {
     /// The metric's value in its base unit (see [`Metric::write`]), or none
     /// without a reading.
     fn metric(&self, metric: Metric) -> Option<i32>;
+    /// The rider's unit choice for values this data module renders.
+    fn units(&self) -> Units {
+        Units::Metric
+    }
+    /// The rider's temperature unit.
+    fn temperature(&self) -> crate::app::Temperature {
+        crate::app::Temperature::Celsius
+    }
+    /// A metric's value in the rider's chosen units.
+    fn write_metric(&self, metric: Metric, value: Option<i32>, out: &mut Text<12>) {
+        metric.write_units(value, out, self.units());
+    }
+    /// A metric's unit in the rider's chosen units.
+    fn unit_metric(&self, metric: Metric) -> &'static str {
+        metric.unit_units(self.units())
+    }
+    /// A metric's caption in the rider's chosen units.
+    fn caption_metric(&self, metric: Metric) -> &'static str {
+        metric.caption_units(self.units())
+    }
     /// The zone, from 1, that the effort sits in.
     fn zone(&self, effort: Effort) -> Option<u8>;
     /// The sensor pages, while one shows.
@@ -256,6 +277,80 @@ pub enum Metric {
     RearGear,
     /// The shifting system's battery, in percent.
     ShiftBattery,
+    /// The bike computer's battery, in percent.
+    Battery,
+    /// Metres to the nearest radar target.
+    Radar,
+    /// Degrees Celsius from the barometer's ambient sensor.
+    Temperature,
+    /// Highest power recorded.
+    MaxPower,
+    /// Highest heart rate recorded.
+    MaxHeart,
+    /// Mean cadence while pedalling.
+    AvgCadence,
+    /// Metres of barometric descent.
+    Descent,
+    /// Average grade in tenths of a percent.
+    AvgGrade,
+    /// Metres of ascent per hour over moving time.
+    Vam,
+    /// Average power per kilogram in tenths.
+    Wkg,
+    /// Seconds per kilometre.
+    Pace,
+    /// Maximum power per kilogram in tenths.
+    MaxWkg,
+    /// Metres of descent per moving hour.
+    DescentRate,
+    /// Kilocalories per moving hour.
+    KcalPerHour,
+    /// Average pace in seconds per kilometre.
+    AvgPace,
+    /// Moving time as a percentage of elapsed time.
+    MovingPercent,
+    /// Ascent metres per kilometre.
+    AscentPerKm,
+    /// Descent metres per kilometre.
+    DescentPerKm,
+    /// Kilocalories per kilometre.
+    KcalPerKm,
+    /// Kilojoules of work per moving hour.
+    WorkPerHour,
+    /// Normalized power per kilogram in tenths.
+    NpWkg,
+    /// Training stress per moving hour.
+    StressPerHour,
+    /// Kilojoules of work per kilometre.
+    WorkPerKm,
+    /// Training stress per kilometre.
+    StressPerKm,
+    /// Kilocalories per moving minute.
+    KcalPerMin,
+    /// Kilojoules per moving minute.
+    WorkPerMin,
+    /// Average heart rate as a percentage of threshold.
+    AvgHeartPercent,
+    /// Maximum heart rate as a percentage of threshold.
+    MaxHeartPercent,
+    /// Average power as a percentage of FTP.
+    AvgPowerFtpPercent,
+    /// Kilojoules of work per kilogram of rider weight.
+    WorkPerKg,
+    /// Paused time as a percentage of elapsed time.
+    PausedPercent,
+    /// Average power divided by average heart rate, in hundredths.
+    PowerPerHeart,
+    /// Kilocalories per kilogram of rider weight.
+    KcalPerKg,
+    /// Metres travelled per kilocalorie.
+    DistancePerKcal,
+    /// Maximum power as a percentage of FTP.
+    MaxPowerFtpPercent,
+    /// Training stress per kilogram of rider weight.
+    StressPerKg,
+    /// Current power zone.
+    PowerZone,
     /// Today's sunrise, as local minutes after midnight.
     Sunrise,
     /// Today's sunset, as local minutes after midnight.
@@ -293,8 +388,6 @@ pub enum Metric {
     Shift,
     /// Metres an hour up or down, by the barometer.
     VerticalSpeed,
-    /// Metres descended.
-    Descent,
     /// The end of today's twilight, as local minutes after midnight.
     LastLight,
     /// Minutes until last light, none once it is dark.
@@ -319,8 +412,38 @@ pub enum Metric {
     WindGust,
 }
 
+/// The C706-style data-item categories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    Speed,
+    Distance,
+    Time,
+    Power,
+    Heart,
+    Cadence,
+    Elevation,
+    Temperature,
+    Navigation,
+    Gears,
+    Battery,
+    Radar,
+    Workout,
+    Training,
+}
+
+// A metric's id is its place in the list: the phone and stored screens keep it.
+const _: () = {
+    let mut id = 0;
+    while id < Metric::COUNT {
+        assert!(Metric::ALL[id] as usize == id);
+        id += 1;
+    }
+};
+
 impl Metric {
-    pub const ALL: [Self; 57] = [
+    pub const COUNT: usize = 93;
+
+    pub const ALL: [Self; Self::COUNT] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -348,6 +471,43 @@ impl Metric {
         Self::FrontGear,
         Self::RearGear,
         Self::ShiftBattery,
+        Self::Battery,
+        Self::Radar,
+        Self::Temperature,
+        Self::MaxPower,
+        Self::MaxHeart,
+        Self::AvgCadence,
+        Self::Descent,
+        Self::AvgGrade,
+        Self::Vam,
+        Self::Wkg,
+        Self::Pace,
+        Self::MaxWkg,
+        Self::DescentRate,
+        Self::KcalPerHour,
+        Self::AvgPace,
+        Self::MovingPercent,
+        Self::AscentPerKm,
+        Self::DescentPerKm,
+        Self::KcalPerKm,
+        Self::WorkPerHour,
+        Self::NpWkg,
+        Self::StressPerHour,
+        Self::WorkPerKm,
+        Self::StressPerKm,
+        Self::KcalPerMin,
+        Self::WorkPerMin,
+        Self::AvgHeartPercent,
+        Self::MaxHeartPercent,
+        Self::AvgPowerFtpPercent,
+        Self::WorkPerKg,
+        Self::PausedPercent,
+        Self::PowerPerHeart,
+        Self::KcalPerKg,
+        Self::DistancePerKcal,
+        Self::MaxPowerFtpPercent,
+        Self::StressPerKg,
+        Self::PowerZone,
         Self::Sunrise,
         Self::Sunset,
         Self::SunsetIn,
@@ -366,7 +526,6 @@ impl Metric {
         Self::ClimbHeight,
         Self::Shift,
         Self::VerticalSpeed,
-        Self::Descent,
         Self::LastLight,
         Self::LastLightIn,
         Self::PacerTime,
@@ -381,7 +540,7 @@ impl Metric {
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
-        if (id as usize) < Self::ALL.len() {
+        if (id as usize) < Self::COUNT {
             Some(Self::ALL[id as usize])
         } else {
             None
@@ -422,6 +581,43 @@ impl Metric {
             Self::FrontGear => "FRONT GEAR",
             Self::RearGear => "REAR GEAR",
             Self::ShiftBattery => "DI2 BATT",
+            Self::Battery => "BATTERY",
+            Self::Radar => "RADAR",
+            Self::Temperature => "TEMP",
+            Self::MaxPower => "MAX POWER",
+            Self::MaxHeart => "MAX HEART",
+            Self::AvgCadence => "AVG CAD",
+            Self::Descent => "DESCENT",
+            Self::AvgGrade => "AVG GRADE",
+            Self::Vam => "VAM",
+            Self::Wkg => "W/KG",
+            Self::Pace => "PACE",
+            Self::MaxWkg => "MAX W/KG",
+            Self::DescentRate => "DESCENT RATE",
+            Self::KcalPerHour => "KCAL/H",
+            Self::AvgPace => "AVG PACE",
+            Self::MovingPercent => "MOVING",
+            Self::AscentPerKm => "ASCENT/KM",
+            Self::DescentPerKm => "DESCENT/KM",
+            Self::KcalPerKm => "KCAL/KM",
+            Self::WorkPerHour => "KJ/H",
+            Self::NpWkg => "NP W/KG",
+            Self::StressPerHour => "TSS/H",
+            Self::WorkPerKm => "KJ/KM",
+            Self::StressPerKm => "TSS/KM",
+            Self::KcalPerMin => "KCAL/MIN",
+            Self::WorkPerMin => "KJ/MIN",
+            Self::AvgHeartPercent => "AVG HR%",
+            Self::MaxHeartPercent => "MAX HR%",
+            Self::AvgPowerFtpPercent => "AVG FTP%",
+            Self::WorkPerKg => "KJ/KG",
+            Self::PausedPercent => "PAUSED",
+            Self::PowerPerHeart => "W/BPM",
+            Self::KcalPerKg => "KCAL/KG",
+            Self::DistancePerKcal => "M/KCAL",
+            Self::MaxPowerFtpPercent => "MAX FTP%",
+            Self::StressPerKg => "TSS/KG",
+            Self::PowerZone => "POWER ZONE",
             Self::Sunrise => "SUNRISE",
             Self::Sunset => "SUNSET",
             Self::SunsetIn => "SUNSET IN",
@@ -440,7 +636,6 @@ impl Metric {
             Self::ClimbHeight => "CLIMB HEIGHT",
             Self::Shift => "SHIFT",
             Self::VerticalSpeed => "VERT SPEED",
-            Self::Descent => "DESCENT",
             Self::LastLight => "LAST LIGHT",
             Self::LastLightIn => "DARK IN",
             Self::PacerTime => "PACER TIME",
@@ -452,6 +647,95 @@ impl Metric {
             Self::Crosswind => "CROSSWIND",
             Self::WindSpeed => "WIND",
             Self::WindGust => "GUSTS",
+        }
+    }
+
+    /// The C706-style category this metric belongs to.
+    pub const fn category(self) -> Category {
+        match self {
+            Self::Speed | Self::AvgSpeed | Self::MaxSpeed | Self::Pace | Self::AvgPace => {
+                Category::Speed
+            }
+            Self::Distance | Self::LapDistance | Self::ToGo | Self::PacerGap => Category::Distance,
+            Self::Elapsed
+            | Self::Moving
+            | Self::Paused
+            | Self::MovingPercent
+            | Self::PausedPercent
+            | Self::Sunrise
+            | Self::Sunset
+            | Self::SunsetIn
+            | Self::LastLight
+            | Self::LastLightIn
+            | Self::LapTime
+            | Self::TopIn
+            | Self::PacerTime => Category::Time,
+            Self::NormalizedPower
+            | Self::AvgPower
+            | Self::Power
+            | Self::MaxPower
+            | Self::Wkg
+            | Self::MaxWkg
+            | Self::NpWkg
+            | Self::AvgPowerFtpPercent
+            | Self::PowerPerHeart
+            | Self::MaxPowerFtpPercent
+            | Self::PowerZone
+            | Self::VirtualPower
+            | Self::LapPower
+            | Self::LapDelta
+            | Self::Balance
+            | Self::Smoothness
+            | Self::Effectiveness => Category::Power,
+            Self::AvgHeart
+            | Self::Heart
+            | Self::MaxHeart
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent => Category::Heart,
+            Self::Cadence | Self::AvgCadence | Self::FrontGear | Self::RearGear => {
+                Category::Cadence
+            }
+            Self::ClimbDistance
+            | Self::ClimbGain
+            | Self::ToTop
+            | Self::UpToGo
+            | Self::Ascent
+            | Self::Altitude
+            | Self::Descent
+            | Self::AvgGrade
+            | Self::Vam
+            | Self::DescentRate
+            | Self::AscentPerKm
+            | Self::DescentPerKm
+            | Self::NextGrade
+            | Self::ClimbRate
+            | Self::ClimbLength
+            | Self::ClimbGrade
+            | Self::ClimbHeight
+            | Self::VerticalSpeed => Category::Elevation,
+            Self::Temperature => Category::Temperature,
+            Self::Grade | Self::Headwind | Self::Crosswind | Self::WindSpeed | Self::WindGust => {
+                Category::Navigation
+            }
+            Self::ShiftBattery | Self::GearRatio | Self::Shift => Category::Gears,
+            Self::Battery => Category::Battery,
+            Self::Radar => Category::Radar,
+            Self::Kcal
+            | Self::Work
+            | Self::KcalPerHour
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::WorkPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::WorkPerKg
+            | Self::KcalPerKg
+            | Self::DistancePerKcal => Category::Workout,
+            Self::Intensity
+            | Self::Stress
+            | Self::StressPerHour
+            | Self::StressPerKm
+            | Self::StressPerKg => Category::Training,
         }
     }
 
@@ -507,10 +791,47 @@ impl Metric {
             | Self::WindSpeed
             | Self::WindGust => "KM/H",
             Self::Stress => "TSS",
-            Self::ShiftBattery | Self::Balance | Self::Smoothness | Self::Effectiveness => "%",
+            Self::ShiftBattery
+            | Self::Battery
+            | Self::Balance
+            | Self::Smoothness
+            | Self::Effectiveness => "%",
             Self::VirtualPower | Self::LapPower | Self::LapDelta => "W",
+            Self::Radar => "M",
+            Self::Temperature => "°C",
+            Self::MaxPower => "W",
+            Self::MaxHeart => "BPM",
+            Self::AvgCadence => "RPM",
+            Self::Vam => "M/H",
+            Self::Wkg | Self::MaxWkg => "W/KG",
+            Self::Pace => "/KM",
+            Self::DescentRate => "M/H",
+            Self::KcalPerHour => "KCAL/H",
+            Self::AvgPace => "/KM",
+            Self::MovingPercent => "%",
+            Self::AscentPerKm | Self::DescentPerKm => "M/KM",
+            Self::KcalPerKm => "KCAL/KM",
+            Self::WorkPerHour => "KJ/H",
+            Self::NpWkg => "W/KG",
+            Self::StressPerHour => "TSS/H",
+            Self::WorkPerKm => "KJ/KM",
+            Self::StressPerKm => "TSS/KM",
+            Self::KcalPerMin => "KCAL/MIN",
+            Self::WorkPerMin => "KJ/MIN",
+            Self::AvgHeartPercent => "%",
+            Self::MaxHeartPercent => "%",
+            Self::AvgPowerFtpPercent => "%",
+            Self::WorkPerKg => "KJ/KG",
+            Self::PausedPercent => "%",
+            Self::PowerPerHeart => "W/BPM",
+            Self::KcalPerKg => "KCAL/KG",
+            Self::DistancePerKcal => "M/KCAL",
+            Self::MaxPowerFtpPercent => "%",
+            Self::StressPerKg => "TSS/KG",
+            Self::PowerZone => "ZONE",
             Self::Elapsed
             | Self::Grade
+            | Self::AvgGrade
             | Self::Moving
             | Self::Intensity
             | Self::Paused
@@ -536,6 +857,33 @@ impl Metric {
     pub const fn captioned_unit(self) -> &'static str {
         match self {
             Self::Distance => self.unit(),
+            _ => "",
+        }
+    }
+
+    /// The caption in the rider's chosen units.
+    pub const fn caption_units(self, units: Units) -> &'static str {
+        match (self, units) {
+            (Self::AvgSpeed, Units::Imperial) => "AVG MPH",
+            _ => self.caption(),
+        }
+    }
+
+    /// The unit beside the value in the rider's chosen units.
+    pub const fn unit_units(self, units: Units) -> &'static str {
+        match (self, units) {
+            (Self::Distance | Self::ClimbDistance | Self::ToTop, Units::Imperial) => "MI",
+            (Self::Speed | Self::MaxSpeed, Units::Imperial) => "MPH",
+            (Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo, Units::Imperial) => {
+                "FT"
+            }
+            _ => self.unit(),
+        }
+    }
+
+    pub const fn captioned_unit_units(self, units: Units) -> &'static str {
+        match self {
+            Self::Distance => self.unit_units(units),
             _ => "",
         }
     }
@@ -572,16 +920,51 @@ impl Metric {
             | Self::PacerTime
             | Self::PacerGap
             | Self::Shift
-
             | Self::Headwind
             | Self::Crosswind
             | Self::WindSpeed
-            | Self::WindGust => WHITE,
+            | Self::WindGust
+            | Self::Battery
+            | Self::Radar
+            | Self::Temperature
+            | Self::MaxPower
+            | Self::MaxHeart
+            | Self::AvgCadence
+            | Self::AvgGrade
+            | Self::Vam
+            | Self::Wkg
+            | Self::MaxWkg
+            | Self::Pace
+            | Self::DescentRate
+            | Self::KcalPerHour
+            | Self::AvgPace
+            | Self::MovingPercent
+            | Self::AscentPerKm
+            | Self::DescentPerKm
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::NpWkg
+            | Self::StressPerHour
+            | Self::WorkPerKm
+            | Self::StressPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent
+            | Self::AvgPowerFtpPercent
+            | Self::WorkPerKg
+            | Self::PausedPercent
+            | Self::KcalPerKg
+            | Self::DistancePerKcal
+            | Self::MaxPowerFtpPercent
+            | Self::StressPerKg
+            | Self::PowerZone => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
             | Self::VirtualPower
             | Self::Intensity
+            | Self::PowerPerHeart
             | Self::Stress
             | Self::LapPower
             | Self::LapDelta
@@ -635,7 +1018,11 @@ impl Metric {
             Self::Kcal => (0, 999_499),
             Self::Work | Self::Ascent => (0, 99_999),
             Self::FrontGear | Self::RearGear => (1, 13),
-            Self::ShiftBattery | Self::Balance | Self::Smoothness | Self::Effectiveness => (0, 100),
+            Self::ShiftBattery
+            | Self::Battery
+            | Self::Balance
+            | Self::Smoothness
+            | Self::Effectiveness => (0, 100),
             Self::Sunrise | Self::Sunset | Self::SunsetIn => (0, 1439),
             Self::VirtualPower => (0, 9999),
             Self::GearRatio => (0, 999),
@@ -654,6 +1041,29 @@ impl Metric {
             // A forecast hour holds no more in a byte.
             Self::Headwind | Self::Crosswind => (-255, 255),
             Self::WindSpeed | Self::WindGust => (0, 255),
+            Self::Radar => (0, 999),
+            Self::Temperature => (-99, 99),
+            Self::MaxPower | Self::MaxHeart | Self::AvgCadence => (0, 999),
+            Self::AvgGrade => (-999, 999),
+            Self::Vam => (0, 9999),
+            Self::Wkg | Self::MaxWkg => (0, 999),
+            Self::Pace => (0, 9999),
+            Self::DescentRate | Self::KcalPerHour => (0, 99_999),
+            Self::AvgPace => (0, 9999),
+            Self::MovingPercent => (0, 100),
+            Self::AscentPerKm | Self::DescentPerKm => (0, 9999),
+            Self::KcalPerKm => (0, 99_999),
+            Self::WorkPerHour => (0, 99_999),
+            Self::NpWkg => (0, 999),
+            Self::StressPerHour => (0, 9999),
+            Self::WorkPerKm | Self::StressPerKm => (0, 99_999),
+            Self::KcalPerMin | Self::WorkPerMin => (0, 999),
+            Self::AvgHeartPercent | Self::MaxHeartPercent | Self::AvgPowerFtpPercent => (0, 999),
+            Self::WorkPerKg => (0, 99_999),
+            Self::PausedPercent => (0, 100),
+            Self::PowerPerHeart | Self::MaxPowerFtpPercent => (0, 999),
+            Self::KcalPerKg | Self::DistancePerKcal | Self::StressPerKg => (0, 99_999),
+            Self::PowerZone => (0, 9),
         }
     }
 
@@ -682,6 +1092,50 @@ impl Metric {
         self.write(Some(high), &mut texts[2]);
         self.write(Some(self.turn().unwrap_or(high)), &mut texts[3]);
         texts
+    }
+
+    /// `write` in the rider's chosen units.
+    pub fn write_units(self, value: Option<i32>, out: &mut Text<12>, units: Units) {
+        if units == Units::Metric {
+            self.write(value, out);
+            return;
+        }
+        let (low, high) = self.ends();
+        let value = value.map(|value| value.clamp(low, high));
+        match self {
+            Self::Temperature => ride::whole(out, value),
+            Self::Speed | Self::AvgSpeed | Self::MaxSpeed => match value.filter(|v| *v >= 0) {
+                Some(mm_s) => {
+                    let tenths = (u64::from(mm_s as u32) * 36_000 + 804_672) / 1_609_344;
+                    if tenths >= 1000 {
+                        let _ = write!(out, "{}", tenths / 10);
+                    } else {
+                        let _ = write!(out, "{}.{}", tenths / 10, tenths % 10);
+                    }
+                }
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            Self::Distance => miles(out, value.map_or(0, |v| v.max(0) as u64)),
+            Self::ClimbDistance | Self::ToTop => match value.filter(|v| *v >= 0) {
+                Some(metres) => miles(out, metres as u64),
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            Self::Ascent | Self::Altitude | Self::ClimbGain | Self::UpToGo => match value {
+                Some(metres) => {
+                    let sign = if metres < 0 { "-" } else { "" };
+                    let feet = (i64::from(metres.unsigned_abs()) * 328_084 + 50_000) / 100_000;
+                    let _ = write!(out, "{sign}{feet}");
+                }
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            _ => self.write(value, out),
+        }
     }
 
     pub fn write(self, value: Option<i32>, out: &mut Text<12>) {
@@ -714,10 +1168,28 @@ impl Metric {
                 Some(seconds) => ride::lap_time(out, u64::from(seconds)),
                 None => whole(out),
             },
-            Self::Grade | Self::NextGrade | Self::ClimbGrade => ride::grade(out, value),
-            Self::LapDelta | Self::Shift | Self::PacerGap | Self::VerticalSpeed => signed(out, value),
+            Self::Grade | Self::AvgGrade | Self::NextGrade | Self::ClimbGrade => {
+                ride::grade(out, value)
+            }
+            Self::LapDelta | Self::Shift | Self::PacerGap | Self::VerticalSpeed => {
+                signed(out, value)
+            }
             Self::PacerTime => signed_clock(out, value),
-            Self::Intensity => hundredths(out, unsigned),
+            Self::Intensity | Self::PowerPerHeart => hundredths(out, unsigned),
+            Self::Wkg | Self::MaxWkg | Self::NpWkg => match value {
+                Some(wkg) => {
+                    let _ = write!(out, "{}.{}", wkg / 10, wkg % 10);
+                }
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
+            Self::Pace | Self::AvgPace => match value {
+                Some(seconds) => ride::lap_time(out, seconds.max(0) as u64),
+                None => {
+                    let _ = out.push_str("--");
+                }
+            },
             Self::Kcal => thousands(out, unsigned),
             Self::Sunrise | Self::Sunset | Self::LastLight => minutes_of_day(out, unsigned),
             Self::SunsetIn | Self::LastLightIn => remaining_minutes(out, unsigned),
@@ -746,11 +1218,49 @@ impl Metric {
             | Self::Effectiveness
             | Self::WindSpeed
             | Self::WindGust
-            | Self::ClimbHeight => whole(out),
+            | Self::ClimbHeight
+            | Self::Battery
+            | Self::Radar
+            | Self::Temperature
+            | Self::MaxPower
+            | Self::MaxHeart
+            | Self::AvgCadence
+            | Self::Vam
+            | Self::DescentRate
+            | Self::KcalPerHour
+            | Self::MovingPercent
+            | Self::AscentPerKm
+            | Self::DescentPerKm
+            | Self::KcalPerKm
+            | Self::WorkPerHour
+            | Self::StressPerHour
+            | Self::WorkPerKm
+            | Self::StressPerKm
+            | Self::KcalPerMin
+            | Self::WorkPerMin
+            | Self::AvgHeartPercent
+            | Self::MaxHeartPercent
+            | Self::AvgPowerFtpPercent
+            | Self::WorkPerKg
+            | Self::PausedPercent
+            | Self::KcalPerKg
+            | Self::DistancePerKcal
+            | Self::MaxPowerFtpPercent
+            | Self::StressPerKg
+            | Self::PowerZone => whole(out),
             // The title says which way it blows.
             Self::Headwind | Self::Crosswind => ride::whole(out, value.map(i32::abs)),
         }
     }
+}
+
+fn miles(out: &mut Text<12>, metres: u64) {
+    let hundredths = (metres * 100_000 + 804_672) / 1_609_344;
+    let _ = if hundredths < 10_000 {
+        write!(out, "{}.{:02}", hundredths / 100, hundredths % 100)
+    } else {
+        write!(out, "{}.{}", hundredths / 100, hundredths % 100 / 10)
+    };
 }
 
 const WHOLE: i32 = 9_999;
@@ -899,6 +1409,38 @@ mod tests {
     /// Every reading across each metric's whole range draws no wider, in
     /// any face a reading takes on any panel, than the widest of the texts
     /// its looks are measured on.
+    #[test]
+    fn imperial_units_convert_speed_distance_and_height() {
+        let mut text = Text::<12>::new();
+        Metric::Speed.write_units(Some(2778), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "6.2");
+        let mut text = Text::<12>::new();
+        Metric::Distance.write_units(Some(1609), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "1.00");
+        let mut text = Text::<12>::new();
+        Metric::Ascent.write_units(Some(100), &mut text, Units::Imperial);
+        assert_eq!(text.as_str(), "328");
+        assert_eq!(Metric::Speed.unit_units(Units::Imperial), "MPH");
+        assert_eq!(Metric::Distance.unit_units(Units::Imperial), "MI");
+        assert_eq!(Metric::Ascent.unit_units(Units::Imperial), "FT");
+        assert_eq!(Metric::AvgSpeed.caption_units(Units::Imperial), "AVG MPH");
+        let mut text = Text::<12>::new();
+        Metric::Speed.write_units(Some(2778), &mut text, Units::Metric);
+        assert_eq!(text.as_str(), "10.0");
+    }
+
+    #[test]
+    fn battery_and_radar_fields_format_their_percent_and_metres() {
+        let mut text = Text::<12>::new();
+        Metric::Battery.write(Some(87), &mut text);
+        assert_eq!(text.as_str(), "87");
+        assert_eq!(Metric::Battery.unit_units(Units::Imperial), "%");
+        let mut text = Text::<12>::new();
+        Metric::Radar.write(Some(42), &mut text);
+        assert_eq!(text.as_str(), "42");
+        assert_eq!(Metric::Radar.unit_units(Units::Metric), "M");
+    }
+
     #[test]
     fn no_reading_draws_wider_than_its_extremes() {
         let roles = [

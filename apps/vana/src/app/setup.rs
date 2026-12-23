@@ -701,7 +701,11 @@ impl Runtime {
                     ("Sunset", on(self.trip.sunset_on())),
                     ("Wind", on(self.trip.winds.on())),
                 ];
-                let window = helpers.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                let window = helpers
+                    .into_iter()
+                    .enumerate()
+                    .skip(self.first(focus))
+                    .take(rows);
                 for (row, (index, (name, note))) in shown.rows.iter_mut().zip(window) {
                     *row = Some(Row {
                         name,
@@ -712,7 +716,11 @@ impl Runtime {
             }
             Level::Pacer(focus) => {
                 shown.title = Title::Pacer;
-                let window = PARTNERS.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                let window = PARTNERS
+                    .into_iter()
+                    .enumerate()
+                    .skip(self.first(focus))
+                    .take(rows);
                 for (row, (index, (name, partner))) in shown.rows.iter_mut().zip(window) {
                     let chosen = partner == self.trip.pacer.partner;
                     *row = Some(Row {
@@ -724,7 +732,11 @@ impl Runtime {
             }
             Level::Altitude(focus) => {
                 shown.title = Title::Altitude;
-                let window = ALTITUDES.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                let window = ALTITUDES
+                    .into_iter()
+                    .enumerate()
+                    .skip(self.first(focus))
+                    .take(rows);
                 for (row, (index, (name, change))) in shown.rows.iter_mut().zip(window) {
                     // The receiver's own altitude, and the one in use where
                     // the rider is changing it.

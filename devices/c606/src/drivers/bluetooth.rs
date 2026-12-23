@@ -84,6 +84,16 @@ pub fn take_battery() -> Option<BatteryLevel> {
     critical_section::with(|cs| BATTERY.borrow_ref_mut(cs).take())
 }
 
+/// The newest notification message written by the phone.
+static NOTIFICATION: Mutex<RefCell<Option<Text<32>>>> = Mutex::new(RefCell::new(None));
+/// The live Apple Accessory Notifications HPKE session, when the security
+/// extension has established one.
+static APPLE: Mutex<RefCell<Option<&'static mut crate::drivers::security::Apple>>> =
+    Mutex::new(RefCell::new(None));
+pub fn take_notification() -> Option<Text<32>> {
+    critical_section::with(|cs| NOTIFICATION.borrow_ref_mut(cs).take())
+}
+
 const BATTERY_SERVICE: u16 = 0x180f;
 const BATTERY_LEVEL: u16 = 0x2a19;
 /// A battery drains over hours, so a minute-old reading is as good as a
@@ -93,8 +103,8 @@ const BATTERY_REREAD_MS: u64 = 60_000;
 const BATTERY_STEP: Duration = Duration::from_secs(2);
 
 /// The sensor, and the phone beside it.
-const CONNECTIONS: usize = 2;
-const CHANNELS: usize = 2;
+const CONNECTIONS: usize = 3;
+const CHANNELS: usize = 1;
 const PHONE_NAME: &str = "Bike Computer";
 /// The L2CAP PSM the phone opens its channel on, published in `SyncService`.
 const SYNC_PSM: u16 = 0x0081;
@@ -188,6 +198,15 @@ struct SyncService {
         value = 0
     )]
     guide: u32,
+    /// One phone notification message, UTF-8, written by the companion's
+    /// Accessory Notifications transport.
+    #[characteristic(
+        uuid = "56414e41-0005-4c69-6e6b-c606c606c606",
+        write,
+        permissions(authenticated),
+        value = [0u8; 80]
+    )]
+    notification: [u8; 80],
 }
 
 struct ScanCounter;
@@ -1013,9 +1032,12 @@ async fn phone_link<'a>(
                 break true;
             }
             Either4::First(GattConnectionEvent::Gatt { event }) => {
-                let ack = match &event {
-                    GattEvent::Write(write) => write.handle() == server.sync.ack.handle,
-                    _ => false,
+                let (ack, notification) = match &event {
+                    GattEvent::Write(write) => (
+                        write.handle() == server.sync.ack.handle,
+                        write.handle() == server.sync.notification.handle,
+                    ),
+                    _ => (false, false),
                 };
                 if let Ok(reply) = event.accept() {
                     reply.send().await;
@@ -1023,6 +1045,17 @@ async fn phone_link<'a>(
                 if ack && let Ok(acked) = server.get(&server.sync.ack) {
                     critical_section::with(|cs| *ACKED.borrow_ref_mut(cs) = Some(acked));
                     log::info!(target: "ble", "CYCLING_BLE sync_acked value={}", acked);
+                }
+                if notification && let Ok(bytes) = server.get(&server.sync.notification) {
+                    if apple_envelope(&bytes) {
+                        if let Some(text) = apple_message(&bytes) {
+                            critical_section::with(|cs| {
+                                *NOTIFICATION.borrow_ref_mut(cs) = Some(text)
+                            });
+                        }
+                    } else if let Some(text) = notification_text(&bytes) {
+                        critical_section::with(|cs| *NOTIFICATION.borrow_ref_mut(cs) = Some(text));
+                    }
                 }
             }
             Either4::First(GattConnectionEvent::RequestConnectionParams(request)) => {
@@ -1425,5 +1458,80 @@ async fn wait_disconnected(connection: &Connection<'_, DefaultPacketPool>) -> bo
         false
     } else {
         true
+    }
+}
+
+/// Trim the fixed characteristic's zero padding into a notification message.
+fn apple_envelope(bytes: &[u8]) -> bool {
+    matches!(bytes.first(), Some(1..=3))
+        && bytes
+            .get(1)
+            .is_some_and(|len| 2 + usize::from(*len) <= bytes.len())
+}
+
+fn apple_message(bytes: &[u8]) -> Option<Text<32>> {
+    let kind = *bytes.first()?;
+    let len = usize::from(*bytes.get(1)?);
+    let payload = bytes.get(2..2 + len)?;
+    match kind {
+        1 => {
+            let id_len = usize::from(*payload.first()?);
+            let identifier = payload.get(1..1 + id_len)?;
+            let private: [u8; crate::drivers::security::PRIVATE_KEY_BYTES] = payload
+                .get(1 + id_len..1 + id_len + crate::drivers::security::PRIVATE_KEY_BYTES)?
+                .try_into()
+                .ok()?;
+            let session = crate::drivers::security::Apple::new(&private, identifier)?;
+            let session = crate::drivers::psram::place(session)?;
+            critical_section::with(|cs| *APPLE.borrow_ref_mut(cs) = Some(session));
+            None
+        }
+        2 => {
+            critical_section::with(|cs| {
+                if let Some(session) = APPLE.borrow_ref_mut(cs).as_mut() {
+                    session.exchange(payload);
+                }
+            });
+            None
+        }
+        3 => {
+            let mut plaintext = [0u8; 256];
+            if payload.len() > plaintext.len() {
+                return None;
+            }
+            plaintext[..payload.len()].copy_from_slice(payload);
+            let opened = critical_section::with(|cs| {
+                APPLE
+                    .borrow_ref_mut(cs)
+                    .as_mut()?
+                    .open(&mut plaintext[..payload.len()])
+            })?;
+            Text::new(&plaintext[..opened.min(32)])
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn notification_text(bytes: &[u8]) -> Option<Text<32>> {
+    let bytes = &bytes[..bytes.len().min(32)];
+    let end = bytes
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(bytes.len());
+    Text::new(&bytes[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_padding_is_trimmed() {
+        let mut bytes = [0; 80];
+        bytes[..5].copy_from_slice(b"HELLO");
+        assert_eq!(notification_text(&bytes).unwrap().text(), "HELLO");
+        assert!(notification_text(&[0; 80]).is_none());
+        let full = [b'X'; 80];
+        assert_eq!(notification_text(&full).unwrap().text().len(), 32);
     }
 }

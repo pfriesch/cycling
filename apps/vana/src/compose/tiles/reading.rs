@@ -135,7 +135,7 @@ pub(super) fn line(
 ) {
     let metric = shown.metric;
     let mut text = Text::<12>::new();
-    metric.write(data.metric(metric), &mut text);
+    data.write_metric(metric, data.metric(metric), &mut text);
     let caption = at.face(FaceRole::Caption);
     let gap = if unit.is_empty() {
         0
@@ -234,7 +234,7 @@ impl Tile for Reading {
         line(
             shown,
             at.face(role),
-            shown.metric.unit(),
+            data.unit_metric(shown.metric),
             (usize::from(rect.left), usize::from(rect.right)),
             usize::from(rect.bottom),
             at,

@@ -162,7 +162,7 @@ impl Runtime {
     }
 }
 
-const fn theme_name(theme: Theme) -> &'static str {
+pub(super) const fn theme_name(theme: Theme) -> &'static str {
     match theme {
         Theme::Night => "night",
         Theme::Day => "day",

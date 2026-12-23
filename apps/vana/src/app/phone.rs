@@ -47,6 +47,7 @@ use super::pace::Touched;
 use super::sync::Confirmed;
 use super::{Bell, Runtime};
 use core::fmt::Write;
+use device_api::ant::Ant;
 use device_api::bulk::ReadWrite;
 use device_api::connectivity::Text;
 use device_api::server::{
@@ -73,7 +74,11 @@ use vana_domain::workout::today::{self, LoadError, StoreError};
 
 mod bond;
 pub(in crate::app) mod page;
+mod places;
+mod reset;
 mod screens;
+mod sensors;
+mod settings;
 mod terrain;
 mod trip;
 mod wifi;
@@ -605,6 +610,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         if self.format.holds_host_storage() {
@@ -691,7 +697,7 @@ impl Runtime {
             self.hold_for_ride(server);
         }
         self.index_step(store, bulk);
-        self.answer(server, ap, store, bulk, now);
+        self.answer(server, ap, store, bulk, ant, now);
     }
 
     fn follow_link(&mut self, server: &mut impl Server, now: u64) -> Option<Bond> {
@@ -837,6 +843,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let current = server.request();
@@ -872,7 +879,7 @@ impl Runtime {
                 session.last_request_ms = now;
                 session.status.requests += 1;
             }
-            self.route(&request, ap, bulk, now);
+            self.route(&request, ap, bulk, ant, now);
         }
         self.progress(server, store, bulk, now);
     }
@@ -903,6 +910,7 @@ impl Runtime {
         request: &Request,
         ap: &mut impl AccessPoint,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let id = request.id;
@@ -980,6 +988,16 @@ impl Runtime {
             (Method::Get, "/api/course") => self.course_reply(id),
             (Method::Put | Method::Post, "/api/course") => self.start_course(request, bulk),
             (Method::Delete, "/api/course") => self.clear_course(id, bulk),
+            (Method::Get | Method::Head, "/api/places") => {
+                if self.ensure_places(bulk) {
+                    self.places_reply(id);
+                } else {
+                    self.reply(id, 503, Some(r#"{"error":"storage"}"#));
+                }
+            }
+            (Method::Put | Method::Post, "/api/places") => self.put_place(request, bulk),
+            (Method::Delete, "/api/places") => self.delete_place(request, bulk),
+            (Method::Put | Method::Post, "/api/places/route") => self.route_place(request, bulk),
             (Method::Get, "/api/workouts") => self.workouts_reply(id, bulk),
             (Method::Put | Method::Post, "/api/workouts") => self.start_workout(request),
             (Method::Delete, "/api/workouts") => self.delete_workout(request, bulk),
@@ -1003,6 +1021,13 @@ impl Runtime {
             (Method::Put | Method::Post, "/api/trip") => self.set_trip(request),
             (Method::Get, "/api/wind") => self.wind_reply(id),
             (Method::Put | Method::Post, "/api/wind") => self.start_wind(request),
+            (Method::Get | Method::Head | Method::Put | Method::Post, "/api/settings") => {
+                self.route_settings(request, now);
+            }
+            (Method::Post, "/api/factoryreset") => self.route_reset(request),
+            _ if path == "/api/sensors" || path.starts_with("/api/sensors/") => {
+                self.route_sensors(request, ant, now);
+            }
             _ if path == "/api/screens" || path.starts_with("/api/screens/") => {
                 self.route_screens(request);
             }

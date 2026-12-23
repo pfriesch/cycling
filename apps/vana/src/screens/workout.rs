@@ -583,6 +583,8 @@ pub struct View<'a> {
     pub gear_ratio: u16,
     /// What the shift coach asks for.
     pub shift_advice: Option<Advice>,
+    /// Metres to the nearest fresh radar target, when one is reported.
+    pub radar_range_m: Option<u16>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -632,6 +634,12 @@ pub struct View<'a> {
     pub nav: Sign,
     /// A course is loaded, so the main page keeps room for its sign.
     pub course: bool,
+    /// The rider's chosen units for values the tiles render.
+    pub units: crate::app::Units,
+    /// Ambient temperature from the barometer, hundredths of Celsius.
+    pub temperature_centi_c: Option<i16>,
+    /// The rider's temperature unit.
+    pub temperature: crate::app::Temperature,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -664,6 +672,7 @@ impl<'a> View<'a> {
             local_minute: NO_TIME,
             gear_ratio: 0,
             shift_advice: None,
+            radar_range_m: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,
@@ -693,6 +702,9 @@ impl<'a> View<'a> {
             cues: Cues::new(),
             nav: Sign::None,
             course: false,
+            units: crate::app::Units::Metric,
+            temperature_centi_c: None,
+            temperature: crate::app::Temperature::Celsius,
         }
     }
     /// Solve the built-ins for this view, as the runtime's composition does.
@@ -839,6 +851,11 @@ impl<'a> View<'a> {
     /// Show what Home's cards say.
     pub fn set_home(&mut self, home: Home) {
         self.extra = Extra::Home(home);
+    }
+
+    /// Set the status bar clock from the rider's time format.
+    pub fn set_clock(&mut self, local: Option<Local>, clock24: bool) {
+        self.time = super::home::time(local, clock24);
     }
 
     /// What a page finds in its body or extra: the value, or for a wrong
@@ -1117,6 +1134,25 @@ mod tests {
     use super::*;
 
     use vana_draw::chrome::{AMBER, GREEN, RAISED, Rect, STATUS_BAR, TOAST, Tone, WHITE};
+
+    #[test]
+    fn ambient_temperature_reads_in_celsius_or_fahrenheit() {
+        use crate::app::Temperature;
+        use crate::compose::data::{Data, Metric};
+        let mut view = View::new(Page::Ride, 0, None);
+        view.temperature_centi_c = Some(2_150);
+        let value = view.metric(Metric::Temperature);
+        assert_eq!(value, Some(22));
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "22");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°C");
+        view.temperature = Temperature::Fahrenheit;
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "71");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°F");
+    }
 
     #[test]
     #[cfg(debug_assertions)]
@@ -1656,7 +1692,13 @@ mod tests {
                         view.show_climb_map(None);
                     }
                     RidePage::Lap => view.show_laps(&ride::LapSheet::NONE),
-                    RidePage::Main => {}
+                    RidePage::Main
+                    | RidePage::Custom
+                    | RidePage::Custom2
+                    | RidePage::Custom3
+                    | RidePage::Custom4
+                    | RidePage::Custom5
+                    | RidePage::Custom6 => {}
                 }
                 view.compose_main();
                 view.prepare();

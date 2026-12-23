@@ -25,6 +25,18 @@ pub enum Action {
     ExtendStep,
     /// Stop following the course.
     CourseOff,
+    /// Ring the bike bell.
+    Bell,
+    /// Route back to where the current ride started.
+    BackToStart,
+    /// Toggle automatic backlight adjustment from ambient light.
+    AutoBrightness,
+    /// Lock the screen until BACK is held.
+    LockScreen,
+    /// Route to the next saved place or POI.
+    NextPlace,
+    /// Route to the next planned climb.
+    NextClimb,
     Page(OnPage),
     /// What the buttons or a finger do to the list shown, which its owner
     /// carries out on the item it keeps focused.
@@ -47,7 +59,20 @@ impl Action {
     /// Accept lets it go without a key path: the sheet opens only to a
     /// finger, and a tap on a list's item does what its MOVE and ACT do.
     pub const fn touch_only(self) -> bool {
-        matches!(self, Self::Sheet(_) | Self::List(ListAct::Tap(_)))
+        matches!(
+            self,
+            Self::Sheet(_)
+                | Self::List(ListAct::Tap(_))
+                | Self::ExtendStep
+                | Self::CourseOff
+                | Self::Bell
+                | Self::BackToStart
+                | Self::AutoBrightness
+                | Self::LockScreen
+                | Self::NextPlace
+                | Self::NextClimb
+                | Self::Go(Go::TurnOff)
+        )
     }
 }
 
@@ -115,6 +140,12 @@ pub trait Owners {
     fn ride(&mut self, role: Role);
     fn extend_step(&mut self);
     fn course_off(&mut self);
+    fn bell(&mut self);
+    fn back_to_start(&mut self);
+    fn auto_brightness(&mut self);
+    fn lock_screen(&mut self);
+    fn next_place(&mut self);
+    fn next_climb(&mut self);
     fn page(&mut self, act: OnPage);
     fn list(&mut self, act: ListAct);
     fn sheet(&mut self, act: SheetAct);
@@ -128,6 +159,12 @@ pub fn apply(action: Action, owners: &mut impl Owners) {
         Action::Ride(role) => owners.ride(role),
         Action::ExtendStep => owners.extend_step(),
         Action::CourseOff => owners.course_off(),
+        Action::Bell => owners.bell(),
+        Action::BackToStart => owners.back_to_start(),
+        Action::AutoBrightness => owners.auto_brightness(),
+        Action::LockScreen => owners.lock_screen(),
+        Action::NextPlace => owners.next_place(),
+        Action::NextClimb => owners.next_climb(),
         Action::Page(act) => owners.page(act),
         Action::List(act) => owners.list(act),
         Action::Sheet(act) => owners.sheet(act),
@@ -780,6 +817,30 @@ pub(super) mod tests {
             self.0.push(("course", Action::CourseOff));
         }
 
+        fn bell(&mut self) {
+            self.0.push(("sound", Action::Bell));
+        }
+
+        fn back_to_start(&mut self) {
+            self.0.push(("course", Action::BackToStart));
+        }
+
+        fn auto_brightness(&mut self) {
+            self.0.push(("display", Action::AutoBrightness));
+        }
+
+        fn lock_screen(&mut self) {
+            self.0.push(("display", Action::LockScreen));
+        }
+
+        fn next_place(&mut self) {
+            self.0.push(("course", Action::NextPlace));
+        }
+
+        fn next_climb(&mut self) {
+            self.0.push(("course", Action::NextClimb));
+        }
+
         fn page(&mut self, act: OnPage) {
             self.0.push(("page", Action::Page(act)));
         }
@@ -809,6 +870,7 @@ pub(super) mod tests {
             ("ride", Action::Ride(Role::Move)),
             ("workout", Action::ExtendStep),
             ("course", Action::CourseOff),
+            ("sound", Action::Bell),
             ("page", Action::Page(OnPage::Item(2))),
             ("page", Action::Page(OnPage::Answer(true))),
             ("page", Action::Page(OnPage::Answer(false))),

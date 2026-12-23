@@ -5,6 +5,7 @@
 //! may fill: it keeps the readings and lays them out as it paints them.
 use super::field::Digits;
 use super::px;
+use crate::app::Units;
 use crate::compose::data::{Data, Metric, Vehicle};
 use core::fmt::Write;
 use core::ops::Range;
@@ -54,7 +55,7 @@ impl Strip {
         for (metric, widest, unit, tone) in READINGS {
             let unit = beside(vehicle.is_some(), unit);
             let mut text = Text::<12>::new();
-            Digits::Metric.write(metric, data.metric(metric), &mut text);
+            Digits::Metric.write(metric, data.metric(metric), Units::Metric, &mut text);
             let mut number = heapless::String::new();
             let _ = number.push_str(text.as_str());
             let ink = theme.tone(tone);

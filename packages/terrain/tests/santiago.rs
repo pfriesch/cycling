@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::time::Instant;
+use terrain::Point;
 use terrain::pack::HEADER_BYTES;
-use terrain::{Header, Lookahead, PAGE_BYTES, RoadClass, Status, TileKey};
+use terrain::{Cache, Header, Lookahead, PAGE_BYTES, RoadClass, Status, TileKey};
 
 const PACK: &[u8] = include_bytes!("data/santiago-centro.terrain");
 const PLAZA: (i32, i32) = (-334_378_000, -706_505_000);
@@ -112,4 +113,51 @@ fn extraction_cost_per_tile() {
             times[RUNS - 1],
         );
     }
+}
+
+#[test]
+fn a_route_plans_between_two_streets_in_central_santiago() {
+    let header = header();
+    let mut arena = vec![0u8; 64 * PAGE_BYTES];
+    let mut cache = Cache::new(&mut arena);
+    let mut source: &[u8] = PACK;
+    let from = Point {
+        lat: -33_437_800,
+        lon: -70_650_500,
+    };
+    let to = Point {
+        lat: -33_437_800 + 2_000,
+        lon: -70_650_500 + 2_000,
+    };
+    let route = terrain::route::plan(&mut source, &header, &mut cache, from, to)
+        .expect("the central Santiago road graph connects");
+    assert!(route.points.len() >= 2, "{:?}", route.points);
+    assert!(route.length_m > 10.0, "{}", route.length_m);
+    let keys: std::collections::BTreeSet<_> = route
+        .points
+        .iter()
+        .filter_map(|point| header.key(point.lat, point.lon))
+        .collect();
+    assert!(keys.len() > 1, "the route cross-tile: {keys:?}");
+}
+
+#[test]
+fn the_lookahead_exposes_the_route_planner_for_the_loaded_pack() {
+    let mut arena = vec![0u8; 64 * PAGE_BYTES];
+    let mut engine = Lookahead::new(&mut arena, 10_000.0);
+    let mut source: &[u8] = PACK;
+    assert_eq!(engine.step(&mut source), Status::Working);
+    let from = Point {
+        lat: -33_437_800,
+        lon: -70_650_500,
+    };
+    let to = Point {
+        lat: -33_437_800 + 2_000,
+        lon: -70_650_500 + 2_000,
+    };
+    let route = engine
+        .route(&mut source, from, to)
+        .expect("the loaded central Santiago pack routes");
+    assert!(route.points.len() >= 2, "{:?}", route.points);
+    assert!(route.length_m > 10.0, "{}", route.length_m);
 }

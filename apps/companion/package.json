@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@exact/background": "file:.exact/checkout/packages/background",
-    "@exact/background-transfer": "file:.exact/checkout/packages/background-transfer"
+    "@exact/background-transfer": "file:.exact/checkout/packages/background-transfer",
+    "@exact/maps": "file:.exact/checkout/packages/maps"
   }
 }

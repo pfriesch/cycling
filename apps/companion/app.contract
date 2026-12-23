@@ -2,6 +2,7 @@ use EmptyState from "exact:content"
 use sync, periodicsync, registerPeriodicSync, SyncEvent from "@exact/background"
 use backgroundfetchsuccess, backgroundfetchfail, BackgroundFetchRegistration from "@exact/background-transfer"
 use Today, DayDetail, WorkoutDetail, FuelDetail, WhyDetail from "./today.contract"
+use MapPoint from "@exact/maps"
 
 routes nav
   tab today "/"
@@ -11,9 +12,23 @@ routes nav
     why "/today/why"
   tab activities "/activities"
     ride "/activities/ride/:id"
+  tab analysis "/analysis"
+    calendar "/analysis/calendar"
+    glossary "/analysis/glossary"
   tab device "/device"
     cloud "/cloud"
     wifi "/device/wifi"
+    profile "/device/profile"
+    bikes "/device/bikes"
+    courses "/device/courses"
+    storage "/device/storage"
+    page "/device/page"
+    settings "/device/settings"
+    sensors "/device/sensors"
+    nearby "/device/nearby"
+    modes "/device/modes"
+    places "/device/places"
+    climbs "/device/climbs"
 
 shape Device
   paired: bool
@@ -89,7 +104,295 @@ shape Media
 shape Page
   visibilityState: string
 
+shape Disk
+  name: string
+  state: string
+  used: number
+  capacity: number
+  free: string
+
+shape Status
+  device: string
+  firmware: string
+  serial: string
+  battery: number
+  batteryText: string
+  ftp: number
+  lthr: number
+  mode: string
+  volatile: bool
+  indexing: bool
+  clear: string
+  media: Disk[]
+
+shape Rider
+  sex: string
+  birth: string
+  height: number
+  weight: number
+  maxHr: number
+  ftp: number
+  lthr: number
+
+shape Bike
+  id: string
+  name: string
+  weight: number
+  wheel: number
+  active: bool
+
+shape Mode
+  id: string
+  name: string
+  color: string
+  icon: string
+
+shape Profile
+  rider: Rider
+  bikes: Bike[]
+  modes: Mode[]
+  activeMode: string
+
+shape Course
+  loaded: bool
+  name: string
+  distance: string
+  points: number
+  store: string
+
+shape Chart
+  key: string
+  label: string
+  unit: string
+  ink: string
+  line: string
+  area: string
+  avg: string
+  peak: string
+  start: string
+  end: string
+
+shape Zone
+  label: string
+  ink: string
+  time: string
+  share: number
+
+shape Curve
+  label: string
+  value: string
+  share: number
+
+shape RoutePoint
+  latitude: number
+  longitude: number
+
+shape ActivityDetail
+  id: string
+  title: string
+  date: string
+  time: string
+  duration: string
+  distance: string
+  ascent: string
+  calories: string
+  avgPower: string
+  avgHeart: string
+  np: string
+  tss: string
+  ifactor: string
+  vi: string
+  wkg: string
+  hasPower: bool
+  hasHeart: bool
+  hasFtp: bool
+  truncated: bool
+  charts: Chart[]
+  powerZones: Zone[]
+  heartZones: Zone[]
+  powerCurve: Curve[]
+  heartCurve: Curve[]
+  route: RoutePoint[]
+  mapLatitude: number
+  mapLongitude: number
+  mapZoom: number
+
+shape HistoryRide
+  id: string
+  name: string
+  date: string
+  time: string
+  day: string
+  start: number
+  duration: string
+  durationS: number
+  distance: string
+  distanceKm: number
+  ascent: number
+  calories: number
+  tss: number
+  np: number
+  hasPower: bool
+  hasFtp: bool
+  dated: bool
+
+shape History
+  rides: HistoryRide[]
+  empty: bool
+
+shape Day
+  date: string
+  label: string
+  rides: number
+  tss: number
+  km: number
+  today: bool
+  blank: bool
+
+shape Calendar
+  title: string
+  offset: number
+  canNext: bool
+  days: Day[]
+
+shape Stats
+  label: string
+  rides: number
+  days: number
+  time: string
+  distance: string
+  ascent: string
+  calories: string
+  tss: string
+  avgTss: string
+  avgDistance: string
+  hasFtp: bool
+
+shape Tile
+  tile: string
+  id: number
+  arg: number
+  label: string
+
+shape ScreenLeaf
+  index: number
+  label: string
+  tile: string
+  id: number
+  arg: number
+  canUp: bool
+  canDown: bool
+
+shape Screen
+  revision: number
+  changed: bool
+  nodes: string
+  rootKind: number
+  rowKind: number
+  colKind: number
+  stackKind: number
+  leafKind: number
+  hero: number
+  leaves: ScreenLeaf[]
+  tiles: Tile[]
+
+shape MapRegion
+  name: string
+  detail: string
+  url: string
+
+shape MapCatalogue
+  regions: MapRegion[]
+
+shape Settings
+  language: string
+  units: string
+  clock: string
+  temperature: string
+  navigation: string
+  cueStyle: string
+  water: string
+  theme: string
+  display: string
+  wheelMm: number
+  wheelMode: string
+  chainrings: number
+  sprockets: number
+  modeName: string
+  modeColor: string
+  modeIcon: string
+
+shape PlannedClimb
+  index: number
+  name: string
+  latE7: number
+  lonE7: number
+  lengthM: number
+  gainM: number
+  category: number
+
+shape ClimbPlans
+  climbs: PlannedClimb[]
+
+shape SavedPlace
+  index: number
+  name: string
+  latE7: number
+  lonE7: number
+  kind: number
+
+shape SavedPlaces
+  places: SavedPlace[]
+
+shape Sensor
+  kind: number
+  number: number
+  transmission: number
+  name: string
+  active: bool
+  connection: string
+  battery: string
+  batteryMv: number
+  manufacturer: number
+  model: number
+  reading: number
+
+shape NearbySensor
+  kind: number
+  number: number
+  transmission: number
+  name: string
+  rssi: number
+  saved: bool
+
+shape Sensors
+  searching: bool
+  calibration: string
+  calibrationOffset: number
+  calibrationFailure: string
+  sensors: Sensor[]
+
+shape Nearby
+  searching: bool
+  sensors: NearbySensor[]
+
+shape Pmc
+  hasData: bool
+  note: string
+  tss: string
+  ctl: string
+  atl: string
+  tsb: string
+  ctlLine: string
+  atlLine: string
+  tsbLine: string
+  startLabel: string
+  midLabel: string
+  endLabel: string
+
 fn barInk(bars: number): string = bars >= 3 ? "-exact-label" : bars == 2 ? "-exact-secondary-label" : "vana.unlit"
+
+fn fieldLabel(field: string): string = field == "sex" ? "Sex" : field == "birth" ? "Birth date" : field == "height" ? "Height (cm)" : field == "weight" ? "Weight (kg)" : field == "maxHr" ? "Max heart rate (bpm)" : field == "ftp" ? "FTP (W)" : field == "lthr" ? "LTHR (bpm)" : "Rider"
 
 component Companion
   resource time = exactTime() as shape Time
@@ -112,6 +415,54 @@ component Companion
   mutation noted as shape Device
   mutation found as shape Outcome
   mutation clouded as shape Outcome refreshes device then afterCloud
+  resource profile = profile() as shape Profile
+  resource status = status() when deviceReady as shape Status
+  resource course = course() when (deviceReady and top(nav).name == "courses") as shape Course
+  resource history = history() when nav.tab == "analysis" as shape History
+  resource stats = stats(range) with time.epochAtZero when nav.tab == "analysis" as shape Stats
+  resource calendar = calendar(month) with time.epochAtZero when (nav.tab == "analysis" and top(nav).name == "calendar") as shape Calendar
+  resource pmc = pmc() with time.epochAtZero when nav.tab == "analysis" as shape Pmc
+  resource analysis = analysis(openedRide) when openedRide != "" as shape ActivityDetail
+  resource screen = screen(pageName) when (deviceReady and top(nav).name == "page") as shape Screen
+  resource mapCatalogue = mapCatalogue(mapCatalogueUrl) when (deviceReady and top(nav).name == "settings" and mapCatalogueUrl != "") as shape MapCatalogue
+  resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
+  resource places = places() when (deviceReady and top(nav).name == "places") as shape SavedPlaces
+  resource climbPlans = climbs() when (deviceReady and top(nav).name == "climbs") as shape ClimbPlans
+  resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
+  resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
+  mutation loadingRoute as shape Outcome refreshes course then routeSettled
+  mutation clearingRoute as shape Outcome refreshes course
+  mutation clearedRides as shape Outcome refreshes status
+  mutation savedRider as shape Profile refreshes profile then riderSaved
+  mutation savedBike as shape Profile refreshes profile then bikeSaved
+  mutation usedBike as shape Profile refreshes profile
+  mutation removedBike as shape Profile refreshes profile
+  mutation savedMode as shape Profile refreshes profile then modeSaved
+  mutation usedMode as shape Profile refreshes profile
+  mutation modeSynced as shape Outcome
+  mutation removedMode as shape Profile refreshes profile
+  mutation placeSaved as shape Outcome refreshes places then placeDone
+  mutation placeDeleted as shape Outcome refreshes places
+  mutation placeUsed as shape Outcome
+  mutation climbSaved as shape Outcome refreshes climbPlans then climbDone
+  mutation climbDeleted as shape Outcome refreshes climbPlans
+  mutation climbUsed as shape Outcome
+  mutation climbPlanDownloaded as shape Outcome refreshes climbPlans
+  mutation tileSaved as shape Outcome refreshes screen then tileDone
+  mutation pageReset as shape Outcome refreshes screen
+  mutation fieldEdited as shape Outcome refreshes screen
+  mutation fieldAdded as shape Outcome refreshes screen then tileDone
+  mutation mapUploaded as shape Outcome then mapDone
+  mutation notificationForwarding as shape Outcome
+  mutation notificationSettingsOpened as shape Outcome
+  mutation notificationTested as shape Outcome
+  mutation settingSaved as shape Outcome refreshes appSettings
+  mutation sensorsSearched as shape Outcome refreshes sensorList, nearbyList
+  mutation sensorsStopped as shape Outcome refreshes sensorList, nearbyList
+  mutation sensorConnected as shape Outcome refreshes sensorList, nearbyList
+  mutation sensorForgotten as shape Outcome refreshes sensorList
+  mutation meterCalibrated as shape Outcome refreshes sensorList
+  mutation factoryReset as shape Outcome then resetFinished
   state aimed = ""
   state password = ""
   state problem = ""
@@ -119,6 +470,42 @@ component Companion
   // The Today demo: a pull replays the day.
   state replays = 0
   state replaying = false
+  state openedRide = ""
+  state range = "4w"
+  state month = 0
+  state pickedGpx = ""
+  state editingField = ""
+  state draft = ""
+  state bikeName = ""
+  state bikeWeight = ""
+  state bikeWheel = "2155"
+  state editingLeaf = -1
+  state addingField = false
+  state tileQuery = ""
+  state pageName = "ride/main"
+  state wheelDraft = ""
+  state resetMessage = ""
+  state chainringsDraft = ""
+  state sprocketsDraft = ""
+  state modeName = ""
+  state modeColor = "blue"
+  state modeIcon = "road"
+  state placeName = ""
+  state placeLat = ""
+  state placeLon = ""
+  state placeKind = "saved"
+  state climbName = ""
+  state climbLat = ""
+  state climbLon = ""
+  state climbLength = ""
+  state climbGain = ""
+  state climbCategory = "1"
+  state climbUrl = ""
+  state mapPath = ""
+  state mapName = ""
+  state mapUrl = ""
+  state mapCatalogueInput = ""
+  state mapCatalogueUrl = ""
   resource media = exactViewport() as shape Media
   derive still = media.prefersReducedMotion
   resource page = exactPage() as shape Page
@@ -170,6 +557,18 @@ component Companion
     nav = push(nav, "/today/why")
   action openWifi
     nav = push(nav, "/device/wifi")
+  action openProfile
+    nav = push(nav, "/device/profile")
+  action openBikes
+    nav = push(nav, "/device/bikes")
+  action openCourses
+    nav = push(nav, "/device/courses")
+  action openStorage
+    nav = push(nav, "/device/storage")
+  action openCalendar
+    nav = push(nav, "/analysis/calendar")
+  action openGlossary
+    nav = push(nav, "/analysis/glossary")
   action openFuel
     nav = push(nav, "/today/fuel")
   action syncNow
@@ -249,7 +648,257 @@ component Companion
   action forgetNow
     send forgot = forget()
   action openRide(id: string)
+    openedRide = id
     nav = push(nav, path("ride", id))
+  action openHistoryRide(id: string)
+    openedRide = id
+    nav = go(nav, "/activities/ride/" + id)
+  action reloadStatus
+    refresh status
+  action setRange(r: string)
+    range = r
+  action prevMonth
+    month = month - 1
+  action nextMonth
+    if month < 0
+      month = month + 1
+  action beginEdit(field: string, value: string)
+    editingField = field
+    draft = value
+    showModal("edit-rider")
+  action editDraft(v: string)
+    draft = v
+  action saveRiderEdit
+    send savedRider = saveRider(
+      editingField == "sex" ? draft : profile.rider.sex,
+      editingField == "birth" ? draft : profile.rider.birth,
+      editingField == "height" ? draft : `${profile.rider.height}`,
+      editingField == "weight" ? draft : `${profile.rider.weight}`,
+      editingField == "maxHr" ? draft : `${profile.rider.maxHr}`,
+      editingField == "ftp" ? draft : `${profile.rider.ftp}`,
+      editingField == "lthr" ? draft : `${profile.rider.lthr}`
+    )
+  action riderSaved
+    close("edit-rider")
+  action gpxPicked(v: string)
+    pickedGpx = v
+    if v != ""
+      send loadingRoute = loadCourse(v)
+  action routeSettled
+    pickedGpx = ""
+  action clearRouteNow
+    send clearingRoute = clearCourse()
+  action clearRidesNow
+    send clearedRides = clearRides()
+  action saveBikeNow
+    send savedBike = saveBike("", bikeName, bikeWeight, bikeWheel)
+  action bikeSaved
+    bikeName = ""
+    bikeWeight = ""
+  action editBikeName(v: string)
+    bikeName = v
+  action editBikeWeight(v: string)
+    bikeWeight = v
+  action editBikeWheel(v: string)
+    bikeWheel = v
+  action chooseGpx
+    showOpenFilePicker("open-file")
+  action reloadCourse
+    refresh course
+  action openPage
+    nav = push(nav, "/device/page")
+  action openSettings
+    nav = push(nav, "/device/settings")
+  action openSensors
+    nav = push(nav, "/device/sensors")
+  action openNearby
+    nav = push(nav, "/device/nearby")
+  action reloadSettings
+    refresh appSettings
+  action setSetting(field: string, value: string)
+    send settingSaved = saveSetting(field, value)
+  action editWheel(v: string)
+    wheelDraft = v
+  action saveWheel
+    if wheelDraft != ""
+      send settingSaved = saveSetting("wheel_mm", wheelDraft)
+  action editChainrings(v: string)
+    chainringsDraft = v
+  action saveChainrings
+    if chainringsDraft != ""
+      send settingSaved = saveSetting("chainrings", chainringsDraft)
+  action editSprockets(v: string)
+    sprocketsDraft = v
+  action saveSprockets
+    if sprocketsDraft != ""
+      send settingSaved = saveSetting("sprockets", sprocketsDraft)
+  action requestNotifications
+    send notificationForwarding = requestNotifications()
+  action openNotificationSettings
+    send notificationSettingsOpened = notificationSettings()
+  action testNotification
+    send notificationTested = sendTestNotification()
+  action chooseMap
+    showPicker("map-file")
+  action mapPicked(files: Picked[])
+    mapPath = match files.at(0) { case some(f) => f.path, case none => mapPath }
+    mapName = match files.at(0) { case some(f) => f.name, case none => mapName }
+  action uploadMapNow
+    if mapPath != ""
+      send mapUploaded = uploadMap(mapPath)
+  action editMapUrl(v: string)
+    mapUrl = v
+  action downloadMapNow
+    if mapUrl != ""
+      send mapUploaded = downloadMap(mapUrl)
+  action editMapCatalogueUrl(v: string)
+    mapCatalogueInput = v
+  action loadMapCatalogue
+    if mapCatalogueInput != ""
+      mapCatalogueUrl = mapCatalogueInput
+      refresh mapCatalogue
+  action downloadRegion(url: string)
+    if url != ""
+      send mapUploaded = downloadMap(url)
+  action mapDone
+    mapPath = ""
+    mapName = ""
+    mapUrl = ""
+  action openModes
+    nav = push(nav, "/device/modes")
+  action openPlaces
+    nav = push(nav, "/device/places")
+  action reloadPlaces
+    refresh places
+  action editPlaceName(v: string)
+    placeName = v
+  action editPlaceLat(v: string)
+    placeLat = v
+  action editPlaceLon(v: string)
+    placeLon = v
+  action setPlaceKind(k: string)
+    placeKind = k
+  action savePlaceNow
+    send placeSaved = savePlace(placeName, placeLat, placeLon, placeKind)
+  action placeDone
+    placeName = ""
+    placeLat = ""
+    placeLon = ""
+    placeKind = "saved"
+  action dropPlace(index: number)
+    send placeDeleted = deletePlace(index)
+  action usePlace(index: number)
+    send placeUsed = usePlace(index)
+  action openClimbs
+    nav = push(nav, "/device/climbs")
+  action reloadClimbs
+    refresh climbPlans
+  action editClimbName(v: string)
+    climbName = v
+  action editClimbLat(v: string)
+    climbLat = v
+  action editClimbLon(v: string)
+    climbLon = v
+  action editClimbLength(v: string)
+    climbLength = v
+  action editClimbGain(v: string)
+    climbGain = v
+  action setClimbCategory(c: string)
+    climbCategory = c
+  action saveClimbNow
+    send climbSaved = saveClimb(climbName, climbLat, climbLon, climbLength, climbGain, climbCategory)
+  action climbDone
+    climbName = ""
+    climbLat = ""
+    climbLon = ""
+    climbLength = ""
+    climbGain = ""
+    climbCategory = "1"
+  action dropClimb(index: number)
+    send climbDeleted = deleteClimb(index)
+  action useClimb(index: number)
+    send climbUsed = useClimb(index)
+  action editClimbUrl(v: string)
+    climbUrl = v
+  action downloadClimbPlanNow
+    if climbUrl != ""
+      send climbPlanDownloaded = downloadClimbPlan(climbUrl)
+  action editModeName(v: string)
+    modeName = v
+  action setModeColor(c: string)
+    modeColor = c
+  action setModeIcon(i: string)
+    modeIcon = i
+  action saveModeNow
+    send savedMode = saveMode("", modeName, modeColor, modeIcon)
+  action modeSaved
+    modeName = ""
+  action useMode(id: string, name: string, color: string, icon: string)
+    send usedMode = activateMode(id)
+    send modeSynced = saveModeSettings(name, color, icon)
+  action dropMode(id: string)
+    send removedMode = removeMode(id)
+  action reloadSensors
+    refresh sensorList
+  action reloadNearby
+    refresh nearbyList
+  action searchSensors
+    send sensorsSearched = searchSensors()
+  action stopSensorSearch
+    send sensorsStopped = stopSensors()
+  action connectSensor(kind: number, number: number, transmission: number)
+    send sensorConnected = connectSensor(kind, number, transmission)
+  action forgetSensor(kind: number, number: number, transmission: number)
+    send sensorForgotten = forgetSensor(kind, number, transmission)
+  action calibrateMeter
+    send meterCalibrated = calibrateMeter()
+  action askReset
+    showModal("reset-confirm")
+  action confirmReset
+    send factoryReset = factoryReset()
+  action resetFinished
+    resetMessage = "Factory reset started. The bike computer will restart and erase its rides, settings, files and custom screens."
+  action reloadScreen
+    refresh screen
+  action openLeaf(i: number)
+    editingLeaf = i
+    addingField = false
+    tileQuery = ""
+  action startAddField
+    editingLeaf = -1
+    addingField = true
+    tileQuery = ""
+  action tileSearch(v: string)
+    tileQuery = v
+  action applyTile(id: number, arg: number)
+    if current(screen)
+      if addingField
+        send fieldAdded = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "add", 0, id, arg)
+      else if editingLeaf >= 0
+        send tileSaved = saveScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, editingLeaf, id, arg)
+  action tileDone
+    editingLeaf = -1
+    addingField = false
+    tileQuery = ""
+  action resetPage
+    if current(screen)
+      send pageReset = resetScreen(screen.revision)
+  action moveField(index: number, direction: number)
+    if current(screen)
+      send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "move", index, direction, 0)
+  action removeField(index: number)
+    if current(screen)
+      send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "remove", index, 0, 0)
+  action setLayout(kind: number)
+    if current(screen)
+      send fieldEdited = editScreen(screen.revision, screen.nodes, screen.leafKind, screen.hero, screen.rowKind, screen.colKind, screen.stackKind, "layout", 0, kind, 0)
+  action pickPage(name: string)
+    pageName = name
+    refresh screen
+  action useBike(id: string)
+    send usedBike = activateBike(id)
+  action dropBike(id: string)
+    send removedBike = removeBike(id)
   action shareRide(id: string, file: string)
     sharing = id
     send fit = fit(id, file)
@@ -261,6 +910,8 @@ component Companion
     main testId="root" navigationKey=`${top(nav).id}` navigate=follow width="100%" height="100%"
       sync=woke periodicsync=cloudDue backgroundfetchsuccess=fetched backgroundfetchfail=fetchFailed
       display="flex" flex-direction="column"
+      input id="open-file" display="none" value=pickedGpx change=gpxPicked testId="gpx-input"
+      input id="map-file" type="file" display="none" change=mapPicked testId="map-input"
       column flex=1 min-height=0 position="relative"
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
@@ -299,7 +950,7 @@ component Companion
                   list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     refresh=reloadDevice refreshing=pending(synced)
                     section
-                      row gap=12 align-items="center" role="status" aria-label=device.status testId="status"
+                      row gap=12 align-items="center" flex-wrap="wrap" role="status" aria-label=device.status testId="status"
                         text "Bike Computer" flex=1 min-width="5rem"
                         column width=8 height=8 border-radius=4 background-color=device.ink
                         text device.status color="-exact-secondary-label" testId="status-text"
@@ -318,6 +969,33 @@ component Companion
                           text "Workout" flex=1 min-width="5rem"
                           text device.workout color="-exact-secondary-label" text-align="end" testId="workout"
                       section
+                        header
+                          text "Bike Computer"
+                        if current(status)
+                          row gap=12 testId="device-status"
+                            text "Battery" flex=1
+                            text status.batteryText color="-exact-secondary-label" testId="battery"
+                          row gap=12
+                            text "Firmware" flex=1
+                            text status.firmware color="-exact-secondary-label" testId="firmware"
+                          row gap=12
+                            text "Serial" flex=1
+                            text status.serial color="-exact-secondary-label" testId="serial"
+                          row gap=12
+                            text "Mode" flex=1
+                            text status.mode color="-exact-secondary-label" testId="mode"
+                        else if failed(status)
+                          row
+                            text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="vana.red" testId="status-error"
+                        else
+                          row
+                            progress aria-label="Reading bike computer"
+                        footer
+                          text "Tap the status row to refresh." testId="status-note"
+                      section
+                        button press=uploadNow disabled=pending(uploads) testId="upload-now"
+                          text "Upload Rides Now"
+                      section
                         button press=openWifi gap=8 align-items="center" testId="open-wifi"
                           text "Wi-Fi" flex=1
                           if deviceReady
@@ -331,12 +1009,918 @@ component Companion
                       section
                         button commandfor="unpair" command="show-modal" destructive=true testId="unpair"
                           text "Forget This Bike Computer" color="vana.red"
+                    section
+                      button press=openProfile gap=8 align-items="center" testId="open-profile"
+                        text "Rider Profile" flex=1
+                        text (profile.rider.ftp > 0 ? `${profile.rider.ftp} W FTP` : "Not set") color="-exact-secondary-label"
+                        image "symbol:forward-chevron"
+                      button press=openBikes gap=8 align-items="center" testId="open-bikes"
+                        text "Bikes" flex=1
+                        text (profile.bikes.length == 0 ? "None" : `${profile.bikes.length}`) color="-exact-secondary-label"
+                        image "symbol:forward-chevron"
+                      button press=openModes gap=8 align-items="center" testId="open-modes"
+                        text "Ride Modes" flex=1
+                        text (profile.activeMode == "" ? "None" : profile.modes.filter(m => m.id == profile.activeMode).map(m => m.name).join("")) color="-exact-secondary-label"
+                        image "symbol:forward-chevron"
+                      button press=openPlaces gap=8 align-items="center" testId="open-places"
+                        text "Saved Places" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openClimbs gap=8 align-items="center" testId="open-climbs"
+                        text "Climb Plans" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openSensors gap=8 align-items="center" testId="open-sensors"
+                        text "Sensors" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openSettings gap=8 align-items="center" testId="open-settings"
+                        text "Settings" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openCourses gap=8 align-items="center" testId="open-courses"
+                        text "Routes & Navigation" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openPage gap=8 align-items="center" testId="open-page"
+                        text "Data Page" flex=1
+                        image "symbol:forward-chevron"
+                      button press=openStorage gap=8 align-items="center" testId="open-storage"
+                        text "Storage" flex=1
+                        image "symbol:forward-chevron"
                   dialog id="unpair" role="alertdialog" aria-label="Forget This Bike Computer?"
                     text (device.sheet ? "The bike computer forgets this iPhone, and iOS removes it from this iPhone." : "The bike computer forgets this iPhone, and this iPhone stops connecting to it. Then forget VANA in Settings, Bluetooth.") testId="unpair-text"
                     button press=unpairNow destructive=true commandfor="unpair" command="close" testId="unpair-confirm"
                       text "Forget"
                     button commandfor="unpair" command="close" testId="unpair-cancel"
                       text "Cancel"
+                else if e.name == "profile"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Rider Profile" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="profile-list"
+                    section
+                      header
+                        text "Rider"
+                      button press=beginEdit("sex", profile.rider.sex) gap=12 align-items="center" testId="row-sex"
+                        text "Sex" flex=1
+                        text (profile.rider.sex == "" ? "Not set" : profile.rider.sex) color="-exact-secondary-label" testId="value-sex"
+                        image "symbol:forward-chevron"
+                      button press=beginEdit("birth", profile.rider.birth) gap=12 align-items="center" testId="row-birth"
+                        text "Birth date" flex=1
+                        text (profile.rider.birth == "" ? "Not set" : profile.rider.birth) color="-exact-secondary-label" testId="value-birth"
+                        image "symbol:forward-chevron"
+                      button press=beginEdit("height", `${profile.rider.height}`) gap=12 align-items="center" testId="row-height"
+                        text "Height" flex=1
+                        text (profile.rider.height > 0 ? `${profile.rider.height} cm` : "Not set") color="-exact-secondary-label" testId="value-height"
+                        image "symbol:forward-chevron"
+                      button press=beginEdit("weight", `${profile.rider.weight}`) gap=12 align-items="center" testId="row-weight"
+                        text "Weight" flex=1
+                        text (profile.rider.weight > 0 ? `${profile.rider.weight} kg` : "Not set") color="-exact-secondary-label" testId="value-weight"
+                        image "symbol:forward-chevron"
+                      footer
+                        text "Used for TSS, zones and power-to-weight on this iPhone."
+                    section
+                      header
+                        text "Training"
+                      button press=beginEdit("maxHr", `${profile.rider.maxHr}`) gap=12 align-items="center" testId="row-max-hr"
+                        text "Max heart rate" flex=1
+                        text (profile.rider.maxHr > 0 ? `${profile.rider.maxHr} bpm` : "Not set") color="-exact-secondary-label" testId="value-max-hr"
+                        image "symbol:forward-chevron"
+                      button press=beginEdit("ftp", `${profile.rider.ftp}`) gap=12 align-items="center" testId="row-ftp"
+                        text "FTP" flex=1
+                        text (profile.rider.ftp > 0 ? `${profile.rider.ftp} W` : "Not set") color="-exact-secondary-label" testId="value-ftp"
+                        image "symbol:forward-chevron"
+                      button press=beginEdit("lthr", `${profile.rider.lthr}`) gap=12 align-items="center" testId="row-lthr"
+                        text "LTHR" flex=1
+                        text (profile.rider.lthr > 0 ? `${profile.rider.lthr} bpm` : "Not set") color="-exact-secondary-label" testId="value-lthr"
+                        image "symbol:forward-chevron"
+                      footer
+                        text "FTP is used for TSS, IF, VI and power zones. Max heart rate sets the six heart-rate zones."
+                else if e.name == "bikes"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Bikes" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="bikes-list"
+                    section
+                      header
+                        text "Your Bikes"
+                      if profile.bikes.length == 0
+                        row
+                          text "No bikes yet. Add one below." color="-exact-secondary-label"
+                      for b, i in profile.bikes key=b.id
+                        row gap=8 align-items="center" testId=`bike-${i}`
+                          column flex=1 min-width=0 gap=2
+                            text b.name testId=`bike-${i}-name`
+                            text `${b.weight} kg · ${b.wheel} mm` font="-exact-subheadline" color="-exact-secondary-label"
+                          if b.active
+                            image "symbol:checkmark" color="vana.accent" aria-label="Active bike" testId=`bike-${i}-active`
+                          else
+                            button press=useBike(b.id) testId=`bike-${i}-use`
+                              text "Use"
+                          button press=dropBike(b.id) testId=`bike-${i}-remove`
+                            text "Remove" color="vana.red"
+                    section
+                      header
+                        text "Add a Bike"
+                      row
+                        input value=bikeName input=editBikeName placeholder="Name" aria-label="Bike name" testId="bike-name" flex=1 min-width=0
+                      row
+                        text "Weight (kg)" flex=1
+                        input type="number" value=bikeWeight input=editBikeWeight placeholder="8.5" min=0 max=100 step=0.1 aria-label="Bike weight" testId="bike-weight"
+                      row
+                        text "Wheel circumference (mm)" flex=1
+                        input type="number" value=bikeWheel input=editBikeWheel placeholder="2155" min=0 max=4000 step=1 aria-label="Wheel circumference" testId="bike-wheel"
+                      button press=saveBikeNow disabled=pending(savedBike) testId="save-bike"
+                        text "Add Bike"
+                      footer
+                        text match failure(savedBike) { case some(f) => f.message, case none => "" } testId="bike-error"
+                else if e.name == "climbs"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Climb Plans" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="climbs-list"
+                    refresh=reloadClimbs refreshing=pending(climbPlans)
+                    if pending(climbPlans)
+                      section
+                        row
+                          progress aria-label="Reading climb plans"
+                    else if failed(climbPlans)
+                      section
+                        row
+                          text match failure(climbPlans) { case some(f) => f.message, case none => "Could not read climb plans." } color="vana.red"
+                    else if current(climbPlans)
+                      section
+                        header
+                          text "Planned Climbs"
+                        if climbPlans.climbs.length == 0
+                          row
+                            text "No climb plans yet. Add one below." color="-exact-secondary-label" testId="climbs-empty"
+                        for c in climbPlans.climbs key=c.index
+                          row gap=8 align-items="center" testId=`climb-${c.index}`
+                            column flex=1 min-width=0 gap=2
+                              text c.name testId=`climb-${c.index}-name`
+                              text `${c.lengthM} m · ${c.gainM} m · cat ${c.category}` font="-exact-subheadline" color="-exact-secondary-label"
+                            button press=useClimb(c.index) testId=`climb-${c.index}-use`
+                              text "Use"
+                            button press=dropClimb(c.index) testId=`climb-${c.index}-remove`
+                              text "Remove" color="vana.red"
+                  list id=`climb-form-${e.id}` appearance="auto" listStyle="inset-grouped"
+                    section
+                      header
+                        text "Add a Climb Plan"
+                      row
+                        input value=climbName input=editClimbName placeholder="Name" aria-label="Climb name" testId="climb-name" flex=1 min-width=0
+                      row
+                        text "Latitude (e7)" flex=1
+                        input value=climbLat input=editClimbLat placeholder="480000000" aria-label="Climb latitude" testId="climb-lat"
+                      row
+                        text "Longitude (e7)" flex=1
+                        input value=climbLon input=editClimbLon placeholder="115000000" aria-label="Climb longitude" testId="climb-lon"
+                      row
+                        text "Length (m)" flex=1
+                        input type="number" value=climbLength input=editClimbLength placeholder="4200" aria-label="Climb length" testId="climb-length"
+                      row
+                        text "Gain (m)" flex=1
+                        input type="number" value=climbGain input=editClimbGain placeholder="640" aria-label="Climb gain" testId="climb-gain"
+                      row gap=4 flex-wrap="wrap"
+                        for k in ["1", "2", "3", "4", "5"] key=k
+                          button press=setClimbCategory(k) testId=`climb-cat-${k}`
+                            text (climbCategory == k ? "✓" : k)
+                      button press=saveClimbNow disabled=(climbName == "" or climbLat == "" or climbLon == "" or climbLength == "" or climbGain == "" or pending(climbSaved)) testId="save-climb"
+                        text "Save Climb"
+                      footer
+                        text match failure(climbSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-error"
+                    section
+                      header
+                        text "Download a GPX Plan"
+                      row
+                        input value=climbUrl input=editClimbUrl placeholder="https://…/plan.gpx" aria-label="Climb plan URL" testId="climb-url" flex=1 min-width=0
+                      button press=downloadClimbPlanNow disabled=(climbUrl == "" or pending(climbPlanDownloaded)) testId="download-climb-plan"
+                        text "Download Plan"
+                      footer
+                        text match failure(climbPlanDownloaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-plan-error"
+                else if e.name == "places"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Saved Places" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="places-list"
+                    refresh=reloadPlaces refreshing=pending(places)
+                    if pending(places)
+                      section
+                        row
+                          progress aria-label="Reading saved places"
+                    else if failed(places)
+                      section
+                        row
+                          text match failure(places) { case some(f) => f.message, case none => "Could not read saved places." } color="vana.red"
+                    else if current(places)
+                      section
+                        header
+                          text "Saved on the Bike Computer"
+                        if places.places.length == 0
+                          row
+                            text "No saved places yet. Add one below." color="-exact-secondary-label" testId="places-empty"
+                        for p in places.places key=p.index
+                          row gap=8 align-items="center" testId=`place-${p.index}`
+                            column flex=1 min-width=0 gap=2
+                              text p.name testId=`place-${p.index}-name`
+                              text `${p.latE7 / 10000000}, ${p.lonE7 / 10000000} · ${p.kind}` font="-exact-subheadline" color="-exact-secondary-label"
+                            button press=usePlace(p.index) testId=`place-${p.index}-use`
+                              text "Use"
+                            button press=dropPlace(p.index) testId=`place-${p.index}-remove`
+                              text "Remove" color="vana.red"
+                  list id=`place-form-${e.id}` appearance="auto" listStyle="inset-grouped"
+                    section
+                      header
+                        text "Add a Saved Place"
+                      row
+                        input value=placeName input=editPlaceName placeholder="Name" aria-label="Place name" testId="place-name" flex=1 min-width=0
+                      row
+                        text "Latitude (e7)" flex=1
+                        input value=placeLat input=editPlaceLat placeholder="480000000" aria-label="Latitude" testId="place-lat"
+                      row
+                        text "Longitude (e7)" flex=1
+                        input value=placeLon input=editPlaceLon placeholder="115000000" aria-label="Longitude" testId="place-lon"
+                      row gap=4 flex-wrap="wrap"
+                        for k in ["saved", "water", "food", "repair", "other"] key=k
+                          button press=setPlaceKind(k) testId=`place-kind-${k}`
+                            text (placeKind == k ? "✓" : k)
+                      button press=savePlaceNow disabled=(placeName == "" or placeLat == "" or placeLon == "" or pending(placeSaved)) testId="save-place"
+                        text "Save Place"
+                      footer
+                        text match failure(placeSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="place-error"
+                else if e.name == "modes"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Ride Modes" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="modes-list"
+                    section
+                      header
+                        text "Your Modes"
+                      if profile.modes.length == 0
+                        row
+                          text "No riding modes yet. Add one below." color="-exact-secondary-label" testId="modes-empty"
+                      for m, i in profile.modes key=m.id
+                        row gap=8 align-items="center"
+                          column flex=1 min-width=0 gap=2
+                            text m.name testId=`mode-${i}-name`
+                            text `${m.color} · ${m.icon}` font="-exact-subheadline" color="-exact-secondary-label"
+                          if profile.activeMode == m.id
+                            text "Active" font="-exact-caption1" color="vana.accent" testId=`mode-${i}-active`
+                          else
+                            button press=useMode(m.id, m.name, m.color, m.icon) testId=`mode-${i}-use`
+                              text "Use"
+                          button press=dropMode(m.id) testId=`mode-${i}-remove`
+                            text "Remove" color="vana.red"
+                    section
+                      header
+                        text "Add a Mode"
+                      row
+                        input value=modeName input=editModeName placeholder="Name" aria-label="Mode name" testId="mode-name" flex=1 min-width=0
+                      column gap=4
+                        text "Colour"
+                        row gap=4 flex-wrap="wrap"
+                          for c in ["blue", "green", "orange", "purple", "red"] key=c
+                            button press=setModeColor(c) testId=`mode-color-${c}`
+                              text (modeColor == c ? "✓" : c)
+                      column gap=4
+                        text "Icon"
+                        row gap=4 flex-wrap="wrap"
+                          for ic in ["road", "mountain", "trail", "indoor", "commute"] key=ic
+                            button press=setModeIcon(ic) testId=`mode-icon-${ic}`
+                              text (modeIcon == ic ? "✓" : ic)
+                      button press=saveModeNow disabled=(modeName == "" or pending(savedMode)) testId="save-mode"
+                        text "Add Mode"
+                      footer
+                        text match failure(savedMode) { case some(f) => f.message, case none => "" } color="vana.red" testId="mode-error"
+                else if e.name == "settings"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Settings" role="heading" aria-level=2 testId="settings-title"
+                  if not deviceReady
+                    EmptyState(symbol="symbol:settings", title="Not Connected", message="Connect the bike computer to sync its settings.")
+                  else
+                    list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="settings-list"
+                      refresh=reloadSettings refreshing=pending(appSettings)
+                      if pending(appSettings)
+                        section
+                          row
+                            progress aria-label="Reading settings"
+                      else if failed(appSettings)
+                        section
+                          row
+                            text match failure(appSettings) { case some(f) => f.message, case none => "Could not read the settings." } color="vana.red"
+                      else if current(appSettings)
+                        section
+                          header
+                            text "Display"
+                          row
+                            text "Theme" flex=1
+                            row gap=6
+                              button press=setSetting("theme", "day") testId="theme-day"
+                                text (appSettings.theme == "day" ? "✓ Day" : "Day")
+                              button press=setSetting("theme", "night") testId="theme-night"
+                                text (appSettings.theme == "night" ? "✓ Night" : "Night")
+                          row
+                            text "Display mode" flex=1
+                            row gap=6
+                              button press=setSetting("display", "normal") testId="display-normal"
+                                text (appSettings.display == "normal" ? "✓ Normal" : "Normal")
+                              button press=setSetting("display", "saver") testId="display-saver"
+                                text (appSettings.display == "saver" ? "✓ Saver" : "Saver")
+                        section
+                          header
+                            text "Units & Time"
+                          row
+                            text "Language" flex=1
+                            text "English" color="-exact-secondary-label"
+                          row
+                            text "Units" flex=1
+                            row gap=6
+                              button press=setSetting("units", "metric") testId="unit-metric"
+                                text (appSettings.units == "metric" ? "✓ Metric" : "Metric")
+                              button press=setSetting("units", "imperial") testId="unit-imperial"
+                                text (appSettings.units == "imperial" ? "✓ Imperial" : "Imperial")
+                          row
+                            text "Clock" flex=1
+                            row gap=6
+                              button press=setSetting("clock", "12") testId="clock-12"
+                                text (appSettings.clock == "12" ? "✓ 12-hour" : "12-hour")
+                              button press=setSetting("clock", "24") testId="clock-24"
+                                text (appSettings.clock == "24" ? "✓ 24-hour" : "24-hour")
+                          row
+                            text "Temperature" flex=1
+                            row gap=6
+                              button press=setSetting("temperature", "c") testId="temp-c"
+                                text (appSettings.temperature == "c" ? "✓ °C" : "°C")
+                              button press=setSetting("temperature", "f") testId="temp-f"
+                                text (appSettings.temperature == "f" ? "✓ °F" : "°F")
+                        section
+                          header
+                            text "Navigation"
+                          row
+                            text "Map orientation" flex=1
+                            row gap=6
+                              button press=setSetting("navigation", "heading") testId="nav-heading"
+                                text (appSettings.navigation == "heading" ? "✓ Heading up" : "Heading up")
+                              button press=setSetting("navigation", "north") testId="nav-north"
+                                text (appSettings.navigation == "north" ? "✓ North up" : "North up")
+                          row
+                            text "Cue style" flex=1
+                            row gap=6
+                              button press=setSetting("cue_style", "full") testId="cue-full"
+                                text (appSettings.cueStyle == "full" ? "✓ Full" : "Full")
+                              button press=setSetting("cue_style", "minimal") testId="cue-minimal"
+                                text (appSettings.cueStyle == "minimal" ? "✓ Minimal" : "Minimal")
+                          row
+                            text "Water" flex=1
+                            row gap=6
+                              button press=setSetting("water", "colored") testId="water-colored"
+                                text (appSettings.water == "colored" ? "✓ Colored" : "Colored")
+                              button press=setSetting("water", "plain") testId="water-plain"
+                                text (appSettings.water == "plain" ? "✓ Plain" : "Plain")
+                        section
+                          header
+                            text "Wheel"
+                          row
+                            text "Circumference" flex=1
+                            text `${appSettings.wheelMm} mm` color="-exact-secondary-label" testId="wheel-current"
+                          row
+                            input type="number" value=wheelDraft input=editWheel placeholder="2155" min=0 max=4000 step=1 aria-label="Wheel circumference" testId="wheel-draft" flex=1 min-width=0
+                            button press=saveWheel disabled=(wheelDraft == "" or pending(settingSaved)) testId="save-wheel"
+                              text "Save"
+                          row
+                            text "Wheel source" flex=1
+                            row gap=6
+                              button press=setSetting("wheel_mode", "auto") testId="wheel-auto"
+                                text (appSettings.wheelMode == "auto" ? "✓ Auto" : "Auto")
+                              button press=setSetting("wheel_mode", "manual") testId="wheel-manual"
+                                text (appSettings.wheelMode == "manual" ? "✓ Manual" : "Manual")
+                          footer
+                            text "Changes apply on the bike computer. Auto lets GPS calibration learn the circumference."
+                        section
+                          header
+                            text "Shifting"
+                          row
+                            text "Chainrings" flex=1
+                            text `${appSettings.chainrings}` color="-exact-secondary-label" testId="chainrings-current"
+                          row
+                            input type="number" value=chainringsDraft input=editChainrings placeholder="2" min=1 max=3 step=1 aria-label="Chainrings" testId="chainrings-draft" flex=1 min-width=0
+                            button press=saveChainrings disabled=(chainringsDraft == "" or pending(settingSaved)) testId="save-chainrings"
+                              text "Save"
+                          row
+                            text "Sprockets" flex=1
+                            text `${appSettings.sprockets}` color="-exact-secondary-label" testId="sprockets-current"
+                          row
+                            input type="number" value=sprocketsDraft input=editSprockets placeholder="12" min=1 max=13 step=1 aria-label="Sprockets" testId="sprockets-draft" flex=1 min-width=0
+                            button press=saveSprockets disabled=(sprocketsDraft == "" or pending(settingSaved)) testId="save-sprockets"
+                              text "Save"
+                          footer
+                            text "Used when the shifting sensor has not reported its own gear counts."
+                        section
+                          header
+                            text "Notifications"
+                          row
+                            button press=requestNotifications disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened) or pending(notificationTested)) testId="request-notifications"
+                              text "Allow iPhone Notifications"
+                            button press=openNotificationSettings disabled=(pending(notificationForwarding) or pending(notificationSettingsOpened) or pending(notificationTested)) testId="notification-settings"
+                              text "Settings"
+                          row
+                            button press=testNotification disabled=(pending(notificationTested) or pending(notificationForwarding) or pending(notificationSettingsOpened)) testId="test-notification"
+                              text "Send Test Notification"
+                          footer
+                            text match failure(notificationTested) { case some(f) => f.message, case none => match notificationTested { case some(o) => o.text, case none => match notificationSettingsOpened { case some(o) => o.text, case none => match notificationForwarding { case some(o) => o.text, case none => match failure(notificationSettingsOpened) { case some(f) => f.message, case none => match failure(notificationForwarding) { case some(f) => f.message, case none => "Use iOS Accessory Notifications to forward calls, messages and app alerts to the bike computer." } } } } } } color="-exact-secondary-label" testId="notification-note"
+                        section
+                          header
+                            text "Map Pack"
+                          row
+                            text (mapName == "" ? "OpenStreetMap .terrain pack" : mapName) flex=1 testId="map-name"
+                            button press=chooseMap testId="choose-map"
+                              text "Choose"
+                          button press=uploadMapNow disabled=(mapPath == "" or pending(mapUploaded)) testId="upload-map"
+                            text "Upload to Bike Computer"
+                          row
+                            input value=mapUrl input=editMapUrl placeholder="OpenStreetMap pack URL" aria-label="Map pack URL" testId="map-url" flex=1 min-width=0
+                            button press=downloadMapNow disabled=(mapUrl == "" or pending(mapUploaded)) testId="download-map"
+                              text "Download & Upload"
+                          row
+                            input value=mapCatalogueInput input=editMapCatalogueUrl placeholder="Map catalogue JSON URL" aria-label="Map catalogue URL" testId="map-catalogue-url" flex=1 min-width=0
+                            button press=loadMapCatalogue disabled=(mapCatalogueInput == "" or pending(mapCatalogue)) testId="load-map-catalogue"
+                              text "Load Regions"
+                          if mapCatalogueUrl != ""
+                            if pending(mapCatalogue)
+                              progress aria-label="Loading map regions"
+                            else if failed(mapCatalogue)
+                              text match failure(mapCatalogue) { case some(f) => f.message, case none => "Could not load the map catalogue." } color="vana.red" testId="map-catalogue-error"
+                            else if current(mapCatalogue)
+                              for r in mapCatalogue.regions key=r.url
+                                button press=downloadRegion(r.url) disabled=pending(mapUploaded) testId=`map-region-${r.name}`
+                                  text (r.detail == "" ? r.name : `${r.name} · ${r.detail}`) flex=1
+                          row
+                            text "The catalogue is JSON with a regions array of name, detail and url fields." color="-exact-secondary-label" font="-exact-caption1"
+                          footer
+                            text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="map-error"
+                        section
+                          footer
+                            text match failure(settingSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="setting-error"
+                else if e.name == "sensors"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Sensors" role="heading" aria-level=2 testId="sensors-title"
+                  if not deviceReady
+                    EmptyState(symbol="symbol:sf/sensor.tag.radiowaves.forward", title="Not Connected", message="Connect the bike computer to manage its sensors.")
+                  else
+                    list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="sensors-list"
+                      refresh=reloadSensors refreshing=pending(sensorList)
+                      if pending(sensorList)
+                        section
+                          row
+                            progress aria-label="Reading sensors"
+                      else if failed(sensorList)
+                        section
+                          row
+                            text match failure(sensorList) { case some(f) => f.message, case none => "Could not read the sensors." } color="vana.red"
+                      else if current(sensorList)
+                        section
+                          header
+                            text "Sensors"
+                          row
+                            button press=openNearby testId="find-sensors"
+                              text "Find Sensors"
+                            button press=reloadSensors testId="refresh-sensors"
+                              text "Refresh"
+                          row
+                            text "Calibration" flex=1
+                            text (sensorList.calibration == "done" ? `Zeroed (${sensorList.calibrationOffset})` : sensorList.calibration) color="-exact-secondary-label" testId="calibration-state"
+                          if sensorList.calibration == "failed"
+                            row
+                              text sensorList.calibrationFailure color="vana.red"
+                          button press=calibrateMeter disabled=pending(meterCalibrated) testId="calibrate-meter"
+                            text "Zero Power Meter"
+                          footer
+                            text "Zeroing works with the active power meter while the bike is not recording."
+                        section
+                          header
+                            text "Saved"
+                          if sensorList.sensors.length == 0
+                            row
+                              text "No sensors saved yet." color="-exact-secondary-label"
+                          for s in sensorList.sensors key=`${s.kind}-${s.number}-${s.transmission}`
+                            row gap=8 align-items="center"
+                              column flex=1 min-width=0 gap=2
+                                row gap=6 align-items="center"
+                                  text s.name flex=1 testId=`sensor-${s.kind}-${s.number}-${s.transmission}-name`
+                                  if s.active
+                                    text "Active" font="-exact-caption1" color="vana.accent"
+                                text s.connection font="-exact-subheadline" color="-exact-secondary-label"
+                                if s.battery != "" or s.batteryMv > 0
+                                  text `Battery ${s.battery}${s.batteryMv > 0 ? " · " + `${s.batteryMv} mV` : ""}` font="-exact-caption1" color="-exact-secondary-label"
+                                if s.manufacturer > 0 or s.model > 0
+                                  text `ID ${s.manufacturer}/${s.model}` font="-exact-caption1" color="-exact-secondary-label"
+                              button press=connectSensor(s.kind, s.number, s.transmission) testId=`use-sensor-${s.kind}-${s.number}-${s.transmission}`
+                                text "Use"
+                              button press=forgetSensor(s.kind, s.number, s.transmission) testId=`forget-sensor-${s.kind}-${s.number}-${s.transmission}`
+                                text "Forget" color="vana.red"
+                        section
+                          footer
+                            text match failure(sensorConnected) { case some(f) => f.message, case none => match failure(sensorForgotten) { case some(f) => f.message, case none => "" } } color="vana.red" testId="sensor-error"
+                else if e.name == "nearby"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Find Sensors" role="heading" aria-level=2 testId="nearby-title"
+                  if not deviceReady
+                    EmptyState(symbol="symbol:sf/sensor.tag.radiowaves.forward", title="Not Connected", message="Connect the bike computer to search for sensors.")
+                  else
+                    list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="nearby-list"
+                      refresh=reloadNearby refreshing=pending(nearbyList)
+                      if pending(nearbyList)
+                        section
+                          row
+                            progress aria-label="Reading nearby sensors"
+                      else if failed(nearbyList)
+                        section
+                          row
+                            text match failure(nearbyList) { case some(f) => f.message, case none => "Could not read nearby sensors." } color="vana.red"
+                      else if current(nearbyList)
+                        section
+                          header
+                            text "Nearby"
+                          row
+                            button press=searchSensors disabled=pending(sensorsSearched) testId="start-search"
+                              text "Search"
+                            button press=stopSensorSearch disabled=pending(sensorsStopped) testId="stop-search"
+                              text "Stop"
+                            button press=reloadNearby testId="refresh-nearby"
+                              text "Refresh"
+                          row
+                            text (nearbyList.searching ? "Searching for sensors…" : "Search stopped") color="-exact-secondary-label" testId="nearby-state"
+                          footer
+                            text "The bike computer searches for ANT+ sensors. Add one to save it and make it active."
+                        section
+                          if nearbyList.sensors.length == 0
+                            row
+                              text "No sensors seen yet." color="-exact-secondary-label"
+                          for n in nearbyList.sensors key=`${n.kind}-${n.number}-${n.transmission}`
+                            row gap=8 align-items="center"
+                              column flex=1 min-width=0 gap=2
+                                text n.name testId=`nearby-${n.kind}-${n.number}-${n.transmission}-name`
+                                text `RSSI ${n.rssi}${n.saved ? " · saved" : ""}` font="-exact-caption1" color="-exact-secondary-label"
+                              button press=connectSensor(n.kind, n.number, n.transmission) testId=`add-sensor-${n.kind}-${n.number}-${n.transmission}`
+                                text "Add"
+                        section
+                          footer
+                            text match failure(sensorConnected) { case some(f) => f.message, case none => "" } color="vana.red" testId="nearby-error"
+                else if e.name == "page"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Data Page" role="heading" aria-level=2
+                  if not deviceReady
+                    EmptyState(symbol="symbol:sf/rectangle.3.group", title="Not Connected", message="Connect the bike computer to edit its ride screen.")
+                  else
+                    list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="page-list"
+                      refresh=reloadScreen refreshing=pending(screen)
+                      section
+                        header
+                          text "Page"
+                        row gap=6
+                          button press=pickPage("ride/main") testId="pick-ride-main"
+                            text (pageName == "ride/main" ? "✓ Main" : "Main")
+                          button press=pickPage("ride/climb") testId="pick-ride-climb"
+                            text (pageName == "ride/climb" ? "✓ Climb" : "Climb")
+                          button press=pickPage("ride/workout") testId="pick-ride-workout"
+                            text (pageName == "ride/workout" ? "✓ Workout" : "Workout")
+                          button press=pickPage("ride/map") testId="pick-ride-map"
+                            text (pageName == "ride/map" ? "✓ Map" : "Map")
+                          button press=pickPage("ride/custom") testId="pick-ride-custom"
+                            text (pageName == "ride/custom" ? "✓ Custom" : "Custom")
+                          button press=pickPage("ride/custom2") testId="pick-ride-custom2"
+                            text (pageName == "ride/custom2" ? "✓ Custom 2" : "Custom 2")
+                          button press=pickPage("ride/custom3") testId="pick-ride-custom3"
+                            text (pageName == "ride/custom3" ? "✓ Custom 3" : "Custom 3")
+                          button press=pickPage("ride/custom4") testId="pick-ride-custom4"
+                            text (pageName == "ride/custom4" ? "✓ Custom 4" : "Custom 4")
+                          button press=pickPage("ride/custom5") testId="pick-ride-custom5"
+                            text (pageName == "ride/custom5" ? "✓ Custom 5" : "Custom 5")
+                          button press=pickPage("ride/custom6") testId="pick-ride-custom6"
+                            text (pageName == "ride/custom6" ? "✓ Custom 6" : "Custom 6")
+                      if pending(screen)
+                        section
+                          row
+                            progress aria-label="Reading the ride screen"
+                      else if failed(screen)
+                        section
+                          row
+                            text match failure(screen) { case some(f) => f.message, case none => "Could not read the ride screen." } color="vana.red" testId="page-error"
+                      else if current(screen)
+                        if editingLeaf >= 0 or addingField
+                          section
+                            header
+                              text (addingField ? "Add Field" : "Replace Field")
+                            row
+                              input value=tileQuery input=tileSearch placeholder="Search fields" aria-label="Search fields" testId="tile-search" flex=1 min-width=0
+                            if tileQuery != ""
+                              for t in screen.tiles.filter(x => x.label.toLowerCase().includes(tileQuery.trim().toLowerCase()) or x.tile.toLowerCase().includes(tileQuery.trim().toLowerCase())) key=`${t.tile}-${t.id}-${t.arg}`
+                                button press=applyTile(t.id, t.arg) testId=`tile-${t.id}-${t.arg}`
+                                  text t.label flex=1
+                                  text t.tile font="-exact-caption1" color="-exact-secondary-label"
+                            else
+                              row
+                                text "Type a field name to search." color="-exact-secondary-label"
+                            button press=tileDone testId="cancel-tile"
+                              text "Cancel"
+                            footer
+                              text match failure(tileSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="tile-error"
+                        else
+                          section
+                            header
+                              text "Ride Screen"
+                            row
+                              text "State" flex=1
+                              text (screen.changed ? "Custom" : "Default") color="-exact-secondary-label" testId="page-state"
+                            row
+                              text "Revision" flex=1
+                              text `${screen.revision}` color="-exact-secondary-label" testId="page-revision"
+                            row
+                              text "Fields" flex=1
+                              text `${screen.leaves.length}` color="-exact-secondary-label"
+                            row gap=6 align-items="center"
+                              text "Layout" flex=1
+                              button press=setLayout(screen.rowKind) disabled=(screen.rootKind == screen.rowKind or pending(fieldEdited)) testId="layout-row"
+                                text "Row"
+                              button press=setLayout(screen.colKind) disabled=(screen.rootKind == screen.colKind or pending(fieldEdited)) testId="layout-col"
+                                text "Column"
+                              button press=setLayout(screen.stackKind) disabled=(screen.rootKind == screen.stackKind or pending(fieldEdited)) testId="layout-stack"
+                                text "Stack"
+                            footer
+                              text "Tap a field to change it, or use Up/Down/Remove. The custom page is editable; function keys need newer firmware."
+                          section
+                            header
+                              text "Fields"
+                            row
+                              button press=startAddField disabled=(pending(fieldAdded) or addingField or editingLeaf >= 0) testId="add-field"
+                                text "Add Field"
+                            for l, i in screen.leaves key=l.index
+                              row gap=6 align-items="center" delete=removeField(l.index)
+                                button press=openLeaf(l.index) testId=`leaf-${i}` flex=1
+                                  text l.label flex=1
+                                  text l.tile font="-exact-caption1" color="-exact-secondary-label"
+                                  image "symbol:forward-chevron"
+                                button press=moveField(l.index, -1) disabled=(not l.canUp or pending(fieldEdited)) testId=`leaf-${i}-up`
+                                  text "Up"
+                                button press=moveField(l.index, 1) disabled=(not l.canDown or pending(fieldEdited)) testId=`leaf-${i}-down`
+                                  text "Down"
+                                button press=removeField(l.index) disabled=pending(fieldEdited) destructive=true testId=`leaf-${i}-remove`
+                                  text "Remove"
+                          section
+                            button press=resetPage disabled=pending(pageReset) destructive=true testId="reset-page"
+                              text "Reset to Default"
+                            footer
+                              text match failure(pageReset) { case some(f) => f.message, case none => match failure(fieldEdited) { case some(f) => f.message, case none => match failure(fieldAdded) { case some(f) => f.message, case none => "" } } } color="vana.red" testId="reset-error"
+                else if e.name == "courses"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Routes & Navigation" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="courses-list"
+                    refresh=reloadCourse refreshing=(pending(course) or pending(loadingRoute))
+                    section
+                      header
+                        text "Course on the Bike Computer"
+                      if not deviceReady
+                        row
+                          text "Connect the bike computer to load a route." color="-exact-secondary-label"
+                      else if pending(course)
+                        row
+                          progress aria-label="Reading the course"
+                      else if failed(course)
+                        row
+                          text match failure(course) { case some(f) => f.message, case none => "Could not read the course." } color="vana.red"
+                      else if course.loaded
+                        row gap=8 align-items="center" testId="course"
+                          column flex=1 min-width=0 gap=2
+                            text course.name testId="course-name"
+                            text `${course.distance} · ${course.points} ${course.points == 1 ? "point" : "points"}` font="-exact-subheadline" color="-exact-secondary-label" testId="course-detail"
+                          image "symbol:sf/map.fill" color="vana.accent"
+                      else
+                        row
+                          text (course.store == "damaged" ? "The stored course cannot be read. Load another to replace it." : "No course loaded.") color="-exact-secondary-label" testId="course-empty"
+                      footer
+                        text match failure(loadingRoute) { case some(f) => f.message, case none => match failure(clearingRoute) { case some(f) => f.message, case none => "" } } testId="course-error"
+                    section
+                      button press=chooseGpx disabled=(not deviceReady or pending(loadingRoute)) testId="choose-gpx"
+                        text (pending(loadingRoute) ? "Sending GPX…" : "Import GPX Route")
+                      if course.loaded
+                        button press=clearRouteNow disabled=pending(clearingRoute) destructive=true testId="clear-course"
+                          text "Clear Route"
+                      footer
+                        text "The route is sent to the bike computer and ready for navigation when you start a ride."
+                    section
+                      row
+                        text "Quick Navigation" flex=1
+                        text "Load a route to follow" color="-exact-secondary-label"
+                      footer
+                        text "Offline re-routing and map downloads need matching C606 firmware."
+                else if e.name == "storage"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Storage" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="storage-list"
+                    refresh=reloadStatus
+                    if current(status)
+                      section
+                        header
+                          text "On the Bike Computer"
+                        for m in status.media key=m.name
+                          row gap=12 align-items="center" testId=`media-${m.name}`
+                            column flex=1 min-width=0 gap=2
+                              text m.name
+                              text `${m.used} / ${m.capacity} ${m.capacity == 1 ? "slot" : "slots"} · ${m.state}` font="-exact-subheadline" color="-exact-secondary-label"
+                            text m.free color="-exact-secondary-label" testId=`media-${m.name}-free`
+                      section
+                        if status.volatile
+                          button press=clearRidesNow disabled=pending(clearedRides) destructive=true testId="clear-rides"
+                            text "Clear Rides on Bike Computer"
+                        else
+                          row
+                            text "Rides are kept in the durable journal on the bike computer." color="-exact-secondary-label"
+                        footer
+                          text (status.volatile ? match failure(clearedRides) { case some(f) => f.message, case none => "Rides already uploaded stay on this iPhone and in the cloud." } : "") testId="clear-rides-note"
+                      section
+                        row gap=12
+                          text "Device" flex=1
+                          text status.device color="-exact-secondary-label"
+                        row gap=12
+                          text "Firmware" flex=1
+                          text status.firmware color="-exact-secondary-label"
+                        footer
+                          text "Firmware updates are not exposed by the current C606 phone API."
+                      section
+                        header
+                          text "Factory Reset"
+                        button press=askReset destructive=true testId="ask-reset"
+                          text "Factory Reset"
+                        footer
+                          text (resetMessage == "" ? "Erases rides, settings, files and custom screens on the bike computer. Refused while unsynced rides would be lost." : resetMessage) testId="reset-note"
+                    else if failed(status)
+                      section
+                        row
+                          text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="vana.red"
+                    else
+                      section
+                        row
+                          progress aria-label="Reading storage"
+                else if e.name == "analysis"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Analysis" role="heading" aria-level=1 flex=1
+                    button press=openCalendar testId="open-calendar"
+                      text "Calendar"
+                    button press=openGlossary testId="open-glossary"
+                      text "Glossary"
+                  scroll id=`content-${e.id}` flex=1 min-height=0
+                    column gap=16 padding="8px 16px 40px"
+                      row gap=8
+                        for r in ["7d", "4w", "12w", "1y", "all"] key=r
+                          button press=setRange(r) buttonStyle=(range == r ? "filled" : "plain") testId=`range-${r}`
+                            text r
+                      if current(stats)
+                        column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="stats-card"
+                          row align-items="baseline" gap=6
+                            text `${stats.rides}` font="-exact-title-2" font-weight=700 color="vana.white" testId="stats-rides"
+                            text "rides" font="-exact-subheadline" color="vana.secondary"
+                            text ` · ${stats.days} ${stats.days == 1 ? "day" : "days"}` font="-exact-subheadline" color="vana.secondary"
+                          row gap=8
+                            column flex=1 gap=2
+                              text stats.time font="-exact-headline" color="vana.white" testId="stats-time"
+                              text "Time" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text stats.distance font="-exact-headline" color="vana.white" testId="stats-distance"
+                              text "Distance" font="-exact-caption1" color="vana.secondary"
+                          row gap=8
+                            column flex=1 gap=2
+                              text stats.ascent font="-exact-headline" color="vana.white" testId="stats-ascent"
+                              text "Ascent" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text stats.calories font="-exact-headline" color="vana.white" testId="stats-calories"
+                              text "Calories" font="-exact-caption1" color="vana.secondary"
+                          row gap=8
+                            column flex=1 gap=2
+                              text stats.tss font="-exact-headline" color="vana.power" testId="stats-tss"
+                              text "Total TSS" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text stats.avgTss font="-exact-headline" color="vana.white" testId="stats-avg-tss"
+                              text "Avg TSS" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text stats.avgDistance font="-exact-headline" color="vana.white" testId="stats-avg-distance"
+                              text "Avg ride" font="-exact-caption1" color="vana.secondary"
+                      else if failed(stats)
+                        text match failure(stats) { case some(f) => f.message, case none => "Could not read the ride history." } color="vana.red" testId="stats-error"
+                      else
+                        row
+                          progress aria-label="Reading ride history"
+                      column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="pmc"
+                        row align-items="baseline" gap=8
+                          text "Fitness & fatigue" font="-exact-headline" color="vana.white" flex=1
+                          text "PMC" font="-exact-caption1" color="vana.secondary"
+                        if current(pmc)
+                          row gap=8
+                            column flex=1 gap=2
+                              text pmc.ctl font="-exact-title-3" font-weight=700 color="vana.accent" testId="pmc-ctl"
+                              text "Fitness" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text pmc.atl font="-exact-title-3" font-weight=700 color="vana.heart" testId="pmc-atl"
+                              text "Fatigue" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text pmc.tsb font="-exact-title-3" font-weight=700 color="vana.green" testId="pmc-tsb"
+                              text "Form" font="-exact-caption1" color="vana.secondary"
+                            column flex=1 gap=2
+                              text pmc.tss font="-exact-title-3" font-weight=700 color="vana.power" testId="pmc-tss"
+                              text "TSS today" font="-exact-caption1" color="vana.secondary"
+                          if pmc.hasData
+                            svg width="100%" height=120 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label="Fitness and fatigue chart"
+                              line x1=2 y1=96 x2=298 y2=96 stroke="vana.raised" stroke-width=1 vector-effect="non-scaling-stroke"
+                              path d=pmc.tsbLine fill="none" stroke="vana.secondary" stroke-width=1.5 vector-effect="non-scaling-stroke"
+                              path d=pmc.ctlLine fill="none" stroke="vana.accent" stroke-width=2 vector-effect="non-scaling-stroke"
+                              path d=pmc.atlLine fill="none" stroke="vana.heart" stroke-width=2 vector-effect="non-scaling-stroke"
+                            row gap=8
+                              text pmc.startLabel font="-exact-caption1" color="vana.secondary" flex=1
+                              text pmc.midLabel font="-exact-caption1" color="vana.secondary"
+                              text pmc.endLabel font="-exact-caption1" color="vana.secondary" flex=1 text-align="end"
+                            row gap=12
+                              text "Fitness" font="-exact-caption1" color="vana.accent"
+                              text "Fatigue" font="-exact-caption1" color="vana.heart"
+                              text "Form" font="-exact-caption1" color="vana.secondary"
+                            text "Projected 21 days ahead, assuming no further rides." font="-exact-caption1" color="vana.secondary"
+                          else
+                            text pmc.note font="-exact-subheadline" color="vana.secondary" testId="pmc-note"
+                        else if failed(pmc)
+                          text match failure(pmc) { case some(f) => f.message, case none => "Could not read the PMC." } color="vana.red"
+                        else
+                          row
+                            progress aria-label="Reading PMC"
+                else if e.name == "calendar"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    button press=prevMonth aria-label="Previous month" testId="prev-month"
+                      image "symbol:sf/chevron.left"
+                    if current(calendar)
+                      text calendar.title role="heading" aria-level=2 flex=1 text-align="center" testId="calendar-title"
+                    else
+                      text "Calendar" role="heading" aria-level=2 flex=1 text-align="center"
+                    button press=nextMonth disabled=(current(calendar) and not calendar.canNext) aria-label="Next month" testId="next-month"
+                      image "symbol:forward-chevron"
+                  scroll id=`content-${e.id}` flex=1 min-height=0
+                    column gap=16 padding="8px 16px 40px"
+                      if current(calendar)
+                        column background-color="vana.card" border-radius=20 padding=14 gap=6
+                          row gap=4
+                            for w, wi in ["M", "T", "W", "T", "F", "S", "S"] key=wi
+                              text w font="-exact-caption2" color="vana.secondary" flex=1 text-align="center"
+                          row flex-wrap="wrap" gap=4 testId="calendar-grid"
+                            for d, i in calendar.days key=i
+                              view width="12.4%" min-width="12.4%" height=52 border-radius=8 padding=4 box-sizing="border-box"
+                                background-color=(d.today ? "vana.accentWash" : d.rides > 0 ? "vana.raised" : "transparent")
+                                testId=`day-${i}`
+                                if not d.blank
+                                  column gap=1 width="100%"
+                                    text d.label font="-exact-caption1" color=(d.today or d.rides > 0 ? "vana.white" : "vana.secondary") font-weight=(d.rides > 0 ? 700 : 400)
+                                    if d.rides > 0
+                                      text `${d.rides} ride` font="-exact-caption2" color="vana.green"
+                                      text `${round(d.km)} km` font="-exact-caption2" color="vana.secondary"
+                      else if failed(calendar)
+                        text match failure(calendar) { case some(f) => f.message, case none => "Could not read the calendar." } color="vana.red"
+                      else
+                        row
+                          progress aria-label="Reading the calendar"
+                      column gap=8
+                        text "Ride History" font="-exact-title-3" font-weight=700 color="vana.white"
+                        if current(history)
+                          if history.empty
+                            text "No rides on this iPhone yet." color="vana.secondary" testId="history-empty"
+                          for r in history.rides key=r.id
+                            button press=openHistoryRide(r.id) gap=8 align-items="center" testId=`history-${r.id}`
+                              column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
+                                text (r.date == "No date" ? r.name : `${r.date} · ${r.time}`) testId=`history-${r.id}-title`
+                                text `${r.distance} · ${r.duration} · ${r.hasFtp ? `${round(r.tss)} TSS` : "no TSS"}` font="-exact-subheadline" color="-exact-secondary-label"
+                              image "symbol:forward-chevron"
+                        else if failed(history)
+                          text match failure(history) { case some(f) => f.message, case none => "Could not read the rides." } color="vana.red"
+                        else
+                          row
+                            progress aria-label="Reading rides"
+                else if e.name == "glossary"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Glossary" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="glossary-list"
+                    section
+                      row
+                        text "TSS" font="-exact-headline" color="vana.white" width=88
+                        text "Training Stress Score: how much load a ride put on you. One hour at FTP scores 100." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "IF" font="-exact-headline" color="vana.white" width=88
+                        text "Intensity Factor: normalized power divided by FTP. Below 0.75 is easy or endurance; around 0.85–1.05 is tempo to threshold." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "NP" font="-exact-headline" color="vana.white" width=88
+                        text "Normalized Power: a power average that counts the extra cost of surges, over a 30-second rolling window." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "VI" font="-exact-headline" color="vana.white" width=88
+                        text "Variability Index: NP divided by average power. Near 1.0 is steady; higher means more surging." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "W/kg" font="-exact-headline" color="vana.white" width=88
+                        text "Average power divided by your rider weight, a way to compare climbing pace between riders." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "CTL" font="-exact-headline" color="vana.white" width=88
+                        text "Chronic Training Load: your long-term fitness, a 42-day average of daily TSS." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "ATL" font="-exact-headline" color="vana.white" width=88
+                        text "Acute Training Load: your short-term fatigue, a 7-day average of daily TSS." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      row
+                        text "TSB" font="-exact-headline" color="vana.white" width=88
+                        text "Training Stress Balance: fitness minus fatigue. Positive is fresher; deeply negative is tired." font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                      footer
+                        text "Numbers use the FTP and heart-rate thresholds in your Rider Profile."
                 else if e.name == "cloud"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Connect Cloud" role="heading" aria-level=2
@@ -428,6 +2012,11 @@ component Companion
                     header display="flex" align-items="center" padding="8px 16px"
                       text r.title role="heading" aria-level=2
                     list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                      if current(analysis) and analysis.route.length > 1
+                        section
+                          header
+                            text "Route"
+                          exact-map testId="ride-map" height=220 width="100%" latitude=analysis.mapLatitude longitude=analysis.mapLongitude zoomLevel=analysis.mapZoom path=(analysis.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) aria-label="Map of the ride route"
                       section
                         row
                           text "Date" flex=1
@@ -460,6 +2049,113 @@ component Companion
                               text "Share FIT"
                         footer
                           text match failure(fit) { case some(f) => f.message, case none => "" } testId="share-error"
+                      if pending(analysis)
+                        section
+                          row gap=8 align-items="center"
+                            progress aria-label="Reading ride analysis"
+                            text "Reading ride analysis…" color="-exact-secondary-label"
+                      else if failed(analysis)
+                        section
+                          row
+                            text match failure(analysis) { case some(f) => f.message, case none => "Could not read this ride." } color="vana.red" testId="analysis-error"
+                      else if current(analysis)
+                        section
+                          header
+                            text "Ride Analysis" testId="analysis-title"
+                          row gap=8
+                            column flex=1 gap=2
+                              text analysis.duration font="-exact-headline" color="vana.white"
+                              text "Time" font="-exact-caption1" color="-exact-secondary-label"
+                            column flex=1 gap=2
+                              text analysis.distance font="-exact-headline" color="vana.white"
+                              text "Distance" font="-exact-caption1" color="-exact-secondary-label"
+                            column flex=1 gap=2
+                              text analysis.ascent font="-exact-headline" color="vana.white"
+                              text "Ascent" font="-exact-caption1" color="-exact-secondary-label"
+                          row gap=8
+                            column flex=1 gap=2
+                              text analysis.avgPower font="-exact-headline" color="vana.power"
+                              text "Avg power" font="-exact-caption1" color="-exact-secondary-label"
+                            column flex=1 gap=2
+                              text analysis.avgHeart font="-exact-headline" color="vana.heart"
+                              text "Avg heart" font="-exact-caption1" color="-exact-secondary-label"
+                            column flex=1 gap=2
+                              text analysis.calories font="-exact-headline" color="vana.white"
+                              text "Calories" font="-exact-caption1" color="-exact-secondary-label"
+                          if analysis.hasFtp
+                            row gap=8
+                              column flex=1 gap=2
+                                text analysis.np font="-exact-headline" color="vana.power" testId="analysis-np"
+                                text "NP" font="-exact-caption1" color="-exact-secondary-label"
+                              column flex=1 gap=2
+                                text analysis.tss font="-exact-headline" color="vana.power" testId="analysis-tss"
+                                text "TSS" font="-exact-caption1" color="-exact-secondary-label"
+                              column flex=1 gap=2
+                                text analysis.ifactor font="-exact-headline" color="vana.white" testId="analysis-if"
+                                text "IF" font="-exact-caption1" color="-exact-secondary-label"
+                            row gap=8
+                              column flex=1 gap=2
+                                text analysis.vi font="-exact-headline" color="vana.white"
+                                text "VI" font="-exact-caption1" color="-exact-secondary-label"
+                              column flex=1 gap=2
+                                text analysis.wkg font="-exact-headline" color="vana.white"
+                                text "W/kg" font="-exact-caption1" color="-exact-secondary-label"
+                          footer
+                            text (analysis.hasFtp ? (analysis.truncated ? "This FIT file ends early; showing what it holds." : "") : "Set FTP in Rider Profile to see TSS, IF, VI and power zones.") color=(analysis.truncated ? "vana.amber" : "-exact-secondary-label") testId="analysis-note"
+                        if analysis.charts.length > 0
+                          section
+                            header
+                              text "Charts"
+                            for c in analysis.charts key=c.key
+                              column gap=4 padding="8px 0px" testId=`chart-${c.key}`
+                                row gap=8 align-items="baseline"
+                                  text `${c.label} · ${c.unit}` font="-exact-caption1" color="vana.secondary" flex=1
+                                svg width="100%" height=96 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label=`${c.label} chart`
+                                  path d=c.area fill=c.ink fill-opacity=0.15
+                                  path d=c.line fill="none" stroke=c.ink stroke-width=2 vector-effect="non-scaling-stroke"
+                                row gap=8 align-items="baseline"
+                                  text `${c.start} → ${c.end}` font="-exact-caption1" color="-exact-secondary-label" flex=1
+                                  text `avg ${c.avg} · max ${c.peak}` font="-exact-caption1" color="-exact-secondary-label"
+                        if analysis.powerCurve.length > 0
+                          section
+                            header
+                              text "Power Curve"
+                            for c in analysis.powerCurve key=c.label
+                              row gap=8 align-items="center" testId=`power-${c.label}`
+                                text c.label font="-exact-subheadline" color="-exact-secondary-label" width="4rem"
+                                view flex=1 height=6 border-radius=3 background-color="vana.raised" overflow="hidden"
+                                  view height=6 width=`${c.share}%` border-radius=3 background-color="vana.power"
+                                text c.value font="-exact-subheadline" font-weight=600 color="vana.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
+                        if analysis.powerZones.length > 0
+                          section
+                            header
+                              text "Power Zones"
+                            for z in analysis.powerZones key=z.label
+                              row gap=8 align-items="center"
+                                view width=8 height=8 border-radius=4 background-color=z.ink
+                                text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                                text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
+                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width=44 text-align="end"
+                        if analysis.heartCurve.length > 0
+                          section
+                            header
+                              text "Heart Rate Curve"
+                            for c in analysis.heartCurve key=c.label
+                              row gap=8 align-items="center"
+                                text c.label font="-exact-subheadline" color="-exact-secondary-label" width="4rem"
+                                view flex=1 height=6 border-radius=3 background-color="vana.raised" overflow="hidden"
+                                  view height=6 width=`${c.share}%` border-radius=3 background-color="vana.heart"
+                                text c.value font="-exact-subheadline" font-weight=600 color="vana.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
+                        if analysis.heartZones.length > 0
+                          section
+                            header
+                              text "Heart Rate Zones"
+                            for z in analysis.heartZones key=z.label
+                              row gap=8 align-items="center"
+                                view width=8 height=8 border-radius=4 background-color=z.ink
+                                text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
+                                text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
+                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width=44 text-align="end"
                 else
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Activities" role="heading" aria-level=1 flex=1
@@ -505,7 +2201,27 @@ component Companion
           testId="tab-activities" flex=1
           image "symbol:sf/figure.outdoor.cycle"
           text "Activities"
+        button role="tab" aria-controls="panel-analysis" aria-selected=(nav.tab == "analysis") press=pick("analysis")
+          testId="tab-analysis" flex=1
+          image "symbol:sf/chart.xyaxis.line"
+          text "Analysis"
         button role="tab" aria-controls="panel-device" aria-selected=(nav.tab == "device") press=pick("device")
           testId="tab-device" flex=1
           image "symbol:sf/iphone.gen1"
           text "Device"
+      dialog id="edit-rider" aria-label=`Edit ${fieldLabel(editingField)}`
+        text fieldLabel(editingField) font="-exact-headline" testId="edit-label"
+        input value=draft input=editDraft placeholder=fieldLabel(editingField) aria-label="New value" testId="rider-draft"
+        text match failure(savedRider) { case some(f) => f.message, case none => "" } color="vana.red" testId="rider-error"
+        button press=saveRiderEdit disabled=pending(savedRider) testId="save-rider"
+          text "Save"
+        button commandfor="edit-rider" command="close" testId="cancel-rider"
+          text "Cancel"
+      dialog id="reset-confirm" role="alertdialog" aria-label="Factory reset?"
+        text "Factory Reset" font="-exact-headline" testId="reset-dialog-title"
+        text "This erases all rides, settings, files, traces and custom screens on the bike computer. It cannot be undone."
+        text match failure(factoryReset) { case some(f) => f.message, case none => "" } color="vana.red" testId="reset-error"
+        button press=confirmReset disabled=pending(factoryReset) destructive=true commandfor="reset-confirm" command="close" testId="confirm-reset"
+          text "Erase Everything"
+        button commandfor="reset-confirm" command="close" testId="cancel-reset"
+          text "Cancel"

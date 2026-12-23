@@ -32,6 +32,7 @@ pub mod radio_control;
 #[cfg(feature = "hardware")]
 pub mod sdmmc;
 pub mod sdmmc_probe;
+pub mod security;
 #[cfg(feature = "hardware")]
 pub mod sleep;
 pub mod sound_protocol;

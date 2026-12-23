@@ -50,6 +50,7 @@ pub enum ScreenId {
     RideClimb,
     RideWorkout,
     RideMap,
+    RideCustom,
     RidePaused,
     RideEnd,
     Home,
@@ -87,6 +88,11 @@ pub enum ScreenId {
     Battery,
     /// `SetupList` with large targets.
     SetupListLarge,
+    RideCustom2,
+    RideCustom3,
+    RideCustom4,
+    RideCustom5,
+    RideCustom6,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -111,6 +117,7 @@ impl ScreenId {
         Self::RideClimb,
         Self::RideWorkout,
         Self::RideMap,
+        Self::RideCustom,
         Self::RidePaused,
         Self::RideEnd,
         Self::Home,
@@ -144,6 +151,11 @@ impl ScreenId {
         Self::SetupRide,
         Self::Battery,
         Self::SetupListLarge,
+        Self::RideCustom2,
+        Self::RideCustom3,
+        Self::RideCustom4,
+        Self::RideCustom5,
+        Self::RideCustom6,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -162,6 +174,12 @@ impl ScreenId {
                 RidePage::Map => Self::RideMap,
                 RidePage::ClimbMap => Self::RideClimbMap,
                 RidePage::Lap => Self::RideLap,
+                RidePage::Custom => Self::RideCustom,
+                RidePage::Custom2 => Self::RideCustom2,
+                RidePage::Custom3 => Self::RideCustom3,
+                RidePage::Custom4 => Self::RideCustom4,
+                RidePage::Custom5 => Self::RideCustom5,
+                RidePage::Custom6 => Self::RideCustom6,
             },
             Page::EndRide => Self::RideEnd,
             Page::Done => Self::RideDone,
@@ -201,6 +219,12 @@ impl ScreenId {
             Self::RideMain
                 | Self::RideClimb
                 | Self::RideWorkout
+                | Self::RideCustom
+                | Self::RideCustom2
+                | Self::RideCustom3
+                | Self::RideCustom4
+                | Self::RideCustom5
+                | Self::RideCustom6
                 | Self::Sensors
                 | Self::SensorsNearby
                 | Self::SensorDetail
@@ -246,6 +270,12 @@ impl ScreenId {
                 | Self::RideMap
                 | Self::RideClimbMap
                 | Self::RideLap
+                | Self::RideCustom
+                | Self::RideCustom2
+                | Self::RideCustom3
+                | Self::RideCustom4
+                | Self::RideCustom5
+                | Self::RideCustom6
         )
     }
 
@@ -258,6 +288,13 @@ impl ScreenId {
             Self::RideWorkout => ride_workout::BUILTIN,
 
             Self::RideMap => ride_map::BUILTIN,
+
+            Self::RideCustom
+            | Self::RideCustom2
+            | Self::RideCustom3
+            | Self::RideCustom4
+            | Self::RideCustom5
+            | Self::RideCustom6 => ride_main::BUILTIN,
 
             Self::RidePaused => ride_paused::BUILTIN,
 

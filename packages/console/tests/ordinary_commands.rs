@@ -173,6 +173,9 @@ impl Ble for Radio {
     fn take_battery(&mut self) -> Option<ble_transport::BatteryLevel> {
         None
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        None
+    }
 }
 
 #[derive(Default)]

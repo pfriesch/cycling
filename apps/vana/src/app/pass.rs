@@ -115,6 +115,7 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
         &mut access_point,
         &mut shell.data_storage(),
         &mut bulk,
+        &mut ant,
         now,
     );
     app.serve_wifi(&mut server, &mut wifi, shell, now);

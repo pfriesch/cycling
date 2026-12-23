@@ -98,7 +98,7 @@ impl Tile for StatTile {
         let (narrower, _) = slot.spec().looks[slot.spec().looks.len() - 1];
         let narrower = at.face(narrower);
         let mut number = Text::<8>::new();
-        let unit = stat.write(data.metric(stat.metric()), &mut number);
+        let unit = stat.write_units(data.metric(stat.metric()), data.units(), &mut number);
         let base = rect.top + digits.fit_height();
         let color = theme.tone(stat.tone());
         let room = rect.width().saturating_sub(

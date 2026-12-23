@@ -2,6 +2,7 @@
 //! cut off reads the stored course back.
 use super::Runtime;
 use super::cues::Cue;
+use super::lookahead::Terrain;
 pub use crate::screens::ride::MapFrame;
 use crate::screens::ride::map::{Ground, Steeps};
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
@@ -263,7 +264,41 @@ impl RideTrack {
 impl Runtime {
     /// Read the stored course when it is unread, unless an upload is
     /// replacing it.
+    /// Load saved places from FILES when needed. Returns whether they are
+    /// available in memory.
+    pub(super) fn ensure_climbs(&mut self, media: &mut impl ReadWrite) -> bool {
+        if self.climbs_loaded {
+            return true;
+        }
+        if kept::climbs::load(media, &mut self.climbs).is_ok() {
+            self.climbs_loaded = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn ensure_places(&mut self, media: &mut impl ReadWrite) -> bool {
+        if self.places_loaded {
+            return true;
+        }
+        if kept::places::load(media, &mut self.places).is_ok() {
+            self.places_loaded = true;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn service_course(&mut self, media: &mut impl ReadWrite, now: u64) {
+        if !self.places_loaded && self.place_load_requested && self.ensure_places(media) {
+            self.place_load_requested = false;
+            self.select_next_place(now);
+        }
+        if !self.climbs_loaded && self.climbs_load_requested && self.ensure_climbs(media) {
+            self.climbs_load_requested = false;
+            self.select_next_climb(now);
+        }
         let seen = Seen {
             ready: self.ride.bulk().status().usable(),
             uploading: self.phone_uploading(),
@@ -319,6 +354,7 @@ impl Runtime {
         let outing = self.ride.outing();
         let riding = outing.is_some();
         if riding && outing != state.outing {
+            self.ride_start_e7 = self.readings.live.location_e7;
             state.breadcrumb.reset();
             state.follower.handle(Input::NewRide);
             state.zoom = MapZoom::default();
@@ -336,8 +372,14 @@ impl Runtime {
         }
         state.outing = outing;
         if !riding {
+            self.ride_start_e7 = None;
+            self.back_to_start = false;
+            self.place_target = None;
             state.resume = Resume::waiting(&self.ride);
             return;
+        }
+        if self.ride_start_e7.is_none() {
+            self.ride_start_e7 = self.readings.live.location_e7;
         }
         if let Resume::Reading {
             medium,
@@ -405,6 +447,25 @@ impl Runtime {
         let Some(event) = event else {
             return;
         };
+        let target = if self.back_to_start {
+            self.back_to_start = false;
+            self.ride_start_e7.map(|to| (to, "BACK TO START"))
+        } else {
+            self.place_target.take().map(|to| (to, "SAVED PLACE"))
+        };
+        if let Some((to, label)) = target
+            && let Some(from) = self.readings.live.location_e7
+            && let Some(terrain) = self.lookahead.as_deref_mut()
+            && route_to(state, terrain, bulk, from, to)
+        {
+            self.navigation.toast(label, Tone::Info, now);
+            self.display.redraw();
+        }
+        if event == Event::OffCourse
+            && let Some(terrain) = self.lookahead.as_deref_mut()
+        {
+            let _ = reroute_track(state, terrain, bulk, self.readings.live.location_e7);
+        }
         if event == Event::Following {
             let toast = Toast::new("FOLLOWING COURSE", Tone::Good);
             self.navigation.show(toast, NUDGE_MS, now);
@@ -450,6 +511,11 @@ impl Runtime {
             && self.following()
     }
 
+    /// Ask the next course pass to route back to this ride's start.
+    pub(super) fn request_back_to_start(&mut self) {
+        self.back_to_start = true;
+    }
+
     pub(super) fn following(&self) -> bool {
         self.track
             .as_deref()
@@ -471,6 +537,14 @@ impl Runtime {
 /// it is placed, its turns are those stored beside it on `media`, or
 /// found by the scan when none of its own are there.
 pub(super) fn course_changed(track: &mut RideTrack, media: &mut impl ReadWrite) {
+    apply_course(track, media, false);
+}
+
+fn reroute_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
+    apply_course(track, media, true);
+}
+
+fn apply_course(track: &mut RideTrack, media: &mut impl ReadWrite, reroute: bool) {
     let course = &*track.course;
     let mut read =
         |turns: &mut [Turn]| match kept::course::load_turns(media, course::key(course), turns) {
@@ -492,11 +566,119 @@ pub(super) fn course_changed(track: &mut RideTrack, media: &mut impl ReadWrite) 
                 None
             }
         };
-    track.follower.handle(Input::Course {
-        points: course.points(),
-        frame: track.breadcrumb.frame(),
-        read: &mut read,
-    });
+    if reroute {
+        track.follower.handle(Input::Reroute {
+            points: course.points(),
+            frame: track.breadcrumb.frame(),
+            read: &mut read,
+        });
+    } else {
+        track.follower.handle(Input::Course {
+            points: course.points(),
+            frame: track.breadcrumb.frame(),
+            read: &mut read,
+        });
+    }
+}
+
+/// Replace the followed course with a terrain-graph route to its nearest
+/// point, then rejoin. Returns whether a new course was set.
+fn reroute_track(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    fix: Option<(i32, i32)>,
+) -> bool {
+    let Some((lat_e7, lon_e7)) = fix else {
+        return false;
+    };
+    let points = track.course.points();
+    let Some((target_index, target)) = points.iter().enumerate().min_by_key(|(_, point)| {
+        let dlat = i64::from(point.lat_e7 - lat_e7);
+        let dlon = i64::from(point.lon_e7 - lon_e7);
+        dlat * dlat + dlon * dlon
+    }) else {
+        return false;
+    };
+    let target = *target;
+    let mut tail = [course::Point {
+        lat_e7: 0,
+        lon_e7: 0,
+    }; 128];
+    let mut tail_len = 0;
+    for point in points.iter().skip(target_index + 1) {
+        if tail_len == tail.len() {
+            break;
+        }
+        tail[tail_len] = *point;
+        tail_len += 1;
+    }
+    route_to_continued(
+        track,
+        terrain,
+        media,
+        (lat_e7, lon_e7),
+        (target.lat_e7, target.lon_e7),
+        &tail[..tail_len],
+    )
+}
+
+/// Replace the followed course with a terrain-graph route from `from` to
+/// `to`, both 1e-7 degrees, then rejoin. Returns whether a new course was set.
+fn route_to(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> bool {
+    route_to_continued(track, terrain, media, from, to, &[])
+}
+
+fn route_to_continued(
+    track: &mut RideTrack,
+    terrain: &mut Terrain,
+    media: &mut impl ReadWrite,
+    from: (i32, i32),
+    to: (i32, i32),
+    tail: &[course::Point],
+) -> bool {
+    let from = terrain::Point {
+        lat: from.0 / 10,
+        lon: from.1 / 10,
+    };
+    let to = terrain::Point {
+        lat: to.0 / 10,
+        lon: to.1 / 10,
+    };
+    let Some(route) = terrain.route(media, from, to) else {
+        return false;
+    };
+    if route.points.len() < 2 {
+        return false;
+    }
+    let mut replacement = [course::Point {
+        lat_e7: 0,
+        lon_e7: 0,
+    }; 128];
+    let n = route.points.len().min(replacement.len());
+    for (index, point) in route.points.iter().take(n).enumerate() {
+        let Some(point) = course::Point::new(point.lat * 10, point.lon * 10) else {
+            return false;
+        };
+        replacement[index] = point;
+    }
+    let mut total = n;
+    for point in tail {
+        if total == replacement.len() {
+            break;
+        }
+        replacement[total] = *point;
+        total += 1;
+    }
+    track.course.replace(&replacement[..total]);
+    reroute_course(track, media);
+    true
 }
 
 fn place_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
@@ -554,6 +736,8 @@ pub(super) struct MapLook {
     pub style: vana_draw::theme::Style,
     pub ground: Ground,
     pub steeps: Steeps,
+    pub north_up: bool,
+    pub plain_water: bool,
 }
 
 pub(super) fn refresh_map(
@@ -568,6 +752,8 @@ pub(super) fn refresh_map(
         style,
         ground,
         steeps,
+        north_up,
+        plain_water,
     } = look;
     let Some(state) = track.as_deref_mut() else {
         return;
@@ -590,6 +776,8 @@ pub(super) fn refresh_map(
         pan: state.zoom.pan(),
         radar,
         style,
+        north_up,
+        plain_water,
     };
     let started = clock.map(|clock| clock());
     if state.map.update(&drawn, ground) {
@@ -622,6 +810,20 @@ pub(super) fn sign_of(track: &Option<&'static mut RideTrack>, now: u64) -> Sign 
     track
         .as_deref()
         .map_or(Sign::None, |state| state.follower.shown(now).sign)
+}
+
+/// A minimal cue style keeps the map badge but drops the banners and chips
+/// on the other ride pages.
+pub(super) fn sign_for_style(
+    sign: Sign,
+    minimal: bool,
+    page: crate::screens::ride::RidePage,
+) -> Sign {
+    if minimal && page != crate::screens::ride::RidePage::Map {
+        Sign::None
+    } else {
+        sign
+    }
 }
 
 pub(super) fn course_placed(track: &Option<&'static mut RideTrack>) -> bool {
@@ -661,5 +863,20 @@ impl RideTrack {
             });
         }
         assert!(self.follower.following());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::ride::RidePage;
+
+    #[test]
+    fn a_minimal_cue_style_keeps_only_the_map_badge() {
+        let sign = Sign::TurnAround;
+        assert_eq!(sign_for_style(sign, false, RidePage::Main), sign);
+        assert_eq!(sign_for_style(sign, true, RidePage::Main), Sign::None);
+        assert_eq!(sign_for_style(sign, true, RidePage::Climb), Sign::None);
+        assert_eq!(sign_for_style(sign, true, RidePage::Map), sign);
     }
 }

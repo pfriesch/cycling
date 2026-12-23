@@ -4,6 +4,7 @@
 //! or the ride's own height.
 use super::field::Digits;
 use super::{px, specs};
+use crate::app::Units;
 use crate::compose::data::{Data, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
@@ -186,7 +187,8 @@ fn columns(spec: &Spec, named: Named, at: &Scaled) -> [usize; 3] {
                     .into_iter()
                     .map(|value| {
                         let mut text = Text::<12>::new();
-                        cell.digits.write(cell.metric, value, &mut text);
+                        cell.digits
+                            .write(cell.metric, value, Units::Metric, &mut text);
                         least.fit_width(text.as_bytes())
                     })
                     .fold(tag.fit_width(cell.titled(named).as_bytes()), usize::max)
@@ -292,8 +294,12 @@ impl Tile for StripTile {
                 caption,
             );
             let mut text = Text::<12>::new();
-            cell.digits
-                .write(cell.metric, data.metric(cell.metric), &mut text);
+            cell.digits.write(
+                cell.metric,
+                data.metric(cell.metric),
+                Units::Metric,
+                &mut text,
+            );
             let face = if index == 1 {
                 at.face(spec.middle)
             } else {

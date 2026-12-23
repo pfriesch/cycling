@@ -266,6 +266,11 @@ impl Runtime {
             .map(|ms| ms / 1000)
             .or_else(|| self.shown.live().utc_ms.map(|ms| ms / 1000));
         let mut view = navigation.view(local);
+        let clock24 = self.preferences.app.clock == crate::app::preferences::Clock::TwentyFourHour;
+        view.units = self.preferences.app.units;
+        view.temperature = self.preferences.app.temperature;
+        view.temperature_centi_c = self.readings.temperature_centi_c;
+        view.set_clock(local, clock24);
         view.page = page;
         view.device = self.device;
         view.now_ms = now;
@@ -295,9 +300,25 @@ impl Runtime {
             .and_then(|ratio| u16::try_from(ratio).ok())
             .unwrap_or(0);
         view.shift_advice = self.shift_coach.advice();
+        let radar = self.readings.radar.snapshot(now);
+        view.radar_range_m = (radar.status == vana_domain::sensors::radar::Status::Ready)
+            .then(|| {
+                radar
+                    .targets
+                    .iter()
+                    .flatten()
+                    .map(|target| target.range_mm)
+                    .min()
+            })
+            .flatten()
+            .map(|mm| (mm / 1000).min(u32::from(u16::MAX)) as u16);
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
-        view.nav = super::course::sign_of(&self.track, now);
+        view.nav = super::course::sign_for_style(
+            super::course::sign_of(&self.track, now),
+            self.preferences.app.cues == crate::app::preferences::CueStyle::Minimal,
+            view.ride_page,
+        );
         view.course = course;
         view.laids = Some(self.composition.laids());
         let readout = self.shown.readout();
@@ -456,6 +477,7 @@ impl Runtime {
         };
         Home {
             local,
+            clock24: self.preferences.app.clock == super::preferences::Clock::TwentyFourHour,
             sensors: self
                 .glance(now)
                 .iter()

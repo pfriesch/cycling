@@ -3,10 +3,15 @@
 use super::ride::{ClimbRoad, GAUGE_WIDTH, Mark, Training, gauges};
 use super::workout::{Graphics, View};
 use crate::compose::data::{Count, Data, Effort, Metric, OnGauge, PageData, Shares, Vehicle};
+use core::fmt::Write;
 use vana_domain::ride::shift_coach::Advice;
 use vana_domain::ride::zones::TrainingProfile;
 
 impl Data for View<'_> {
+    fn units(&self) -> crate::app::Units {
+        self.units
+    }
+
     fn metric(&self, metric: Metric) -> Option<i32> {
         let totals = &self.totals;
         let sample = &self.sample;
@@ -60,7 +65,6 @@ impl Data for View<'_> {
             Metric::ClimbRate => super::ride::climb::reading(self, metric)
                 .or(self.trip.climb_rate_m_h.map(i32::from)),
             Metric::VerticalSpeed => self.trip.vertical_m_h,
-            Metric::Descent => Some(int(u64::from((totals.descent_dm() + 5) / 10))),
             Metric::LastLight => self.trip.sun.last_light().map(i32::from),
             Metric::LastLightIn => {
                 vana_domain::ride::sun::last_light_in(self.local_minute, self.trip.sun)
@@ -95,6 +99,198 @@ impl Data for View<'_> {
                 Some(Advice::BigRing) => 1,
             })),
             Metric::GearRatio => (self.gear_ratio != 0).then_some(i32::from(self.gear_ratio)),
+            Metric::Battery => sample.battery_percent.map(i32::from),
+            Metric::Radar => self.radar_range_m.map(i32::from),
+            Metric::Temperature => self.temperature_centi_c.map(|centi| {
+                let centi = i32::from(centi);
+                (centi + if centi >= 0 { 50 } else { -50 }) / 100
+            }),
+            Metric::MaxPower => totals.max_power().map(i32::from),
+            Metric::MaxHeart => totals.max_heart_bpm().map(i32::from),
+            Metric::AvgCadence => totals.avg_cadence_rpm().map(i32::from),
+            Metric::Descent => Some(int(u64::from((totals.descent_dm() + 5) / 10))),
+            Metric::AvgGrade => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.ascent_dm()) * 1_000_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
+            Metric::Vam => {
+                let moving = totals.moving_ms();
+                (moving != 0).then(|| {
+                    ((u64::from(totals.ascent_dm()) * 3_600_000) / (moving * 10))
+                        .min(i32::MAX as u64) as i32
+                })
+            }
+            Metric::Wkg => totals
+                .avg_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
+            Metric::Pace => sample.speed_mm_s.filter(|&mm_s| mm_s > 0).map(|mm_s| {
+                let seconds = 1_000_000u64 / u64::from(mm_s);
+                i32::try_from(seconds).unwrap_or(i32::MAX)
+            }),
+            Metric::MaxWkg => totals
+                .max_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
+            Metric::DescentRate => {
+                let moving = totals.moving_ms();
+                (moving != 0).then(|| {
+                    ((u64::from(totals.descent_dm()) * 3_600_000) / (moving * 10))
+                        .min(i32::MAX as u64) as i32
+                })
+            }
+            Metric::KcalPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.kcal_for(self.rider))
+                    .flatten()
+                    .map(|kcal| {
+                        ((u64::from(kcal) * 3_600_000) / moving).min(i32::MAX as u64) as i32
+                    })
+            }
+            Metric::AvgPace => (totals.distance_mm() != 0).then(|| {
+                ((totals.moving_ms() * 1_000_000) / totals.distance_mm()).min(i32::MAX as u64)
+                    as i32
+            }),
+            Metric::MovingPercent => (self.active_secs != 0)
+                .then(|| ((totals.moving_ms() * 100) / (self.active_secs * 1000)).min(100) as i32),
+            Metric::AscentPerKm => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.ascent_dm()) * 100_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
+            Metric::DescentPerKm => (totals.distance_mm() != 0).then(|| {
+                ((u64::from(totals.descent_dm()) * 100_000) / totals.distance_mm())
+                    .min(i32::MAX as u64) as i32
+            }),
+            Metric::KcalPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.kcal_for(self.rider))
+                .flatten()
+                .map(|kcal| {
+                    ((u64::from(kcal) * 1_000_000) / totals.distance_mm()).min(i32::MAX as u64)
+                        as i32
+                }),
+            Metric::WorkPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.work_kj())
+                    .flatten()
+                    .map(|kj| ((u64::from(kj) * 3_600_000) / moving).min(i32::MAX as u64) as i32)
+            }
+            Metric::NpWkg => totals
+                .normalized_power()
+                .and_then(|watts| self.rider.watts_per_kg_tenths(u32::from(watts)))
+                .map(|wkg| wkg as i32),
+            Metric::StressPerHour => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.stress_score(self.profile.ftp_watts))
+                    .flatten()
+                    .map(|score| {
+                        ((u64::from(score) * 3_600_000) / moving).min(i32::MAX as u64) as i32
+                    })
+            }
+            Metric::WorkPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.work_kj())
+                .flatten()
+                .map(|kj| ((u64::from(kj) * 1_000_000) / totals.distance_mm()) as i32),
+            Metric::StressPerKm => (totals.distance_mm() != 0)
+                .then(|| totals.stress_score(self.profile.ftp_watts))
+                .flatten()
+                .map(|score| ((u64::from(score) * 1_000_000) / totals.distance_mm()) as i32),
+            Metric::KcalPerMin => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.kcal_for(self.rider))
+                    .flatten()
+                    .map(|kcal| ((u64::from(kcal) * 60_000) / moving) as i32)
+            }
+            Metric::WorkPerMin => {
+                let moving = totals.moving_ms();
+                (moving != 0)
+                    .then(|| totals.work_kj())
+                    .flatten()
+                    .map(|kj| ((u64::from(kj) * 60_000) / moving) as i32)
+            }
+            Metric::AvgHeartPercent => totals
+                .avg_heart_bpm()
+                .map(|bpm| (u32::from(bpm) * 100 / u32::from(self.profile.lthr_bpm)) as i32),
+            Metric::MaxHeartPercent => totals
+                .max_heart_bpm()
+                .map(|bpm| (u32::from(bpm) * 100 / u32::from(self.profile.lthr_bpm)) as i32),
+            Metric::AvgPowerFtpPercent => totals
+                .avg_power()
+                .map(|watts| (u32::from(watts) * 100 / u32::from(self.profile.ftp_watts)) as i32),
+            Metric::WorkPerKg => totals
+                .work_kj()
+                .zip(self.rider.weight_kg())
+                .map(|(kj, kg)| (kj / u32::from(kg)) as i32),
+            Metric::PausedPercent => (self.active_secs != 0)
+                .then(|| (u64::from(self.paused_secs) * 100 / self.active_secs).min(100) as i32),
+            Metric::PowerPerHeart => totals
+                .avg_power()
+                .zip(totals.avg_heart_bpm())
+                .map(|(watts, bpm)| (u32::from(watts) * 100 / u32::from(bpm)) as i32),
+            Metric::KcalPerKg => totals
+                .kcal_for(self.rider)
+                .zip(self.rider.weight_kg())
+                .map(|(kcal, kg)| (kcal / u32::from(kg)) as i32),
+            Metric::DistancePerKcal => totals
+                .kcal_for(self.rider)
+                .filter(|&kcal| kcal != 0)
+                .map(|kcal| (totals.distance_mm() / (u64::from(kcal) * 1000)) as i32),
+            Metric::MaxPowerFtpPercent => totals
+                .max_power()
+                .map(|watts| (u32::from(watts) * 100 / u32::from(self.profile.ftp_watts)) as i32),
+            Metric::StressPerKg => totals
+                .stress_score(self.profile.ftp_watts)
+                .zip(self.rider.weight_kg())
+                .map(|(score, kg)| (score / u32::from(kg)) as i32),
+            Metric::PowerZone => self.zone(Effort::Power).map(i32::from),
+        }
+    }
+
+    fn temperature(&self) -> crate::app::Temperature {
+        self.temperature
+    }
+
+    fn write_metric(
+        &self,
+        metric: Metric,
+        value: Option<i32>,
+        out: &mut vana_draw::text::Text<12>,
+    ) {
+        if metric == Metric::Temperature {
+            let _ = match value {
+                Some(celsius) => {
+                    let shown = match self.temperature {
+                        crate::app::Temperature::Celsius => celsius,
+                        crate::app::Temperature::Fahrenheit => celsius * 9 / 5 + 32,
+                    };
+                    write!(out, "{shown}")
+                }
+                None => out.push_str("--"),
+            };
+        } else {
+            metric.write_units(value, out, self.units());
+        }
+    }
+
+    fn unit_metric(&self, metric: Metric) -> &'static str {
+        if metric == Metric::Temperature {
+            match self.temperature {
+                crate::app::Temperature::Celsius => "°C",
+                crate::app::Temperature::Fahrenheit => "°F",
+            }
+        } else {
+            metric.unit_units(self.units())
+        }
+    }
+
+    fn caption_metric(&self, metric: Metric) -> &'static str {
+        if metric == Metric::Temperature {
+            "TEMP"
+        } else {
+            metric.caption_units(self.units())
         }
     }
 
@@ -312,5 +508,20 @@ impl Data for Gliding<'_> {
             Effort::Power => power,
             Effort::Heart => heart,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::workout::{Page, View};
+
+    #[test]
+    fn battery_and_radar_metrics_read_the_live_view_values() {
+        let mut view = View::new(Page::Ride, 0, None);
+        view.sample.battery_percent = Some(64);
+        view.radar_range_m = Some(42);
+        assert_eq!(view.metric(Metric::Battery), Some(64));
+        assert_eq!(view.metric(Metric::Radar), Some(42));
     }
 }

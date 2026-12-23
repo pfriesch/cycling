@@ -271,7 +271,7 @@ impl Tile for LeadTile {
             },
             _ => {
                 let _ = beside.push_str("AVG");
-                title.push_str(spec.title_for(data.metric(spec.metric)))
+                title.push_str(spec.title_for(data.metric(spec.metric), data.units()))
             }
         };
         let mut title_right = right;
@@ -316,7 +316,7 @@ impl Tile for LeadTile {
                 Metric::NextGrade => Digits::Grade,
                 _ => Digits::Metric,
             };
-            digits.write(metric, data.metric(metric), &mut text);
+            digits.write(metric, data.metric(metric), data.units(), &mut text);
             let color = if filled.is_some() || matches!(lead, Lead::Climb) {
                 ink
             } else {
@@ -346,7 +346,7 @@ impl Tile for LeadTile {
         let mut text = Text::<12>::new();
         match lead {
             Lead::Lap => Metric::LapPower.write(data.metric(Metric::LapPower), &mut text),
-            _ => spec.write(data.metric(spec.metric), &mut text),
+            _ => spec.write(data.metric(spec.metric), data.units(), &mut text),
         }
         let number = text.as_str().trim_end_matches('%');
         let percent = number.len() < text.as_str().len();

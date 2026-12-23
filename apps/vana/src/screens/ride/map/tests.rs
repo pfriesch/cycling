@@ -1686,6 +1686,8 @@ mod santiago {
                 heading: Some(self.heading),
                 speed_mm_s: None,
                 course: &self.course,
+                north_up: false,
+                plain_water: false,
                 pan: (0.0, 0.0),
                 placement: Placement::default(),
                 ahead: Some((end, Some(self.here))),
@@ -2061,6 +2063,16 @@ fn a_map_whose_edge_moves_repaints_the_row_it_left() {
         after.changed(&before).contains(left),
         "row {left} went from {mapped:#x} to {cleared:#x}, but no band was sent"
     );
+}
+
+#[test]
+fn north_up_ignores_the_riders_heading() {
+    let c = follower_course(&MOCKUP_COURSE);
+    let mut track = waiting_to_join(&c, (0.0, -100.0), 900);
+    let heading_up = filled(&track).last_pose.heading;
+    assert_eq!(heading_up, 900);
+    track.north_up = true;
+    assert_eq!(filled(&track).last_pose.heading, 0);
 }
 
 #[test]

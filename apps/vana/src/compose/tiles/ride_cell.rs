@@ -1,6 +1,7 @@
 //! A metric's value under a caption that names it and its unit, as the
 //! ride's totals and laps list them: the caption, then the value, on the
 //! left or centred. A difference is green when it gained.
+use crate::app::Units;
 use crate::compose::data::{Data, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile};
@@ -26,13 +27,12 @@ pub struct Celled {
     pub centre: bool,
 }
 
-const _: () = assert!(
-    Metric::ALL.len() <= 64,
-    "a cell keeps six bits for its metric"
-);
+/// A cell keeps six bits for its metric, so it shows the first 64.
+const METRICS: usize = 64;
 
 impl Celled {
     pub const fn byte(self) -> u8 {
+        assert!((self.metric.id() as usize) < METRICS);
         self.metric.id() | (self.large as u8) << 6 | (self.centre as u8) << 7
     }
 
@@ -59,31 +59,40 @@ impl Arg for Celled {
     }
 }
 
-fn caption(metric: Metric, out: &mut Text<12>) {
+fn caption(metric: Metric, units: Units, out: &mut Text<12>) {
     let _ = out.push_str(match metric {
-        Metric::Distance => "DIST KM",
+        Metric::Distance => match units {
+            Units::Metric => "DIST KM",
+            Units::Imperial => "DIST MI",
+        },
         Metric::NormalizedPower => "NP W",
-        Metric::Ascent => "ASCENT M",
-        Metric::MaxSpeed => "MAX KM/H",
-        metric => metric.caption(),
+        Metric::Ascent => match units {
+            Units::Metric => "ASCENT M",
+            Units::Imperial => "ASCENT FT",
+        },
+        Metric::MaxSpeed => match units {
+            Units::Metric => "MAX KM/H",
+            Units::Imperial => "MAX MPH",
+        },
+        metric => metric.caption_units(units),
     });
 }
 
 /// The longest a cell's ride time reads in hours and minutes.
 const LAST_MINUTE: i32 = 99 * 3600 + 59 * 60;
 
-fn write(metric: Metric, value: Option<i32>, out: &mut Text<12>) {
+fn write(metric: Metric, value: Option<i32>, units: Units, out: &mut Text<12>) {
     let bounded = |low: i32, high: i32| value.map(|value| value.clamp(low, high));
     match metric {
-        Metric::Distance => metric.write(bounded(0, 999_900), out),
-        Metric::Ascent => metric.write(bounded(0, 9_999), out),
+        Metric::Distance => metric.write_units(bounded(0, 999_900), out, units),
+        Metric::Ascent => metric.write_units(bounded(0, 9_999), out, units),
         Metric::Moving => match bounded(0, LAST_MINUTE) {
             Some(seconds) if seconds >= 3600 => {
                 let _ = write!(out, "{}:{:02}", seconds / 3600, seconds / 60 % 60);
             }
-            seconds => metric.write(seconds, out),
+            seconds => metric.write_units(seconds, out, units),
         },
-        metric => metric.write(value, out),
+        metric => metric.write_units(value, out, units),
     }
 }
 
@@ -102,7 +111,7 @@ fn widest(metric: Metric, face: &Face) -> usize {
     .into_iter()
     .map(|value| {
         let mut text = Text::<12>::new();
-        write(metric, value, &mut text);
+        write(metric, value, Units::Metric, &mut text);
         face.fit_width(text.as_bytes())
     })
     .max()
@@ -121,7 +130,7 @@ impl Tile for RideCell {
         let metric = celled.metric;
         let face = at.face(CAPTION);
         let mut text = Text::<12>::new();
-        caption(metric, &mut text);
+        caption(metric, Units::Metric, &mut text);
         let named = face.fit_width(text.as_bytes()) as u16;
         let over = face.fit_height() as u16 + at.unit(UNDER_CAPTION_UNITS) as u16;
         celled
@@ -149,13 +158,13 @@ impl Tile for RideCell {
             (left, Align::Left)
         };
         let mut named = Text::<12>::new();
-        caption(metric, &mut named);
+        caption(metric, data.units(), &mut named);
         let face = at.face(CAPTION);
         let base = usize::from(rect.top) + face.fit_height();
         out.caption(at, named.as_bytes(), right - left, x, base, align);
         let value = data.metric(metric);
         let mut text = Text::<12>::new();
-        write(metric, value, &mut text);
+        write(metric, value, data.units(), &mut text);
         let role = celled.looks()[usize::from(placed.form)];
         let base = base + at.unit(UNDER_CAPTION_UNITS) + usize::from(at.face(role).cap);
         out.fit(
@@ -187,7 +196,7 @@ mod tests {
         }
         for device in ALL {
             let at = &device.scaled;
-            for metric in Metric::ALL {
+            for metric in Metric::ALL.into_iter().take(METRICS) {
                 for large in [false, true] {
                     let celled = Celled {
                         metric,
@@ -199,7 +208,7 @@ mod tests {
                     let room = usize::from(forms[forms.len() - 1].width);
                     for &value in &values {
                         let mut text = Text::<12>::new();
-                        write(metric, value, &mut text);
+                        write(metric, value, Units::Metric, &mut text);
                         assert!(
                             face.fit_width(text.as_bytes()) <= room,
                             "{metric:?} {text:?} on {:?}",
@@ -215,7 +224,7 @@ mod tests {
     fn a_ride_time_past_an_hour_reads_in_hours_and_minutes() {
         let text = |metric, seconds| {
             let mut text = Text::<12>::new();
-            write(metric, Some(seconds), &mut text);
+            write(metric, Some(seconds), Units::Metric, &mut text);
             std::string::String::from(text.as_str())
         };
         assert_eq!(text(Metric::Moving, 323), "05:23");

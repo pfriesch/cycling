@@ -149,7 +149,7 @@ impl Tile for Face {
                 theme.sub,
             );
         }
-        let time = home::time(home.local);
+        let time = home::time(home.local, home.clock24);
         let base = rect.top + at.unit(TIME_BASE);
         let clock = at.face(LAYOUT.face.clock);
         out.fit(

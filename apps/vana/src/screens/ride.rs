@@ -122,24 +122,48 @@ pub enum RidePage {
     ClimbMap,
     /// The lap under way over the last ones, once a lap is finished.
     Lap,
+    /// An extra page the rider can shape from the companion; its built-in
+    /// is the Ride page's, and it stays hidden until changed.
+    Custom,
+    Custom2,
+    Custom3,
+    Custom4,
+    Custom5,
+    Custom6,
 }
 
 impl RidePage {
     /// Every page, in MOVE order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 12] = [
         Self::Workout,
         Self::Main,
         Self::Climb,
         Self::ClimbMap,
         Self::Lap,
         Self::Map,
+        Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
+    ];
+
+    /// The rider's own pages.
+    pub const CUSTOM: [Self; 6] = [
+        Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
     ];
 
     /// The pages the rider may turn off.
     pub const OPTIONAL: [Self; 4] = [Self::Climb, Self::ClimbMap, Self::Lap, Self::Map];
 
     /// The page's bit in a set of pages.
-    pub const fn bit(self) -> u8 {
+    pub const fn bit(self) -> u16 {
         1 << self as u8
     }
 
@@ -152,6 +176,12 @@ impl RidePage {
             Self::Map => "ride/map",
             Self::ClimbMap => "ride/climb-map",
             Self::Lap => "ride/lap",
+            Self::Custom => "ride/custom",
+            Self::Custom2 => "ride/custom2",
+            Self::Custom3 => "ride/custom3",
+            Self::Custom4 => "ride/custom4",
+            Self::Custom5 => "ride/custom5",
+            Self::Custom6 => "ride/custom6",
         }
     }
 
@@ -164,6 +194,12 @@ impl RidePage {
             Self::Map => "map",
             Self::ClimbMap => "climb_map",
             Self::Lap => "lap",
+            Self::Custom => "custom",
+            Self::Custom2 => "custom2",
+            Self::Custom3 => "custom3",
+            Self::Custom4 => "custom4",
+            Self::Custom5 => "custom5",
+            Self::Custom6 => "custom6",
         }
     }
 
@@ -183,6 +219,12 @@ impl RidePage {
             Self::Map => ScreenId::RideMap,
             Self::ClimbMap => ScreenId::RideClimbMap,
             Self::Lap => ScreenId::RideLap,
+            Self::Custom => ScreenId::RideCustom,
+            Self::Custom2 => ScreenId::RideCustom2,
+            Self::Custom3 => ScreenId::RideCustom3,
+            Self::Custom4 => ScreenId::RideCustom4,
+            Self::Custom5 => ScreenId::RideCustom5,
+            Self::Custom6 => ScreenId::RideCustom6,
         };
         tree_readings(id)
     }
@@ -229,7 +271,7 @@ fn tree_readings(id: ScreenId) -> Option<heapless::Vec<&'static str, 7>> {
 /// The ride pages MOVE steps through now, a subset of [`RidePage::ALL`] in
 /// its order. The main page is always there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Deck(u8);
+pub struct Deck(u16);
 
 impl Default for Deck {
     fn default() -> Self {
@@ -343,7 +385,14 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
         }
     }
     match page {
-        RidePage::Main | RidePage::Lap => {}
+        RidePage::Main
+        | RidePage::Lap
+        | RidePage::Custom
+        | RidePage::Custom2
+        | RidePage::Custom3
+        | RidePage::Custom4
+        | RidePage::Custom5
+        | RidePage::Custom6 => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
         RidePage::Climb => climb::chart_parts(scene.climb(), parts),
         RidePage::Map => map_parts(scene, parts),
@@ -574,7 +623,7 @@ pub(super) fn reference_pixel(scene: &Scene, page: RidePage, x: usize, y: usize)
         (_, RidePage::ClimbMap) => chart(climb::chart_pixel(scene.climb(), x, y))
             .or_else(map)
             .unwrap_or(bg),
-        (_, RidePage::Main | RidePage::Lap) => bg,
+        _ => bg,
     };
     scene.canvas().pixel(chrome::Look::PLAIN, x, y, under)
 }

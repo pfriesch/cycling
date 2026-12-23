@@ -233,6 +233,14 @@ pub enum Input<'c> {
         frame: Option<Frame>,
         read: &'c mut ReadStored<'c>,
     },
+    /// Replace the course and join it, even if the rider stopped
+    /// following, arrived or let the course go. The C606 uses this for a
+    /// reroute computed from the loaded terrain road graph.
+    Reroute {
+        points: &'c [course::Point],
+        frame: Option<Frame>,
+        read: &'c mut ReadStored<'c>,
+    },
     /// This main-loop pass's fix, if the ride has a fresh one
     /// (`Breadcrumb::observe`), and the ride's live speed.
     Observe {
@@ -288,7 +296,17 @@ impl<'a> Follower<'a> {
                 frame,
                 read,
             } => {
-                if let Some(Effect::ReadTurns) = self.set_course(points, frame) {
+                if let Some(Effect::ReadTurns) = self.set_course(points, frame, false) {
+                    let stored = read(self.turns);
+                    self.move_stored_turns_into_frame(points, stored);
+                }
+            }
+            Input::Reroute {
+                points,
+                frame,
+                read,
+            } => {
+                if let Some(Effect::ReadTurns) = self.set_course(points, frame, true) {
                     let stored = read(self.turns);
                     self.move_stored_turns_into_frame(points, stored);
                 }
@@ -318,8 +336,13 @@ impl<'a> Follower<'a> {
         };
     }
 
-    fn set_course(&mut self, points: &[course::Point], frame: Option<Frame>) -> Option<Effect> {
-        let cannot_join = self.life.cannot_join_again_this_ride();
+    fn set_course(
+        &mut self,
+        points: &[course::Point],
+        frame: Option<Frame>,
+        reroute: bool,
+    ) -> Option<Effect> {
+        let cannot_join = !reroute && self.life.cannot_join_again_this_ride();
         self.len = 0;
         self.placement = self.placement.next();
         let n = points.len().min(self.line.len());

@@ -28,6 +28,7 @@ fn with_phone_open() -> Runtime {
         &mut Radio2::default(),
         &mut MustNotWrite,
         &mut MustNotWrite,
+        &mut super::Radio::new(),
         20,
     );
     assert!(runtime.phone_status().is_some());

@@ -141,6 +141,10 @@ pub struct Track<'a> {
     /// The look in force: the roads' colours are mapped once, as
     /// the frame is filled.
     pub style: vana_draw::theme::Style,
+    /// North is up rather than the rider's heading.
+    pub north_up: bool,
+    /// The rider chose plain water: sea and water are not painted.
+    pub plain_water: bool,
 }
 
 /// What a frame was filled from: refill it only when this changes, about
@@ -164,6 +168,8 @@ pub struct Key {
     pan: (u32, u32),
     radar: bool,
     style: vana_draw::theme::Style,
+    north_up: bool,
+    plain_water: bool,
     roads: u32,
     base: u32,
 }
@@ -191,6 +197,8 @@ impl Track<'_> {
             pan: bits(self.pan),
             radar: self.radar,
             style: self.style,
+            north_up: self.north_up,
+            plain_water: self.plain_water,
             roads: 0,
             base: 0,
         }
@@ -884,7 +892,11 @@ fn fill(frame: &mut Frame, track: &Track, ground: Ground) {
         frame.band_offsets = [[0; BAND_COUNT + 1]; 2];
         return;
     };
-    let heading = track.heading.unwrap_or(frame.last_pose.heading);
+    let heading = if track.north_up {
+        0
+    } else {
+        track.heading.unwrap_or(frame.last_pose.heading)
+    };
     let pose = Pose::new(track.reach, &ground, heading);
     draw(frame, track, &ground, centre, pose);
 }
@@ -899,7 +911,9 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     frame.last_rider = rider;
     let drawn = &ground.drawn;
     if frame.base.has_features() {
-        frame.base.draw(&at, drawn, &mut frame.base_pixels);
+        frame
+            .base
+            .draw(&at, drawn, &mut frame.base_pixels, track.plain_water);
     } else {
         draw_roads(frame, &at, drawn, centre, look::look(track.style));
     }

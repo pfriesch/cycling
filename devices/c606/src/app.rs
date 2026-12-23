@@ -334,18 +334,18 @@ fn compose(board: device::board::Parts, boot: u32) -> Composed {
     static FLASH: static_cell::StaticCell<
         core::cell::RefCell<device::drivers::storage::Backend<'static>>,
     > = static_cell::StaticCell::new();
-    static SETTINGS: static_cell::StaticCell<ShellSettings> = static_cell::StaticCell::new();
     boot_watch::boot(Boot::Shell);
     let system = SHELL.init_with(|| {
         let (log, observed) = (trace.log, trace.observed);
         let flash = &*FLASH.init(core::cell::RefCell::new(board.storage));
-        let settings = SETTINGS.init_with(|| {
+        let settings = device::drivers::psram::place::<ShellSettings>(
             firmware_shell::storage::SettingsRecorder::new(
                 firmware_shell::storage::Store::new(SharedFlash(flash)),
                 log,
                 &observed.settings,
-            )
-        });
+            ),
+        )
+        .expect("PSRAM exhausted");
         firmware_shell::shell::Shell::new(
             device_api::display::DisplayRecorder::new(board.display, log, &observed.display),
             device_api::input::InputSourceRecorder::new(board.input, log, &observed.input),

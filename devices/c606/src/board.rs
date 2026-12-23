@@ -492,6 +492,9 @@ impl device_api::ble_transport::Ble for Ble {
     fn take_battery(&mut self) -> Option<device_api::ble_transport::BatteryLevel> {
         crate::drivers::bluetooth::take_battery()
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        crate::drivers::bluetooth::take_notification()
+    }
     fn request(
         &mut self,
         operation: device_api::ble_transport::Operation,

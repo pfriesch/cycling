@@ -61,6 +61,29 @@ impl Runtime {
     /// splits a hold nor hides latency. Ride data keeps the handling time.
     pub fn input_received(&mut self, input: Input, received_ms: u64, now: u64, ant: &mut impl Ant) {
         let received = received_ms.min(now);
+        if self.screen_locked {
+            if let Input::Press {
+                role: Role::Back,
+                code: 1,
+            } = input
+            {
+                let held =
+                    self.navigation.reported(Role::Back, received, HOLD_GAP_MS) == Report::Held;
+                if held {
+                    self.screen_locked = false;
+                    self.navigation
+                        .toast("SCREEN UNLOCKED", vana_draw::chrome::Tone::Info, now);
+                } else {
+                    self.navigation.toast(
+                        "HOLD BACK TO UNLOCK",
+                        vana_draw::chrome::Tone::Info,
+                        now,
+                    );
+                }
+                self.display.redraw();
+            }
+            return;
+        }
         // Every touch edge reaches the arbiter first, whatever owns input,
         // so a sheet or a dark screen can never leave it mid-contact. A
         // contact only completes on the screen it began on.

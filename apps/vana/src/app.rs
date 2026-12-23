@@ -48,8 +48,8 @@ pub use terrain::MapCache;
 mod power;
 mod preferences;
 pub use preferences::{
-    Record as PreferencesRecord, Stored as StoredPreferences, decode as decode_preferences,
-    encode as encode_preferences,
+    Record as PreferencesRecord, Stored as StoredPreferences, Temperature, Units,
+    decode as decode_preferences, encode as encode_preferences,
 };
 mod presentation;
 mod readings;
@@ -137,6 +137,25 @@ pub struct Runtime {
     guide: guide::Guide,
     /// The look-ahead's state lives in the block composition gives it.
     lookahead: Option<&'static mut lookahead::Terrain>,
+    /// Where the current ride started, for offline back-to-start.
+    ride_start_e7: Option<(i32, i32)>,
+    /// The rider asked to route back to the start.
+    back_to_start: bool,
+    /// Touch and buttons are ignored until BACK is held.
+    screen_locked: bool,
+    /// Saved places and POIs loaded from FILES.
+    places: vana_domain::kept::places::Places,
+    places_loaded: bool,
+    /// A PLACE press is waiting for the saved-place file to load.
+    place_load_requested: bool,
+    place_cursor: usize,
+    /// A saved-place destination waiting for the next course pass.
+    place_target: Option<(i32, i32)>,
+    /// Climb planning files loaded from FILES.
+    climbs: vana_domain::kept::climbs::Climbs,
+    climbs_loaded: bool,
+    climbs_load_requested: bool,
+    climb_cursor: usize,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -267,6 +286,18 @@ impl Runtime {
             find: find::Find::Off,
             guide: guide::Guide::new(),
             lookahead: None,
+            ride_start_e7: None,
+            back_to_start: false,
+            screen_locked: false,
+            places: vana_domain::kept::places::Places::new(),
+            places_loaded: false,
+            place_load_requested: false,
+            place_cursor: 0,
+            place_target: None,
+            climbs: vana_domain::kept::climbs::Climbs::new(),
+            climbs_loaded: false,
+            climbs_load_requested: false,
+            climb_cursor: 0,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -352,6 +383,77 @@ impl Runtime {
         } else {
             looks::Theme::Night
         };
+        self.set_options(options, now);
+        self.display.redraw();
+    }
+
+    /// Route to the next saved place, cycling through the list.
+    pub(super) fn select_next_place(&mut self, now: u64) {
+        if !self.places_loaded {
+            self.place_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.places.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO SAVED PLACES", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.place_cursor % len;
+        self.place_cursor = (index + 1) % len;
+        if let Some(place) = self.places.get(index) {
+            self.place_target = Some((place.lat_e7, place.lon_e7));
+            self.navigation
+                .toast(place.name(), vana_draw::chrome::Tone::Info, now);
+        }
+        self.display.redraw();
+    }
+
+    /// Route to the next planned climb, cycling through the plan file.
+    pub(super) fn select_next_climb(&mut self, now: u64) {
+        if !self.climbs_loaded {
+            self.climbs_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.climbs.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO CLIMB PLANS", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.climb_cursor % len;
+        self.climb_cursor = (index + 1) % len;
+        if let Some(climb) = self.climbs.get(index) {
+            self.place_target = Some((climb.lat_e7, climb.lon_e7));
+            self.navigation
+                .toast(climb.name(), vana_draw::chrome::Tone::Info, now);
+        }
+        self.display.redraw();
+    }
+
+    /// Toggle the screen lock and tell the rider how to unlock it.
+    pub(super) fn toggle_screen_lock(&mut self, now: u64) {
+        self.screen_locked = !self.screen_locked;
+        self.navigation.toast(
+            if self.screen_locked {
+                "SCREEN LOCKED"
+            } else {
+                "SCREEN UNLOCKED"
+            },
+            vana_draw::chrome::Tone::Info,
+            now,
+        );
+        self.display.redraw();
+    }
+
+    /// Toggle automatic backlight and persist the choice.
+    pub(super) fn toggle_auto_brightness(&mut self, now: u64) {
+        let mut options = self.preferences.options;
+        options.looks.auto_brightness = !options.looks.auto_brightness;
         self.set_options(options, now);
         self.display.redraw();
     }
@@ -467,6 +569,10 @@ impl Runtime {
         self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
         self.service_hood(now);
+        while let Some(notification) = ble.take_notification() {
+            self.navigation
+                .toast(notification.text(), vana_draw::chrome::Tone::Info, now);
+        }
         let sample = self.sample(now, ant, &observations);
         self.coach_shifting(&sample, now);
         self.auto_control(now);

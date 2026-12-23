@@ -15,6 +15,7 @@
 use super::Runtime;
 use super::cues::Cue;
 use super::navigation::To;
+use crate::compose::builtin::{Asks, ScreenId};
 use crate::screens::ride::{Deck, RidePage, Training as Shown};
 use crate::screens::workout::Page;
 use core::fmt::Write;
@@ -293,6 +294,16 @@ impl Runtime {
                     RidePage::ClimbMap => self.course_climb(),
                     RidePage::Lap => self.ride.laps().count() > 0,
                     RidePage::Main | RidePage::Climb | RidePage::Map => true,
+                    // The rider's own pages start as copies of the Ride page.
+                    RidePage::Custom
+                    | RidePage::Custom2
+                    | RidePage::Custom3
+                    | RidePage::Custom4
+                    | RidePage::Custom5
+                    | RidePage::Custom6 => {
+                        let id = ScreenId::of(Page::Ride, page, false, Asks::default());
+                        self.screens().screen(id as u8).is_some()
+                    }
                 }
         })
     }

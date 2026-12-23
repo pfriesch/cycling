@@ -66,6 +66,15 @@ impl<'a> Rider<'a> {
         self.follower.handle(Input::LetGo);
     }
 
+    fn reroute(&mut self, course: &[course::Point]) {
+        let frame = self.breadcrumb.frame();
+        self.follower.handle(Input::Reroute {
+            points: course,
+            frame,
+            read: &mut |_| None,
+        });
+    }
+
     fn needs_course(&self) -> bool {
         self.follower.unplaced() && self.breadcrumb.frame().is_some()
     }
@@ -610,4 +619,28 @@ fn riding_finds_what_measuring_every_leg_would() {
         }
     }
     assert_eq!(compared, 240 * 120);
+}
+
+#[test]
+fn a_reroute_rejoins_after_let_go() {
+    let (mut crumbs, mut line) = (vec![Crumb::default(); 512], vec![Crumb::default(); 2048]);
+    let mut turns = vec![Turn::default(); turns::TURNS];
+    let mut rider = Rider::new(&mut crumbs, &mut line, &mut turns);
+    let course = course_of(&SQUARE);
+    rider.set_course(&course);
+    let mut now = 0;
+    let route = path(&SQUARE, 7.0);
+    let _ = ride_course(&mut rider, &course, &route[..10], &mut now);
+    assert!(rider.follower.following());
+    rider.let_go();
+    assert!(!rider.follower.following());
+    rider.reroute(&course);
+    assert!(rider.follower.joinable() || rider.follower.following());
+    // The next fresh fix joins the replacement course.
+    let _ = ride_course(&mut rider, &course, &route[10..20], &mut now);
+    assert!(
+        rider.follower.following(),
+        "life: {:?}",
+        rider.follower.shown(now)
+    );
 }
