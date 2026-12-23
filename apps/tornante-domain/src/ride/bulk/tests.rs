@@ -376,7 +376,7 @@ fn day_long_ride_averages_survive_checkpoints_without_saturating() {
     assert_eq!(restored, summary);
     restored.finish(crate::ride::log::Kind::Recovered, 24 * 3600 * 1000, false);
     assert_eq!(restored.heart_average, Some(150));
-    assert_eq!(restored.cadence_average, Some(900));
+    assert_eq!(restored.cadence_average_tenths, Some(900));
     assert_eq!(restored.gps_samples, 24 * 3600);
 }
 

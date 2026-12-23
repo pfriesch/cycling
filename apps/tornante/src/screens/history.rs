@@ -97,9 +97,9 @@ impl History {
             }
         }
         let mut cadence = Text::<4>::new();
-        match summary.cadence_average {
-            Some(rpm) => {
-                let _ = write!(cadence, "{rpm}");
+        match summary.cadence_average_tenths {
+            Some(tenths) => {
+                let _ = write!(cadence, "{}", tenths.saturating_add(5) / 10);
             }
             None => {
                 let _ = cadence.push_str("--");
@@ -194,14 +194,14 @@ mod tests {
     fn move_cycles_the_selected_ride_and_its_detail() {
         let mut older = summary(4, None, None, 0);
         older.heart_average = Some(142);
-        older.cadence_average = Some(85);
+        older.cadence_average_tenths = Some(879);
         let mut newer = summary(5, None, None, 0);
         newer.heart_average = Some(150);
         let mut history = History::default();
         history.update(&[Some(older), Some(newer), None, None], Zone::utc(0));
         assert_eq!(history.detail(), "Ride 5 HR 150 CAD --");
         assert!(history.step());
-        assert_eq!(history.detail(), "Ride 4 HR 142 CAD 85");
+        assert_eq!(history.detail(), "Ride 4 HR 142 CAD 88");
         assert!(history.step(), "wraps");
         assert_eq!(history.detail(), "Ride 5 HR 150 CAD --");
         let mut empty = History::default();
