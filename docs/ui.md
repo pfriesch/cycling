@@ -114,10 +114,11 @@ zone 4 fill in black ink with a play disc, the name, `Today's workout ·
 1:04` and a strip of its steps, each as wide as it is long, as tall as it is
 hard and in its power zone's colour. "Just ride" sits under it. With nothing
 planned, one big Ride button. Home opens on the card or on Ride every time,
-with a ring 2 px outside it; MOVE steps to "Just ride" and then the widget,
+with a ring 2 px outside it; MOVE steps to "Just ride", the widget and then the route,
 and ACT or a tap runs what has the focus. The card starts the workout, and
-Ride and "Just ride" start a ride with none, though one stays planned. While
-routes are kept, each first asks [which route to ride](ux-flows.md#course).
+Ride and "Just ride" start a ride with none, though one stays planned.
+Over the start, the route row names the route loaded, or offers to choose one,
+and opens [the routes](ux-flows.md#course).
 There is no Ready page and no fix to wait for. Rolling off on Home starts
 nothing. BACK asks to turn off, and a refused turn-off shows as a toast.
 
@@ -125,8 +126,9 @@ The swipe-down sheet (`compose/tiles/sheet.rs`) paints its card in the
 look's own colours over the dimmed screen. It shows the brightness bar, lit
 in `info` up to the level over a `raised` track, with a small sun and a big
 one in `text`, so both read in either look, the Sensors row with each sensor's live dot and a
-chevron, the Day/Night tile, which names the look in force, the Phone row,
-and two rows of two: Rides opens the ride history, and Settings the
+chevron, the Day/Night tile, which names the look in force, and three rows of
+two: Route opens the routes, on a ride too, and Phone the phone, dim while a
+ride records; Rides opens the ride history, and Settings the
 [settings](ux-flows.md#settings); Bell opens the bells to ring, on a ride
 too, and By ear is a switch that names its state
 ([By ear](ux-flows.md#by-ear)). While the backlight follows the light the

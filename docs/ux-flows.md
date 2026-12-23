@@ -400,14 +400,18 @@ loaded course, in place of the loaded one when five are kept, and clearing
 it on the page removes it from the library. A course kept before the
 library is its first course, loaded as before.
 
-While any are kept, starting a ride from Home first asks which route to ride:
-"No route", then each course with its distance and climb, a check mark on the
-one loaded, which has the focus. MOVE steps; ACT or a tap loads the choice and
-starts the ride, so riding the same route again is two presses. BACK goes Home
-and starts nothing. "No route" keeps the courses, and starts the ride even
-when the card takes no write. A route that does not load says ROUTE NOT
-LOADED and stays on the page, and so does one chosen while the phone sends
-another; "No route" then starts the ride, which refuses the upload. With none kept, the ride starts at once.
+Starting a ride never asks for a route. Home's route row, over the start,
+names the course loaded with its length, or says Choose a route, or No routes
+yet when none is kept. ACT or a tap on it opens the Route page: "No route",
+then each course with its distance and climb, a check mark on the one loaded,
+which has the focus. MOVE steps; ACT or a tap loads the choice and goes back
+Home; BACK changes nothing. "No route" keeps the courses. On a ride, Route in
+the swipe-down sheet opens the same page and goes back to the ride with ROUTE
+LOADED, or COURSE OFF for no route. A course chosen on a ride is followed once
+the rider rides along it, even after the ride arrived at the end of another or
+stopped following. A course that does not load says ROUTE NOT LOADED, and one
+chosen while the phone sends another PHONE UPLOADING; both stay on the page.
+With none kept, ADD IN THE APP shows and no page opens.
 
 Riding along the course in its direction, within 25 m of it for a few
 fixes, follows it: FOLLOWING COURSE and the rising cue.

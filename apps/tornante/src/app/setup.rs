@@ -7,7 +7,7 @@
 //! and the controls stay open, since night falls and rain starts on rides.
 //! The Bell page is the same list, with the bells to ring, and opens on a
 //! ride too: ringing one there goes back to the ride. The Route page is the
-//! same list again: the routes kept, asked as a ride starts (`super::routes`).
+//! same list again: the routes kept (`super::routes`).
 use super::looks::{PALETTES, Theme};
 use super::navigation::To;
 use super::overrides::{Change, NAMED, Saved};
@@ -157,7 +157,7 @@ enum Level {
     Helpers(usize),
     Pacer(usize),
     Altitude(usize),
-    /// The route to ride, with the focused row.
+    /// The route to follow, with the focused row.
     Route(usize),
 }
 
@@ -285,7 +285,7 @@ impl Runtime {
         self.refresh_setup();
     }
 
-    /// Ask which route to ride, the focus on row `focus`.
+    /// The routes, the focus on row `focus`.
     pub(super) fn open_routes(&mut self, focus: usize) {
         self.setup.level = Level::Route(focus);
         self.navigation.go(To::Page(Page::Setup));
@@ -618,7 +618,6 @@ impl Runtime {
                 | Level::Helpers(_)
                 | Level::Pacer(_)
                 | Level::Altitude(_)
-                | Level::Route(_)
         );
         if pages && self.ride.recording() {
             self.navigation.go(To::Ride);

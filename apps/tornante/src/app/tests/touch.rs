@@ -269,5 +269,5 @@ fn a_move_hold_before_home_s_first_frame_back_marks_and_home_opens_on_its_start(
         runtime.input_received(press(Role::Move), now, now, &mut radio);
     }
     assert_eq!(runtime.toast_at(3900).unwrap().text(), b"MARK 1");
-    assert_eq!(runtime.focus_index(), 1, "Home opens on Ride again");
+    assert_eq!(runtime.focus_index(), 2, "Home opens on Ride again");
 }

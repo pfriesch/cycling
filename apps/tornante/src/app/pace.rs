@@ -134,9 +134,10 @@ impl Runtime {
             .filter_map(|recorder| recorder.sample_due_ms())
             .min()
             .map(|sample| sample.min(self.readings.odometer.due_ms()));
-        let radar = (self.navigation.page() == Page::Ride || self.bells_open())
-            .then(|| self.readings.radar_warning.due_ms())
-            .flatten();
+        let radar =
+            (self.navigation.page() == Page::Ride || self.bells_open() || self.routes_open())
+                .then(|| self.readings.radar_warning.due_ms())
+                .flatten();
         recording.into_iter().chain(radar).min()
     }
 

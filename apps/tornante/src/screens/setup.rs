@@ -1,7 +1,6 @@
 //! What the settings show: what there is to set, the display's and the
 //! controls' choices, the ride pages with what each is set to, or the
-//! readings a field of the Ride page can take; and the routes to choose from
-//! as a ride starts. `app::setup` fills it.
+//! readings a field of the Ride page can take; and the routes to choose from. `app::setup` fills it.
 use crate::compose::builtin::ScreenId;
 use crate::compose::data::Metric;
 use crate::compose::kit::field::Field;
@@ -29,7 +28,7 @@ pub enum Title {
     Helpers,
     Pacer,
     Altitude,
-    /// The route a ride about to start takes.
+    /// The route the ride follows.
     Route,
 }
 

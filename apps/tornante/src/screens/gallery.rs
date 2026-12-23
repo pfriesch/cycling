@@ -456,6 +456,7 @@ fn home(view: &mut View<'static>) {
         today: None,
         strip: Strip::default(),
         course: None,
+        routes: true,
     });
 }
 
@@ -612,7 +613,7 @@ fn done(v: &mut View<'static>, time: &tornante_domain::ride::zones::ZoneTime) {
     v.show_done(leak(done));
 }
 
-/// The routes to choose from as a ride starts, the loaded one focused.
+/// The routes to choose from, the loaded one focused.
 fn routes(view: &mut View<'static>, large: bool) {
     use super::setup::{Note, Route, Row, Setup, Title};
     let row = |note, focused| {

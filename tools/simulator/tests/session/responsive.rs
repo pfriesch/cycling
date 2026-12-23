@@ -326,7 +326,7 @@ fn home_lays_out_and_takes_taps_on_both_test_panels() {
             (card.left + card.width() / 2, card.top + card.height() / 2)
         };
         let mut stops = solved.focus_order().map(|placed| middle(placed.rect));
-        let (widget, ride) = (stops.next().unwrap(), stops.next().unwrap());
+        let (widget, ride) = (stops.next().unwrap(), stops.nth(1).unwrap());
         twin.sim.tap(widget.0, widget.1);
         twin.sim.advance(seconds(1));
         assert_eq!(

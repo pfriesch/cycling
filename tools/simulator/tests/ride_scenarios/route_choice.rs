@@ -1,7 +1,8 @@
-//! Which route to ride, asked as a ride starts from Home.
+//! Choosing the route to follow, from Home and on a ride.
 use super::support::*;
 use device_api::input::Role;
 use device_api::server::Method;
+use shell_simulator::route::Route;
 use shell_simulator::sim::{Sim, seconds};
 
 /// Two routes kept, the second one loaded.
@@ -23,67 +24,79 @@ fn kept(sim: &mut Sim) -> String {
     listed
 }
 
+fn tap(sim: &mut Sim, words: &str) {
+    let run = sim.screen().run(words).expect(words);
+    sim.tap(run.x as u16 + 4, run.y as u16);
+    sim.advance(seconds(1));
+}
+
 #[test]
-fn ride_asks_which_route_and_starts_on_the_one_loaded() {
+fn ride_starts_at_once_on_the_route_loaded() {
     let mut sim = with_two_routes();
-    sim.press_home_start();
-    assert!(sim.choosing_route(), "{}", sim.screen().text());
-    assert_eq!(sim.ride_state(), "ready", "nothing records yet");
-    sim.expect_text("LAKE LOOP");
     sim.expect_text("HILL");
-    sim.checkpoint("which route to ride");
-    sim.press(Role::Act);
-    sim.wait_for("RECORDING", seconds(2)).unwrap();
+    sim.checkpoint("home with a route loaded");
+    sim.start_ride();
     sim.stop_ride();
     assert!(kept(&mut sim).contains("active=2 "));
 }
 
 #[test]
-fn a_tap_on_another_route_loads_it_and_starts() {
+fn the_route_row_on_home_opens_the_routes_and_shows_the_choice() {
     let mut sim = with_two_routes();
-    sim.press_home_start();
-    let lake = sim.screen().run("LAKE LOOP").expect("the first route");
-    sim.tap(lake.x as u16 + 4, lake.y as u16);
-    sim.wait_for("RECORDING", seconds(2)).unwrap();
-    sim.checkpoint("riding the route tapped");
-    sim.stop_ride();
+    tap(&mut sim, "HILL");
+    sim.expect_text("No route");
+    sim.checkpoint("the routes from home");
+    tap(&mut sim, "LAKE LOOP");
+    assert!(sim.on_home(), "{}", sim.screen().text());
+    sim.expect_text("LAKE LOOP");
     assert!(kept(&mut sim).contains("active=1 "));
-}
 
-#[test]
-fn no_route_rides_without_one_and_keeps_them_for_the_next_ride() {
-    let mut sim = with_two_routes();
-    sim.press_home_start();
+    // The buttons reach it too: MOVE to the widget, then the row.
+    sim.press(Role::Move);
+    sim.press(Role::Move);
+    sim.checkpoint("the route row focused");
+    sim.press(Role::Act);
+    sim.expect_text("No route");
+    sim.press(Role::Move);
     sim.press(Role::Move);
     sim.press(Role::Act);
-    sim.wait_for("RECORDING", seconds(2)).unwrap();
-    sim.stop_ride();
+    sim.advance(seconds(1));
+    assert!(sim.on_home(), "{}", sim.screen().text());
+    sim.expect_text("Choose a route");
+    sim.checkpoint("home without a route");
     let kept = kept(&mut sim);
     assert!(kept.contains("active=0 "), "{kept}");
-    assert!(
-        kept.contains("LAKE_LOOP") && kept.contains("HILL"),
-        "{kept}"
-    );
+    assert!(kept.contains("LAKE_LOOP"), "{kept}");
 }
 
 #[test]
-fn back_starts_nothing() {
-    let mut sim = with_two_routes();
-    sim.press_home_start();
-    sim.press(Role::Back);
-    assert!(sim.on_home(), "{}", sim.screen().text());
-    assert_eq!(sim.ride_state(), "ready");
-}
+fn a_route_chosen_on_a_ride_that_arrived_is_followed() {
+    let straight = gpx_through("Straight", &[(0.0, 0.0), (0.0, 7_000.0)]);
+    let mut sim = with_a_course(&straight);
+    let short = gpx_through("Short", &[(0.0, 0.0), (0.0, 600.0)]);
+    sim.connect_phone();
+    let (status, body) = sim.phone_request(Method::Put, "/api/course", short.as_bytes());
+    assert_eq!(status, 200, "{body}");
+    sim.disconnect_phone();
+    sim.advance(seconds(1));
+    sim.ride_route(Route::from_gpx(&straight).unwrap());
+    sim.pair(&["POWER METER", "SPEED/CAD"]);
+    sim.ride_at(25.0, 180.0, 0.0, 85.0);
+    sim.start_ride();
+    ride_until_shown(&mut sim, "FOLLOWING COURSE", 150.0);
+    ride_until_cue(&mut sim, ARRIVAL_CUE, 700.0);
+    sim.advance(seconds(5));
 
-#[test]
-fn a_ride_started_from_the_terminal_leaves_the_page_and_keeps_the_route() {
-    let mut sim = with_two_routes();
-    sim.press_home_start();
-    assert!(sim.choosing_route());
-    let (status, reply) = sim.command("RIDE START");
-    assert!(matches!(status, "OK" | "ACCEPTED"), "{status} {reply}");
-    sim.advance(seconds(2));
+    sim.swipe((120, 4), (120, 200));
+    sim.advance(seconds(1));
+    sim.checkpoint("the sheet with the route");
+    tap(&mut sim, "Route");
+    sim.expect_text("No route");
+    tap(&mut sim, "STRAIGHT");
     assert_eq!(sim.tornante_page(), "ride");
     assert_eq!(sim.ride_state(), "recording");
-    assert!(kept(&mut sim).contains("active=2 "));
+    sim.expect_text("ROUTE LOADED");
+    sim.checkpoint("back on the ride");
+    let at = sim.world().distance_m;
+    ride_until_shown(&mut sim, "FOLLOWING COURSE", at + 200.0);
 }

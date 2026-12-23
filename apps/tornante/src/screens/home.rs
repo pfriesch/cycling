@@ -22,6 +22,8 @@ pub struct Home {
     pub today: Option<Today>,
     pub strip: Strip,
     pub course: Option<Course>,
+    /// The library keeps a route to choose.
+    pub routes: bool,
 }
 
 /// The course loaded, which the ride will follow.

@@ -391,7 +391,7 @@ impl Runtime {
     }
 
     /// Make the kept course `id`, or none, the loaded course, which a ride
-    /// follows from then on.
+    /// follows from then on, one under way included.
     pub fn select_course(
         &mut self,
         media: &mut impl ReadWrite,
@@ -402,7 +402,16 @@ impl Runtime {
             return Err(Refusal::Store(kept::StoreError::Unavailable));
         };
         let result = track.kept.select(media, track.course, id, now);
-        course_changed(track, media);
+        if result.is_err() && !track.course.is_empty() {
+            return result;
+        }
+        // Chosen anew, the course can be joined though the ride had arrived
+        // or let go of one; a route planned for the last one is not for it.
+        track.route = None;
+        reroute_course(track, media);
+        if let Some(terrain) = self.lookahead.as_deref_mut() {
+            terrain.drop_plan();
+        }
         self.display.redraw();
         result
     }

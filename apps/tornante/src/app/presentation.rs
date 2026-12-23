@@ -118,8 +118,8 @@ impl Runtime {
             &self.readings.live,
             radar,
         );
-        // A rider choosing a bell still hears the vehicles behind.
-        if self.navigation.page() == Page::Ride || self.bells_open() {
+        // A rider choosing a bell or a route still hears the vehicles behind.
+        if self.navigation.page() == Page::Ride || self.bells_open() || self.routes_open() {
             if let Some(beep) = self.readings.radar_warning.update(radar, now) {
                 self.cue(
                     match beep {
@@ -491,6 +491,7 @@ impl Runtime {
             }),
             strip,
             course: self.course().map(home::Course::of),
+            routes: !self.kept_routes().is_empty(),
         }
     }
 

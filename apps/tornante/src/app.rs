@@ -176,8 +176,9 @@ pub struct Runtime {
     battery_view: crate::screens::battery::Battery,
     shift_coach: tornante_domain::ride::shift_coach::Coach,
     setup: setup::Setup,
-    /// A ride about to start, while the rider says on which route.
-    starting: Option<routes::Starting>,
+    /// The route chosen (`Some(None)` for no route), until the next service
+    /// step loads it.
+    route_choice: Option<Option<u32>>,
     /// The light around the device, for the backlight and the theme.
     surroundings: firmware_shell::backlight::Backlight,
     alerts: tornante_domain::ride::alerts::Alerts,
@@ -217,7 +218,7 @@ impl firmware_services::why::State for Runtime {
         out.owner("sensor_links", &self.links);
         out.owner("calibration", &self.calibration);
         out.field("calibrated", &self.calibrated);
-        out.field("starting", &self.starting);
+        out.field("route_choice", &self.route_choice);
         out.owner("readings", &self.readings);
         out.owner("cornering", &self.sensing.cornering);
         out.owner("road", &self.sensing.road);
@@ -322,7 +323,7 @@ impl Runtime {
             battery_view: crate::screens::battery::Battery::EMPTY,
             shift_coach: tornante_domain::ride::shift_coach::Coach::new(),
             setup: setup::Setup::EMPTY,
-            starting: None,
+            route_choice: None,
             surroundings: firmware_shell::backlight::Backlight::new(),
             alerts: tornante_domain::ride::alerts::Alerts::new(),
             trip: trip::Trip::new(),

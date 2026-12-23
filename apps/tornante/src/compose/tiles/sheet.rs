@@ -186,6 +186,7 @@ impl Tile for Sensors {
     }
 }
 
+/// The paired phone: a dot while it is connected, dim while a ride records.
 pub struct Phone;
 
 impl Tile for Phone {
@@ -193,20 +194,13 @@ impl Tile for Phone {
     const NAME: &'static str = "sheet phone";
 
     fn forms((): (), at: &Scaled) -> Forms {
-        let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
-        let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
-        let state = note.fit_width(b"Not paired");
+        let note = at.face(LAYOUT.face.note);
         forms(&[Form {
-            width: (2 * at.unit(PAD)
-                + at.unit(ICON_INK + ICON_GAP)
-                + label.fit_width(b"Phone")
-                + at.unit(ICON_GAP)
-                + state
-                + at.unit(ICON_GAP)
-                + chevron) as u16,
+            width: (2 * at.unit(PAD) + at.unit(ICON_INK + ICON_GAP) + note.fit_width(b"Phone"))
+                as u16,
             height: at.unit(40) as u16,
-            shapes: 4,
-            runs: 2,
+            shapes: 3,
+            runs: 1,
         }])
     }
 
@@ -221,10 +215,10 @@ impl Tile for Phone {
             radius: at.unit(TILE_RADIUS),
             color: theme.raised,
         });
-        let (ink, sub) = if facts.recording {
-            (theme.sub, theme.rule)
+        let ink = if facts.recording {
+            theme.sub
         } else {
-            (theme.text, theme.sub)
+            theme.text
         };
         let middle = (rect.top + rect.bottom) / 2;
         let icon = at.art.symbol(Symbol::Phone);
@@ -237,31 +231,15 @@ impl Tile for Phone {
                 color: theme.good,
             });
         }
-        let chevron = at.art.symbol(Symbol::ChevronRight);
-        let right = rect.right - at.unit(PAD) - chevron.ink(0, 0).width();
-        icon_centred(out, chevron, (right, middle), sub);
-        let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+        let right = rect.right - at.unit(PAD);
+        let faces = [at.face(LAYOUT.face.label), at.face(LAYOUT.face.note)];
         let left = drawn.right + at.unit(ICON_GAP);
-        let state: &[u8] = match facts.phone {
-            PhoneRow::NotPaired => b"Not paired",
-            PhoneRow::Paired => b"Paired",
-            PhoneRow::Connected => b"",
-        };
-        let words = out.fit(
-            &[note],
-            state,
-            right.saturating_sub(left + at.unit(ICON_GAP)),
-            right - at.unit(ICON_GAP),
-            middle + usize::from(note.cap) / 2,
-            Align::Right,
-            sub,
-        );
         out.fit(
-            &[label, note],
+            &faces,
             b"Phone",
-            words.left.saturating_sub(left + at.unit(ICON_GAP)),
+            right.saturating_sub(left),
             left,
-            middle + usize::from(label.cap) / 2,
+            middle + usize::from(faces[0].cap) / 2,
             Align::Left,
             ink,
         );
@@ -378,6 +356,55 @@ impl Tile for Bells {
 
     fn action((): ()) -> Option<Action> {
         Some(Action::Sheet(SheetAct::Bells))
+    }
+}
+
+/// The routes to choose from, on a ride too. Like Phone beside it, it has no
+/// chevron: over a full page the sheet has no shape to spare for one.
+pub struct Routes;
+
+impl Tile for Routes {
+    type Arg = ();
+    const NAME: &'static str = "sheet routes";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        let label = at.face(LAYOUT.face.label);
+        forms(&[Form {
+            width: (2 * at.unit(PAD) + label.fit_width(b"Route")) as u16,
+            height: at.unit(40) as u16,
+            shapes: 1,
+            runs: 1,
+        }])
+    }
+
+    fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let theme = data.theme();
+        let rect = placed.rect.rect();
+        out.shape(Shape::Panel {
+            rect,
+            radius: at.unit(TILE_RADIUS),
+            color: theme.raised,
+        });
+        let label = at.face(LAYOUT.face.label);
+        let left = rect.left + at.unit(PAD);
+        out.fit(
+            &[label],
+            b"Route",
+            rect.right - at.unit(PAD) - left,
+            left,
+            usize::midpoint(rect.top, rect.bottom) + usize::from(label.cap) / 2,
+            Align::Left,
+            theme.text,
+        );
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Sheet(SheetAct::Routes))
     }
 }
 

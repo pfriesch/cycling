@@ -97,11 +97,6 @@ impl Runtime {
         );
     }
 
-    /// Whether ACT on Home would start a new ride now.
-    pub(super) fn can_start(&self) -> bool {
-        press(Page::Home, self.seen(), ACT, false).submit == Some(Action::Start)
-    }
-
     /// A lap asked for away from the unit's own buttons: only while a ride
     /// records, on any page.
     pub(super) fn ride_lap(&mut self, now: u64) {

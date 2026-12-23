@@ -1,6 +1,6 @@
 //! Home, a watch face that starts the ride: one big Ride button, or with a
-//! workout planned for today its card over "Just ride" (`TODAY`). The course
-//! loaded stands over either.
+//! workout planned for today its card over "Just ride" (`TODAY`). The route
+//! loaded stands over either, and opens the routes to choose from.
 use super::{Builtin, Nodes};
 use crate::compose::input::{Action, Button, Buttons, Go};
 use crate::compose::node::{Node, Size};

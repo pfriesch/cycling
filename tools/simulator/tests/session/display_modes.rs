@@ -193,7 +193,7 @@ fn a_workout_keeps_its_page_over_the_glance_strip() {
 }
 
 /// The stops on the sheet before Settings.
-const TO_SETTINGS: usize = 5;
+const TO_SETTINGS: usize = 6;
 
 /// Hold a finger on what reads `words`, then lift.
 #[track_caller]

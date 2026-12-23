@@ -538,7 +538,7 @@ fn a_session_does_not_open_during_a_ride() {
 /// room for a course.
 pub(super) struct Upload {
     pub(super) runtime: Runtime,
-    journal: Journal,
+    pub(super) journal: Journal,
     transport: Transport,
     radio: Radio2,
     pub(super) files: tornante_domain::testing::Region,

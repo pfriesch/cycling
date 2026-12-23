@@ -401,9 +401,6 @@ fn the_map_comes_back_on_the_leg_it_would_show_had_it_been_watched() {
         sim.ride_route(Route::from_gpx(&ride).unwrap());
         sim.pair(&["POWER METER", "SPEED/CAD"]);
         sim.ride_at(25.0, 180.0, 0.0, 85.0);
-        // The press that takes the route is 400 ms; the ride starts on the
-        // second, as the fixes the two maps are compared on come.
-        sim.advance(600);
         sim.start_ride();
         sim
     });

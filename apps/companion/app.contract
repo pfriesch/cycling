@@ -1864,7 +1864,7 @@ component Companion
                         button press=clearRouteNow disabled=pending(clearingRoute) destructive=true testId="clear-course"
                           text "Clear Route"
                       footer
-                        text (library.full ? "The bike computer is full. Delete a route to import another." : library.known ? "The bike computer asks which route to ride when you start a ride." : "The route is sent to the bike computer and ready for navigation when you start a ride.") testId="routes-note"
+                        text (library.full ? "The bike computer is full. Delete a route to import another." : library.known ? "Choose the route to follow on the bike computer: tap the route on Home, or Route in the swipe-down menu during a ride." : "The route is sent to the bike computer and ready for navigation when you start a ride.") testId="routes-note"
                     section
                       row
                         text "Quick Navigation" flex=1

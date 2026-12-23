@@ -197,15 +197,15 @@ fn ride_status_reports_the_page_and_home_selection() {
     runtime
         .navigation
         .go(To::Page(crate::screens::workout::Page::Home));
-    runtime.focus_stop(1);
+    runtime.focus_stop(2);
     let mut out = std::string::String::new();
     assert_eq!(
         runtime.command("RIDE STATUS", &mut journal, &mut MustNotWrite, 0, &mut out),
         "OK"
     );
-    // The status widget, then Ride; Home opens on Ride.
+    // The status widget, the route, then Ride; Home opens on Ride.
     assert!(
-        out.contains(" page=home home_cursor=1 home_stops=2 home_ride=1 pending=0"),
+        out.contains(" page=home home_cursor=2 home_stops=3 home_ride=2 pending=0"),
         "{out}"
     );
     // MOVE past the last of Home's stops comes back to the first.
@@ -238,7 +238,7 @@ fn ride_status_reports_the_page_and_home_selection() {
         500,
         &mut out,
     );
-    assert!(out.contains(" home_stops=3 home_ride=2"), "{out}");
+    assert!(out.contains(" home_stops=4 home_ride=3"), "{out}");
     let mut screen = super::presentation::Screen::new();
     runtime.power(&mut screen.shell, &mut super::power::Switch::new(true), 0);
     // A power sheet covers Home: a harness must not press through it.

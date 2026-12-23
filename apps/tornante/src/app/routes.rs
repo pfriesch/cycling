@@ -1,50 +1,32 @@
-//! Which route to ride, asked as a ride starts from Home while the library
-//! (`kept::library`) keeps any: "No route", then each route, the focus on
-//! the one loaded. ACT or a tap loads the choice and starts the ride; BACK
-//! goes Home and starts nothing. The list is a level of `super::setup`.
+//! The Route page, from Home's route row and the swipe-down sheet, on a ride
+//! too: "No route", then each route the library (`kept::library`) keeps, the
+//! focus on the one loaded. ACT or a tap loads the choice and goes back to
+//! the ride, or Home; BACK goes back and changes nothing. The list is a
+//! level of `super::setup`.
 use super::Runtime;
-use super::course::course_changed;
 use super::navigation::To;
-use crate::compose::input::Plan;
 use crate::screens::setup::Route;
+use crate::screens::workout::Page;
 use device_api::bulk::ReadWrite;
-use device_api::input::Role;
 use firmware_services::why;
 use tornante_domain::kept::library::{COURSES, Entry};
 use tornante_draw::chrome::Tone;
 
-/// The ride the rider is starting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Starting {
-    plan: Plan,
-    /// The route chosen (`Some(None)` for no route), until the next service
-    /// step, which has the card.
-    chosen: Option<Option<u32>>,
-}
-
 impl Runtime {
-    /// Start `plan` from Home, once the rider has said on which route.
-    pub(super) fn start_from_home(&mut self, plan: Plan, held: bool, pressed_at: u64, now: u64) {
-        if held || !self.can_start() || self.kept_routes().is_empty() {
-            return self.start_plan(plan, held, pressed_at, now);
-        }
-        self.starting = Some(Starting { plan, chosen: None });
-        let loaded = self.courses().and_then(|library| {
-            let id = library.active()?.id;
-            library.entries().iter().position(|entry| entry.id == id)
-        });
-        self.open_routes(loaded.map_or(0, |index| index + 1));
+    pub(super) fn open_route_page(&mut self, now: u64) {
         self.display.redraw();
-    }
-
-    fn start_plan(&mut self, plan: Plan, held: bool, pressed_at: u64, now: u64) {
-        match plan {
-            Plan::Today => self.ride_workout(held, pressed_at, now),
-            Plan::Free => self.ride_press(Role::Act, held, pressed_at, now),
+        if self.kept_routes().is_empty() {
+            return self.navigation.toast("ADD IN THE APP", Tone::Info, now);
         }
+        self.route_choice = None;
+        let routes = self.routes();
+        let loaded = routes
+            .iter()
+            .position(|route| route.is_some_and(|route| route.loaded));
+        self.open_routes(loaded.map_or(0, |index| index + 1));
     }
 
-    fn kept_routes(&self) -> &[Entry] {
+    pub(super) fn kept_routes(&self) -> &[Entry] {
         self.courses().map_or(&[], |library| library.entries())
     }
 
@@ -64,58 +46,43 @@ impl Runtime {
         })
     }
 
+    /// Take the route at `row`, once the next service step has the card.
     pub(super) fn choose_route(&mut self, row: usize) {
-        let route = match row.checked_sub(1) {
-            None => None,
-            Some(index) => match self.kept_routes().get(index) {
-                Some(entry) => Some(entry.id),
-                None => return,
-            },
+        self.route_choice = match row.checked_sub(1) {
+            None => Some(None),
+            Some(index) => self.kept_routes().get(index).map(|entry| Some(entry.id)),
         };
-        if let Some(starting) = &mut self.starting {
-            starting.chosen = Some(route);
-        }
     }
 
     pub(super) fn leave_routes(&mut self) {
-        self.starting = None;
-        self.navigation.go(To::Home);
+        self.route_choice = None;
+        self.navigation.go(match self.ride.open() {
+            true => To::Page(Page::Ride),
+            false => To::Home,
+        });
     }
 
-    /// Load the route chosen and start the ride.
+    /// Load the route chosen. A ride under way joins it as any ride does,
+    /// though it had arrived or stopped following before.
     pub(super) fn service_routes(&mut self, media: &mut impl ReadWrite, now: u64) {
-        // The terminal starts rides too.
-        if !self.routes_open() || self.recorder_busy() {
-            self.starting = None;
-            return;
-        }
-        let Some(Starting {
-            plan,
-            chosen: Some(route),
-        }) = self.starting
-        else {
+        let choice = self.route_choice.take();
+        let Some(route) = choice.filter(|_| self.routes_open()) else {
             return;
         };
-        self.starting = Some(Starting { plan, chosen: None });
         self.display.redraw();
-        // The upload builds its course where the loaded one is. The ride
-        // that starts without a route refuses it.
-        if route.is_some() && self.phone_uploading() {
+        // The upload builds its course where the loaded one is.
+        if self.phone_uploading() {
             return self.navigation.toast("PHONE UPLOADING", Tone::Warn, now);
         }
         let selected = self.select_course(media, route, now);
-        why!("routes.ride", route, selected);
+        why!("routes.chosen", route, selected);
         if selected.is_err() {
-            if route.is_some() {
-                return self.navigation.toast("ROUTE NOT LOADED", Tone::Alert, now);
-            }
-            // A card that takes no write never keeps the rider from riding.
-            if let Some(track) = self.track.as_deref_mut() {
-                track.kept.unload(track.course);
-                course_changed(track, media);
-            }
+            return self.navigation.toast("ROUTE NOT LOADED", Tone::Alert, now);
         }
         self.leave_routes();
-        self.start_plan(plan, false, now, now);
+        if self.ride.open() {
+            let words = route.map_or("COURSE OFF", |_| "ROUTE LOADED");
+            self.navigation.toast(words, Tone::Info, now);
+        }
     }
 }

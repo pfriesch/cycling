@@ -1,5 +1,5 @@
 //! The sheet a pull from the top opens: the backlight, sensors, day or
-//! night, the phone, the rides and the settings. A finger works its tiles
+//! night, the route, the phone, the rides and the settings. A finger works its tiles
 //! while ACT and MOVE turn the backlight up and down. For a rider who uses
 //! only the buttons MOVE steps through the tiles and ACT runs one, and large
 //! targets fill the panel with them.
@@ -7,8 +7,8 @@ use super::{Builtin, Nodes};
 use crate::compose::input::{Action, Button, Buttons, SheetAct};
 use crate::compose::node::{Node, Size};
 use crate::compose::registry::{
-    DAY_NIGHT, LEVEL, SHEET_AUDIO_NAV, SHEET_BELLS, SHEET_HISTORY, SHEET_PHONE, SHEET_SENSORS,
-    SHEET_SETTINGS, SPACE,
+    DAY_NIGHT, LEVEL, SHEET_AUDIO_NAV, SHEET_BELLS, SHEET_HISTORY, SHEET_PHONE, SHEET_ROUTES,
+    SHEET_SENSORS, SHEET_SETTINGS, SPACE,
 };
 use tornante_draw::cue::Icon;
 
@@ -98,7 +98,10 @@ fn tree(heights: &Heights) -> Nodes {
         space(Size::units(8)),
         Node::leaf(DAY_NIGHT, 0, Size::units(52)),
         gap,
-        Node::leaf(SHEET_PHONE, 0, tile),
+        Node::row(3, tile),
+        Node::leaf(SHEET_ROUTES, 0, Size::grow(1)),
+        space(Size::units(8)),
+        Node::leaf(SHEET_PHONE, 0, Size::grow(1)),
         gap,
         Node::row(3, tile),
         Node::leaf(SHEET_HISTORY, 0, Size::grow(1)),

@@ -88,6 +88,7 @@ pub enum SheetAct {
     History,
     Settings,
     Bells,
+    Routes,
     /// Navigation by ear, on or off.
     AudioNav,
 }
@@ -113,6 +114,8 @@ pub enum Go {
     /// The next page of the deck shown.
     Next,
     Map,
+    /// The routes to choose from.
+    Routes,
     /// Ask to turn off.
     TurnOff,
 }

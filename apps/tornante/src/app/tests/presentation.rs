@@ -218,15 +218,15 @@ fn home_opens_on_today_s_workout_whose_card_starts_it() {
     runtime.training.today = Some(tornante_domain::workout::fixtures::THRESHOLD);
     runtime.navigation.go(To::Page(Page::Home));
     runtime.compose_shown();
-    assert_eq!(runtime.focus_index(), 1, "the card, under the widget");
-    let runtime = start_from_home_planned(1);
+    assert_eq!(runtime.focus_index(), 2, "the card, under the route");
+    let runtime = start_from_home_planned(2);
     assert!(runtime.training.player.is_some(), "the workout plays");
     assert!(runtime.workout_pages());
 }
 
 #[test]
 fn just_ride_rides_free_and_keeps_today_s_workout_planned() {
-    let mut runtime = start_from_home_planned(2);
+    let mut runtime = start_from_home_planned(3);
     assert!(runtime.training.player.is_none());
     assert!(!runtime.workout_pages(), "no workout page in the deck");
     runtime.leave_workout();
@@ -238,7 +238,7 @@ fn just_ride_rides_free_and_keeps_today_s_workout_planned() {
 
 #[test]
 fn a_ridden_workout_is_no_longer_planned_once_its_ride_ends() {
-    let mut runtime = start_from_home_planned(1);
+    let mut runtime = start_from_home_planned(2);
     runtime.leave_workout();
     assert!(runtime.training.today.is_none());
 }

@@ -18,7 +18,7 @@ fn reads_home_and_a_ride_page_in_the_light_look() {
     let mut sim = reach("home light");
     assert_eq!(
         sim.screen().text(),
-        "Wednesday 14 Oct\n12:00\nGPS\nHR\nPWR\nRide"
+        "Wednesday 14 Oct\n12:00\nGPS\nHR\nPWR\nNo routes yet\nRide"
     );
     sim.start_ride();
     sim.ride_at(28.0, 230.0, 142.0, 88.0);

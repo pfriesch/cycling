@@ -10,6 +10,7 @@ use core::fmt::Write;
 use tornante_domain::sensors::ant::{BatteryStatus, device_type};
 use tornante_draw::canvas::{Canvas, Shape};
 use tornante_draw::chrome::{Align, LOW_BATTERY, Rect, mix};
+use tornante_draw::icons::{StaticIcon, Symbol};
 use tornante_draw::scaled::Scaled;
 use tornante_draw::text::Text;
 use tornante_draw::theme::{LAYOUT, Theme, Tone};
@@ -292,11 +293,69 @@ impl Tile for Widget {
     }
 }
 
-/// The course loaded: its name, and its length at the right. Nothing
-/// without one.
+/// The route loaded: its name, and its length at the right. Without one it
+/// offers to choose one. ACT or a tap opens the routes.
 pub struct CourseRow;
 
 pub const COURSE_UNITS: u8 = 28;
+
+fn course(placed: &Placed, at: &Scaled, data: &dyn Data, focused: bool, out: &mut Canvas) {
+    let Some(home) = home(data) else {
+        return;
+    };
+    let theme = data.theme();
+    let card = placed.rect.rect();
+    let radius = at.unit(COURSE_RADIUS);
+    if focused {
+        ring(out, card, radius, at, theme);
+    }
+    out.shape(Shape::Panel {
+        rect: card,
+        radius,
+        color: theme.card,
+    });
+    let note = at.face(LAYOUT.face.note);
+    let pad = at.unit(CARD_PAD);
+    let left = card.left + pad;
+    let middle = usize::midpoint(card.top, card.bottom);
+    let base = middle + usize::from(note.cap) / 2;
+    let chevron = at.art.symbol(Symbol::ChevronRight);
+    let ink = chevron.ink(0, 0);
+    let mut right = card.right - pad - ink.width();
+    out.shape(Shape::Icon {
+        icon: StaticIcon(chevron),
+        left: right - ink.left,
+        top: middle - ink.height() / 2 - ink.top,
+        color: theme.sub,
+    });
+    right -= at.unit(WIDGET_GAP);
+    let (name, color) = match &home.course {
+        Some(course) => {
+            let length = course.length();
+            let width = right.saturating_sub(left);
+            let text = length.as_bytes();
+            let run = out.fit(&[note], text, width, right, base, Align::Right, theme.sub);
+            right = run.left.saturating_sub(pad);
+            let name = match course.name.as_str() {
+                "" => "COURSE",
+                name => name,
+            };
+            (name, theme.text)
+        }
+        None if home.routes => ("Choose a route", theme.text),
+        None => ("No routes yet", theme.sub),
+    };
+    let room = right.saturating_sub(left);
+    out.fit(
+        &[note],
+        name.as_bytes(),
+        room,
+        left,
+        base,
+        Align::Left,
+        color,
+    );
+}
 
 impl Tile for CourseRow {
     type Arg = ();
@@ -304,56 +363,26 @@ impl Tile for CourseRow {
 
     fn forms((): (), at: &Scaled) -> Forms {
         let note = at.face(LAYOUT.face.note);
+        let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
+        let words = note.fit_width(b"COURSE") + note.fit_width(b"888 km") + chevron;
         forms(&[Form {
-            width: (at.unit(3 * CARD_PAD) + note.fit_width(b"COURSE") + note.fit_width(b"888 km"))
-                as u16,
+            width: (at.unit(3 * CARD_PAD + WIDGET_GAP) + words) as u16,
             height: at.unit(usize::from(COURSE_UNITS)) as u16,
-            shapes: 1,
+            shapes: 4,
             runs: 2,
         }])
     }
 
     fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some(course) = home(data).and_then(|home| home.course.as_ref()) else {
-            return;
-        };
-        let theme = data.theme();
-        let card = placed.rect.rect();
-        out.shape(Shape::Panel {
-            rect: card,
-            radius: at.unit(COURSE_RADIUS),
-            color: theme.card,
-        });
-        let note = at.face(LAYOUT.face.note);
-        let pad = at.unit(CARD_PAD);
-        let (left, right) = (card.left + pad, card.right - pad);
-        let base = (card.top + card.bottom + usize::from(note.cap)) / 2;
-        let length = course.length();
-        let text = length.as_bytes();
-        let run = out.fit(
-            &[note],
-            text,
-            right - left,
-            right,
-            base,
-            Align::Right,
-            theme.sub,
-        );
-        let room = run.left.saturating_sub(left + pad);
-        let name = match course.name.as_str() {
-            "" => "COURSE",
-            name => name,
-        };
-        let label = at.face(LAYOUT.face.note);
-        out.fit(
-            &[label],
-            name.as_bytes(),
-            room,
-            left,
-            base,
-            Align::Left,
-            theme.text,
-        );
+        course(placed, at, data, false, out);
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        course(placed, at, data, true, out);
+    }
+
+    fn action((): ()) -> Option<Action> {
+        Some(Action::Go(Go::Routes))
     }
 }
 

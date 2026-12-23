@@ -96,6 +96,10 @@ impl Runtime {
                 self.close_sheet();
                 self.open_bells();
             }
+            SheetAct::Routes => {
+                self.close_sheet();
+                self.open_route_page(now);
+            }
             SheetAct::AudioNav => {
                 let mut options = self.preferences.options;
                 options.audio_nav = !options.audio_nav;
