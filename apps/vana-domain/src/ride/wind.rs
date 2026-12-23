@@ -201,7 +201,7 @@ impl Forecast {
             for (hour, bytes) in place
                 .hours
                 .iter_mut()
-                .zip(bytes[PLACE..].chunks_exact(HOUR))
+                .zip(bytes[PLACE..].as_chunks::<HOUR>().0)
             {
                 *hour = Hour {
                     speed: bytes[0],
