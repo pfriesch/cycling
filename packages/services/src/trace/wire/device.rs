@@ -181,7 +181,8 @@ record! {
     ble_transport::Snapshot { link, connections, disconnections, notifications, dropped, scan_reports }
     ble_transport::BatteryLevel { connection, raw, received_ms: time }
     device_api::gps::Snapshot {
-        state, identity, latitude_e7, longitude_e7, satellites, hdop_tenths, speed_mm_s,
+        state, identity, latitude_e7, longitude_e7, satellites, hdop_tenths, altitude_dm,
+        speed_mm_s,
         epoch_ms, utc, utc_ms, age_ms, bytes, valid_sentences, checksum_errors, parse_errors,
         overflows, line_overflows, long_proprietary, uart_errors, binary_bytes, non_nmea_frames,
     }

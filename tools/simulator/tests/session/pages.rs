@@ -219,3 +219,65 @@ fn the_rider_turns_a_page_off_and_changes_a_field_on_the_device() {
     }
     assert!(first.is_some());
 }
+
+#[test]
+fn the_rider_sets_the_helpers_and_rides_with_their_fields() {
+    let mut sim = rider();
+    sim.swipe((120, 4), (120, 160));
+    sim.advance(seconds(1));
+    tap(&mut sim, "Pages");
+    for _ in 0..12 {
+        if sim.screen().contains("Helpers") {
+            break;
+        }
+        sim.press(Role::Move);
+    }
+    tap(&mut sim, "Helpers");
+    shows(&sim, &["Pacer", "Altitude", "Weather", "Sunset", "On"]);
+    sim.checkpoint("settings helpers");
+    tap(&mut sim, "Altitude");
+    shows(&sim, &["Use GPS", "10 m up", "1 m down", "Reset"]);
+    sim.checkpoint("settings altitude");
+    // Half a minute of fixes averages out the receiver.
+    sim.advance(seconds(15));
+    tap(&mut sim, "Use GPS");
+    sim.press(Role::Back);
+    tap(&mut sim, "Pacer");
+    sim.checkpoint("settings pacer");
+    tap(&mut sim, "18 km/h");
+    shows(&sim, &["Helpers", "18 km/h"]);
+    sim.checkpoint("settings helpers set");
+    sim.press(Role::Back);
+    // The page keeps its focused field, so each choice is one field on.
+    for choice in ["Pacer time", "Vertical speed", "Time to dark"] {
+        for _ in 0..8 {
+            if sim.screen().contains("Ride") {
+                break;
+            }
+            sim.press(Role::Move);
+        }
+        tap(&mut sim, "Ride");
+        sim.press(Role::Move);
+        sim.press(Role::Act);
+        for _ in 0..30 {
+            if sim.screen().contains(choice) {
+                break;
+            }
+            sim.press(Role::Move);
+        }
+        tap(&mut sim, choice);
+        sim.advance(seconds(1));
+        sim.press(Role::Back);
+    }
+    for _ in 0..3 {
+        if !sim.on_home() {
+            sim.press(Role::Back);
+        }
+    }
+    sim.start_ride();
+    sim.ride_at(21.0, 212.0, 141.0, 88.0);
+    sim.advance(minutes(2));
+    page(&mut sim, "ride/main");
+    shows(&sim, &["PACER", "VERT M/H", "DARK IN"]);
+    sim.checkpoint("ride with the helpers");
+}

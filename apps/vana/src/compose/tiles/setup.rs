@@ -108,6 +108,9 @@ impl Tile for SetupTitle {
             Title::Bells => title.push_str("Bell"),
             Title::Ride => title.push_str("Edit Ride"),
             Title::Field(number) => write!(title, "Field {number}"),
+            Title::Helpers => title.push_str("Helpers"),
+            Title::Pacer => title.push_str("Pacer"),
+            Title::Altitude => title.push_str("Altitude"),
         };
         let side_ink = match head {
             Head::List => {
@@ -173,6 +176,18 @@ fn note(note: Note, theme: &Theme) -> (Text<12>, u16) {
             ("", theme.sub)
         }
         Note::Word(word) => (word, theme.sub),
+        Note::Speed(tenths) => {
+            let _ = write!(words, "{}", tenths / 10);
+            if tenths % 10 != 0 {
+                let _ = write!(words, ".{}", tenths % 10);
+            }
+            (" km/h", theme.sub)
+        }
+        Note::Metres(metres) => {
+            let _ = write!(words, "{metres} m");
+            ("", theme.sub)
+        }
+        Note::LastRide => ("Last ride", theme.sub),
         Note::On => ("On", theme.good),
         Note::Off => ("Off", theme.sub),
         Note::Auto => ("Auto", theme.sub),
@@ -309,10 +324,17 @@ impl Data for Example<'_> {
             Metric::GearRatio => 294,
             Metric::ShiftBattery => 80,
             Metric::Shift => 1,
-            Metric::Sunrise => 6 * 3600 + 40 * 60,
-            Metric::Sunset => 20 * 3600 + 15 * 60,
-            Metric::SunsetIn => 2 * 3600 + 10 * 60,
+            Metric::Sunrise => 6 * 60 + 40,
+            Metric::Sunset => 20 * 60 + 15,
+            Metric::SunsetIn => 2 * 60 + 10,
             Metric::LapTime => 6 * 60 + 12,
+            Metric::LastLight => 20 * 60 + 46,
+            Metric::LastLightIn => 2 * 60 + 41,
+            Metric::ClimbRate => 840,
+            Metric::VerticalSpeed => 790,
+            Metric::Descent => 365,
+            Metric::PacerTime => 24,
+            Metric::PacerGap => 180,
             _ => return self.0.metric(metric),
         })
     }

@@ -1036,7 +1036,7 @@ impl Simulated {
             Some((received_ms, pressure_centi_pa)) => Observation::Fresh {
                 value: device_api::sensors::Pressure {
                     pressure_centi_pa,
-                    temperature_centi_c: 2000,
+                    temperature_centi_c: 2000 - (self.world.cooler_c * 100.0) as i16,
                 },
                 received_ms,
             },

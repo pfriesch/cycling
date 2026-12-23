@@ -37,25 +37,38 @@ impl Data for View<'_> {
                 .stress_score(self.profile.ftp_watts)
                 .map(|score| int(u64::from(score))),
             Metric::Paused => Some(int(u64::from(self.paused_secs))),
-            Metric::Altitude => totals.altitude_dm().map(|dm| (dm + 5).div_euclid(10)),
+            Metric::Altitude => totals
+                .altitude_dm()
+                .map(|dm| (dm + self.trip.altitude_shift_dm + 5).div_euclid(10)),
             Metric::ClimbDistance | Metric::ClimbGain | Metric::ToTop | Metric::UpToGo => {
                 super::ride::climb::reading(self, metric)
             }
             Metric::FrontGear => self.shifting.and_then(|s| s.front).map(i32::from),
             Metric::RearGear => self.shifting.and_then(|s| s.rear).map(i32::from),
             Metric::ShiftBattery => self.shifting.and_then(|s| s.battery_percent).map(i32::from),
-            Metric::Sunrise => self.sun.sunrise().map(i32::from),
-            Metric::Sunset => self.sun.sunset().map(i32::from),
+            Metric::Sunrise => self.trip.sun.sunrise().map(i32::from),
+            Metric::Sunset => self.trip.sun.sunset().map(i32::from),
             Metric::SunsetIn => {
-                vana_domain::ride::sun::sunset_in(self.local_minute, self.sun).map(i32::from)
+                vana_domain::ride::sun::sunset_in(self.local_minute, self.trip.sun).map(i32::from)
             }
             Metric::VirtualPower => self
                 .sample
                 .heart_bpm
                 .and_then(|bpm| self.rider.virtual_power_watts(bpm))
                 .map(i32::from),
-            Metric::ClimbRate
-            | Metric::NextGrade
+            // The climb pages have it with their road; other pages take it plain.
+            Metric::ClimbRate => super::ride::climb::reading(self, metric)
+                .or(self.trip.climb_rate_m_h.map(i32::from)),
+            Metric::VerticalSpeed => self.trip.vertical_m_h,
+            Metric::Descent => Some(int(u64::from((totals.descent_dm() + 5) / 10))),
+            Metric::LastLight => self.trip.sun.last_light().map(i32::from),
+            Metric::LastLightIn => {
+                vana_domain::ride::sun::last_light_in(self.local_minute, self.trip.sun)
+                    .map(i32::from)
+            }
+            Metric::PacerTime => self.trip.gap.map(|gap| gap.seconds),
+            Metric::PacerGap => self.trip.gap.map(|gap| gap.metres),
+            Metric::NextGrade
             | Metric::TopIn
             | Metric::ClimbLength
             | Metric::ClimbGrade

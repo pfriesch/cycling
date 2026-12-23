@@ -1,4 +1,5 @@
 pub mod alerts;
+pub mod altimeter;
 pub mod auto;
 pub mod battery_life;
 pub mod breadcrumb;
@@ -18,6 +19,7 @@ pub mod load;
 pub mod log;
 pub mod medium;
 pub mod metrics;
+pub mod pacer;
 pub mod reclaim;
 pub mod recorder;
 pub mod replay;
@@ -28,6 +30,8 @@ pub mod storage;
 pub mod sun;
 pub mod thin;
 pub mod totals;
+pub mod vertical;
+pub mod weather;
 pub mod wheel_size;
 pub mod zones;
 

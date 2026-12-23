@@ -58,6 +58,8 @@ pub enum Cue {
     BandAlert,
     /// Time to eat and drink.
     Fuel,
+    /// News about the weather, the light or the pacer.
+    Notice,
     OffCourse,
     /// Back on it, or following it began.
     OnCourse,
@@ -108,6 +110,7 @@ impl Cue {
             Self::BandAlert => &[High, High],
             // A gentle middle pair, unlike the single lap note.
             Self::Fuel => &[Middle, Middle],
+            Self::Notice => &[Middle, Low],
             Self::OffCourse => &[High, Low],
             Self::OnCourse => &[Low, High],
             Self::TurnNow(Way::Left) => &[Middle, Low],
@@ -143,6 +146,7 @@ impl Cue {
             Self::RadarClear => "radar_clear",
             Self::BandAlert => "band_alert",
             Self::Fuel => "fuel",
+            Self::Notice => "notice",
             Self::OffCourse => "off_course",
             Self::OnCourse => "on_course",
             Self::TurnSoon(Way::Left) => "turn_soon_left",
@@ -492,6 +496,7 @@ mod tests {
         assert_eq!(ids(Cue::RadarClear), [21, 10]);
         assert_eq!(ids(Cue::BandAlert), [10, 10]);
         assert_eq!(ids(Cue::Fuel), [0, 0]);
+        assert_eq!(ids(Cue::Notice), [0, 21]);
         assert_eq!(ids(Cue::StillPaused), [0, 0, 10]);
         assert_eq!(ids(Cue::OffCourse), [10, 21]);
         assert_eq!(ids(Cue::OnCourse), [21, 10]);

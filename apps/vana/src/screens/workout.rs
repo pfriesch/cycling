@@ -10,7 +10,7 @@ use vana_domain::ride::course::nav::Sign;
 use vana_domain::ride::log::{Sample, Status};
 use vana_domain::ride::rider::Rider;
 use vana_domain::ride::shift_coach::Advice;
-use vana_domain::ride::sun::{NO_TIME, Sun};
+use vana_domain::ride::sun::NO_TIME;
 use vana_domain::ride::totals::Totals;
 use vana_domain::ride::zones::{TrainingProfile, ZoneTime};
 use vana_domain::sensors::radar;
@@ -577,8 +577,6 @@ pub struct View<'a> {
     pub power_meter: bool,
     /// Gears and the shifting battery, while the shifting sensor reports.
     pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
-    /// Today's sunrise and sunset at the last position.
-    pub sun: Sun,
     /// The local time of day in minutes, or `NO_TIME`.
     pub local_minute: u16,
     /// The current gear ratio in hundredths, or 0 while unknown.
@@ -594,6 +592,8 @@ pub struct View<'a> {
     pub toast: Option<Toast>,
     bar: StatusBar,
     pub totals: Totals,
+    /// What the ride helpers show, lent: they are too much for the stack.
+    pub trip: &'a super::trip::Trip,
     pub ride_page: RidePage,
     /// The main page's and the shown screen's tiles, as the runtime solved them.
     pub laids: Option<&'a crate::compose::builtin::Laids>,
@@ -660,7 +660,6 @@ impl<'a> View<'a> {
             radar_paired: false,
             power_meter: false,
             shifting: None,
-            sun: Sun::NONE,
             local_minute: NO_TIME,
             gear_ratio: 0,
             shift_advice: None,
@@ -671,6 +670,7 @@ impl<'a> View<'a> {
             toast: None,
             bar: StatusBar::default(),
             totals: Totals::default(),
+            trip: &super::trip::Trip::NONE,
             ride_page: RidePage::Main,
             laids: None,
             body: Body::Blank,

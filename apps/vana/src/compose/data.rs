@@ -291,10 +291,22 @@ pub enum Metric {
     /// What the shift coach asks for: gears harder, or easier when negative,
     /// zero to stay. The other chainring counts as one; the toast names it.
     Shift,
+    /// Metres an hour up or down, by the barometer.
+    VerticalSpeed,
+    /// Metres descended.
+    Descent,
+    /// The end of today's twilight, as local minutes after midnight.
+    LastLight,
+    /// Minutes until last light, none once it is dark.
+    LastLightIn,
+    /// Seconds ahead of the pacer, negative behind.
+    PacerTime,
+    /// Metres ahead of the pacer, negative behind.
+    PacerGap,
 }
 
 impl Metric {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 50] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -339,6 +351,12 @@ impl Metric {
         Self::ClimbGrade,
         Self::ClimbHeight,
         Self::Shift,
+        Self::VerticalSpeed,
+        Self::Descent,
+        Self::LastLight,
+        Self::LastLightIn,
+        Self::PacerTime,
+        Self::PacerGap,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -400,6 +418,12 @@ impl Metric {
             Self::ClimbGrade => "CLIMB AVG",
             Self::ClimbHeight => "CLIMB HEIGHT",
             Self::Shift => "SHIFT",
+            Self::VerticalSpeed => "VERT SPEED",
+            Self::Descent => "DESCENT",
+            Self::LastLight => "LAST LIGHT",
+            Self::LastLightIn => "DARK IN",
+            Self::PacerTime => "PACER TIME",
+            Self::PacerGap => "PACER GAP",
         }
     }
 
@@ -435,7 +459,8 @@ impl Metric {
             | Self::LapDistance
             | Self::ToGo
             | Self::ClimbLength => "KM",
-            Self::ClimbRate => "M/H",
+            Self::ClimbRate | Self::VerticalSpeed => "M/H",
+            Self::Descent | Self::PacerGap => "M",
             Self::Speed => "KM/H",
             Self::Power => "W",
             Self::Heart => "BPM",
@@ -458,6 +483,9 @@ impl Metric {
             | Self::NextGrade
             | Self::TopIn
             | Self::ClimbGrade
+            | Self::LastLight
+            | Self::LastLightIn
+            | Self::PacerTime
             | Self::Shift => "",
         }
     }
@@ -498,6 +526,10 @@ impl Metric {
             | Self::ToGo
             | Self::ClimbLength
             | Self::ClimbHeight
+            | Self::LastLight
+            | Self::LastLightIn
+            | Self::PacerTime
+            | Self::PacerGap
             | Self::Shift => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
@@ -509,7 +541,12 @@ impl Metric {
             | Self::LapDelta => POWER,
             Self::AvgHeart | Self::Heart => HEART,
             Self::AvgSpeed | Self::Speed | Self::MaxSpeed => SPEED,
-            Self::Ascent | Self::Grade | Self::NextGrade | Self::ClimbGrade => GRADE,
+            Self::Ascent
+            | Self::Descent
+            | Self::VerticalSpeed
+            | Self::Grade
+            | Self::NextGrade
+            | Self::ClimbGrade => GRADE,
             Self::Paused => SECONDARY,
         }
     }
@@ -560,6 +597,11 @@ impl Metric {
             Self::LapDistance | Self::ToGo | Self::ClimbLength => (0, 999_900),
             Self::NextGrade | Self::ClimbGrade => (-999, 999),
             Self::Shift => (-3, 3),
+            Self::VerticalSpeed => (-9999, 9999),
+            Self::Descent => (0, 99_999),
+            Self::LastLight | Self::LastLightIn => (0, 1439),
+            Self::PacerTime => (-(99 * 60 + 59), 99 * 60 + 59),
+            Self::PacerGap => (-9999, 9999),
         }
     }
 
@@ -621,11 +663,12 @@ impl Metric {
                 None => whole(out),
             },
             Self::Grade | Self::NextGrade | Self::ClimbGrade => ride::grade(out, value),
-            Self::LapDelta | Self::Shift => signed(out, value),
+            Self::LapDelta | Self::Shift | Self::PacerGap | Self::VerticalSpeed => signed(out, value),
+            Self::PacerTime => signed_clock(out, value),
             Self::Intensity => hundredths(out, unsigned),
             Self::Kcal => thousands(out, unsigned),
-            Self::Sunrise | Self::Sunset => minutes_of_day(out, unsigned),
-            Self::SunsetIn => remaining_minutes(out, unsigned),
+            Self::Sunrise | Self::Sunset | Self::LastLight => minutes_of_day(out, unsigned),
+            Self::SunsetIn | Self::LastLightIn => remaining_minutes(out, unsigned),
             Self::GearRatio => gear_ratio(out, unsigned),
             Self::Cadence
             | Self::NormalizedPower
@@ -645,6 +688,7 @@ impl Metric {
             | Self::VirtualPower
             | Self::LapPower
             | Self::ClimbRate
+            | Self::Descent
             | Self::ClimbHeight => whole(out),
         }
     }
@@ -668,6 +712,22 @@ fn signed(out: &mut Text<12>, value: Option<i32>) {
     let _ = match value {
         Some(0) => out.push_str("0"),
         Some(value) => write!(out, "{value:+}"),
+        None => out.push_str("--"),
+    };
+}
+
+/// Minutes and seconds with their sign: `+0:45`, `-12:05`.
+fn signed_clock(out: &mut Text<12>, seconds: Option<i32>) {
+    let _ = match seconds {
+        Some(seconds) => {
+            let sign = match seconds {
+                0 => "",
+                1.. => "+",
+                _ => "-",
+            };
+            let seconds = seconds.unsigned_abs();
+            write!(out, "{sign}{}:{:02}", seconds / 60, seconds % 60)
+        }
         None => out.push_str("--"),
     };
 }

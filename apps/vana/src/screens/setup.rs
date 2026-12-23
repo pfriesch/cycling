@@ -23,6 +23,9 @@ pub enum Title {
     Ride,
     /// The field being changed, from 1.
     Field(u8),
+    Helpers,
+    Pacer,
+    Altitude,
 }
 
 /// What stands at a row's right.
@@ -39,6 +42,10 @@ pub enum Note {
     Auto,
     /// The reading the field has now.
     Chosen,
+    /// Kilometres an hour, in tenths.
+    Speed(u16),
+    LastRide,
+    Metres(i32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,7 +100,7 @@ const fn choice(name: &'static str, field: Field) -> Choice {
     }
 }
 
-pub const CHOICES: [Choice; 21] = [
+pub const CHOICES: [Choice; 28] = [
     Choice {
         name: "Heart rate",
         under: Field::HeartTag,
@@ -122,6 +129,13 @@ pub const CHOICES: [Choice; 21] = [
     choice("Sunrise", Field::Sunrise),
     choice("Sunset", Field::Sunset),
     choice("Time to sunset", Field::SunsetIn),
+    choice("Last light", Field::LastLight),
+    choice("Time to dark", Field::LastLightIn),
+    choice("Climb rate", Field::Vam),
+    choice("Vertical speed", Field::VertSpeed),
+    choice("Descended", Field::Descent),
+    choice("Pacer time", Field::PacerTime),
+    choice("Pacer distance", Field::PacerGap),
     choice("Lap time", Field::LapTime),
 ];
 

@@ -461,6 +461,21 @@ While a radar is paired, the ride pages keep a strip on their left edge for it:
 - The decoder expires each target page after two seconds.
 - The radar's sounds are in [UI](ui.md#sounds).
 
+## Ride helpers
+
+`trip.dat` on FILES keeps the [ride helpers](ux-flows.md#ride-helpers)'
+choices and the last ride's pace, 275 bytes and little endian. It is read once
+the card is ready and written after a change, never during a ride. A file of
+another version is never written over.
+
+| Bytes | Holds |
+| --- | --- |
+| 0..5 | `TRIP`, version 1 |
+| 5 | bit 0 weather alert, bit 1 sunset alert |
+| 6..9 | the pacer: 0 off, 1 a speed, 2 the last ride; then tenths of a km/h |
+| 9..13 | the pressure at sea level in hundredths of a pascal, 0 for the standard atmosphere |
+| 13..275 | the last ride: how many points, metres between them, then up to 128 times in seconds |
+
 ## Structured training
 
 VANA holds one workout, today's, and ships none of its own. Home's WORKOUT

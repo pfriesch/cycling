@@ -73,6 +73,7 @@ mod shift_counts;
 mod tests;
 mod timing;
 mod training;
+mod trip;
 mod view;
 pub use phone::{
     Closed as PhoneClosed, Mode as PhoneMode, Status as PhoneStatus, Work as PhoneWork,
@@ -154,6 +155,7 @@ pub struct Runtime {
     /// The light around the device, for the backlight and the theme.
     surroundings: firmware_shell::backlight::Backlight,
     alerts: vana_domain::ride::alerts::Alerts,
+    trip: trip::Trip,
     track: Option<&'static mut course::RideTrack>,
     /// The screens the rider changed. Until the device attaches their memory
     /// there are none, and every screen shows its built-in.
@@ -209,6 +211,7 @@ impl firmware_services::why::State for Runtime {
         out.owner("motion", &self.motion);
         out.owner("shown", &self.shown);
         out.owner("alerts", &self.alerts);
+        out.owner("trip", &self.trip);
         if let Some(track) = &self.track {
             out.owner("track", &**track);
         }
@@ -278,6 +281,7 @@ impl Runtime {
             setup: setup::Setup::EMPTY,
             surroundings: firmware_shell::backlight::Backlight::new(),
             alerts: vana_domain::ride::alerts::Alerts::new(),
+            trip: trip::Trip::new(),
             track: None,
             overrides: None,
             reported: seen::Reported::new(),
@@ -465,6 +469,20 @@ impl Runtime {
         let sample = self.sample(now, ant, &observations);
         self.coach_shifting(&sample, now);
         self.auto_control(now);
+        let pressure = match observations.physical.pressure {
+            device_api::observation::Observation::Fresh { value, .. }
+                if observations.fitted.barometer =>
+            {
+                Some(value)
+            }
+            _ => None,
+        };
+        let position = observations.position.snapshot(now);
+        self.service_trip(
+            now,
+            pressure,
+            position.as_ref().map(|position| &position.gps),
+        );
         let power_status = observations
             .input
             .snapshot(now)
@@ -528,6 +546,7 @@ impl Runtime {
         self.record(store, bulk, now, sample);
         self.service_bikes(bulk, now);
         self.service_battery_log(bulk, now);
+        self.service_trip_file(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);
         self.observe_track(store, bulk, now);

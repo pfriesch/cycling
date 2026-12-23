@@ -10,6 +10,7 @@
 use super::looks::{PALETTES, Theme};
 use super::navigation::To;
 use super::overrides::{Change, NAMED, Saved};
+use super::trip::Refused;
 use super::{Bell, Runtime};
 use crate::compose::builtin::setup::Slot;
 use crate::compose::builtin::{self, Nodes, ScreenId};
@@ -19,6 +20,7 @@ use crate::screens::ride::RidePage;
 use crate::screens::setup::{CHOICES, Choice, LARGE_ROWS, Note, ROWS, Row, Setup as Shown, Title};
 use crate::screens::workout::Page;
 use firmware_services::why;
+use vana_domain::ride::pacer::Partner;
 use vana_draw::chrome::Tone;
 use vana_draw::theme::Palette;
 
@@ -77,9 +79,10 @@ enum Listed {
     Ride,
     Page(RidePage),
     Workout,
+    Helpers,
 }
 
-const PAGES: [(&str, Listed); 6] = [
+const PAGES: [(&str, Listed); 7] = [
     ("Ride", Listed::Ride),
     ("Climb", Listed::Page(RidePage::Climb)),
     ("Climb map", Listed::Page(RidePage::ClimbMap)),
@@ -87,10 +90,51 @@ const PAGES: [(&str, Listed); 6] = [
     ("Map", Listed::Page(RidePage::Map)),
     // It shows while a workout runs: nothing to set, so MOVE passes it.
     ("Workout", Listed::Workout),
+    ("Helpers", Listed::Helpers),
 ];
 
-/// The rows of `PAGES` MOVE steps through.
-const SETTABLE: usize = PAGES.len() - 1;
+const PARTNERS: [(&str, Partner); 15] = [
+    ("Off", Partner::Off),
+    ("Last ride", Partner::LastRide),
+    ("16 km/h", Partner::Speed(160)),
+    ("18 km/h", Partner::Speed(180)),
+    ("20 km/h", Partner::Speed(200)),
+    ("22 km/h", Partner::Speed(220)),
+    ("24 km/h", Partner::Speed(240)),
+    ("26 km/h", Partner::Speed(260)),
+    ("28 km/h", Partner::Speed(280)),
+    ("30 km/h", Partner::Speed(300)),
+    ("32 km/h", Partner::Speed(320)),
+    ("34 km/h", Partner::Speed(340)),
+    ("36 km/h", Partner::Speed(360)),
+    ("38 km/h", Partner::Speed(380)),
+    ("40 km/h", Partner::Speed(400)),
+];
+
+/// The rows of the helpers' list.
+const HELPER_PACER: usize = 0;
+const HELPER_ALTITUDE: usize = 1;
+const HELPER_WEATHER: usize = 2;
+const HELPERS: usize = 4;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Altitude {
+    /// As the receiver's fixes say.
+    Receiver,
+    /// This many metres from the altitude shown.
+    By(i32),
+    /// Back to the standard atmosphere.
+    Standard,
+}
+
+const ALTITUDES: [(&str, Altitude); ROWS] = [
+    ("Use GPS", Altitude::Receiver),
+    ("10 m up", Altitude::By(10)),
+    ("10 m down", Altitude::By(-10)),
+    ("1 m up", Altitude::By(1)),
+    ("1 m down", Altitude::By(-1)),
+    ("Reset", Altitude::Standard),
+];
 
 const _: () = assert!(Bell::ALL.len() <= ROWS, "every bell shows at once");
 
@@ -107,6 +151,22 @@ enum Level {
         node: u8,
         choice: usize,
     },
+    /// The ride helpers (`super::trip`), with the focused row.
+    Helpers(usize),
+    Pacer(usize),
+    Altitude(usize),
+}
+
+impl Level {
+    /// The row MOVE goes to from `focus`: not one with nothing to set.
+    fn after(self, focus: usize, count: usize) -> usize {
+        let next = (focus + 1) % count;
+        if self == Self::Pages && PAGES[next].1 == Listed::Workout {
+            (next + 1) % count
+        } else {
+            next
+        }
+    }
 }
 
 pub(super) struct Setup {
@@ -158,6 +218,9 @@ impl Setup {
             Level::Display => 4,
             Level::Controls => 5,
             Level::Bells => 6,
+            Level::Helpers(_) => 7,
+            Level::Pacer(_) => 8,
+            Level::Altitude(_) => 9,
         }
     }
 }
@@ -235,8 +298,10 @@ impl Runtime {
             Level::Top if self.ride.recording() => self.navigation.go(To::Ride),
             Level::Top => self.navigation.go(To::Home),
             Level::Pages | Level::Display | Level::Controls => self.setup.level = Level::Top,
-            Level::Ride => self.setup.level = Level::Pages,
+            Level::Ride | Level::Helpers(_) => self.setup.level = Level::Pages,
             Level::Field { .. } => self.setup.level = Level::Ride,
+            Level::Pacer(_) => self.setup.level = Level::Helpers(HELPER_PACER),
+            Level::Altitude(_) => self.setup.level = Level::Helpers(HELPER_ALTITUDE),
         }
         self.refresh_setup();
     }
@@ -275,13 +340,16 @@ impl Runtime {
             Level::Top => (self.setup.entry, ENTRIES.len()),
             Level::Display => (self.setup.page, DISPLAY.len()),
             Level::Controls => (self.setup.page, CONTROLS.len()),
-            Level::Pages => (self.setup.page, SETTABLE),
+            Level::Pages => (self.setup.page, PAGES.len()),
             Level::Bells => (self.setup.bell, Bell::ALL.len()),
+            Level::Helpers(row) => (row, HELPERS),
+            Level::Pacer(row) => (row, PARTNERS.len()),
+            Level::Altitude(row) => (row, ALTITUDES.len()),
             Level::Field { choice, .. } => (choice, CHOICES.len()),
             Level::Ride => return,
         };
         let (focus, acts) = match act {
-            ListAct::Step => ((focus + 1) % count, false),
+            ListAct::Step => (self.setup.level.after(focus, count), false),
             ListAct::Enter => (0, false),
             ListAct::Act => (focus, true),
             ListAct::Tap(row) => (self.first(focus) + usize::from(row), true),
@@ -293,7 +361,10 @@ impl Runtime {
             Level::Field { choice, .. } => *choice = focus,
             Level::Bells => self.setup.bell = focus,
             Level::Top => self.setup.entry = focus,
-            _ => self.setup.page = focus,
+            Level::Helpers(row) | Level::Pacer(row) | Level::Altitude(row) => *row = focus,
+            Level::Pages | Level::Display | Level::Controls | Level::Ride => {
+                self.setup.page = focus;
+            }
         }
         match self.setup.level {
             Level::Top if acts => self.enter(ENTRIES[focus].1, now),
@@ -307,6 +378,9 @@ impl Runtime {
                 }
             }
             Level::Field { node, .. } if acts => self.choose(node, &CHOICES[focus], now),
+            Level::Helpers(_) if acts => self.set_helper(focus),
+            Level::Pacer(_) if acts => self.choose_partner(PARTNERS[focus].1),
+            Level::Altitude(_) if acts => self.change_altitude(ALTITUDES[focus].1, now),
             _ => {}
         }
         self.refresh_setup();
@@ -391,6 +465,7 @@ impl Runtime {
     fn set_page(&mut self, listed: Listed, now: u64) {
         match listed {
             Listed::Workout => {}
+            Listed::Helpers => self.setup.level = Level::Helpers(HELPER_PACER),
             Listed::Ride if builtin::editor(self.composition.main().screen()).is_none() => {
                 self.navigation.toast("EDIT IN THE APP", Tone::Info, now);
             }
@@ -402,6 +477,45 @@ impl Runtime {
                 self.set_options(options, now);
             }
         }
+    }
+
+    fn set_helper(&mut self, row: usize) {
+        match row {
+            HELPER_PACER => {
+                let has = |&(_, partner): &(_, Partner)| partner == self.trip.pacer.partner;
+                self.setup.level = Level::Pacer(PARTNERS.iter().position(has).unwrap_or(0));
+            }
+            HELPER_ALTITUDE => self.setup.level = Level::Altitude(0),
+            HELPER_WEATHER => self.trip.set_weather(!self.trip.weather_on()),
+            _ => self.trip.set_sunset(!self.trip.sunset_on()),
+        }
+    }
+
+    fn choose_partner(&mut self, partner: Partner) {
+        // Every listed speed is one the pacer rides.
+        let _ = self.trip.set_partner(partner);
+        self.setup.level = Level::Helpers(HELPER_PACER);
+    }
+
+    fn change_altitude(&mut self, change: Altitude, now: u64) {
+        let result = match change {
+            Altitude::Receiver => self.trip.set_from_receiver(),
+            Altitude::By(metres) => match self.trip.altitude_m() {
+                Some(altitude) => self.trip.set_altitude_m(altitude + metres),
+                None => Err(Refused::NoReading),
+            },
+            Altitude::Standard => {
+                self.trip.reset_altimeter();
+                Ok(())
+            }
+        };
+        let words = match (result, change) {
+            (Ok(()), _) => return,
+            (Err(Refused::NoReading), Altitude::Receiver) => "WAIT FOR GPS",
+            (Err(Refused::NoReading), _) => "NO BAROMETER",
+            (Err(Refused::Invalid), _) => "OUT OF RANGE",
+        };
+        self.navigation.toast(words, Tone::Warn, now);
     }
 
     fn choose(&mut self, node: u8, choice: &Choice, now: u64) {
@@ -476,7 +590,12 @@ impl Runtime {
         }
         let pages = matches!(
             self.setup.level,
-            Level::Pages | Level::Ride | Level::Field { .. }
+            Level::Pages
+                | Level::Ride
+                | Level::Field { .. }
+                | Level::Helpers(_)
+                | Level::Pacer(_)
+                | Level::Altitude(_)
         );
         if pages && self.ride.recording() {
             self.navigation.go(To::Ride);
@@ -536,6 +655,7 @@ impl Runtime {
                     let note = match listed {
                         Listed::Ride => Note::Fields(fields),
                         Listed::Workout => Note::Auto,
+                        Listed::Helpers => Note::None,
                         Listed::Page(page) if self.preferences.options.pages_off.contains(page) => {
                             Note::Off
                         }
@@ -560,6 +680,61 @@ impl Runtime {
                         name: bell.label(),
                         note: Note::None,
                         focused: index == self.setup.bell,
+                    });
+                }
+            }
+            Level::Helpers(focus) => {
+                shown.title = Title::Helpers;
+                let on = |on| if on { Note::On } else { Note::Off };
+                let pacer = match self.trip.pacer.partner {
+                    Partner::Off => Note::Off,
+                    Partner::Speed(tenths) => Note::Speed(tenths),
+                    Partner::LastRide => Note::LastRide,
+                };
+                let altitude = self.trip.altitude_m().map_or(Note::None, Note::Metres);
+                let rows = [
+                    ("Pacer", pacer),
+                    ("Altitude", altitude),
+                    ("Weather", on(self.trip.weather_on())),
+                    ("Sunset", on(self.trip.sunset_on())),
+                ];
+                for (index, (row, (name, note))) in shown.rows.iter_mut().zip(rows).enumerate() {
+                    let focused = index == focus;
+                    *row = Some(Row {
+                        name,
+                        note,
+                        focused,
+                    });
+                }
+            }
+            Level::Pacer(focus) => {
+                shown.title = Title::Pacer;
+                let window = PARTNERS.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                for (row, (index, (name, partner))) in shown.rows.iter_mut().zip(window) {
+                    let chosen = partner == self.trip.pacer.partner;
+                    *row = Some(Row {
+                        name,
+                        note: if chosen { Note::Chosen } else { Note::None },
+                        focused: index == focus,
+                    });
+                }
+            }
+            Level::Altitude(focus) => {
+                shown.title = Title::Altitude;
+                for (index, (row, (name, change))) in
+                    shown.rows.iter_mut().zip(ALTITUDES).enumerate()
+                {
+                    // The receiver's own altitude, and the one in use where
+                    // the rider is changing it.
+                    let metres = match change {
+                        Altitude::Receiver => self.trip.receiver_m(),
+                        _ if index == focus => self.trip.altitude_m(),
+                        _ => None,
+                    };
+                    *row = Some(Row {
+                        name,
+                        note: metres.map_or(Note::None, Note::Metres),
+                        focused: index == focus,
                     });
                 }
             }

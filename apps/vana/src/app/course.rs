@@ -132,6 +132,11 @@ impl firmware_services::why::State for RideTrack {
 }
 
 impl RideTrack {
+    /// Metres left on the course followed.
+    pub(super) fn left_m(&self) -> Option<u32> {
+        self.follower.to_end_m()
+    }
+
     /// The breadcrumb in `crumbs`, the course and room for it in the
     /// ride's frame in `line`; all may be zeroed memory.
     pub fn new(
