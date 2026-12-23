@@ -33,7 +33,7 @@ impl Bonding {
         }
     }
 
-    pub(super) fn standing(&self) -> Option<Bond> {
+    pub(in crate::app) fn standing(&self) -> Option<Bond> {
         match self.pending {
             Some(Change::Bonded(bond)) => Some(bond),
             Some(Change::Forgotten) => None,

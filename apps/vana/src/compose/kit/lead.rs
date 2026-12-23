@@ -9,7 +9,7 @@ use crate::compose::data::{Data, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use core::fmt::Write;
-use firmware_shell::rendering::font::FaceRole;
+use firmware_shell::rendering::font::{Face, FaceRole};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::Align;
 use vana_draw::scaled::Scaled;
@@ -69,11 +69,7 @@ pub const fn leads(field: Field) -> bool {
     !matches!(
         field,
         Field::HeartTag | Field::PwrTag | Field::SpdUnderPower | Field::LapTime | Field::LapDist
-    ) && ((field as u8) < 32
-        || matches!(
-            field,
-            Field::Balance | Field::Smoothness | Field::Effectiveness
-        ))
+    ) && matches!(field as u8, 0..32 | 104..128)
 }
 
 /// The average beside a reading that has one.
@@ -124,8 +120,8 @@ impl Lead {
     }
 
     /// The longest title the band writes for a field.
-    const fn title_room(self) -> &'static [u8] {
-        self.field().spec().title.as_bytes()
+    fn title_room(self, face: &Face) -> usize {
+        self.field().spec().title_fit(face)
     }
 
     /// The longest caption over the second number.
@@ -192,7 +188,7 @@ impl Tile for LeadTile {
         let titles = match lead {
             Lead::Climb => tag_face.fit_width(b"GRADE") + gap + tag_face.fit_width(b"CLIMB 88"),
             Lead::Lap => tag_face.fit_width(b"LAP 888 AVG W") + gap + tag_face.fit_width(b"Z7"),
-            _ => tag_face.fit_width(lead.title_room()) + gap + pill::width(at),
+            _ => lead.title_room(tag_face) + gap + pill::width(at),
         };
         let beside = at
             .face(LAYOUT.face.digits_small)
@@ -275,7 +271,7 @@ impl Tile for LeadTile {
             },
             _ => {
                 let _ = beside.push_str("AVG");
-                title.push_str(spec.title)
+                title.push_str(spec.title_for(data.metric(spec.metric)))
             }
         };
         let mut title_right = right;

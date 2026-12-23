@@ -1,6 +1,6 @@
 //! `trip.dat`: what the ride helpers keep between rides, which is the
-//! altimeter setting, the pacer with the last ride's ghost, and which news
-//! the rider wants.
+//! altimeter setting, the pacer with the last ride's ghost, which news the
+//! rider wants, and whether the phone may ask for the wind.
 use super::StoreError;
 use super::file::{error, open, write};
 use crate::ride::altimeter::Altimeter;
@@ -16,6 +16,8 @@ const HEAD: usize = 13;
 const BYTES: usize = HEAD + TRAIL_BYTES;
 const WEATHER: u8 = 1 << 0;
 const SUNSET: u8 = 1 << 1;
+/// Set when off, so a file from before the wind has it on.
+const NO_WIND: u8 = 1 << 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choices {
@@ -23,6 +25,7 @@ pub struct Choices {
     pub partner: Partner,
     pub weather: bool,
     pub sunset: bool,
+    pub wind: bool,
 }
 
 impl Choices {
@@ -31,6 +34,7 @@ impl Choices {
         partner: Partner::Off,
         weather: true,
         sunset: true,
+        wind: true,
     };
 }
 
@@ -38,7 +42,13 @@ fn encode(choices: &Choices, ghost: &Trail) -> [u8; BYTES] {
     let mut bytes = [0; BYTES];
     bytes[..4].copy_from_slice(MAGIC);
     bytes[4] = VERSION;
-    bytes[5] = if choices.weather { WEATHER } else { 0 } | if choices.sunset { SUNSET } else { 0 };
+    for (set, flag) in [
+        (choices.weather, WEATHER),
+        (choices.sunset, SUNSET),
+        (!choices.wind, NO_WIND),
+    ] {
+        bytes[5] |= if set { flag } else { 0 };
+    }
     let (kind, tenths) = match choices.partner {
         Partner::Off => (0, 0),
         Partner::Speed(tenths) => (1, tenths),
@@ -54,7 +64,8 @@ fn encode(choices: &Choices, ghost: &Trail) -> [u8; BYTES] {
 
 fn decode(bytes: &[u8; BYTES]) -> Option<(Choices, Trail)> {
     let (head, trail) = bytes.split_first_chunk::<HEAD>()?;
-    if head[..4] != MAGIC[..] || head[4] != VERSION || head[5] & !(WEATHER | SUNSET) != 0 {
+    if head[..4] != MAGIC[..] || head[4] != VERSION || head[5] & !(WEATHER | SUNSET | NO_WIND) != 0
+    {
         return None;
     }
     let partner = match (head[6], u16::from_le_bytes([head[7], head[8]])) {
@@ -72,6 +83,7 @@ fn decode(bytes: &[u8; BYTES]) -> Option<(Choices, Trail)> {
         partner: partner.valid().then_some(partner)?,
         weather: head[5] & WEATHER != 0,
         sunset: head[5] & SUNSET != 0,
+        wind: head[5] & NO_WIND == 0,
     };
     Some((choices, Trail::decode(trail.try_into().ok()?)?))
 }
@@ -124,6 +136,7 @@ mod tests {
             partner: Partner::Speed(285),
             weather: false,
             sunset: true,
+            wind: false,
         };
         let bytes = encode(&choices, &Trail::EMPTY);
         assert_eq!(decode(&bytes), Some((choices, Trail::EMPTY)));
@@ -132,7 +145,7 @@ mod tests {
         for (at, value) in [
             (0, 0),
             (4, 2),
-            (5, 4),
+            (5, 8),
             (6, 3),
             (6, 2),
             (7, 0),

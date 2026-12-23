@@ -309,10 +309,18 @@ pub enum Metric {
     Smoothness,
     /// Percent.
     Effectiveness,
+    /// Km/h of forecast wind against the rider, negative with them.
+    Headwind,
+    /// Km/h of forecast wind across the road, from the right positive.
+    Crosswind,
+    /// Km/h of forecast wind, whichever way.
+    WindSpeed,
+    /// Km/h of its gusts.
+    WindGust,
 }
 
 impl Metric {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 57] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -366,6 +374,10 @@ impl Metric {
         Self::Balance,
         Self::Smoothness,
         Self::Effectiveness,
+        Self::Headwind,
+        Self::Crosswind,
+        Self::WindSpeed,
+        Self::WindGust,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -436,6 +448,10 @@ impl Metric {
             Self::Balance => "L/R BALANCE",
             Self::Smoothness => "SMOOTHNESS",
             Self::Effectiveness => "TORQUE EFF",
+            Self::Headwind => "HEADWIND",
+            Self::Crosswind => "CROSSWIND",
+            Self::WindSpeed => "WIND",
+            Self::WindGust => "GUSTS",
         }
     }
 
@@ -449,6 +465,15 @@ impl Metric {
             Self::AvgPower => "AVG W",
             Self::AvgHeart => "AVG BPM",
             _ => self.name(),
+        }
+    }
+
+    /// The titles of a reading whose sign says which way, positive first.
+    pub const fn ways(self) -> Option<[&'static str; 2]> {
+        match self {
+            Self::Headwind => Some(["HEADWIND", "TAILWIND"]),
+            Self::Crosswind => Some(["RIGHT WIND", "LEFT WIND"]),
+            _ => None,
         }
     }
 
@@ -476,7 +501,11 @@ impl Metric {
             Self::Speed => "KM/H",
             Self::Power => "W",
             Self::Heart => "BPM",
-            Self::MaxSpeed => "KM/H",
+            Self::MaxSpeed
+            | Self::Headwind
+            | Self::Crosswind
+            | Self::WindSpeed
+            | Self::WindGust => "KM/H",
             Self::Stress => "TSS",
             Self::ShiftBattery | Self::Balance | Self::Smoothness | Self::Effectiveness => "%",
             Self::VirtualPower | Self::LapPower | Self::LapDelta => "W",
@@ -542,7 +571,12 @@ impl Metric {
             | Self::LastLightIn
             | Self::PacerTime
             | Self::PacerGap
-            | Self::Shift => WHITE,
+            | Self::Shift
+
+            | Self::Headwind
+            | Self::Crosswind
+            | Self::WindSpeed
+            | Self::WindGust => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -617,6 +651,9 @@ impl Metric {
             Self::LastLight | Self::LastLightIn => (0, 1439),
             Self::PacerTime => (-(99 * 60 + 59), 99 * 60 + 59),
             Self::PacerGap => (-9999, 9999),
+            // A forecast hour holds no more in a byte.
+            Self::Headwind | Self::Crosswind => (-255, 255),
+            Self::WindSpeed | Self::WindGust => (0, 255),
         }
     }
 
@@ -705,9 +742,13 @@ impl Metric {
             | Self::LapPower
             | Self::ClimbRate
             | Self::Descent
-            | Self::ClimbHeight
             | Self::Smoothness
-            | Self::Effectiveness => whole(out),
+            | Self::Effectiveness
+            | Self::WindSpeed
+            | Self::WindGust
+            | Self::ClimbHeight => whole(out),
+            // The title says which way it blows.
+            Self::Headwind | Self::Crosswind => ride::whole(out, value.map(i32::abs)),
         }
     }
 }

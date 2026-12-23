@@ -132,6 +132,11 @@ impl firmware_services::why::State for RideTrack {
 }
 
 impl RideTrack {
+    /// The way the rider goes; none at rest.
+    pub(super) fn heading(&self) -> Option<u16> {
+        self.breadcrumb.heading()
+    }
+
     /// Metres left on the course followed.
     pub(super) fn left_m(&self) -> Option<u32> {
         self.follower.to_end_m()

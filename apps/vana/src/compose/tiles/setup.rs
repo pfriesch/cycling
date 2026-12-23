@@ -338,6 +338,10 @@ impl Data for Example<'_> {
             Metric::Balance => 52,
             Metric::Smoothness => 23,
             Metric::Effectiveness => 84,
+            Metric::Headwind => 14,
+            Metric::Crosswind => -9,
+            Metric::WindSpeed => 17,
+            Metric::WindGust => 31,
             _ => return self.0.metric(metric),
         })
     }

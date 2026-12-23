@@ -75,6 +75,7 @@ mod timing;
 mod training;
 mod trip;
 mod view;
+mod wind;
 pub use phone::{
     Closed as PhoneClosed, Mode as PhoneMode, Status as PhoneStatus, Work as PhoneWork,
 };

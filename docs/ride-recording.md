@@ -479,7 +479,7 @@ another version is never written over.
 | Bytes | Holds |
 | --- | --- |
 | 0..5 | `TRIP`, version 1 |
-| 5 | bit 0 weather alert, bit 1 sunset alert |
+| 5 | bit 0 weather alert, bit 1 sunset alert, bit 2 wind off |
 | 6..9 | the pacer: 0 off, 1 a speed, 2 the last ride; then tenths of a km/h |
 | 9..13 | the pressure at sea level in hundredths of a pascal, 0 for the standard atmosphere |
 | 13..275 | the last ride: how many points, metres between them, then up to 128 times in seconds |

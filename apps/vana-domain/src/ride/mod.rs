@@ -33,6 +33,7 @@ pub mod totals;
 pub mod vertical;
 pub mod weather;
 pub mod wheel_size;
+pub mod wind;
 pub mod zones;
 
 /// What a file VANA writes into FILES holds, as its owner reads it. Its owner

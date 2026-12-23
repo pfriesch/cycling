@@ -7,6 +7,7 @@ use crate::sync::{
     MANIFEST, MANIFEST_BAD, WAITS_PER_REQUEST,
 };
 use crate::shapes::ContractValue;
+use crate::wind::{self, Place};
 use crate::{native, Record, Vana, FIT_TIMEOUT_MS};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -15,6 +16,8 @@ use serde_json::{json, Value as Json};
 use std::collections::{HashSet, VecDeque};
 
 const DIRECT_TIMEOUT_MS: u32 = 20_000;
+/// Short: a wake gives the whole pass about as long as a slow server takes.
+const WIND_TIMEOUT_MS: u32 = 8_000;
 
 /// One request a job sends, and what its outcome means.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +43,11 @@ pub enum Step {
     Ride(RideWork),
     /// The FIT file is downloaded; keep it.
     KeepFit { id: String, name: String, confirm: Option<Receipt>, fit: Vec<u8> },
+    /// Ask the device where it lacks a wind forecast. A forecast that does not
+    /// come fails nothing: the device asks again on its own schedule.
+    WantedWind,
+    FetchWind(Vec<Place>),
+    PushWind(Vec<u8>),
     CloudWorkout,
     PushWorkout { etag: String, codec: Vec<u8>, waits: u32, after_ms: u32 },
     /// Read back the name of the workout just pushed.
@@ -73,6 +81,9 @@ impl Step {
                 | Step::Ack(_)
                 | Step::ListRides
                 | Step::Ride(_)
+                | Step::WantedWind
+                | Step::FetchWind(_)
+                | Step::PushWind(_)
                 | Step::CloudWorkout
                 | Step::PushWorkout { .. }
                 | Step::PushedName { .. }
@@ -81,7 +92,7 @@ impl Step {
 
     /// The step asks the device something, so the pass changed what the phone knows.
     fn asks_device(&self) -> bool {
-        self.needs_device() && !matches!(self, Step::CloudWorkout)
+        self.needs_device() && !matches!(self, Step::CloudWorkout | Step::FetchWind(_))
     }
 }
 
@@ -412,6 +423,9 @@ impl Vana {
                 self.exchange("POST", &format!("/api/synced?activity={id}&receipt={}&crc={}", r.receipt, r.crc), &[], 0, 15_000)?
             }
             Step::KeepFit { name, fit, .. } => storage("fs.writeFile", json!({ "path": ride_file(name), "bytes": fit })),
+            Step::WantedWind => self.exchange("GET", "/api/wind", &[], 0, 15_000)?,
+            Step::FetchWind(places) => Answer::Later(Request::get(&wind::url(places)).timeout(WIND_TIMEOUT_MS)),
+            Step::PushWind(forecast) => self.exchange("PUT", "/api/wind", forecast, 0, 15_000)?,
             Step::CloudWorkout => {
                 let token = self.companion.cloud.as_ref().map_or("", |a| a.0.as_str());
                 let mut get = Request::get(&format!("{CLOUD}/v1/workout"));
@@ -655,6 +669,37 @@ impl Vana {
                 }
                 then.push(Step::Save);
             }
+            Step::WantedWind => {
+                let (status, _, body) = self.http(outcome)?;
+                match status {
+                    200 => match wind::wanted(&String::from_utf8_lossy(&body)) {
+                        Ok(places) if places.is_empty() => {}
+                        Ok(places) => then.push(Step::FetchWind(places)),
+                        Err(why) => self.log.note(self.now_ms, why),
+                    },
+                    // Firmware from before the forecast.
+                    404 => {}
+                    s => self.log.note(self.now_ms, format!("the bike computer named no places for the wind ({s})")),
+                }
+            }
+            Step::FetchWind(places) => {
+                let forecast = match outcome {
+                    Outcome::Response(r) if r.status == 200 => wind::encode(&places, &r.body),
+                    Outcome::Response(r) => Err(format!("the forecast's server answered {}", r.status)),
+                    Outcome::Failed { message, .. } => Err(message),
+                    _ => Err("expected a response".into()),
+                };
+                match forecast {
+                    Ok(forecast) => then.extend([Step::OpenChannel, Step::PushWind(forecast)]),
+                    Err(why) => self.log.note(self.now_ms, format!("no wind forecast: {why}")),
+                }
+            }
+            Step::PushWind(_) => {
+                let (status, _, body) = self.http(outcome)?;
+                if !(200..300).contains(&status) {
+                    self.log.note(self.now_ms, format!("the bike computer refused the wind forecast ({})", refusal(status, &body)));
+                }
+            }
             Step::CloudWorkout => match outcome {
                 Outcome::Response(r) if r.status == 200 || r.status == 204 => {
                     // The cloud took the token again: what it refused goes up once more.
@@ -737,7 +782,7 @@ impl Vana {
 
     /// What the pass asks of the device: rides while the revision is not
     /// the one last acknowledged or once one waiting out a backoff is due,
-    /// then the cloud's workout when the bike
+    /// then the wind forecast it wants, then the cloud's workout when the bike
     /// lacks it, and a channel for any of them or for a screen. The
     /// device's files come before the cloud is asked: a wake's time goes to
     /// them first. The revision is acknowledged once the plan has run, rides
@@ -771,6 +816,7 @@ impl Vana {
                 steps.push(Step::ListRides);
                 peer.pass = Some(Running { step: Phase::Rides, done: 0, total: 0 });
             }
+            steps.push(Step::WantedWind);
         }
         steps.push(Step::CloudWorkout);
         if let Some(revision) = revision.filter(|r| fresh || peer.acked != Some(*r)) {
@@ -914,6 +960,9 @@ fn logged(step: &Step) -> Option<String> {
         Step::Ack(r) => format!("ack {r}"),
         Step::ListRides => "list rides".into(),
         Step::Ride(RideWork::Pull { ride, .. }) => format!("pull ride {}", ride.id),
+        Step::WantedWind => "ask where the wind is wanted".into(),
+        Step::FetchWind(places) => format!("fetch the wind for {} places", places.len()),
+        Step::PushWind(_) => "send the wind".into(),
         Step::CloudWorkout => "ask the cloud for the workout".into(),
         Step::PushWorkout { etag, .. } => format!("push workout {etag}"),
         Step::Release => "close the channel".into(),

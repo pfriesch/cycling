@@ -51,6 +51,7 @@ mod storage;
 mod support;
 mod track_map;
 mod wheel;
+mod wind;
 mod workouts;
 mod zones_and_profile;
 

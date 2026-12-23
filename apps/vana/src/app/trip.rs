@@ -1,11 +1,12 @@
-//! The ride helpers: the altimeter setting, the weather and daylight alerts
-//! and the pacer. The domain decides (`ride::altimeter`, `ride::weather`,
+//! The ride helpers: the altimeter setting, the weather and daylight alerts,
+//! the pacer and the wind (`super::wind`). The domain decides (`ride::altimeter`, `ride::weather`,
 //! `ride::sun`, `ride::pacer`); this feeds it once a pass, says its news on
 //! the ride pages and keeps the rider's choices in `trip.dat`.
 //!
 //! `TRIP` reports the choices and the readings behind them as `key=value`;
 //! `TRIP NAME VALUE` sets one. The phone does the same at `/api/trip`.
 use super::Runtime;
+use super::wind::Winds;
 use crate::screens::trip::Trip as Shown;
 use core::fmt::Write;
 use device_api::bulk::ReadWrite;
@@ -61,6 +62,7 @@ pub(super) struct Trip {
     weather: Weather,
     weather_on: bool,
     sunset_on: bool,
+    pub(super) winds: Winds,
     receiver: Receiver,
     pressure_centi_pa: Option<u32>,
     sun: Sun,
@@ -79,6 +81,7 @@ state!(Trip {
     weather,
     weather_on,
     sunset_on,
+    winds,
     receiver,
     pressure_centi_pa,
     sun,
@@ -106,6 +109,7 @@ impl Trip {
             weather: Weather::new(),
             weather_on: true,
             sunset_on: true,
+            winds: Winds::new(),
             receiver: Receiver::new(),
             pressure_centi_pa: None,
             sun: Sun::NONE,
@@ -151,6 +155,7 @@ impl Trip {
             partner: self.pacer.partner,
             weather: self.weather_on,
             sunset: self.sunset_on,
+            wind: self.winds.on(),
         }
     }
 
@@ -168,6 +173,7 @@ impl Trip {
         }
         self.weather_on = choices.weather;
         self.sunset_on = choices.sunset;
+        self.winds.set(choices.wind);
     }
 
     fn changed(&mut self) {
@@ -194,6 +200,11 @@ impl Trip {
 
     pub(super) fn set_sunset(&mut self, on: bool) {
         self.sunset_on = on;
+        self.changed();
+    }
+
+    pub(super) fn set_wind(&mut self, on: bool) {
+        self.winds.set(on);
         self.changed();
     }
 
@@ -255,6 +266,7 @@ impl Trip {
             ),
             "WEATHER" => on().map(|on| self.set_weather(on)),
             "SUNSET" => on().map(|on| self.set_sunset(on)),
+            "WIND" => on().map(|on| self.set_wind(on)),
             _ => Err(Refused::Invalid),
         }
     }
@@ -332,6 +344,7 @@ impl Runtime {
     pub(super) fn service_trip(&mut self, now: u64, pressure: Option<Pressure>, gps: Option<&Gps>) {
         self.trip.feel(now, pressure, gps);
         self.follow_sun(gps);
+        self.follow_wind(now, gps);
         let outing = self.ride.outing();
         if outing != self.trip.outing {
             if self.trip.outing.is_some() && self.trip.pacer.finish() {
@@ -431,6 +444,7 @@ impl Runtime {
                 .and_then(|balance| balance.right_percent()),
             effectiveness_percent: technique.effectiveness_percent(),
             smoothness_percent: technique.smoothness_percent(),
+            wind: self.wind_met(),
         }
     }
 
@@ -532,7 +546,7 @@ impl Runtime {
                 None => write!(output, " {name}=-")?,
             }
         }
-        Ok(())
+        trip.winds.status(output)
     }
 }
 

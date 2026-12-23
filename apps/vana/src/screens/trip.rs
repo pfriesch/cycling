@@ -1,8 +1,9 @@
 //! What the ride helpers show in fields: vertical speed, the climb rate off
-//! the climb pages, the pacer's gap and the altimeter setting. How the
-//! rider pedals rides along: it is lent to the view for the same reason.
+//! the climb pages, the pacer's gap, the altimeter setting and the wind. How
+//! the rider pedals rides along: it is lent to the view for the same reason.
 use vana_domain::ride::pacer::Gap;
 use vana_domain::ride::sun::Sun;
+use vana_domain::ride::wind::Met;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Trip {
@@ -19,6 +20,8 @@ pub struct Trip {
     pub right_percent: Option<u8>,
     pub effectiveness_percent: Option<u8>,
     pub smoothness_percent: Option<u8>,
+    /// The forecast wind here and now; none without a forecast for it.
+    pub wind: Option<Met>,
 }
 
 impl Trip {
@@ -31,5 +34,6 @@ impl Trip {
         right_percent: None,
         effectiveness_percent: None,
         smoothness_percent: None,
+        wind: None,
     };
 }

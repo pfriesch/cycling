@@ -13,7 +13,8 @@
 //!
 //! VANA announces a sync revision the device publishes to
 //! the phone (`Server::announce`), which moves when a ride ends: that saves
-//! a ride and may clear the workout it played. The device offsets it by a
+//! a ride and may clear the workout it played. It also moves when the device
+//! lacks a wind forecast (`app::wind`). The device offsets it by a
 //! random number each boot, so a new boot, and the trace the one before
 //! closed, counts as a move too. The phone syncs when it moves; what the
 //! phone itself writes does not move it.
@@ -31,8 +32,9 @@
 //! reports today's workout and `DELETE` removes it. On a volatile internal
 //! journal, a FIT file of a ride `app::sync` protects carries an `X-Receipt`;
 //! `POST /api/synced` quotes it with the file's CRC to confirm the ride, and
-//! `DELETE /api/activities` clears the journal. `PUT /api/time?unix_ms=` sets
-//! the device clock from the phone's. `GET /api/traces` and its files go to
+//! `DELETE /api/activities` clears the journal. `GET /api/wind` names the
+//! places the device wants a wind forecast for and `PUT` brings it (`wind`).
+//! `PUT /api/time?unix_ms=` sets the device clock from the phone's. `GET /api/traces` and its files go to
 //! the device, which answers them from its stored traces
 //! (`Server::answer_traces`); VANA only authorizes them and keeps the
 //! session while one downloads. Each service step
@@ -75,6 +77,7 @@ mod screens;
 mod terrain;
 mod trip;
 mod wifi;
+mod wind;
 
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const PASSWORD_GROUPS: usize = 3;
@@ -241,6 +244,11 @@ enum Job {
         id: u32,
         received: u32,
     },
+    /// A wind forecast gathering in `Work::text`, as a workout does.
+    Wind {
+        id: u32,
+        received: u32,
+    },
     /// A phone map upload's metadata gathering in `Work::text`.
     TerrainBegin {
         id: u32,
@@ -306,7 +314,8 @@ pub(super) struct Phone {
     link: PhoneLink,
     link_due: u64,
     /// What the phone pulls last changed at this revision
-    /// (`Server::announce`): zero at boot, moved by each ride's end.
+    /// (`Server::announce`): zero at boot, moved by each ride's end and
+    /// each wind forecast wanted.
     revision: u32,
 }
 
@@ -534,8 +543,9 @@ impl Runtime {
         self.phone.closed
     }
 
-    /// A ride ended: the phone has a ride to pull, and maybe a workout to
-    /// replace the one it played.
+    /// The phone has something to do here: a ride that ended to pull, and
+    /// maybe a workout to replace the one it played, or a wind forecast to
+    /// bring.
     pub(super) fn revise_for_phone(&mut self) {
         self.phone.revision = self.phone.revision.wrapping_add(1);
         why!("phone.revised", revision = self.phone.revision);
@@ -726,6 +736,7 @@ impl Runtime {
             }
             Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::Wind { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -837,6 +848,7 @@ impl Runtime {
             | Job::Fit { id, .. }
             | Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::Wind { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -989,6 +1001,8 @@ impl Runtime {
             (Method::Put | Method::Post, "/api/time") => self.set_time(request, now),
             (Method::Get, "/api/trip") => self.trip_reply(id),
             (Method::Put | Method::Post, "/api/trip") => self.set_trip(request),
+            (Method::Get, "/api/wind") => self.wind_reply(id),
+            (Method::Put | Method::Post, "/api/wind") => self.start_wind(request),
             _ if path == "/api/screens" || path.starts_with("/api/screens/") => {
                 self.route_screens(request);
             }
@@ -1334,6 +1348,7 @@ impl Runtime {
             Job::Fit { .. } => self.progress_fit(server, store, bulk),
             Job::Course { .. } => self.progress_course(server, bulk, now),
             Job::Workout { .. } => self.progress_workout(server, bulk, now),
+            Job::Wind { .. } => self.progress_wind(server, now),
             Job::TerrainBegin { .. } => self.progress_terrain_begin(server, bulk, now),
             Job::TerrainChunk { .. } => self.progress_terrain_chunk(server, bulk, now),
             Job::ScreenBody { .. } => self.progress_screen_body(server, now),

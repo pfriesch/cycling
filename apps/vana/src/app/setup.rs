@@ -115,7 +115,8 @@ const PARTNERS: [(&str, Partner); 15] = [
 const HELPER_PACER: usize = 0;
 const HELPER_ALTITUDE: usize = 1;
 const HELPER_WEATHER: usize = 2;
-const HELPERS: usize = 4;
+const HELPER_SUNSET: usize = 3;
+const HELPERS: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Altitude {
@@ -487,7 +488,8 @@ impl Runtime {
             }
             HELPER_ALTITUDE => self.setup.level = Level::Altitude(0),
             HELPER_WEATHER => self.trip.set_weather(!self.trip.weather_on()),
-            _ => self.trip.set_sunset(!self.trip.sunset_on()),
+            HELPER_SUNSET => self.trip.set_sunset(!self.trip.sunset_on()),
+            _ => self.trip.set_wind(!self.trip.winds.on()),
         }
     }
 
@@ -692,18 +694,19 @@ impl Runtime {
                     Partner::LastRide => Note::LastRide,
                 };
                 let altitude = self.trip.altitude_m().map_or(Note::None, Note::Metres);
-                let rows = [
+                let helpers = [
                     ("Pacer", pacer),
                     ("Altitude", altitude),
                     ("Weather", on(self.trip.weather_on())),
                     ("Sunset", on(self.trip.sunset_on())),
+                    ("Wind", on(self.trip.winds.on())),
                 ];
-                for (index, (row, (name, note))) in shown.rows.iter_mut().zip(rows).enumerate() {
-                    let focused = index == focus;
+                let window = helpers.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                for (row, (index, (name, note))) in shown.rows.iter_mut().zip(window) {
                     *row = Some(Row {
                         name,
                         note,
-                        focused,
+                        focused: index == focus,
                     });
                 }
             }
@@ -721,9 +724,8 @@ impl Runtime {
             }
             Level::Altitude(focus) => {
                 shown.title = Title::Altitude;
-                for (index, (row, (name, change))) in
-                    shown.rows.iter_mut().zip(ALTITUDES).enumerate()
-                {
+                let window = ALTITUDES.into_iter().enumerate().skip(self.first(focus)).take(rows);
+                for (row, (index, (name, change))) in shown.rows.iter_mut().zip(window) {
                     // The receiver's own altitude, and the one in use where
                     // the rider is changing it.
                     let metres = match change {
