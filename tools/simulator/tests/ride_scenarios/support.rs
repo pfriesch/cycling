@@ -207,7 +207,6 @@ pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap
     /// developer field only takes its room.
     type Definition = (u16, Vec<(u8, usize, u8)>);
     /// FIT's base type of raw bytes, as an application id is.
-    const BYTES: u8 = 0x0d;
     let end = 14 + u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let mut definitions: BTreeMap<u8, Definition> = BTreeMap::new();
     let (mut at, mut found) = (14, Vec::new());

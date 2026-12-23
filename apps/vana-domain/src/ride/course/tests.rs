@@ -353,3 +353,38 @@ fn a_long_course_stays_on_the_road() {
         assert!(worst <= limit, "{name}: {worst:.0} m off the road");
     }
 }
+
+#[test]
+fn a_route_leads_into_the_rest_of_a_course() {
+    let mut course = built((0..100).map(|k| at(0.0, 20.0 * f64::from(k))));
+    let rest = course.points()[60..].to_vec();
+    let route = [at(-300.0, 900.0), at(-150.0, 1_000.0), at(0.0, 1_180.0)];
+    assert!(course.lead_in(route.into_iter(), 60));
+    assert_eq!(course.points()[..3], route);
+    assert_eq!(course.points()[3..], rest[..]);
+}
+
+#[test]
+fn a_route_leads_into_a_full_course_without_losing_its_end() {
+    let wiggle = |k: i32| at(if k % 2 == 0 { 0.0 } else { 8.0 }, 20.0 * f64::from(k));
+    let mut course = built((0..POINTS as i32).map(wiggle));
+    assert_eq!(course.points().len(), POINTS);
+    let end = *course.points().last().unwrap();
+    let route = (0..900).map(|k| at(20.0 * f64::from(k) - 18_000.0, 0.0));
+    assert!(course.lead_in(route.clone(), 1));
+    assert!(course.points().len() <= POINTS);
+    assert!(course.points().iter().copied().take(900).eq(route));
+    assert_eq!(*course.points().last().unwrap(), end);
+    let kept_m = course.length_m();
+    assert!((57_000..61_000).contains(&kept_m), "{kept_m}");
+}
+
+#[test]
+fn a_route_alone_becomes_the_course_and_one_point_is_no_route() {
+    let mut course = empty();
+    assert!(!course.lead_in([at(0.0, 0.0)].into_iter(), 0));
+    assert!(course.is_empty());
+    let route = [at(0.0, 0.0), at(0.0, 500.0)];
+    assert!(course.lead_in(route.into_iter(), 0));
+    assert_eq!(course.points(), route);
+}

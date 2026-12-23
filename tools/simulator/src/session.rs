@@ -14,6 +14,7 @@ use crate::gps::Receiver;
 use crate::replay::{Next, Options, Report};
 use crate::sensed::Sensed;
 use crate::storage::{FileFlash, Volatile};
+use crate::terrain_blocks;
 use crate::twin::flash::{Flash, ScriptedFlash};
 use crate::twin::world::{Left, Recorded};
 use crate::world::World;
@@ -772,40 +773,11 @@ impl Settings for Lent {
     }
 }
 
-/// Look-ahead blocks of ended sessions. VANA holds its block as `&'static mut`,
-/// as on the device, so each block is leaked once and then handed from one
-/// session or boot to the next instead of leaking one per boot.
-static TERRAIN_BLOCKS: std::sync::Mutex<Vec<&'static mut vana::app::Terrain>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// A look-ahead block as new: a reused one, reset, or a fresh one.
-fn terrain_block() -> &'static mut vana::app::Terrain {
-    let reused = TERRAIN_BLOCKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .pop();
-    match reused {
-        Some(terrain) => {
-            terrain.reset();
-            terrain
-        }
-        None => {
-            let arena = Vec::leak(vec![0u8; vana::app::TERRAIN_ARENA_BYTES]);
-            let map_arena = Vec::leak(vec![0u8; vana::app::MAP_ARENA_BYTES]);
-            let map = Box::leak(Box::new(vana::app::MapCache::new(map_arena)));
-            Box::leak(Box::new(vana::app::Terrain::new(arena, Some(map))))
-        }
-    }
-}
-
 impl Drop for Session {
     fn drop(&mut self) {
         self.settings.0.borrow_mut().take();
         if let Some(terrain) = self.sdk.detach_terrain() {
-            TERRAIN_BLOCKS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(terrain);
+            terrain_blocks::give_back(terrain);
         }
     }
 }
@@ -1510,7 +1482,7 @@ impl Session {
         // The look-ahead and its tile cache, which the device keeps in PSRAM;
         // each boot starts them over, as device memory does.
         if memory.terrain {
-            sdk.attach_terrain(terrain_block());
+            sdk.attach_terrain(terrain_blocks::take());
         }
         if memory.phone {
             sdk.attach_phone(Box::leak(Box::new(vana::app::PhoneWork::new())));

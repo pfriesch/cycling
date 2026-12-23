@@ -34,6 +34,8 @@ mod predict;
 mod roads;
 pub mod route;
 #[cfg(test)]
+mod route_tests;
+#[cfg(test)]
 mod tests;
 pub mod tile;
 

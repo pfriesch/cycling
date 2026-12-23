@@ -47,6 +47,7 @@ class Edge:
     road_class: int
     flags: int
     group: int
+    surface: int = osm.SURFACE_UNKNOWN
 
 
 def split_at_junctions(ways: list[osm.Way]) -> list[tuple[osm.Way, int, int]]:
@@ -210,7 +211,7 @@ def build_edges(ways: list[osm.Way], dem: Dem) -> list[Edge]:
         lat[-1], lon[-1] = ends[int(way.refs[last])]
         x, y = local_metres(lat, lon)
         kept = simplify(x, y, z)
-        edges.append(Edge(lat[kept], lon[kept], z[kept], way.road_class, way.flags, way.group))
+        edges.append(Edge(lat[kept], lon[kept], z[kept], way.road_class, way.flags, way.group, way.surface))
     return edges
 
 
@@ -253,6 +254,7 @@ class TileEdge:
     road_class: int
     flags: int
     group: int
+    surface: int = osm.SURFACE_UNKNOWN
 
 
 @dataclass
@@ -325,4 +327,4 @@ def _emit(tiles: Tiles, key: tuple[int, int], piece: list, edge: Edge) -> None:
         return
     if not tiles.grid.contains(*key):
         return
-    tiles.edges[key].append(TileEdge(list(piece), edge.road_class, edge.flags, edge.group))
+    tiles.edges[key].append(TileEdge(list(piece), edge.road_class, edge.flags, edge.group, edge.surface))

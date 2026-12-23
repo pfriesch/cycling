@@ -18,19 +18,33 @@ const LON_UM: f64 = 92_826.0;
 const MIDDLE: (f64, f64) = (TILE as f64 / 2.0, TILE as f64 / 2.0);
 
 #[derive(Clone)]
-struct Road {
-    points: Vec<(f64, f64, f64)>,
-    class: u8,
-    flags: u8,
-    group: u16,
+pub(crate) struct Road {
+    pub points: Vec<(f64, f64, f64)>,
+    pub class: u8,
+    pub flags: u8,
+    pub group: u16,
+    pub surface: u8,
 }
 
-fn road(points: &[(f64, f64, f64)], class: u8, group: u16) -> Road {
+pub(crate) fn road(points: &[(f64, f64, f64)], class: u8, group: u16) -> Road {
     Road {
         points: points.to_vec(),
         class,
         flags: 0,
         group,
+        surface: 0,
+    }
+}
+
+/// Metres from the middle of a tile to its east or west edge.
+pub(crate) const HALF_WIDTH_M: f64 = TILE as f64 / 2.0 * LON_UM * 1e-6;
+
+/// The point east/north of the middle of tile `col`.
+pub(crate) fn at(col: i32, east: f64, north: f64) -> Point {
+    let (x, y) = local(east, north);
+    Point {
+        lat: SOUTH + i32::from(y),
+        lon: WEST + col * TILE + i32::from(x),
     }
 }
 
@@ -46,13 +60,13 @@ fn z(metres: f64) -> u16 {
 }
 
 /// A one-tile pack (1 x 1 grid) holding `roads`; junctions are shared ends.
-fn pack(roads: &[Road]) -> Vec<u8> {
+pub(crate) fn pack(roads: &[Road]) -> Vec<u8> {
     row_pack(&[roads])
 }
 
 /// A pack of one row of tiles from the west, each holding its `roads`
 /// drawn from its own middle.
-fn row_pack(tiles: &[&[Road]]) -> Vec<u8> {
+pub(crate) fn row_pack(tiles: &[&[Road]]) -> Vec<u8> {
     let tiles: Vec<Vec<u8>> = (0..tiles.len())
         .map(|col| tile(tiles[col], col as u16))
         .collect();
@@ -117,7 +131,7 @@ fn tile(roads: &[Road], col: u16) -> Vec<u8> {
         edges.extend_from_slice(&(inner.len() as u16).to_le_bytes());
         edges.extend_from_slice(&[road.class, road.flags]);
         edges.extend_from_slice(&road.group.to_le_bytes());
-        edges.extend_from_slice(&[0, 0]);
+        edges.extend_from_slice(&[road.surface, 0]);
         for &(e, n, h) in inner {
             let (x, y) = local(e, n);
             vertices.extend_from_slice(&x.to_le_bytes());
@@ -1109,89 +1123,4 @@ fn tiles_under_a_rotated_view_are_the_tiles_it_covers() {
         .unwrap();
     let boxed = usize::from(north_east.row - south_west.row + 1) * usize::from(north_east.col + 1);
     assert!(under.len() < boxed, "{} of the {boxed} boxed", under.len());
-}
-
-#[test]
-fn a_route_follows_the_tile_road_between_two_points() {
-    let roads = [
-        road(&[(-300.0, 0.0, 0.0), (0.0, 0.0, 0.0)], class::PRIMARY, 0),
-        road(&[(0.0, 0.0, 0.0), (100.0, 100.0, 0.0)], class::SECONDARY, 1),
-    ];
-    let pack = pack(&roads);
-    let header = Header::parse(pack[..HEADER_BYTES].try_into().unwrap()).unwrap();
-    let key = TileKey { row: 0, col: 0 };
-    let mut arena = vec![0u8; PAGE_BYTES * 4];
-    let mut cache = Cache::new(&mut arena);
-    let mut source: &[u8] = &pack;
-    while !cache.load(&mut source, &header, key).unwrap() {}
-    let crate::cache::Lookup::Ready(tile) = cache.get(key) else {
-        panic!("the synthetic tile is readable");
-    };
-    let point = |east: f64, north: f64| {
-        let (x, y) = local(east, north);
-        Point {
-            lat: SOUTH + i32::from(y),
-            lon: WEST + i32::from(x),
-        }
-    };
-    let route = crate::route::plan_tile(&header, key, tile, point(-295.0, 0.0), point(95.0, 95.0))
-        .expect("the two roads connect");
-    assert!(route.points.len() >= 3, "{:?}", route.points);
-    assert!(route.length_m > 100.0, "{}", route.length_m);
-    assert_eq!(route.road_class, class::SECONDARY);
-}
-
-#[test]
-fn a_cached_route_planner_finds_a_single_tile_path() {
-    let roads = [
-        road(&[(-300.0, 0.0, 0.0), (0.0, 0.0, 0.0)], class::PRIMARY, 0),
-        road(&[(0.0, 0.0, 0.0), (100.0, 100.0, 0.0)], class::SECONDARY, 1),
-    ];
-    let pack = pack(&roads);
-    let header = Header::parse(pack[..HEADER_BYTES].try_into().unwrap()).unwrap();
-    let mut arena = vec![0u8; PAGE_BYTES * 8];
-    let mut cache = Cache::new(&mut arena);
-    let mut source: &[u8] = &pack;
-    let point = |east: f64, north: f64| {
-        let (x, y) = local(east, north);
-        Point {
-            lat: SOUTH + i32::from(y),
-            lon: WEST + i32::from(x),
-        }
-    };
-    let route = crate::route::plan(
-        &mut source,
-        &header,
-        &mut cache,
-        point(-295.0, 0.0),
-        point(95.0, 95.0),
-    )
-    .expect("the cached planner finds the two-road path");
-    assert!(route.points.len() >= 3, "{:?}", route.points);
-    assert!(route.length_m > 100.0, "{}", route.length_m);
-}
-
-#[test]
-fn a_oneway_road_routes_only_in_its_direction() {
-    let mut one = road(&[(-200.0, 0.0, 0.0), (200.0, 0.0, 0.0)], class::PRIMARY, 0);
-    one.flags = flag::ONEWAY;
-    let pack = pack(&[one]);
-    let header = Header::parse(pack[..HEADER_BYTES].try_into().unwrap()).unwrap();
-    let key = TileKey { row: 0, col: 0 };
-    let mut arena = vec![0u8; PAGE_BYTES * 4];
-    let mut cache = Cache::new(&mut arena);
-    let mut source: &[u8] = &pack;
-    while !cache.load(&mut source, &header, key).unwrap() {}
-    let crate::cache::Lookup::Ready(tile) = cache.get(key) else {
-        panic!("the synthetic tile is readable");
-    };
-    let point = |east: f64| {
-        let (x, y) = local(east, 0.0);
-        Point {
-            lat: SOUTH + i32::from(y),
-            lon: WEST + i32::from(x),
-        }
-    };
-    assert!(crate::route::plan_tile(&header, key, tile, point(-190.0), point(190.0)).is_some());
-    assert!(crate::route::plan_tile(&header, key, tile, point(190.0), point(-190.0)).is_none());
 }

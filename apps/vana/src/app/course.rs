@@ -2,12 +2,12 @@
 //! cut off reads the stored course back.
 use super::Runtime;
 use super::cues::Cue;
-use super::lookahead::Terrain;
 pub use crate::screens::ride::MapFrame;
 use crate::screens::ride::map::{Ground, Steeps};
 use crate::screens::ride::{Fetched, FilledMap, MapCache, MapZoom, Track};
 use device_api::bulk::ReadWrite;
 use firmware_services::why;
+use terrain::route::{Progress, Summary};
 use terrain::{MapKey, PackId};
 use vana_domain::kept;
 use vana_domain::kept::course::{Kept, Seen};
@@ -20,6 +20,7 @@ use vana_domain::ride::course::stored::{self, Finder, Finding};
 use vana_domain::ride::course::turns::Turn;
 use vana_domain::ride::course::{self, Course};
 use vana_domain::ride::current::{Outing, Ride};
+use vana_domain::ride::geo::Frame;
 use vana_domain::ride::journal::Read;
 use vana_domain::ride::log::{Slot, Status, decode};
 use vana_domain::ride::medium::Medium;
@@ -97,6 +98,55 @@ pub struct MapWork {
     pub cuts: u32,
 }
 
+/// What the route being planned is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    /// A place the rider asked for, and what to say once it is found.
+    To(&'static str),
+    /// Back onto the course with this key, at its point `index`.
+    Rejoin { index: usize, course: u32 },
+}
+
+/// 1e-7 degrees as the terrain pack's micro-degrees.
+fn micro((lat, lon): (i32, i32)) -> terrain::Point {
+    terrain::Point {
+        lat: lat / 10,
+        lon: lon / 10,
+    }
+}
+
+/// What a metre of course left out costs against a metre back to it.
+const SKIPPED: f32 = 0.2;
+
+/// Where to take the course up again from `at`: near the rider, but not so far
+/// on that a loop's finish wins over the loop. `segment` is the one last
+/// ridden, counted from the course's end as the follower does.
+fn rejoin_at(
+    points: &[course::Point],
+    segment: usize,
+    at: (i32, i32),
+) -> Option<(usize, course::Point)> {
+    let next = points.len().checked_sub(segment)?;
+    let frame = Frame::at(at);
+    let place = |point: course::Point| frame.place(point.lat_e7, point.lon_e7);
+    let length = |(east, north): (f32, f32)| libm::hypotf(east, north);
+    let mut skipped_m = 0.0;
+    let mut last = place(*points.get(next)?);
+    points
+        .iter()
+        .copied()
+        .enumerate()
+        .skip(next)
+        .map(|(index, point)| {
+            let here = place(point);
+            skipped_m += length((here.0 - last.0, here.1 - last.1));
+            last = here;
+            (length(here) + SKIPPED * skipped_m, index, point)
+        })
+        .min_by(|(a, ..), (b, ..)| a.total_cmp(b))
+        .map(|(_, index, point)| (index, point))
+}
+
 /// The breadcrumb, the course it follows and the open ride they belong to.
 pub struct RideTrack {
     breadcrumb: Breadcrumb<'static>,
@@ -112,6 +162,10 @@ pub struct RideTrack {
     finder: &'static mut Finder,
     pub(super) kept: Kept,
     resume: Resume,
+    /// The route the look-ahead is planning for the course.
+    route: Option<Route>,
+    /// The last route that was found.
+    routed: Option<Summary>,
     pub(super) work: MapWork,
     pub(super) since_attached: MapWork,
 }
@@ -122,6 +176,8 @@ impl firmware_services::why::State for RideTrack {
         out.field("outing", &self.outing);
         out.field("zoom", &self.zoom);
         out.field("resume", &self.resume);
+        out.field("route", &self.route);
+        out.field("routed", &self.routed);
         out.field("work", &self.work);
         out.field("since_attached", &self.since_attached);
         out.owner("breadcrumb", &self.breadcrumb);
@@ -165,6 +221,8 @@ impl RideTrack {
             finder,
             kept: Kept::default(),
             resume: Resume::None,
+            route: None,
+            routed: None,
             work: MapWork::default(),
             since_attached: MapWork::default(),
         }
@@ -375,6 +433,11 @@ impl Runtime {
             self.ride_start_e7 = None;
             self.back_to_start = false;
             self.place_target = None;
+            if state.route.take().is_some()
+                && let Some(terrain) = self.lookahead.as_deref_mut()
+            {
+                terrain.drop_plan();
+            }
             state.resume = Resume::waiting(&self.ride);
             return;
         }
@@ -444,28 +507,10 @@ impl Runtime {
             }
             self.display.redraw();
         }
+        self.plan_routes(event, bulk, now);
         let Some(event) = event else {
             return;
         };
-        let target = if self.back_to_start {
-            self.back_to_start = false;
-            self.ride_start_e7.map(|to| (to, "BACK TO START"))
-        } else {
-            self.place_target.take().map(|to| (to, "SAVED PLACE"))
-        };
-        if let Some((to, label)) = target
-            && let Some(from) = self.readings.live.location_e7
-            && let Some(terrain) = self.lookahead.as_deref_mut()
-            && route_to(state, terrain, bulk, from, to)
-        {
-            self.navigation.toast(label, Tone::Info, now);
-            self.display.redraw();
-        }
-        if event == Event::OffCourse
-            && let Some(terrain) = self.lookahead.as_deref_mut()
-        {
-            let _ = reroute_track(state, terrain, bulk, self.readings.live.location_e7);
-        }
         if event == Event::Following {
             let toast = Toast::new("FOLLOWING COURSE", Tone::Good);
             self.navigation.show(toast, NUDGE_MS, now);
@@ -502,6 +547,83 @@ impl Runtime {
         self.display.redraw();
     }
 
+    /// Ask for the routes this pass wants, and follow the one that is ready.
+    fn plan_routes(&mut self, event: Option<Event>, media: &mut impl ReadWrite, now: u64) {
+        let (Some(state), Some(terrain)) =
+            (self.track.as_deref_mut(), self.lookahead.as_deref_mut())
+        else {
+            return;
+        };
+        let wants = self.preferences.app.routing;
+        if let Some(from) = self.readings.live.location_e7 {
+            let to = if core::mem::take(&mut self.back_to_start) {
+                self.ride_start_e7.map(|to| (to, "BACK TO START"))
+            } else {
+                self.place_target.take().map(|to| (to, "SAVED PLACE"))
+            };
+            if let Some((to, label)) = to {
+                state.route = Some(Route::To(label));
+                if !terrain.plan(micro(from), micro(to), wants) {
+                    state.route = None;
+                    self.navigation.toast("NO MAP TO ROUTE", Tone::Warn, now);
+                    self.display.redraw();
+                }
+            } else if let Some((segment, _)) = state.follower.ahead()
+                && event == Some(Event::OffCourse)
+                && state.route.is_none()
+                && let Some((index, to)) = rejoin_at(state.course.points(), segment, from)
+                && terrain.plan(micro(from), micro(to.into()), wants)
+            {
+                state.route = Some(Route::Rejoin {
+                    index,
+                    course: course::key(state.course),
+                });
+            }
+        }
+        if matches!(state.route, Some(Route::Rejoin { .. })) && event == Some(Event::OnCourse) {
+            state.route = None;
+            terrain.drop_plan();
+        }
+        let Some(route) = state.route else {
+            return;
+        };
+        let (progress, points, summary) = terrain.planned();
+        if progress == Progress::Working {
+            return;
+        }
+        state.route = None;
+        let from = match route {
+            Route::To(_) => state.course.points().len(),
+            Route::Rejoin { index, course } if course == course::key(state.course) => index,
+            Route::Rejoin { .. } => return terrain.drop_plan(),
+        };
+        let points = points
+            .iter()
+            .filter_map(|point| course::Point::new(point.lat * 10, point.lon * 10));
+        let found = progress == Progress::Done && state.course.lead_in(points, from);
+        log::info!(
+            target: "sdk.course",
+            "route found={found} length_m={} unpaved_m={} major_m={}",
+            summary.length_m as u32,
+            summary.unpaved_m as u32,
+            summary.major_m as u32
+        );
+        terrain.drop_plan();
+        if found {
+            state.routed = Some(summary);
+            reroute_course(state, media);
+        }
+        if let Route::To(label) = route {
+            let (text, tone) = if found {
+                (label, Tone::Info)
+            } else {
+                ("NO ROUTE FOUND", Tone::Warn)
+            };
+            self.navigation.toast(text, tone, now);
+        }
+        self.display.redraw();
+    }
+
     /// The rider navigates by ear now: a ride records and follows its
     /// course, so the screen may rest dark. A pause lights it.
     pub(super) fn by_ear(&self) -> bool {
@@ -527,6 +649,12 @@ impl Runtime {
             && state.follower.following()
         {
             state.follower.handle(Input::LetGo);
+            if matches!(state.route, Some(Route::Rejoin { .. })) {
+                state.route = None;
+                if let Some(terrain) = self.lookahead.as_deref_mut() {
+                    terrain.drop_plan();
+                }
+            }
             self.navigation.toast("COURSE OFF", Tone::Info, now);
             self.display.redraw();
         }
@@ -579,106 +707,6 @@ fn apply_course(track: &mut RideTrack, media: &mut impl ReadWrite, reroute: bool
             read: &mut read,
         });
     }
-}
-
-/// Replace the followed course with a terrain-graph route to its nearest
-/// point, then rejoin. Returns whether a new course was set.
-fn reroute_track(
-    track: &mut RideTrack,
-    terrain: &mut Terrain,
-    media: &mut impl ReadWrite,
-    fix: Option<(i32, i32)>,
-) -> bool {
-    let Some((lat_e7, lon_e7)) = fix else {
-        return false;
-    };
-    let points = track.course.points();
-    let Some((target_index, target)) = points.iter().enumerate().min_by_key(|(_, point)| {
-        let dlat = i64::from(point.lat_e7 - lat_e7);
-        let dlon = i64::from(point.lon_e7 - lon_e7);
-        dlat * dlat + dlon * dlon
-    }) else {
-        return false;
-    };
-    let target = *target;
-    let mut tail = [course::Point {
-        lat_e7: 0,
-        lon_e7: 0,
-    }; 128];
-    let mut tail_len = 0;
-    for point in points.iter().skip(target_index + 1) {
-        if tail_len == tail.len() {
-            break;
-        }
-        tail[tail_len] = *point;
-        tail_len += 1;
-    }
-    route_to_continued(
-        track,
-        terrain,
-        media,
-        (lat_e7, lon_e7),
-        (target.lat_e7, target.lon_e7),
-        &tail[..tail_len],
-    )
-}
-
-/// Replace the followed course with a terrain-graph route from `from` to
-/// `to`, both 1e-7 degrees, then rejoin. Returns whether a new course was set.
-fn route_to(
-    track: &mut RideTrack,
-    terrain: &mut Terrain,
-    media: &mut impl ReadWrite,
-    from: (i32, i32),
-    to: (i32, i32),
-) -> bool {
-    route_to_continued(track, terrain, media, from, to, &[])
-}
-
-fn route_to_continued(
-    track: &mut RideTrack,
-    terrain: &mut Terrain,
-    media: &mut impl ReadWrite,
-    from: (i32, i32),
-    to: (i32, i32),
-    tail: &[course::Point],
-) -> bool {
-    let from = terrain::Point {
-        lat: from.0 / 10,
-        lon: from.1 / 10,
-    };
-    let to = terrain::Point {
-        lat: to.0 / 10,
-        lon: to.1 / 10,
-    };
-    let Some(route) = terrain.route(media, from, to) else {
-        return false;
-    };
-    if route.points.len() < 2 {
-        return false;
-    }
-    let mut replacement = [course::Point {
-        lat_e7: 0,
-        lon_e7: 0,
-    }; 128];
-    let n = route.points.len().min(replacement.len());
-    for (index, point) in route.points.iter().take(n).enumerate() {
-        let Some(point) = course::Point::new(point.lat * 10, point.lon * 10) else {
-            return false;
-        };
-        replacement[index] = point;
-    }
-    let mut total = n;
-    for point in tail {
-        if total == replacement.len() {
-            break;
-        }
-        replacement[total] = *point;
-        total += 1;
-    }
-    track.course.replace(&replacement[..total]);
-    reroute_course(track, media);
-    true
 }
 
 fn place_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
@@ -878,5 +906,36 @@ mod tests {
         assert_eq!(sign_for_style(sign, true, RidePage::Main), Sign::None);
         assert_eq!(sign_for_style(sign, true, RidePage::Climb), Sign::None);
         assert_eq!(sign_for_style(sign, true, RidePage::Map), sign);
+    }
+
+    /// About Santiago, metres east and north of a fixed start.
+    fn at(east: f64, north: f64) -> course::Point {
+        let lat = -33.45 + north / 111_195.0;
+        let lon = -70.66 + east / (111_195.0 * (-33.45f64).to_radians().cos());
+        course::Point::new((lat * 1e7) as i32, (lon * 1e7) as i32).unwrap()
+    }
+
+    #[test]
+    fn a_loop_is_taken_up_near_its_start_and_not_at_its_finish() {
+        let corners = [(0.0, 0.0), (0.0, 4e3), (4e3, 4e3), (4e3, 0.0), (0.0, 0.0)];
+        let course: std::vec::Vec<_> = corners
+            .windows(2)
+            .flat_map(|leg| {
+                let ((a, b), (c, d)) = (leg[0], leg[1]);
+                (0..40).map(move |k| {
+                    let t = f64::from(k) / 40.0;
+                    at(a + t * (c - a), b + t * (d - b))
+                })
+            })
+            .chain([at(0.0, 0.0)])
+            .collect();
+        // South of the start, where the finish is nearer than what was
+        // passed.
+        let (index, _) = rejoin_at(&course, course.len() - 2, at(60.0, 20.0).into()).unwrap();
+        assert_eq!(index, 2);
+        // A short cut across to the far side skips what it cuts off.
+        let (index, _) = rejoin_at(&course, course.len() - 2, at(3_900.0, 3_000.0).into()).unwrap();
+        assert!((85..=95).contains(&index), "{index}");
+        assert_eq!(rejoin_at(&[], 0, (0, 0)), None);
     }
 }

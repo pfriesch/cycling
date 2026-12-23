@@ -89,6 +89,11 @@ pub fn edge_point(
     (Point::of(header, tile.key, node), z_dm(node))
 }
 
+/// Micrometres per micro-degree of longitude at `lat` micro-degrees.
+pub fn lon_scale_um(lat: i32) -> u32 {
+    (LAT_UM * libm::cosf((lat as f32 * 1e-6).to_radians())) as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

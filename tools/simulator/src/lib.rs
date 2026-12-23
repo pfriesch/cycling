@@ -29,6 +29,7 @@ pub mod session;
 pub mod sim;
 pub mod station;
 pub mod storage;
+mod terrain_blocks;
 pub mod trace;
 pub mod twin;
 pub mod world;
