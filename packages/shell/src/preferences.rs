@@ -523,9 +523,9 @@ pub(crate) mod tests {
             (118, 1),
             (148, 2),
             (159, 2),
-            (201, 97),
+            (201, 113),
             (205, 1),
-            (297, 1),
+            (313, 1),
         ] {
             let mut payload = expected;
             payload[index] = value;

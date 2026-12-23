@@ -226,8 +226,8 @@ fn the_rider_turns_a_page_off_and_changes_a_field_on_the_device() {
 fn put_in_fields(sim: &mut Sim, choices: &[&str]) {
     // The page keeps its focused field, so each choice is one field on.
     for choice in choices {
-        for _ in 0..8 {
-            if sim.screen().contains("Ride") {
+        for _ in 0..12 {
+            if sim.screen().run("Ride").is_some() {
                 break;
             }
             sim.press(Role::Move);

@@ -347,6 +347,27 @@ pub fn place<T>(value: T) -> Option<&'static mut T> {
     })
 }
 
+/// A copy of the constant `image` in external RAM for the program's lifetime,
+/// straight from flash: `place` leaves a value as large as the runtime to the
+/// optimizer, which can build it on the stack first.
+///
+/// # Safety
+///
+/// `image` must own nothing its copy would then own too.
+pub unsafe fn place_image<T>(image: &'static T) -> Option<&'static mut T> {
+    // SAFETY: callers place non-zero-sized values; the block is never freed.
+    let pointer = unsafe { allocate_external(Layout::new::<T>()) }.cast::<T>();
+    if pointer.is_null() {
+        return None;
+    }
+    // SAFETY: the block is aligned and sized for one `T` and apart from
+    // `image`, never freed and only referenced through this exclusive borrow.
+    Some(unsafe {
+        pointer.copy_from_nonoverlapping(image, 1);
+        &mut *pointer
+    })
+}
+
 pub fn external_free() -> usize {
     EXTERNAL_HEAP.free_caps(MemoryCapability::External.into())
 }

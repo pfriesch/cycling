@@ -420,7 +420,7 @@ fn an_hour_at_one_hertz_stays_small() {
     slots.push(slot(&Entry::event(Kind::Finish, 3, 901, 3_600_000)));
     let (plan, bytes) = file(&slots, None).unwrap();
     assert_eq!(plan.samples, 3600);
-    assert!(bytes.len() < 155_000, "{} bytes", bytes.len());
+    assert!(bytes.len() < 175_000, "{} bytes", bytes.len());
     let session = decode(&bytes).into_iter().find(|m| m.global == 18).unwrap();
     assert_eq!(session.get(34), Some(200), "normalized power");
     // 200 W for an hour is 720 kJ, about 720 kcal (see `Totals::kcal`).

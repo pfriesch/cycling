@@ -422,15 +422,17 @@ pub(crate) async fn console(board: device::board::Parts, boot: u32) {
     boot_watch::boot(Boot::Console);
     let mut terminal = firmware_console::session::Terminal::new(usb);
     let mut next_health = 0;
-    const RUNTIME: vana::app::Runtime = vana::app::Runtime::unsolved(PRODUCT, &DEVICE);
-    let sdk = device::drivers::psram::place(RUNTIME).expect("PSRAM exhausted");
+    const RUNTIME: &vana::app::Runtime = &vana::app::Runtime::unsolved(PRODUCT, &DEVICE);
+    // SAFETY: the constant owns nothing, and this is its only copy.
+    let sdk = unsafe { device::drivers::psram::place_image(RUNTIME) }.expect("PSRAM exhausted");
     sdk.start(profile);
     device::capabilities::ant::wake_on(vana::app::WAKING_ANT_TYPE);
     working.attach(sdk);
     // The rider's screens are optional, so they take PSRAM only after the
     // runtime above has its own.
-    const SCREENS: vana::app::Overrides = vana::app::Overrides::new();
-    match device::drivers::psram::place(SCREENS) {
+    const SCREENS: &vana::app::Overrides = &vana::app::Overrides::new();
+    // SAFETY: as for the runtime.
+    match unsafe { device::drivers::psram::place_image(SCREENS) } {
         Some(screens) => sdk.attach_screens(screens),
         None => log::warn!("screens: no PSRAM, every screen shows its built-in"),
     }

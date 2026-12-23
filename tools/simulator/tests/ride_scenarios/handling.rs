@@ -197,9 +197,9 @@ fn a_wheel_check_gives_up_and_stops_when_asked() {
     assert_eq!(value(&mut sim, "RIDE SPIN STOP", "state"), "idle");
 }
 
-/// Give the main page the handling and road fields in place of its own, as
-/// a phone does.
-fn show_the_fields(sim: &mut Sim) {
+/// Give `page` the main page with these fields in place of its own four, as a
+/// phone does.
+fn show_the_fields(sim: &mut Sim, page: &str, labels: [&str; 4]) {
     let json = |sim: &mut Sim, path: &str| -> serde_json::Value {
         let (status, text) = sim.phone_request(Method::Get, path, b"");
         assert_eq!(status, 200, "{text}");
@@ -225,15 +225,7 @@ fn show_the_fields(sim: &mut Sim) {
     };
     let kind = |name: &str| catalogue["kinds"][name].as_u64().unwrap() as u8;
     let (leaf, hero) = (kind("leaf"), kind("hero"));
-    let mut wanted = [
-        "LEAN DEG",
-        "MAX LEAN",
-        "ACCEL G",
-        "BRAKE MAX G",
-        "ROUGH G",
-        "POTHOLES",
-    ]
-    .into_iter();
+    let mut wanted = labels.into_iter();
     for node in nodes.chunks_mut(4) {
         if node[0] & !hero == leaf + field("LEAN DEG").0
             && let Some(label) = wanted.next()
@@ -242,7 +234,7 @@ fn show_the_fields(sim: &mut Sim) {
         }
     }
     let base = &screens["revision"];
-    let path = format!("/api/screens/ride/main?base={base}");
+    let path = format!("/api/screens/ride/{page}?base={base}");
     let (status, reply) = sim.phone_request(Method::Put, &path, &nodes);
     assert_eq!(status, 200, "{reply}");
 }
@@ -251,7 +243,10 @@ fn show_the_fields(sim: &mut Sim) {
 fn the_ride_page_shows_the_handling_and_road_fields() {
     let mut sim = rider();
     sim.connect_phone();
-    show_the_fields(&mut sim);
+    let own = ["ROUGH G", "POTHOLES", "SPD KM/H", "CAD RPM"];
+    show_the_fields(&mut sim, "custom", own);
+    let main = ["LEAN DEG", "MAX LEAN", "ACCEL G", "BRAKE MAX G"];
+    show_the_fields(&mut sim, "main", main);
     let mut sim = circle(sim);
     for _ in 0..4 {
         ramp(&mut sim, 36.0, 6_000);
@@ -264,7 +259,10 @@ fn the_ride_page_shows_the_handling_and_road_fields() {
     sim.world().motion.as_mut().unwrap().jolt_g = 2.5;
     sim.advance(seconds(12));
     sim.checkpoint("handling and road fields");
-    let shown = sim.screen().text();
+    let mut shown = sim.screen().text();
+    sim.ride_page("ride/custom");
+    sim.checkpoint("road fields on the rider's own page");
+    shown.push_str(&sim.screen().text());
     for reading in [
         "LEAN DEG\nMAX LEAN\n18\n18\n",
         "BRAKE MAX G\n",
