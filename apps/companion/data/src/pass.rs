@@ -8,7 +8,7 @@ use crate::sync::{
 };
 use crate::shapes::ContractValue;
 use crate::wind::{self, Place};
-use crate::{native, Record, Vana, FIT_TIMEOUT_MS};
+use crate::{module, native, Record, Vana, FIT_TIMEOUT_MS};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use exact_runner::{Answer, DataError, Outcome, Request};
@@ -16,8 +16,6 @@ use serde_json::{json, Value as Json};
 use std::collections::{HashSet, VecDeque};
 
 const DIRECT_TIMEOUT_MS: u32 = 20_000;
-/// Short: a wake gives the whole pass about as long as a slow server takes.
-const WIND_TIMEOUT_MS: u32 = 8_000;
 
 /// One request a job sends, and what its outcome means.
 #[derive(Debug, Clone, PartialEq)]
@@ -424,7 +422,7 @@ impl Vana {
             }
             Step::KeepFit { name, fit, .. } => storage("fs.writeFile", json!({ "path": ride_file(name), "bytes": fit })),
             Step::WantedWind => self.exchange("GET", "/api/wind", &[], 0, 15_000)?,
-            Step::FetchWind(places) => Answer::Later(Request::get(&wind::url(places)).timeout(WIND_TIMEOUT_MS)),
+            Step::FetchWind(places) => Answer::Later(Request::native(wind::ask(places))),
             Step::PushWind(forecast) => self.exchange("PUT", "/api/wind", forecast, 0, 15_000)?,
             Step::CloudWorkout => {
                 let token = self.companion.cloud.as_ref().map_or("", |a| a.0.as_str());
@@ -683,13 +681,7 @@ impl Vana {
                 }
             }
             Step::FetchWind(places) => {
-                let forecast = match outcome {
-                    Outcome::Response(r) if r.status == 200 => wind::encode(&places, &r.body),
-                    Outcome::Response(r) => Err(format!("the forecast's server answered {}", r.status)),
-                    Outcome::Failed { message, .. } => Err(message),
-                    _ => Err("expected a response".into()),
-                };
-                match forecast {
+                match module(outcome).and_then(|answer| wind::encode(&places, answer)) {
                     Ok(forecast) => then.extend([Step::OpenChannel, Step::PushWind(forecast)]),
                     Err(why) => self.log.note(self.now_ms, format!("no wind forecast: {why}")),
                 }
@@ -961,7 +953,7 @@ fn logged(step: &Step) -> Option<String> {
         Step::ListRides => "list rides".into(),
         Step::Ride(RideWork::Pull { ride, .. }) => format!("pull ride {}", ride.id),
         Step::WantedWind => "ask where the wind is wanted".into(),
-        Step::FetchWind(places) => format!("fetch the wind for {} places", places.len()),
+        Step::FetchWind(places) => format!("ask Apple Weather for the wind at {} places", places.len()),
         Step::PushWind(_) => "send the wind".into(),
         Step::CloudWorkout => "ask the cloud for the workout".into(),
         Step::PushWorkout { etag, .. } => format!("push workout {etag}"),

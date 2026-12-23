@@ -238,7 +238,7 @@ Near the road, and more so between trees or houses, there is usually less.
 
 The C606 names up to eight places, rounded to a tenth of a degree: where it is
 and points along the course followed, or some 33 km out each way without one.
-The phone asks [Open-Meteo](https://open-meteo.com/) for the next 24 hours
+The iPhone app asks Apple Weather (WeatherKit) for the next 24 hours
 there and sends them back (`GET` and `PUT /api/wind`). It does so as it syncs,
 and the C606 asks for a new forecast once its own is three hours old, ends
 within twelve hours or lacks a place it needs. While a ride is recorded the
@@ -248,11 +248,14 @@ The fields show `--` without a forecast, more than 60 km from every place in
 it, or past its last hour; Headwind and Crosswind also until GPS knows which way
 the rider goes. The forecast is not kept over a power-off: the phone brings
 another. With Wind OFF, no place is named to the phone and nothing is asked of
-Open-Meteo.
+Apple.
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/), under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is
-for non-commercial use.
+WeatherKit answers only an app signed with the
+`com.apple.developer.weatherkit` entitlement, under a paid Apple Developer
+membership with WeatherKit on for the app's id. Without it the fields show
+`--`, and the app's log says `no wind forecast`. The app credits
+[Apple Weather](https://weatherkit.apple.com/legal-attribution.html) on its
+VANA page.
 
 ### Climb
 

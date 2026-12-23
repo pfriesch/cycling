@@ -1096,6 +1096,10 @@ component Companion
                         footer
                           text findNote color=(failed(found) ? "vana.red" : "-exact-secondary-label") testId="find-note"
                       section
+                        link href="https://weatherkit.apple.com/legal-attribution.html" display="flex" gap=12 align-items="center" testId="wind-credit"
+                          text "Wind Forecast" flex=1 min-width="5rem"
+                          text " Weather" color="-exact-secondary-label" text-align="end"
+                      section
                         button commandfor="unpair" command="show-modal" destructive=true testId="unpair"
                           text "Forget This Bike Computer" color="vana.red"
                     section

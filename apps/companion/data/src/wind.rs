@@ -1,13 +1,12 @@
 //! The wind forecast the bike computer asks for: which places it named,
-//! Open-Meteo's answer for them, and the bytes `PUT /api/wind` takes
-//! (`apps/vana-domain/src/ride/wind.rs` reads them). The bike computer names
-//! places to a tenth of a degree, so the forecast's server never hears where
-//! the rider is closer than that.
-//!
-//! Weather data by Open-Meteo.com, CC BY 4.0.
+//! Apple Weather's answer for them (`modules/apple/WindForecast.swift`), and
+//! the bytes `PUT /api/wind` takes (`apps/vana-domain/src/ride/wind.rs` reads
+//! them). The bike computer names places to a tenth of a degree, so Apple
+//! never hears where the rider is closer than that.
 
 use crate::device;
 use serde::Deserialize;
+use serde_json::{json, Value as Json};
 
 /// What the device takes in one forecast.
 const PLACES: usize = 8;
@@ -30,68 +29,46 @@ pub fn wanted(body: &str) -> Result<Vec<Place>, String> {
     Ok(want)
 }
 
-pub fn url(places: &[Place]) -> String {
-    let list = |of: fn(&Place) -> f64| places.iter().map(|p| format!("{:.1}", of(p))).collect::<Vec<_>>().join(",");
-    format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}\
-         &hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kmh&timeformat=unixtime&forecast_hours={HOURS}",
-        list(|p| p.0),
-        list(|p| p.1),
-    )
+/// The Swift module's request for the wind at `places`.
+pub fn ask(places: &[Place]) -> Vec<u8> {
+    json!({ "op": "wind", "places": places, "hours": HOURS }).to_string().into_bytes()
 }
 
-/// Open-Meteo answers one place with an object and several with a list.
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum Answer {
-    Several(Vec<Forecast>),
-    One(Forecast),
+struct Answer {
+    wind: Vec<Forecast>,
 }
 
+/// One place: when each hour begins, and its speed and gust in km/h and the
+/// degrees the wind blows from.
 #[derive(Deserialize)]
 struct Forecast {
-    hourly: Hourly,
+    times: Vec<i64>,
+    hours: Vec<(f64, Option<f64>, f64)>,
 }
 
-#[derive(Deserialize)]
-struct Hourly {
-    time: Vec<i64>,
-    wind_speed_10m: Vec<Option<f64>>,
-    wind_gusts_10m: Vec<Option<f64>>,
-    wind_direction_10m: Vec<Option<f64>>,
-}
-
-impl Hourly {
-    /// Speed, gust and where the wind comes from, up to the first hour that lacks one.
+impl Forecast {
     fn hours(&self) -> Vec<[u8; 3]> {
-        let speeds = self.wind_speed_10m.iter().zip(&self.wind_gusts_10m).zip(&self.wind_direction_10m);
-        speeds
-            .take(self.time.len().min(HOURS))
-            .map_while(|((speed, gust), from)| {
-                // `as u8` holds a storm at 255 km/h.
-                Some([speed.as_ref()?.round() as u8, gust.as_ref()?.round() as u8, (from.as_ref()? * 256.0 / 360.0).round() as i64 as u8])
-            })
-            .collect()
+        let hours = self.hours.iter().take(self.times.len().min(HOURS));
+        // `as u8` holds a storm at 255 km/h. Without a gust the wind is steady.
+        hours.map(|&(speed, gust, from)| [speed.round() as u8, gust.unwrap_or(speed).round() as u8, (from * 256.0 / 360.0).round() as i64 as u8]).collect()
     }
 }
 
-/// The body of `PUT /api/wind`: Open-Meteo's `answer` for `places`.
-pub fn encode(places: &[Place], answer: &[u8]) -> Result<Vec<u8>, String> {
-    let forecasts = match serde_json::from_slice(answer).map_err(|e| format!("the forecast did not read: {e}"))? {
-        Answer::Several(list) => list,
-        Answer::One(one) => vec![one],
-    };
+/// The body of `PUT /api/wind`: the Swift module's `answer` for `places`.
+pub fn encode(places: &[Place], answer: Json) -> Result<Vec<u8>, String> {
+    let forecasts = serde_json::from_value::<Answer>(answer).map_err(|e| format!("the forecast did not read: {e}"))?.wind;
     if forecasts.len() != places.len() || places.is_empty() {
         return Err(format!("the forecast has {} places, not {}", forecasts.len(), places.len()));
     }
-    let time = &forecasts[0].hourly.time;
+    let time = &forecasts[0].times;
     let first = *time.first().ok_or("the forecast has no hours")?;
     let hourly = first % HOUR_S == 0 && time.windows(2).all(|t| t[1] - t[0] == HOUR_S);
-    if !hourly || forecasts.iter().any(|f| f.hourly.time != *time) {
+    if !hourly || forecasts.iter().any(|f| f.times != *time) {
         return Err("the forecast's hours are not whole hours in a row".into());
     }
     let from_h = u32::try_from(first / HOUR_S).map_err(|_| "the forecast starts before 1970")?;
-    let winds: Vec<_> = forecasts.iter().map(|f| f.hourly.hours()).collect();
+    let winds: Vec<_> = forecasts.iter().map(Forecast::hours).collect();
     let hours = winds.iter().map(Vec::len).min().unwrap_or(0);
     if hours < 2 {
         return Err("the forecast is too short".into());
@@ -111,70 +88,54 @@ pub fn encode(places: &[Place], answer: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Value as Json};
 
     const FROM_S: i64 = 1_795_500_000;
 
-    fn place(speeds: Json) -> Json {
-        let n = speeds.as_array().unwrap().len() as i64;
-        let time: Vec<i64> = (0..n).map(|h| FROM_S + h * HOUR_S).collect();
-        json!({ "latitude": 48.12, "longitude": 11.58, "hourly_units": { "time": "unixtime" }, "hourly": {
-            "time": time, "wind_speed_10m": speeds, "wind_gusts_10m": vec![31.4; n as usize], "wind_direction_10m": vec![270; n as usize],
-        } })
+    fn place(hours: Json) -> Json {
+        let n = hours.as_array().unwrap().len() as i64;
+        json!({ "times": (0..n).map(|h| FROM_S + h * HOUR_S).collect::<Vec<_>>(), "hours": hours })
     }
 
-    fn bytes(places: &[Place], answer: Json) -> Result<Vec<u8>, String> {
-        encode(places, answer.to_string().as_bytes())
+    fn bytes(places: &[Place], wind: Json) -> Result<Vec<u8>, String> {
+        encode(places, json!({ "wind": wind }))
     }
 
     #[test]
     fn the_places_named_are_asked_for_and_nothing_else() {
         let want = wanted(r#"{"want":[[48.1,11.6],[-0.3,-179.9],[91.0,0.0]]}"#).unwrap();
         assert_eq!(want, [(48.1, 11.6), (-0.3, -179.9)], "a place off the globe is dropped");
-        assert_eq!(
-            url(&want),
-            "https://api.open-meteo.com/v1/forecast?latitude=48.1,-0.3&longitude=11.6,-179.9&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kmh&timeformat=unixtime&forecast_hours=24"
-        );
+        let asked: Json = serde_json::from_slice(&ask(&want)).unwrap();
+        assert_eq!(asked, json!({ "op": "wind", "places": [[48.1, 11.6], [-0.3, -179.9]], "hours": 24 }));
         assert!(wanted(r#"{"want":[]}"#).unwrap().is_empty());
         assert!(wanted("{").is_err());
     }
 
     #[test]
-    fn one_place_and_several_encode_as_the_device_reads_them() {
-        let one = bytes(&[(48.1, 11.6)], place(json!([12.5, 300.0]))).unwrap();
+    fn an_answer_encodes_as_the_device_reads_it() {
+        let one = bytes(&[(48.1, 11.6)], json!([place(json!([[12.5, 31.4, 270], [300.0, null, 359.9]]))])).unwrap();
         let mut expected = b"WIND\x01".to_vec();
         expected.extend(((FROM_S / HOUR_S) as u32).to_le_bytes());
         expected.extend([2, 1]);
         expected.extend(481_000_000i32.to_le_bytes());
         expected.extend(116_000_000i32.to_le_bytes());
-        expected.extend([13, 31, 192, 255, 31, 192]);
+        // North is nought from either side.
+        expected.extend([13, 31, 192, 255, 255, 0]);
         assert_eq!(one, expected);
-        let two = bytes(&[(48.1, 11.6), (48.4, 11.6)], json!([place(json!([1, 2, 3])), place(json!([4, 5, 6]))])).unwrap();
-        assert_eq!(two.len(), 11 + 2 * (8 + 3 * 3));
-    }
-
-    #[test]
-    fn north_is_nought_from_either_side() {
-        let mut answer = place(json!([1, 1]));
-        answer["hourly"]["wind_direction_10m"] = json!([360, 359.9]);
-        let out = bytes(&[(48.1, 11.6)], answer).unwrap();
-        assert_eq!((out[21], out[24]), (0, 0));
-    }
-
-    #[test]
-    fn hours_without_a_value_end_the_forecast() {
-        assert_eq!(bytes(&[(48.1, 11.6)], place(json!([1, 2, null, 4]))).unwrap()[9], 2);
-        assert!(bytes(&[(48.1, 11.6)], place(json!([1, null, 3]))).is_err());
+        let day = place(json!(vec![[10, 20, 90]; 30]));
+        let two = bytes(&[(48.1, 11.6), (48.4, 11.6)], json!([day, place(json!([[1, 2, 3], [1, 2, 3]]))]));
+        assert!(two.is_err(), "the places have different hours");
+        let two = bytes(&[(48.1, 11.6), (48.4, 11.6)], json!([day, day])).unwrap();
+        assert_eq!(two.len(), 11 + 2 * (8 + 24 * 3), "no more hours than the device takes");
     }
 
     #[test]
     fn an_answer_that_does_not_fit_the_question_is_refused() {
         let places = [(48.1, 11.6), (48.4, 11.6)];
-        assert!(bytes(&places, place(json!([1, 2]))).is_err(), "one place for two");
-        assert!(bytes(&places[..1], json!({ "error": true, "reason": "no" })).is_err());
-        let mut gap = place(json!([1, 2]));
-        gap["hourly"]["time"] = json!([FROM_S, FROM_S + 2 * HOUR_S]);
-        assert!(bytes(&places[..1], gap).is_err());
-        assert!(encode(&places, b"<html>").is_err());
+        let hours = json!([[1, 2, 3], [1, 2, 3]]);
+        assert!(bytes(&places, json!([place(hours.clone())])).is_err(), "one place for two");
+        assert!(bytes(&places[..1], json!([place(json!([[1, 2, 3]]))])).is_err(), "an hour is no span");
+        assert!(bytes(&places[..1], json!([{ "times": [FROM_S, FROM_S + 2 * HOUR_S], "hours": hours }])).is_err(), "a gap");
+        assert!(bytes(&places[..1], json!([place(json!([]))])).is_err());
+        assert!(encode(&places, json!({})).is_err());
     }
 }
