@@ -136,7 +136,10 @@ pub(super) fn expand(
                 let shape = match keys {
                     Keys::Asked => {
                         let (Some(asked), false) = (identity.first(), method.redacted) else {
-                            errors.at(call, "an observe keyed by what VANA asks can't be redacted");
+                            errors.at(
+                                call,
+                                "an observe keyed by what Tornante asks can't be redacted",
+                            );
                             continue;
                         };
                         bounds.put(&asked.ty);

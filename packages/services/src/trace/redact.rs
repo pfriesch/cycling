@@ -4,7 +4,7 @@
 //!
 //! - the password of a `WIFI CONFIG` command, and of saved Wi-Fi settings,
 //!   becomes `x` repeated (hex `78`);
-//! - an entropy word the phone access point gives, from which VANA makes
+//! - an entropy word the phone access point gives, from which Tornante makes
 //!   the session's network name, password and token, is recorded as
 //!   [`ENTROPY`];
 //! - the phone's bond, as the device hands it and in saved settings,
@@ -15,8 +15,8 @@
 //!   [`OTHER`] repeated when they are another.
 //!
 //! A replay of a phone session therefore runs on placeholders
-//! consistently: VANA makes its network name, password and token from the
-//! placeholder words, the replay hands VANA its own token wherever the
+//! consistently: Tornante makes its network name, password and token from the
+//! placeholder words, the replay hands Tornante its own token wherever the
 //! recording had the session's token, and another token stays another.
 //! What the rider saw of the credentials, the phone page's codes and text,
 //! differs from the recording; every request is answered as it was.

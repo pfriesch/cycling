@@ -1,7 +1,7 @@
 //! Whether a replay recorded the world its trace holds: the faithful check.
 //!
 //! A replay binds the same recorders around its servers that the device
-//! binds around its drivers, so what it hands VANA is recorded again. Pass
+//! binds around its drivers, so what it hands Tornante is recorded again. Pass
 //! by pass, the world records and the panel digests it wrote must be the
 //! trace's own, byte for byte. Health, logs and what else a device measures
 //! of itself are no input and are left out, and so are the frames of the

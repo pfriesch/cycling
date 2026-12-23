@@ -1,4 +1,4 @@
-//! The trace tool, VANA's host twin, of an archived build, and what it says
+//! The trace tool, Tornante's host twin, of an archived build, and what it says
 //! about a trace that build recorded: the moments the rider marked, and
 //! whether the trace replays faithfully, where a divergence is a recording bug.
 //!

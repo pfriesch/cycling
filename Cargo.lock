@@ -318,10 +318,10 @@ dependencies = [
  "serde",
  "serde-json-core",
  "static_cell",
+ "tornante",
+ "tornante-domain",
+ "tornante-draw",
  "trouble-host",
- "vana",
- "vana-domain",
- "vana-draw",
 ]
 
 [[package]]
@@ -1850,9 +1850,9 @@ dependencies = [
  "firmware-shell",
  "serde",
  "serde-json-core",
- "vana",
- "vana-domain",
- "vana-draw",
+ "tornante",
+ "tornante-domain",
+ "tornante-draw",
 ]
 
 [[package]]
@@ -3349,9 +3349,9 @@ dependencies = [
  "tar",
  "terrain",
  "toml 0.9.12+spec-1.1.0",
- "vana",
- "vana-domain",
- "vana-draw",
+ "tornante",
+ "tornante-domain",
+ "tornante-draw",
 ]
 
 [[package]]
@@ -3744,6 +3744,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "tornante"
+version = "0.1.0"
+dependencies = [
+ "device-api",
+ "firmware-services",
+ "firmware-shell",
+ "flate2",
+ "heapless 0.9.3",
+ "libm",
+ "log",
+ "terrain",
+ "tornante-domain",
+ "tornante-draw",
+ "wamr",
+]
+
+[[package]]
+name = "tornante-domain"
+version = "0.1.0"
+dependencies = [
+ "device-api",
+ "firmware-services",
+ "firmware-shell",
+ "heapless 0.9.3",
+ "libm",
+ "log",
+ "terrain",
+]
+
+[[package]]
+name = "tornante-draw"
+version = "0.1.0"
+dependencies = [
+ "device-api",
+ "firmware-build",
+ "firmware-shell",
+ "heapless 0.9.3",
+]
+
+[[package]]
 name = "tracing"
 version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3911,46 +3951,6 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
-
-[[package]]
-name = "vana"
-version = "0.1.0"
-dependencies = [
- "device-api",
- "firmware-services",
- "firmware-shell",
- "flate2",
- "heapless 0.9.3",
- "libm",
- "log",
- "terrain",
- "vana-domain",
- "vana-draw",
- "wamr",
-]
-
-[[package]]
-name = "vana-domain"
-version = "0.1.0"
-dependencies = [
- "device-api",
- "firmware-services",
- "firmware-shell",
- "heapless 0.9.3",
- "libm",
- "log",
- "terrain",
-]
-
-[[package]]
-name = "vana-draw"
-version = "0.1.0"
-dependencies = [
- "device-api",
- "firmware-build",
- "firmware-shell",
- "heapless 0.9.3",
-]
 
 [[package]]
 name = "vcell"

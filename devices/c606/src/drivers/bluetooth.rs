@@ -189,7 +189,7 @@ struct SyncService {
     )]
     ack: u32,
     /// A navigation event the phone can speak (`exchange::take_guide`),
-    /// little-endian; `vana`'s `app/guide.rs` gives its bits.
+    /// little-endian; `tornante`'s `app/guide.rs` gives its bits.
     #[characteristic(
         uuid = "56414e41-0006-4c69-6e6b-c606c606c606",
         read,

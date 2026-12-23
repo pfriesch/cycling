@@ -3,9 +3,9 @@
 //! inputs in time order as plan steps. The lift is lossy: ANT pages become
 //! `ride_at` values, the wheel's revolutions or else a GNSS fix's speed the
 //! riding speed, and what has no step is counted in [`Lifted::left_out`].
-//! Of the preferences VANA read at boot it keeps only the setup step, the
+//! Of the preferences Tornante read at boot it keeps only the setup step, the
 //! training profile and the saved sensors' kinds, nothing personal or
-//! secret: the rest is counted where it differs from VANA's defaults.
+//! secret: the rest is counted where it differs from Tornante's defaults.
 //! Whether the plan still shows the failure is for the caller to run.
 use super::plan::{Card, Course, Plan, RideAction, Sensor, Setup, Start, Step, Touch};
 use crate::route::{Route, distance_m, from_e7};
@@ -308,21 +308,22 @@ impl Lift {
         if settings.ble.is_some() {
             self.left("a BLE sensor in the settings");
         }
-        let (record, stored) = vana::app::decode_preferences(settings.app.bytes());
+        let (record, stored) = tornante::app::decode_preferences(settings.app.bytes());
         self.kept = match stored {
-            vana::app::StoredPreferences::Missing => KeptAtBoot::NothingKept,
-            vana::app::StoredPreferences::Outdated | vana::app::StoredPreferences::Foreign => {
+            tornante::app::StoredPreferences::Missing => KeptAtBoot::NothingKept,
+            tornante::app::StoredPreferences::Outdated
+            | tornante::app::StoredPreferences::Foreign => {
                 self.left("preferences of another version");
                 KeptAtBoot::NothingKept
             }
-            vana::app::StoredPreferences::Current => {
+            tornante::app::StoredPreferences::Current => {
                 self.wheel_circumference_mm = u32::from(record.options.wheel.size_mm());
                 KeptAtBoot::Kept(self.kept(&record))
             }
         };
     }
 
-    fn kept(&mut self, record: &vana::app::PreferencesRecord) -> Kept {
+    fn kept(&mut self, record: &tornante::app::PreferencesRecord) -> Kept {
         let mut sensors = Vec::new();
         for (_, peer) in record.sensors.peers() {
             match sensor(peer.device_type) {
@@ -333,7 +334,7 @@ impl Lift {
                 None => self.left(format!("saved ANT device type {}", peer.device_type)),
             }
         }
-        let (fresh, _) = vana::app::decode_preferences(&[]);
+        let (fresh, _) = tornante::app::decode_preferences(&[]);
         let (now, then) = (record.options, fresh.options);
         for (what, differs) in [
             ("auto pause", now.auto_pause != then.auto_pause),
@@ -391,7 +392,7 @@ pub fn lift(slice: &[u8]) -> Result<Lifted, String> {
             ..Riding::default()
         },
         ride_window: None,
-        wheel_circumference_mm: vana_domain::ride::metrics::WHEEL_MM,
+        wheel_circumference_mm: tornante_domain::ride::metrics::WHEEL_MM,
         last_wheel_event: None,
         sensors: Vec::new(),
         last_packet: BTreeMap::new(),

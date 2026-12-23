@@ -12,7 +12,7 @@ fn the_ride_lifecycle_walks_from_home_to_ride_done() {
     let chimes = sim.device.sim_mut().speaker.played.len();
     sim.home("RIDE");
     sim.wait_for("RECORDING", seconds(2)).unwrap();
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     // The second note follows the first's guard.
     sim.advance(seconds(1));
     assert_eq!(
@@ -64,7 +64,7 @@ fn the_ride_lifecycle_walks_from_home_to_ride_done() {
 
     // Now end it: Ride done, and the saved ride keeps its totals.
     sim.stop_ride();
-    assert_eq!(sim.vana_page(), "ride_done");
+    assert_eq!(sim.tornante_page(), "ride_done");
     sim.expect_text("Ride saved");
     sim.checkpoint("ride done");
     let session = saved_session(&mut sim);
@@ -85,13 +85,13 @@ fn the_ride_lifecycle_walks_from_home_to_ride_done() {
 #[test]
 fn the_ride_after_a_workout_is_a_free_ride() {
     let mut sim = training_rider();
-    sim.start_workout(&vana_domain::workout::fixtures::FTP_TWENTY);
+    sim.start_workout(&tornante_domain::workout::fixtures::FTP_TWENTY);
     sim.advance(seconds(20));
     sim.stop_ride();
-    assert_eq!(sim.vana_page(), "ride_done");
+    assert_eq!(sim.tornante_page(), "ride_done");
     sim.ride_at(25.0, 180.0, 0.0, 85.0);
     sim.advance(seconds(10));
-    assert_eq!(sim.vana_page(), "ride_done");
+    assert_eq!(sim.tornante_page(), "ride_done");
     assert_eq!(sim.rides().len(), 1);
     sim.checkpoint("riding on at ride done starts nothing");
     sim.done();
@@ -119,14 +119,14 @@ fn a_ride_started_remotely_from_ride_done_shows_its_controls() {
     sim.start_ride();
     sim.advance(seconds(20));
     sim.stop_ride();
-    assert_eq!(sim.vana_page(), "ride_done");
+    assert_eq!(sim.tornante_page(), "ride_done");
     assert_eq!(sim.command("RIDE START").0, "ACCEPTED");
     sim.advance(seconds(2));
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     sim.pause_ride();
     sim.stop_ride();
     assert_eq!(sim.rides().len(), 2);
-    assert_eq!(sim.vana_page(), "ride_done");
+    assert_eq!(sim.tornante_page(), "ride_done");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! A structured workout from JSON, as today's workout on VANA.
+//! A structured workout from JSON, as today's workout on Tornante.
 //!
 //! ```json
 //! {"name": "OVER UNDERS", "test": "twenty", "steps": [
@@ -14,8 +14,8 @@
 //! most one of `ftp` [low, high] %, `watts`, `heart_zone` 1-5, `lthr` %,
 //! `cadence` rpm or `ramp` {start, step, every}; none is a free ride. `test`
 //! may be `twenty` or `ramp`. The bytes are the workout codec's
-//! (`apps/vana-domain/src/workout/codec.rs`). The file goes onto FILES as
-//! `workouts/today.vw`, read back, and VANA reads it (`WORKOUT LOAD`).
+//! (`apps/tornante-domain/src/workout/codec.rs`). The file goes onto FILES as
+//! `workouts/today.vw`, read back, and Tornante reads it (`WORKOUT LOAD`).
 
 use serde_json::{Map, Value, json};
 
@@ -255,7 +255,7 @@ pub fn encode(workout: &Value) -> Result<Vec<u8>> {
     Ok(body)
 }
 
-/// The workout name as VANA keeps and replies it: no trailing spaces, a space as `_`.
+/// The workout name as Tornante keeps and replies it: no trailing spaces, a space as `_`.
 fn kept_name(name: &[u8]) -> String {
     String::from_utf8_lossy(name)
         .trim_end_matches(' ')
@@ -263,7 +263,7 @@ fn kept_name(name: &[u8]) -> String {
 }
 
 /// Whether the reply to `WORKOUT LOAD` names the workout whose name bytes were
-/// `sent`: VANA kept the whole name, or cut it on a character to fit its
+/// `sent`: Tornante kept the whole name, or cut it on a character to fit its
 /// screens (its caption face, which the host cannot measure) and dropped the
 /// space the cut left at the end.
 pub fn read_back(sent: &[u8], reply: &str) -> bool {
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn the_layout_matches_the_device_codec_pin() {
-        // The same workout and bytes as `layout_is_pinned` in apps/vana-domain/src/workout/codec.rs.
+        // The same workout and bytes as `layout_is_pinned` in apps/tornante-domain/src/workout/codec.rs.
         let data = encode(&json!({"name": "ab", "steps": [{"repeat": 2, "steps": [
             {"intensity": "work", "minutes": 5, "ftp": [90, 95], "note": "go"}]}]}))
         .unwrap();
@@ -352,7 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn a_name_vana_cut_to_fit_still_reads_back() {
+    fn a_name_tornante_cut_to_fit_still_reads_back() {
         assert!(read_back(
             b"WARMUP TEMPO WORKOUT",
             "workout=WARMUP_TEMPO steps=4"

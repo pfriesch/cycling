@@ -12,13 +12,13 @@ use device_api::input::{Input, Point, Role};
 use device_api::storage::Region;
 use firmware_shell::rendering::row::Look;
 use std::fmt::Write as _;
-use vana::app::Store;
+use tornante::app::Store;
 
 /// The most focus stops Home has: the widget, today's card and Just ride.
 pub const HOME_STOPS: usize = 3;
 /// Power-on never takes longer than this to open Home in the simulator.
 const BOOT_TIMEOUT_MS: u64 = 15_000;
-/// Firmware passes between a press and the next one VANA accepts (debounce is 350 ms).
+/// Firmware passes between a press and the next one Tornante accepts (debounce is 350 ms).
 pub(crate) const PRESS_GAP_MS: u64 = 400;
 /// Touch reports arrive this often while a finger moves.
 const TOUCH_STEP_MS: u64 = 30;
@@ -39,7 +39,7 @@ pub const POWER_ON_REPORTS: u32 = 15;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
-    pub profile: vana_domain::ride::zones::TrainingProfile,
+    pub profile: tornante_domain::ride::zones::TrainingProfile,
     pub sensors: Vec<(u8, u16)>,
 }
 
@@ -151,7 +151,7 @@ impl Screen {
         self.frame().read().into_iter().find(|run| run.text == text)
     }
 
-    /// Whether `text` is painted white, as VANA's focused titles are; the
+    /// Whether `text` is painted white, as Tornante's focused titles are; the
     /// light look shows them black.
     pub fn white(&self, text: &str) -> bool {
         let white = self.look.ink(0xffff).0;
@@ -178,8 +178,8 @@ impl Screen {
 
     /// The status bar's page dots as "2/3": the lit dot and the count.
     pub fn page(&self) -> Option<String> {
-        use vana_draw::chrome::{DOT_SIZE, DOTS_Y, TERTIARY, WHITE};
-        let at = vana_draw::scaled::Scaled::fitting(self.width, self.height);
+        use tornante_draw::chrome::{DOT_SIZE, DOTS_Y, TERTIARY, WHITE};
+        let at = tornante_draw::scaled::Scaled::fitting(self.width, self.height);
         let y = at.map_or(DOTS_Y, |at| at.unit(DOTS_Y));
         let row = self.pixels.get(y * self.width..(y + 1) * self.width)?;
         let mut dots = Vec::new();
@@ -253,7 +253,7 @@ pub struct Media {
 }
 
 impl Sim {
-    /// A powered-off device with VANA and empty memory media: the C606, or
+    /// A powered-off device with Tornante and empty memory media: the C606, or
     /// the model `SIM_MODEL` names.
     pub fn new() -> Self {
         Self::on(chosen())
@@ -325,10 +325,10 @@ impl Sim {
         self
     }
 
-    /// Power on as a device that kept `kept` from before: VANA's
+    /// Power on as a device that kept `kept` from before: Tornante's
     /// preferences hold it and its defaults for the rest.
     pub fn keep_preferences(&mut self, kept: &Kept) {
-        let (mut record, _) = vana::app::decode_preferences(&[]);
+        let (mut record, _) = tornante::app::decode_preferences(&[]);
         record.profile = kept.profile;
         for &(device_type, device_number) in &kept.sensors {
             let saved = record
@@ -339,7 +339,7 @@ impl Sim {
                 "sensor {device_type}/{device_number} is saved"
             );
         }
-        let encoded = vana::app::encode_preferences(&record);
+        let encoded = tornante::app::encode_preferences(&record);
         let app = firmware_shell::preferences::AppPreferences::new(&encoded)
             .expect("a record fits the shell's area");
         self.note(NoteKind::Device, format!("kept {kept:?}"));
@@ -364,10 +364,10 @@ impl Sim {
     }
 
     fn usable(&self) -> bool {
-        self.device.lit() && self.device.sdk.page() == vana::screens::workout::Page::Home
+        self.device.lit() && self.device.sdk.page() == tornante::screens::workout::Page::Home
     }
 
-    /// Whether the device turned itself off: no power, or VANA off in
+    /// Whether the device turned itself off: no power, or Tornante off in
     /// charging standby.
     pub fn is_off(&self) -> bool {
         self.device.off || self.device.charging_standby()
@@ -624,7 +624,7 @@ impl Sim {
     }
 
     fn look(&self) -> Look {
-        vana_draw::look::look(self.device.sdk.style())
+        tornante_draw::look::look(self.device.sdk.style())
     }
 
     /// Advance until `needle` is on screen. Returns the waiting time, or the
@@ -819,7 +819,7 @@ impl Sim {
     /// The latest reading of `metric` on the trace's shown line, which only
     /// the ride page writes. None before one is recorded or for a metric the
     /// line does not carry.
-    pub fn reading(&self, metric: vana::compose::data::Metric) -> Option<String> {
+    pub fn reading(&self, metric: tornante::compose::data::Metric) -> Option<String> {
         let (_, shown) = self.seen().shown?;
         crate::trace::timeline::field(&shown, metric.shown()?).map(str::to_owned)
     }
@@ -1144,7 +1144,7 @@ impl Sim {
         self.device.media.fault.borrow().after.is_some() || self.device.bulk.faulted()
     }
 
-    /// Fit the C606 owned MMC region, as it is before VANA formats it.
+    /// Fit the C606 owned MMC region, as it is before Tornante formats it.
     pub fn fit_bulk(&mut self, presence: crate::bulk::Presence) {
         self.note(NoteKind::Device, format!("bulk media {presence:?}"));
         self.device.bulk.set_presence(presence);
@@ -1378,7 +1378,7 @@ impl Sim {
                     .expect("the journal programs");
             }
             Store::Records => {
-                let version = vana_domain::workout::history::VERSION + 1;
+                let version = tornante_domain::workout::history::VERSION + 1;
                 self.put_file("rides/b1.workout", &[b'V', b'W', b'K', b'O', version, 0]);
             }
             Store::Table => {
@@ -1425,10 +1425,10 @@ impl Sim {
         let mut sector = [0u8; 512];
         let mut bulk = self.device.host_bulk();
         let mut rides = Volume::new(&mut bulk, table.find(&volume::RIDES).expect("RIDES"));
-        vana_domain::ride::bulk::start(&mut rides, 1, &mut sector).expect("the log formats");
+        tornante_domain::ride::bulk::start(&mut rides, 1, &mut sector).expect("the log formats");
     }
 
-    /// Rides committed to media, decoded by VANA's journal format.
+    /// Rides committed to media, decoded by Tornante's journal format.
     pub fn rides(&mut self) -> Vec<crate::rides::Ride> {
         crate::rides::read(&self.ride_media())
     }

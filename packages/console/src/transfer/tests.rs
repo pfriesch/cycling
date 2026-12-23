@@ -664,7 +664,7 @@ fn only_the_owners_store_format_replaces_a_corrupt_store() {
     assert!(media.written == written, "nothing written");
 }
 
-/// A RIDES log of `slots` 256-byte ride slots, as VANA appends them; the
+/// A RIDES log of `slots` 256-byte ride slots, as Tornante appends them; the
 /// last record holds 100 bytes. Its store id.
 fn record_rides(media: &mut Media, slots: u64) -> u64 {
     use firmware_services::sector_log;

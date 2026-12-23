@@ -79,20 +79,20 @@ fn smooth(values: &[f64]) -> Vec<f64> {
 /// Night is dashed, so that a ride through dusk needs no third and fourth hue.
 fn light_line(seen: Seen) -> (&'static str, &'static str, &'static str, bool) {
     match seen {
-        Seen::Sun => ("sun", "In the sun", "vana.amber", false),
-        Seen::Shade => ("shade", "In the shade", "vana.accent", false),
-        Seen::Lit => ("lit", "Lit at night", "vana.amber", true),
-        Seen::Dark => ("dark", "Dark at night", "vana.accent", true),
+        Seen::Sun => ("sun", "In the sun", "tornante.amber", false),
+        Seen::Shade => ("shade", "In the shade", "tornante.accent", false),
+        Seen::Lit => ("lit", "Lit at night", "tornante.amber", true),
+        Seen::Dark => ("dark", "Dark at night", "tornante.accent", true),
     }
 }
 
 /// Degrees from the ride's average where each temperature line begins.
 const BANDS: [(&str, &str, &str, f64); 5] = [
-    ("coldest", "3° or more cooler", "vana.coldest", f64::NEG_INFINITY),
-    ("cooler", "1–3° cooler", "vana.cooler", -3.0),
-    ("average", "Within 1°", "vana.even", -1.0),
-    ("warmer", "1–3° warmer", "vana.warmer", 1.0),
-    ("hottest", "3° or more warmer", "vana.hottest", 3.0),
+    ("coldest", "3° or more cooler", "tornante.coldest", f64::NEG_INFINITY),
+    ("cooler", "1–3° cooler", "tornante.cooler", -3.0),
+    ("average", "Within 1°", "tornante.even", -1.0),
+    ("warmer", "1–3° warmer", "tornante.warmer", 1.0),
+    ("hottest", "3° or more warmer", "tornante.hottest", 3.0),
 ];
 
 /// One stretch this long is compared for the coolest and warmest of a ride.

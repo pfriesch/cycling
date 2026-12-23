@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use vana_domain::ride::log::Kind;
+use tornante_domain::ride::log::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum At {
@@ -356,7 +356,7 @@ fn still_a_bike_computer(probe: &mut Probe, setup: &Setup) -> Verdict {
     probe.run(Call::CutPower);
     probe.run(Call::LeaveBootPage(BOOT_PAGE_DEADLINE_MS));
     let sim = &mut *probe.sim;
-    if sim.is_off() || !sim.device.lit() || sim.vana_page() == "boot" {
+    if sim.is_off() || !sim.device.lit() || sim.tornante_page() == "boot" {
         return Verdict::Fail(format!(
             "not past the boot page {} s after power-on; screen:\n{}",
             BOOT_PAGE_DEADLINE_MS / 1000,

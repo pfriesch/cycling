@@ -1,4 +1,4 @@
-//! A phone puts the device on the home Wi-Fi the way the VANA app does: it
+//! A phone puts the device on the home Wi-Fi the way the Tornante app does: it
 //! scans, picks a network, joins it with a password and forgets it. The
 //! saved network outlasts a power cut, and the session's trace replays
 //! exactly.

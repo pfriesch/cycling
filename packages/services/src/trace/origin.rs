@@ -1,13 +1,13 @@
 //! What a trace's header holds of where the device started, and what
 //! composition tells the trace as it opens: the terrain pack the session
-//! found, and the working memory it could give VANA. A world log holds
+//! found, and the working memory it could give Tornante. A world log holds
 //! every other medium in its own records.
 use super::{Reader, Wire, Writer};
 use crate::volume::{self, Layout, Volume};
 use device_api::bulk::{Error as MediaError, ReadWrite};
 
-/// The working memory composition gave VANA at power-on. Without each
-/// block VANA does without its feature: no terrain cache is NO MAP on the
+/// The working memory composition gave Tornante at power-on. Without each
+/// block Tornante does without its feature: no terrain cache is NO MAP on the
 /// climb page, no breadcrumb is NO TRACK and no course.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Memory {
@@ -46,7 +46,7 @@ pub enum Failure {
     Volume = 2,
 }
 
-/// The internal ride journal when VANA's boot scan ended.
+/// The internal ride journal when Tornante's boot scan ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Journal {
     Scanned {
@@ -59,17 +59,17 @@ pub enum Journal {
     Unusable,
 }
 
-/// The card's ride log as VANA's boot scan found it.
+/// The card's ride log as Tornante's boot scan found it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RideLog {
     /// No ride log: RIDES, or the volume table, was never initialized.
     Uninitialized,
     /// A log whose end the scan proved: its epoch's store id and head.
     Log { store: u64, head: u64 },
-    /// A log whose end the scan could not prove, so VANA kept it read only:
+    /// A log whose end the scan could not prove, so Tornante kept it read only:
     /// `head` is one past the last valid record it saw.
     Uncertain { store: u64, head: u64 },
-    /// No log VANA could use: the volume table or the log's metadata was
+    /// No log Tornante could use: the volume table or the log's metadata was
     /// corrupt, lost or foreign, or the card did not read.
     Unusable,
 }

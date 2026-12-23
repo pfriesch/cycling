@@ -1,4 +1,4 @@
-//! VANA behaviour in a simulated world: sensors, rides, losses and recovery.
+//! Tornante behaviour in a simulated world: sensors, rides, losses and recovery.
 use device_api::ant::{LinkState, Request};
 use device_api::ble_transport::Link;
 use device_api::gps::FixState;
@@ -13,11 +13,11 @@ use shell_simulator::sim::{Need, NoteKind, Screen, Sim, minutes, seconds};
 use shell_simulator::trace::timeline::{Kind as Traced, session_clock};
 use shell_simulator::trace::world::{self, World};
 use shell_simulator::world::{Side, Vehicle};
-use vana_domain::ride::fit::Refusal;
-use vana_domain::ride::log::{
+use tornante_domain::ride::fit::Refusal;
+use tornante_domain::ride::log::{
     Entry, Kind, LapStart, SLOT_SIZE, Sample, Slot, commit_word, decode, encode,
 };
-use vana_draw::chrome::{AMBER, GREEN, RED, SECONDARY, WHITE, ZONES};
+use tornante_draw::chrome::{AMBER, GREEN, RED, SECONDARY, WHITE, ZONES};
 
 mod arrival_chime;
 mod auto_pause;

@@ -477,7 +477,7 @@ fn phone() -> Phone {
 }
 
 #[test]
-fn a_redacting_log_replaces_the_secrets_and_keeps_what_vana_gets() {
+fn a_redacting_log_replaces_the_secrets_and_keeps_what_tornante_gets() {
     for redacting in [false, true] {
         let log = log();
         if redacting {

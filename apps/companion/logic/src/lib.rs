@@ -1,1 +1,1 @@
-exact_logic_abi::export!(vana_data::Vana, vana_data::Vana::default());
+exact_logic_abi::export!(tornante_data::Tornante, tornante_data::Tornante::default());

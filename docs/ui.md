@@ -6,9 +6,9 @@ black space instead of boxes, a few large numbers, and colour that always means
 something. This document defines how screens look: type, colour, shapes,
 geometry and motion. [UX flows](ux-flows.md) owns what the rider sees and
 when: the order of screens, timing, sounds and what each button does. The
-code that implements these rules lives in `apps/vana-draw/src/chrome.rs`
+code that implements these rules lives in `apps/tornante-draw/src/chrome.rs`
 (geometry, palette, shapes, status bar, toasts),
-`apps/vana-draw/src/canvas.rs` (a prepared screen of text runs and shapes)
+`apps/tornante-draw/src/canvas.rs` (a prepared screen of text runs and shapes)
 and `packages/shell/src/rendering/font` (type).
 
 Every screen uses it: Home, Sensors, the ride pages, the
@@ -19,12 +19,12 @@ power. None draws in the 5 × 7 bitmap font.
 ## The kit and its looks
 
 Kit screens are built from one small set of tiles, the kit
-(`apps/vana/src/compose/kit`), drawn in the look the rider chose. Every ride page,
+(`apps/tornante/src/compose/kit`), drawn in the look the rider chose. Every ride page,
 Ride saved and the page settings are kit screens (see [Ride
 pages](#ride-pages)); Home and the swipe-down sheet draw in the looks too
 (see below). Other screens follow the rules in the rest of this document.
 
-- **Looks are data.** `vana-draw`'s `theme` holds one `Theme` of colours by role.
+- **Looks are data.** `tornante-draw`'s `theme` holds one `Theme` of colours by role.
   `DARK` (night) is main's palette. `LIGHT` (day) writes every word and
   number black on white, and only bars, charts and zone or steepness fills
   carry colour. The red look, high contrast and the colour-blind palettes are
@@ -188,16 +188,16 @@ rules at a scale step:
 - Every screen lays out from the panel and draws at the panel's size. Each
   device's build lays the screens out once for its panel, into one static
   layout, so a screen that does not fit a panel a device declares fails that
-  device's build. `apps/vana-draw/src/lib.rs` holds that layout and
-  `apps/vana-draw/src/scaled.rs` the steps.
+  device's build. `apps/tornante-draw/src/lib.rs` holds that layout and
+  `apps/tornante-draw/src/scaled.rs` the steps.
 - Shapes drawn at a fixed pixel size (the status bar's battery, bolt and dots,
   the gauges' rounded ends, a cue's disc and icon) keep that size at every
   step. Only where they sit scales.
 - Touch is hit-tested in panel pixels against the same boxes the screen
   drew.
 - A device names its panel in its `device.toml` under `devices/`, and
-  `vana-draw`'s build script generates the list of panels a build lays out for,
-  `vana_draw::limits`.
+  `tornante-draw`'s build script generates the list of panels a build lays out for,
+  `tornante_draw::limits`.
 
 ## Type scale
 
@@ -294,7 +294,7 @@ is painted. A screen paints through a row that carries the look, and the row
 maps each palette colour once as it paints it. A colour as shown has a type
 of its own, so a colour mapped twice or never does not compile. An
 anti-aliased edge blends colours already mapped, so it ramps between the two
-colours shown. The mapping, in `apps/vana-draw/src/look.rs`, inverts
+colours shown. The mapping, in `apps/tornante-draw/src/look.rs`, inverts
 luminance and keeps hue: `Y = (2r + 5g + b) / 8`, then each channel moves
 by `255 - 2Y` and is clamped. Greys swap ends (`BLACK` becomes white,
 `WHITE` becomes black). Bright colours such as `POWER` and `SPEED` turn
@@ -306,7 +306,7 @@ the power sheets take the look too. In dark mode the row maps nothing.
 
 ### Looks
 
-`vana-draw`'s `theme::Style` names a look: a base (Night, Day or Red), high
+`tornante-draw`'s `theme::Style` names a look: a base (Night, Day or Red), high
 contrast or not, and a palette. `theme()` and `look::look()` give it its
 colours, so kit pages and the pages painted through the transform agree.
 
@@ -367,7 +367,7 @@ boundary keeps one colour.
 | Pill (toasts, chips) | Radius = half its height |
 | Gauge segment | 5 px tall, 3 px gaps, radius 2 |
 | Dot | 6 px page dots; an 8 px tone dot in toasts |
-| Icons | Anti-aliased, in one colour, blended over what lies behind like text. A sensor's icon takes its metric's colour where it names a saved sensor (`HEART`, `POWER`, `SPEED` for speed and speed/cadence, `CADENCE`) and `WHITE` for any other; Home's widget and the sheet draw a live one in its metric colour and one not yet live in `SECONDARY`, each with a status dot at the top-right, and NEARBY draws the sensors it lists in `SECONDARY`. The SVGs in `apps/vana-draw/icons` are the source; see Icons below. |
+| Icons | Anti-aliased, in one colour, blended over what lies behind like text. A sensor's icon takes its metric's colour where it names a saved sensor (`HEART`, `POWER`, `SPEED` for speed and speed/cadence, `CADENCE`) and `WHITE` for any other; Home's widget and the sheet draw a live one in its metric colour and one not yet live in `SECONDARY`, each with a status dot at the top-right, and NEARBY draws the sensors it lists in `SECONDARY`. The SVGs in `apps/tornante-draw/icons` are the source; see Icons below. |
 | Ring | An arc of a ring with round ends, running clockwise from 12 o'clock. Tornante's one shape for progress, charge and time left: the brand mark, the turn-off countdown, the charge and the power symbol. A ring that shows a share stands on a 25% track of its own colour. |
 
 Shapes are anti-aliased coverage, blended over what lies behind them and
@@ -434,9 +434,9 @@ A difference carries its sign: `GREEN` with "+" for a gain, `SECONDARY` with
 ## Icons
 
 Sensor icons are drawn on a 24-unit square with round caps and 2.4-unit
-strokes, one SVG each in `apps/vana-draw/icons`. To change one, edit its SVG and
-run `uv run apps/vana-draw/icons/generate.py` in `nix develop .#python`, which rewrites
-`apps/vana-draw/src/icons/art.rs`. The script renders each whole icon at
+strokes, one SVG each in `apps/tornante-draw/icons`. To change one, edit its SVG and
+run `uv run apps/tornante-draw/icons/generate.py` in `nix develop .#python`, which rewrites
+`apps/tornante-draw/src/icons/art.rs`. The script renders each whole icon at
 every size a screen draws it, 22 px (Home and the sensor lists), 26 px (a
 sensor's page) and 34 px, plus the 18 px refresh and plus marks and the
 28 px replacement arrow, into 4-bit coverage cropped to the ink, about 7.8 KB
@@ -761,7 +761,7 @@ once a second, when the ride clock's second turns (the wall clock's while no
 ride records): speed, power, heart rate, cadence, the distance and totals on
 the lower line and the climb and workout figures. Gauges and markers still show every reading as it arrives, so
 SAVER draws a frame for each report, about four a second, and one for the
-numbers. `apps/vana/src/app/mode.rs` holds one table row per mode; the rest
+numbers. `apps/tornante/src/app/mode.rs` holds one table row per mode; the rest
 of Tornante reads its fields and never asks which mode is on. The choice is
 stored in Tornante's record, so it survives a restart.
 
@@ -777,7 +777,7 @@ A glide draws a frame only when it moves a gauge or marker onto another
 pixel, at most every 40 ms. Only drawing glides: recording, totals and
 alerts use readings as they arrive. The mechanism is
 `packages/shell/src/rendering/glide.rs`; Tornante's use of it is in
-`apps/vana/src/app/motion.rs`.
+`apps/tornante/src/app/motion.rs`.
 
 | Moment | Motion | Duration |
 | --- | --- | --- |
@@ -822,7 +822,7 @@ lifts. The page's pull, the page's swipe and the control's tap then compete
 for it, and the first to win takes it: 10 px of travel the way the page pulls
 give it to the pull, as much mostly sideways travel to the swipe, and leaving
 the 16 px tap slop any other way loses it for all. A control that lost is
-released, never activated. `apps/vana/src/screens/touch.rs` owns this arbitration.
+released, never activated. `apps/tornante/src/screens/touch.rs` owns this arbitration.
 
 A control shows as pressed (`PRESSED`, iOS's touched-cell grey) as soon as
 the finger lands on it.

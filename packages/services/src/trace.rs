@@ -1,4 +1,4 @@
-//! Ride trace: every input VANA consumed during one power-on session, and a
+//! Ride trace: every input Tornante consumed during one power-on session, and a
 //! thin layer of what the rider saw, as a compact binary stream.
 //!
 //! A trace is a run of blocks, each `[payload length: u16 LE][payload][CRC32
@@ -12,7 +12,7 @@
 //! body length as a varint and the body. Capability 1 to 127 is a device
 //! capability and the operation is the method's place in its table
 //! (`device_api::capability`): the record is an [`Event::Call`], what one
-//! call of that method gave VANA, laid out as the method's kind says
+//! call of that method gave Tornante, laid out as the method's kind says
 //! (`device_api::journal`). Capability 0 is the trace's own records and the
 //! operation is their tag. Times inside a record are stored relative to the
 //! current pass.
@@ -58,7 +58,7 @@ pub struct Header<'a> {
     pub device: &'a str,
     pub boot: u32,
     /// The TERRAIN pack the session found. The trace holds only digests of
-    /// what VANA read of it, so a replay reads the pack this names.
+    /// what Tornante read of it, so a replay reads the pack this names.
     pub terrain: origin::Found<origin::Terrain>,
 }
 
@@ -473,7 +473,7 @@ wire::record! {
     Activity { simulated, window_ms, cores, hooks_us, consumers }
 }
 
-/// What one call of a capability method gave VANA.
+/// What one call of a capability method gave Tornante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Call<'a> {
     pub method: MethodId,
@@ -517,7 +517,7 @@ pub enum Event<'a> {
         count: u8,
     },
     /// What composition gave this session, recorded as the trace opens and
-    /// again when it changes: the working memory VANA has, and whether
+    /// again when it changes: the working memory Tornante has, and whether
     /// secrets are replaced as they are recorded (see [`redact`]).
     Session {
         memory: origin::Memory,
@@ -559,7 +559,7 @@ pub enum Event<'a> {
     /// The page the rider sees, by its wire name.
     Page(&'a str),
     Toast(&'a str),
-    /// A sound pattern started, with the cue VANA played it for by name and
+    /// A sound pattern started, with the cue Tornante played it for by name and
     /// the note's place in that cue (`note` of `of`, from 1). A pattern no
     /// cue played, such as a console `SOUND PLAY`, has an empty cue and
     /// zeros.

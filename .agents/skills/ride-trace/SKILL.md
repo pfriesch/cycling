@@ -421,7 +421,7 @@ what that costs in each device state.
      wait on an event instead.
 5. Find the code. `main` and `console` are in `devices/c606/src/main.rs`;
    Tornante picks the `console` rest after each pass in
-   `apps/vana/src/app/pace.rs`.
+   `apps/tornante/src/app/pace.rs`.
    `power`, `gps` and `io` are in `devices/c606/src/capabilities/` (`power.rs`,
    `positioning.rs`, `io.rs`). `ble` is in `drivers/bluetooth.rs`. `wifi`,
    `wifi.station`, `wifi.ap`, `wifi.verify`, `time` and `dhcp` are in

@@ -20,9 +20,9 @@ firmware-build = { path = "../../tools/firmware-build" }
 firmware-services = { path = "../../packages/services", features = ["testing"] }
 firmware-shell = { path = "../../packages/shell", features = ["std", "work-counters"] }
 firmware-console = { path = "../../packages/console" }
-vana = { path = "../../apps/vana", features = ["invariants"] }
-vana-domain = { path = "../../apps/vana-domain" }
-vana-draw = { path = "../../apps/vana-draw" }
+tornante = { path = "../../apps/tornante", features = ["invariants"] }
+tornante-domain = { path = "../../apps/tornante-domain" }
+tornante-draw = { path = "../../apps/tornante-draw" }
 log = { version = "=0.4.35", default-features = false }
 serde = { version = "=1.0.229", default-features = false, features = ["derive", "alloc"] }
 serde-json-core = { version = "=0.7.0", default-features = false }
@@ -61,4 +61,4 @@ required-features = ["live"]
 [dev-dependencies]
 terrain = { path = "../../packages/terrain" }
 firmware-shell = { path = "../../packages/shell", features = ["paint-record"] }
-vana = { path = "../../apps/vana", features = ["testing"] }
+tornante = { path = "../../apps/tornante", features = ["testing"] }

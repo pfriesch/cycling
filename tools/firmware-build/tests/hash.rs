@@ -69,8 +69,8 @@ fn repo() -> PathBuf {
     root
 }
 
-fn build(root: &Path, scope: Scope, features: &str, vana: &str) -> Build {
-    name_build(root, scope, features, vana, RUSTC).unwrap()
+fn build(root: &Path, scope: Scope, features: &str, tornante: &str) -> Build {
+    name_build(root, scope, features, tornante, RUSTC).unwrap()
 }
 
 fn firmware(root: &Path) -> Build {

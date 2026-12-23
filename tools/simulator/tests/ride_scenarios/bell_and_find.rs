@@ -38,7 +38,7 @@ fn a_bell_rings_from_the_sheet_on_a_ride_and_goes_back_to_it() {
         cues_since(&sim, from),
         [("bell_thanks".to_string(), THANKS.to_vec())]
     );
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     assert_eq!(sim.ride_state(), "recording");
 
     // The buttons do it all too, and start from the bell last rung.
@@ -99,7 +99,7 @@ fn the_phone_finds_the_device_by_beeps_and_flashes_until_a_touch() {
 
     sim.tap(120, 160);
     sim.expect_no_text("TAP TO STOP");
-    assert_eq!(sim.vana_page(), "home", "the touch did nothing else");
+    assert_eq!(sim.tornante_page(), "home", "the touch did nothing else");
     let quiet = played(&sim);
     sim.advance(seconds(10));
     assert_eq!(played(&sim), quiet);

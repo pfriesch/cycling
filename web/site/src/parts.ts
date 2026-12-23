@@ -4,7 +4,7 @@ import type { Message } from './message.ts'
 
 export type H = HtmlBuilder<Message>
 
-/** What a status or activity line's colour says: VANA's state colours, or none. */
+/** What a status or activity line's colour says: Tornante's state colours, or none. */
 export type Tone = 'good' | 'attention' | 'bad' | 'plain'
 
 export const button = (

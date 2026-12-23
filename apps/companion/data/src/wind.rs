@@ -1,6 +1,6 @@
 //! The wind forecast the bike computer asks for: which places it named,
 //! Apple Weather's answer for them (`modules/apple/WindForecast.swift`), and
-//! the bytes `PUT /api/wind` takes (`apps/vana-domain/src/ride/wind.rs` reads
+//! the bytes `PUT /api/wind` takes (`apps/tornante-domain/src/ride/wind.rs` reads
 //! them). The bike computer names places to a tenth of a degree, so Apple
 //! never hears where the rider is closer than that.
 

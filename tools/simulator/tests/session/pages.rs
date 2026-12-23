@@ -9,7 +9,7 @@ use shell_simulator::bulk::Presence;
 use shell_simulator::route::{Point, Route};
 use shell_simulator::sim::{Sim, minutes, seconds};
 use shell_simulator::world::{Side, Vehicle};
-use vana_domain::sensors::pedals::{Balance, Smoothness, Technique};
+use tornante_domain::sensors::pedals::{Balance, Smoothness, Technique};
 
 const HEART: u16 = 4242;
 const POWER: u16 = 1234;
@@ -153,7 +153,7 @@ fn a_car_behind_shows_its_distance_beside_the_page() {
 fn a_workout_shows_its_step_and_its_target() {
     let flat = Route::loop_around(Point::new(-33.45, -70.66), 9_000.0, 20.0);
     let mut sim = rider_on(flat);
-    sim.load_workout(&vana_domain::workout::fixtures::VO2_MAX);
+    sim.load_workout(&tornante_domain::workout::fixtures::VO2_MAX);
     sim.advance(seconds(1));
     sim.checkpoint("home with a workout");
     sim.press_home_start();

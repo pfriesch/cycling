@@ -395,17 +395,17 @@ pub enum Stage {
     Inputs,
     /// The ride journals' boot scan and charging standby.
     Standby,
-    /// The other inputs VANA reads, frozen or bound to the trace.
+    /// The other inputs Tornante reads, frozen or bound to the trace.
     Observe,
-    /// The shell's tick and the input it routes to VANA.
+    /// The shell's tick and the input it routes to Tornante.
     Shell,
     ShellPresent,
-    VanaTick,
+    TornanteTick,
     LookAhead,
     Phone,
-    VanaPresent,
+    TornantePresent,
     /// Preferences, alerts and power requests after the frame.
-    VanaAfter,
+    TornanteAfter,
     Seen,
     Drain,
     Vitals,
@@ -423,11 +423,11 @@ impl Stage {
         Self::Observe,
         Self::Shell,
         Self::ShellPresent,
-        Self::VanaTick,
+        Self::TornanteTick,
         Self::LookAhead,
         Self::Phone,
-        Self::VanaPresent,
-        Self::VanaAfter,
+        Self::TornantePresent,
+        Self::TornanteAfter,
         Self::Seen,
         Self::Drain,
         Self::Vitals,
@@ -444,11 +444,11 @@ impl Stage {
             Self::Observe => "observe",
             Self::Shell => "shell",
             Self::ShellPresent => "shell.present",
-            Self::VanaTick => "vana.tick",
+            Self::TornanteTick => "vana.tick",
             Self::LookAhead => "look_ahead",
             Self::Phone => "phone",
-            Self::VanaPresent => "vana.present",
-            Self::VanaAfter => "vana.after",
+            Self::TornantePresent => "vana.present",
+            Self::TornanteAfter => "vana.after",
             Self::Seen => "seen",
             Self::Drain => "drain",
             Self::Vitals => "vitals",
@@ -805,7 +805,7 @@ mod tests {
             let at = pass * 240_000;
             stages.begin(at);
             stages.end(Stage::Inputs, at + 240);
-            stages.end(Stage::VanaTick, at + 240 + 2_400 * (pass + 1));
+            stages.end(Stage::TornanteTick, at + 240 + 2_400 * (pass + 1));
         }
         let taken = stages.take(MHZ);
         assert_eq!(
@@ -818,9 +818,9 @@ mod tests {
             })
         );
         assert_eq!(
-            taken[Stage::VanaTick as usize],
+            taken[Stage::TornanteTick as usize],
             Some(StageTime {
-                stage: Stage::VanaTick,
+                stage: Stage::TornanteTick,
                 runs: 2,
                 busy_us: 30,
                 max_us: 20

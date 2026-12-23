@@ -32,7 +32,7 @@ fn power_meter_dropout_blanks_watts_and_recovers() {
     );
 }
 
-/// The channel times out while the sensor is away; VANA keeps searching for
+/// The channel times out while the sensor is away; Tornante keeps searching for
 /// the saved identity with bounded backoff, so watts return by themselves.
 #[test]
 fn long_power_meter_loss_reconnects_when_it_returns() {

@@ -409,7 +409,7 @@ fn a_session_turned_off_is_in_its_file_up_to_the_shutdown_request() {
         (passes, asked)
     };
     let (recorded, asked) = passes(&sim.capture());
-    let asked = asked.expect("VANA asked to turn off");
+    let asked = asked.expect("Tornante asked to turn off");
     let pulled = sim.store_file(&name).expect("every record reads back");
     let (filed, _) = passes(&pulled);
     let before = recorded.iter().position(|&at| at == asked).unwrap();

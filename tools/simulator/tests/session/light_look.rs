@@ -1,12 +1,12 @@
 use firmware_shell::rendering::record::{self, Kind};
 use shell_simulator::bench::SCENES;
 use shell_simulator::sim::{Sim, seconds};
-use vana::screens::sign::{ARRIVED_FILL, OFF_FILL, TURN_FILL};
-use vana_draw::chrome::{
+use tornante::screens::sign::{ARRIVED_FILL, OFF_FILL, TURN_FILL};
+use tornante_draw::chrome::{
     ACCENT, AMBER, BLACK, CARD, GREEN, HEART, MUTED, POWER, PRESSED, RAISED, RED, SECONDARY, SPEED,
     TERTIARY, WHITE, ZONES,
 };
-use vana_draw::look::light;
+use tornante_draw::look::light;
 
 fn reach(name: &str) -> Sim {
     let scene = SCENES.iter().find(|scene| scene.name == name).unwrap();
@@ -116,7 +116,7 @@ paints_through_the_light_look! {
 fn map_paints_its_colours_through_the_light_look(name: &str) {
     record::start();
     let mut sim = reach(name);
-    assert_eq!(sim.vana_page(), "ride", "{name}");
+    assert_eq!(sim.tornante_page(), "ride", "{name}");
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"), "{name}");
     let shown = paint(&mut sim, true).expect("a light frame");
     let lit = sim.screen();

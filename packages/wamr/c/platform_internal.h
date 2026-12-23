@@ -1,4 +1,4 @@
-/* VANA bare-metal platform for WAMR: one thread, no OS, memory from a pool. */
+/* Tornante bare-metal platform for WAMR: one thread, no OS, memory from a pool. */
 #ifndef _PLATFORM_INTERNAL_H
 #define _PLATFORM_INTERNAL_H
 #include <stdint.h>

@@ -1,4 +1,4 @@
-//! The host render benchmark (#167): representative VANA screens reached in
+//! The host render benchmark (#167): representative Tornante screens reached in
 //! the simulated world, then their frame painted again and again.
 //!
 //! The display paints a requested frame `frames` times into a scratch frame,
@@ -206,7 +206,7 @@ pub(crate) mod scenes {
     /// Paint the next frame `frames` times, plus once counted.
     #[track_caller]
     pub fn measure(sim: &mut Sim, frames: u32) -> Request {
-        vana::screens::check::enable(false);
+        tornante::screens::check::enable(false);
         sim.device.shell.forget_panel();
         let display = sim.device.display.clone();
         display.0.borrow_mut().check_skipped_rows = false;
@@ -346,7 +346,7 @@ pub(crate) mod scenes {
 
     pub(crate) fn workout_page() -> Sim {
         let mut sim = rider(false);
-        sim.start_workout(&vana_domain::workout::fixtures::VO2_MAX);
+        sim.start_workout(&tornante_domain::workout::fixtures::VO2_MAX);
         sim.ride_at(30.0, 120.0, 142.0, 90.0);
         sim.advance(seconds(20));
         assert_eq!(sim.ride_page_name().as_deref(), Some("ride/workout"));
@@ -512,12 +512,12 @@ pub(crate) mod scenes {
         let mut sim = Sim::new();
         sim.discard_recording();
         for _ in 0..5_000 {
-            if sim.vana_page() == "boot" {
+            if sim.tornante_page() == "boot" {
                 break;
             }
             sim.advance(1);
         }
-        assert_eq!(sim.vana_page(), "boot");
+        assert_eq!(sim.tornante_page(), "boot");
         sim.advance(200);
         sim
     }

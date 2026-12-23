@@ -135,7 +135,7 @@ before and after. `--shrink-budget SECONDS` bounds each shrink (60 by default)
 and `--no-shrink` turns it off. `--seed S` prints the session step by step, `--minutes N`
 runs fresh seeds on several threads and prints coverage of pages by button and
 the skipped guards, and `--fixed` runs a fixed seed set.
-Every pass also checks Tornante's `Runtime::broken()` (`apps/vana/src/app/invariants.rs`),
+Every pass also checks Tornante's `Runtime::broken()` (`apps/tornante/src/app/invariants.rs`),
 so a rule broken in a session panics, and the panic is a finding.
 
 `cargo run -p shell-simulator --bin shell-simulator` runs the shell alone on

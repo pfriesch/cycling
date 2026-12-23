@@ -12,7 +12,7 @@ use crate::shapes::{ContractValue, MapCatalogue, MapRegion, Outcome as Done};
 use crate::story;
 use crate::sync::{ride_file, RideEntry, MANIFEST};
 use crate::track::Track;
-use crate::{arg, Record, Vana};
+use crate::{arg, Record, Tornante};
 use exact_runner::{Answer, DataError, Outcome, Value};
 use serde_json::{json, Value as Json};
 
@@ -140,7 +140,7 @@ pub(crate) fn analysis_source(source: &str) -> bool {
     )
 }
 
-impl Vana {
+impl Tornante {
     /// A status reply as the Status shape.
     pub(crate) fn status_settle(&mut self, outcome: Outcome) -> Result<Value, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
@@ -1049,7 +1049,7 @@ fn reply_error(body: &str) -> String {
         .unwrap_or_default()
 }
 
-impl Vana {
+impl Tornante {
     pub(crate) fn screen_answer(&mut self, args: &[Value]) -> Result<Answer, DataError> {
         let name = arg(args, 0);
         self.screen_name = if name.is_empty() { "ride/main".into() } else { name };

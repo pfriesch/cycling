@@ -1,7 +1,7 @@
 //! Holding TopLeft (BACK, also the power button) reboots the C606 whatever the
 //! firmware is doing: the rider's way out of a state nothing else leaves, such
 //! as a dark, lit panel. Input acquisition watches every report, before shell,
-//! VANA or the power owner can drop it.
+//! Tornante or the power owner can drop it.
 pub const TOP_LEFT_ID: u8 = 0;
 /// Far longer than any press or hold the interface uses.
 pub const HOLD_MS: u64 = 10_000;

@@ -64,12 +64,12 @@
   },
   "rust": {
     "data": {
-      "crate": "vana-data",
-      "type": "vana_data::Vana",
-      "source": "vana_data::Vana::default()"
+      "crate": "tornante-data",
+      "type": "tornante_data::Tornante",
+      "source": "tornante_data::Tornante::default()"
     },
     "module": {
-      "package": "vana-logic"
+      "package": "tornante-logic"
     }
   },
   "file_handlers": [

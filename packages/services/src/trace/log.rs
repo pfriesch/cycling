@@ -4,7 +4,7 @@
 //! A [`Log`] numbers the passes, turns each call a recorder reports into an
 //! [`Event::Call`], records media as [`super::media`] says and replaces
 //! secrets as [`super::redact`] says. It keeps counting passes while its
-//! recorder is off, so the recorders freeze what VANA reads either way.
+//! recorder is off, so the recorders freeze what Tornante reads either way.
 use super::determined::Span;
 use super::media::{self, Class, FlashError, Memory, Place, Run, Volumes};
 use super::recorder::{Record, Recorder, Sink};
@@ -124,7 +124,7 @@ where
         self.recorder.record(event);
     }
 
-    /// The trace opens: record the working memory composition gave VANA,
+    /// The trace opens: record the working memory composition gave Tornante,
     /// and whether secrets are replaced. Call it before anything else is
     /// recorded.
     pub fn open(&mut self, memory: super::origin::Memory) {

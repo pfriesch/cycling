@@ -1,6 +1,6 @@
 [workspace]
-members = ["packages/capability", "packages/device-api", "packages/services", "packages/terrain", "packages/wamr", "packages/shell", "packages/console", "apps/vana-domain", "apps/vana-draw", "apps/vana", "devices/c606", "tools/simulator", "tools/xtask", "tools/firmware-build", "tools/device"]
-default-members = ["packages/capability", "packages/device-api", "packages/services", "packages/terrain", "packages/wamr", "packages/shell", "packages/console", "apps/vana-domain", "apps/vana-draw", "apps/vana", "tools/simulator", "tools/xtask", "tools/firmware-build", "tools/device"]
+members = ["packages/capability", "packages/device-api", "packages/services", "packages/terrain", "packages/wamr", "packages/shell", "packages/console", "apps/tornante-domain", "apps/tornante-draw", "apps/tornante", "devices/c606", "tools/simulator", "tools/xtask", "tools/firmware-build", "tools/device"]
+default-members = ["packages/capability", "packages/device-api", "packages/services", "packages/terrain", "packages/wamr", "packages/shell", "packages/console", "apps/tornante-domain", "apps/tornante-draw", "apps/tornante", "tools/simulator", "tools/xtask", "tools/firmware-build", "tools/device"]
 exclude = ["vendor/trouble-host"]
 resolver = "3"
 
@@ -15,7 +15,7 @@ repository = "https://github.com/patrikduksin/cycling"
 # Match the version Embassy and the radio stacks already pull in.
 heapless = { version = "=0.9.3", default-features = false }
 
-# Host builds unwind: a replay catches VANA's panics and leaves the recorded
+# Host builds unwind: a replay catches Tornante's panics and leaves the recorded
 # world by unwinding. Only the firmware profile aborts.
 [profile.release]
 opt-level = "s"
@@ -56,11 +56,11 @@ debug = "line-tables-only"
 # Simulated scenarios run hours of firmware passes; keep host tests fast.
 [profile.dev.package.shell-simulator]
 opt-level = 2
-[profile.dev.package.vana]
+[profile.dev.package.tornante]
 opt-level = 2
-[profile.dev.package.vana-domain]
+[profile.dev.package.tornante-domain]
 opt-level = 2
-[profile.dev.package.vana-draw]
+[profile.dev.package.tornante-draw]
 opt-level = 2
 [profile.dev.package.firmware-shell]
 opt-level = 2

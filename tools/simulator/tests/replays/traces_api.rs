@@ -1,5 +1,5 @@
 //! A phone lists the device's stored traces and downloads one in pieces,
-//! as the VANA app syncs them: the bytes are the stored file's, sending
+//! as the Tornante app syncs them: the bytes are the stored file's, sending
 //! them adds nothing like their size to the trace being recorded, and the
 //! session's trace replays exactly.
 use device_api::server::Method;

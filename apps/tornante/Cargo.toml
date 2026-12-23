@@ -1,0 +1,38 @@
+[package]
+name = "tornante"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+# Cargo passes build-script metadata to immediate dependents only as
+# DEP_<links>_<KEY>. Tornante links no native library; the key gives the
+# simulator's and c606's build scripts DEP_TORNANTE_FEATURES.
+links = "tornante"
+
+[features]
+default = []
+invariants = ["firmware-shell/tall", "tornante-domain/invariants", "tornante-draw/invariants"]
+testing = []
+
+[build-dependencies]
+flate2 = "1.1.11"
+
+[dependencies]
+device-api = { path = "../../packages/device-api" }
+firmware-shell = { path = "../../packages/shell" }
+firmware-services = { path = "../../packages/services" }
+terrain = { path = "../../packages/terrain" }
+tornante-domain = { path = "../tornante-domain" }
+tornante-draw = { path = "../tornante-draw" }
+wamr = { path = "../../packages/wamr" }
+heapless.workspace = true
+libm = "0.2.16"
+log = { version = "=0.4.35", default-features = false }
+
+[dev-dependencies]
+firmware-services = { path = "../../packages/services", features = ["testing"] }
+firmware-shell = { path = "../../packages/shell", features = ["tall"] }
+tornante-domain = { path = "../tornante-domain", features = ["invariants", "testing"] }
+tornante-draw = { path = "../tornante-draw", features = ["testing"] }

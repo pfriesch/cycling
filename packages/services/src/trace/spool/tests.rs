@@ -186,7 +186,7 @@ impl Session {
         }
     }
 
-    /// A phone upload of `bytes`, read as fast as VANA reads one: eight
+    /// A phone upload of `bytes`, read as fast as Tornante reads one: eight
     /// 512-byte pieces a pass.
     fn upload(&mut self, bytes: usize) {
         let piece = [b'u'; 512];
@@ -581,7 +581,11 @@ mod file {
         file.before_host(log.recorder.as_mut().unwrap(), &mut media, 36, &mut sector)
             .unwrap();
         let after = file.after_host(&mut log, &mut media, true, 37, &mut sector);
-        assert_eq!(after, Ok(false), "a transfer that wrote nothing VANA reads");
+        assert_eq!(
+            after,
+            Ok(false),
+            "a transfer that wrote nothing Tornante reads"
+        );
 
         let mut host_files = Volume::new(&mut media, files_extent);
         crate::files::write(&mut host_files, &course, b"gpx 2", &mut sector).unwrap();

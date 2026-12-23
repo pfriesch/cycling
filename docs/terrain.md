@@ -12,7 +12,7 @@ This document covers the design. The code owns the exact constants:
 
 - `tools/terrain` builds packs;
 - `packages/terrain` reads them, matches and predicts;
-- `apps/vana` turns predictions into climbs and screens.
+- `apps/tornante` turns predictions into climbs and screens.
 
 ## Data sources and licences
 
@@ -268,7 +268,7 @@ the tiles under a GPX route + buffer or a drawn area.
   `MapCache` for a bounded PSRAM tile cache. The app's look-ahead drives it
   one chunk at a time in idle steps (24 pages, `MAP_ARENA_BYTES` on the
   device; 96 KiB per tile at most).
-- The map page (`apps/vana/src/screens/ride/map/base.rs`) copies ready tiles
+- The map page (`apps/tornante/src/screens/ride/map/base.rs`) copies ready tiles
   into a fixed-feature cache and rasterises areas, water, green, landuse,
   buildings and base-map roads into the frame's class pixels. A version 4
   pack with base features replaces the old terrain-road drawing for that
@@ -486,7 +486,7 @@ it again, run `extraction_cost_per_tile` in
 `packages/terrain/tests/santiago.rs` (see Tests below). That is a host
 figure; the device cost is measured in the map's own extraction.
 
-The map (`apps/vana/src/screens/ride/map/roads.rs`) asks only for the tiles
+The map (`apps/tornante/src/screens/ride/map/roads.rs`) asks only for the tiles
 of its view, a quarter wider each way, that it does not yet hold at its
 scale's detail, and copies one cached tile a look-ahead pass into a road
 cache in its own PSRAM block. The tiles on the screen come first, so the
@@ -513,7 +513,7 @@ town detail; every street does not fit them whole. The ignored
 `densest_views_of_central_santiago` prints how much road each scale's view
 of the fixture draws over a grid of places and headings, and the densest
 view of each scale; run it with
-`cargo test -p vana --release --lib densest -- --ignored --nocapture`. Each fill rasterises the roads
+`cargo test -p tornante --release --lib densest -- --ignored --nocapture`. Each fill rasterises the roads
 once onto a 4-bit layer of the ground (two bits of coverage a class a
 pixel), and a frame paints the ground and roads from it by table.
 
@@ -539,7 +539,7 @@ measure the frame time, the extraction and the fill on the device:
 
 ### Climbs ahead
 
-`apps/vana-domain/src/ride/climb_ahead.rs` reruns the ride's own detector, with its
+`apps/tornante-domain/src/ride/climb_ahead.rs` reruns the ride's own detector, with its
 thresholds, over the predicted samples. A climb starts at 3% over 200 m and is
 confirmed by 20 m of gain. It ends 10 m below its top, or when the grade over
 200 m falls under 1%. For up to three climbs it records:

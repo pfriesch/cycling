@@ -566,13 +566,13 @@ pub fn map_pixels(sim: &Sim, color: u16) -> usize {
 }
 
 pub fn course_pixels(sim: &Sim) -> usize {
-    map_pixels(sim, vana_draw::chrome::ACCENT)
+    map_pixels(sim, tornante_draw::chrome::ACCENT)
 }
 
 #[track_caller]
 pub fn expect_map(sim: &Sim) {
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"));
-    let ground = map_pixels(sim, vana_draw::chrome::rgb(0x10, 0x10, 0x12));
+    let ground = map_pixels(sim, tornante_draw::chrome::rgb(0x10, 0x10, 0x12));
     assert!(ground > 30_000, "{ground} px of the map's ground");
 }
 
@@ -692,13 +692,13 @@ pub fn ride_until_only(sim: &mut Sim, cue: &str, notes: &[u8], before_m: f64) ->
     at
 }
 
-/// How far VANA thinks the ride went against how far the rider really went,
+/// How far Tornante thinks the ride went against how far the rider really went,
 /// both in km, since `start_m` on the world's odometer.
 pub fn distances(sim: &mut Sim, start_m: f64) -> (f64, f64) {
     let travelled = (sim.world().distance_m - start_m) / 1000.0;
     // The trace's two decimals: the Stats page shows one.
     let shown = sim
-        .reading(vana::compose::data::Metric::Distance)
+        .reading(tornante::compose::data::Metric::Distance)
         .expect("a distance");
     (shown.parse().expect("kilometres"), travelled)
 }

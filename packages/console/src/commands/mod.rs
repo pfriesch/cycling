@@ -17,7 +17,7 @@ use device_api::storage::OwnedFlash;
 use firmware_services::network_time;
 use firmware_shell::harness;
 use firmware_shell::shell::Shell;
-use vana::app::Runtime;
+use tornante::app::Runtime;
 
 pub struct Capabilities<'a> {
     pub ant: &'a mut dyn Ant,
@@ -37,7 +37,7 @@ pub struct Identity {
 }
 
 pub trait Card {
-    /// The card as VANA's storage reaches it, recorded into the trace.
+    /// The card as Tornante's storage reaches it, recorded into the trace.
     fn media(&mut self) -> impl ReadWrite + '_;
     /// The card as a STORE command reaches it, unrecorded: the trace does
     /// not see its own store's files, and a replay answers from its own.

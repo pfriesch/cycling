@@ -8,7 +8,7 @@ use shell_simulator::ant::device_type;
 use shell_simulator::route::{Point, Route};
 use shell_simulator::sim::{Sim, minutes, seconds};
 use shell_simulator::world::{Side, Vehicle};
-use vana_draw::theme::{Base, Palette};
+use tornante_draw::theme::{Base, Palette};
 
 const DAYLIGHT: Option<u16> = Some(4_000);
 const TUNNEL: Option<u16> = Some(20);
@@ -182,7 +182,7 @@ fn a_workout_keeps_its_page_over_the_glance_strip() {
     let flat = Route::loop_around(Point::new(-33.45, -70.66), 9_000.0, 20.0);
     let mut sim = rider_on(flat);
     option(&mut sim, "GLANCE", "ON");
-    sim.load_workout(&vana_domain::workout::fixtures::VO2_MAX);
+    sim.load_workout(&tornante_domain::workout::fixtures::VO2_MAX);
     sim.advance(seconds(1));
     sim.press_home_start();
     sim.ride_at(27.0, 160.0, 128.0, 88.0);

@@ -30,7 +30,7 @@ fn wheel_field(fields: &str, name: &str) -> u16 {
 #[test]
 fn a_wheel_three_percent_off_is_learned_from_gps_and_used_from_the_next_ride() {
     let mut sim = rider();
-    // The bike's wheel is 2200 mm round; VANA assumes 2136 mm, 3 % short.
+    // The bike's wheel is 2200 mm round; Tornante assumes 2136 mm, 3 % short.
     sim.ant_sensor(device_type::SPEED_CADENCE, SPEED).wheel_mm = 2200.0;
     sim.set_gps_quality(true, 0.9, 1.5);
     sim.pair(&["SPEED/CAD"]);
@@ -111,7 +111,7 @@ fn a_wheel_three_percent_off_is_learned_from_gps_and_used_from_the_next_ride() {
     sim.stop_ride();
     sim.advance(seconds(6));
     sim.expect_no_text("WHEEL SET");
-    println!("| ride | wheel in force | VANA km | true km | distance error |");
+    println!("| ride | wheel in force | Tornante km | true km | distance error |");
     println!("| --- | --- | --- | --- | --- |");
     println!(
         "| 1, before | 2136 mm | {shown_before:.2} | {true_before:.2} | {error_before:+.2} % |"

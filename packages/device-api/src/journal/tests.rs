@@ -351,7 +351,7 @@ fn an_observe_with_a_clock_is_sampled_at_the_pass_and_ages_between_records() {
 }
 
 #[test]
-fn an_observe_keyed_by_what_vana_asks_is_recorded_each_time_it_is_asked() {
+fn an_observe_keyed_by_what_tornante_asks_is_recorded_each_time_it_is_asked() {
     let journal = RefCell::new(Lines::default());
     let lamp: Recorded = LampRecorder::new(
         Bulb {

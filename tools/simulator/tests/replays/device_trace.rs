@@ -1,6 +1,6 @@
 //! A device's trace comes alone, without the media its session started on.
 //! A replay runs on what the trace holds: the card's size and volume
-//! table for its own trace file, every byte VANA read, and the TERRAIN pack
+//! table for its own trace file, every byte Tornante read, and the TERRAIN pack
 //! its header names, found in a directory of pack files.
 use shell_simulator::ant::device_type;
 use shell_simulator::bulk::Presence;

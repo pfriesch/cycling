@@ -2,7 +2,7 @@ use super::link::tests::device;
 use super::shapes::{ContractValue, Device as View};
 use super::state::{Link, Sync};
 use super::sync::{Fault, Manifest, Read, RideEntry, BACKOFF_MS, PASSES_PER_REFUSAL, MANIFEST, MANIFEST_BAD};
-use super::{Vana, BOND, CLOUD_TOKEN};
+use super::{Tornante, BOND, CLOUD_TOKEN};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use exact_runner::{Answer, DataError, DataSource, FailureKind, Outcome, Request, Response, Store, Value};
@@ -33,7 +33,7 @@ fn ride(id: &'static str, ride: u32, start: i64, fit: Vec<u8>) -> Ride {
     Ride { id, ride, start: Some(start), fit, receipt: None, refused: None }
 }
 
-/// The bike computer's routes, as `apps/vana/src/app/phone.rs` serves them.
+/// The bike computer's routes, as `apps/tornante/src/app/phone.rs` serves them.
 #[derive(Default)]
 struct Bike {
     rides: Vec<Ride>,
@@ -168,7 +168,7 @@ enum CloudPut {
 }
 
 struct Phone {
-    vana: Vana,
+    tornante: Tornante,
     store: Store,
     bike: Bike,
     files: HashMap<String, Vec<u8>>,
@@ -250,8 +250,8 @@ impl Phone {
             heard_at_cloud: Vec::new(),
             forecasts: Vec::new(),
             forecast: None,
-            store: Store::new(Vana::default().grants(), secrets),
-            vana: Vana::default(),
+            store: Store::new(Tornante::default().grants(), secrets),
+            tornante: Tornante::default(),
             bike,
             files: HashMap::new(),
             refuse: HashMap::new(),
@@ -310,7 +310,7 @@ impl Phone {
     /// The app launched again: nothing kept but its files and secrets; iOS
     /// restores the connected peripheral.
     fn relaunch(&mut self) {
-        self.vana = Vana::default();
+        self.tornante = Tornante::default();
         self.events.push(json!({ "powered": "on" }));
         self.channel = 0;
         if self.linked {
@@ -322,7 +322,7 @@ impl Phone {
     /// Project or an update of the data module brings: the Swift module, its
     /// link and its channel stay, and the events it held were the old one's.
     fn new_module(&mut self) {
-        self.vana = Vana::default();
+        self.tornante = Tornante::default();
     }
 
     /// Where the link stands, as the Swift module tells a data module that
@@ -499,7 +499,7 @@ impl Phone {
     }
 
     fn run(&mut self, source: &str, args: &[Value]) -> Result<Answer, DataError> {
-        let answer = self.vana.answer(&mut self.store, source, args);
+        let answer = self.tornante.answer(&mut self.store, source, args);
         self.drive(source, args, answer)
     }
 
@@ -508,7 +508,7 @@ impl Phone {
         loop {
             let Ok(Answer::Later(request)) = &answer else { return answer };
             let outcome = self.outcome(&request.clone());
-            answer = self.vana.parse(&mut self.store, source, args, outcome);
+            answer = self.tornante.parse(&mut self.store, source, args, outcome);
         }
     }
 
@@ -555,7 +555,7 @@ impl Phone {
 
     fn settle(&mut self, source: &str, args: &[Value]) -> View {
         let Ok(Answer::Now(v)) = self.run(source, args) else { panic!("{source} did not settle") };
-        let view = self.vana.view();
+        let view = self.tornante.view();
         assert_eq!(v, view.to_value());
         view
     }
@@ -853,11 +853,11 @@ fn a_manifest_that_cannot_be_read_is_never_overwritten() {
 #[test]
 fn a_late_second_read_does_not_overwrite_the_manifest_in_hand() {
     let mut phone = Phone::new(two_rides(), true);
-    let Ok(Answer::Later(tab_read)) = phone.vana.answer(&mut phone.store, "device", &[Value::Number(0.0)]) else { panic!() };
+    let Ok(Answer::Later(tab_read)) = phone.tornante.answer(&mut phone.store, "device", &[Value::Number(0.0)]) else { panic!() };
     let stale = phone.storage(tab_read.storage.as_ref().unwrap());
     phone.near().pass();
     assert_eq!(phone.manifest().rides.len(), 2);
-    phone.vana.parse(&mut phone.store, "device", &[Value::Number(0.0)], stale).unwrap();
+    phone.tornante.parse(&mut phone.store, "device", &[Value::Number(0.0)], stale).unwrap();
     phone.pass();
     assert_eq!(phone.heard("GET /api/activities/"), 2, "the rides in hand are not forgotten and pulled again");
 }
@@ -868,7 +868,7 @@ fn a_pass_with_no_channel_only_uploads() {
     phone.near().pass();
     phone.leave();
     phone.transfers.clear();
-    phone.vana.enqueued.clear();
+    phone.tornante.enqueued.clear();
     let heard = phone.bike.heard.len();
     let v = phone.pass();
     assert_eq!(phone.bike.heard.len(), heard, "nothing goes to a bike computer that is not there");
@@ -1051,7 +1051,7 @@ fn a_screen_that_joins_a_pass_past_its_plan_still_gets_a_channel() {
     let mut phone = Phone::new(two_rides(), true);
     phone.near().pass();
     let wake = [Value::str("wake")];
-    let mut answer = phone.vana.answer(&mut phone.store, "pass", &wake);
+    let mut answer = phone.tornante.answer(&mut phone.store, "pass", &wake);
     loop {
         let Ok(Answer::Later(request)) = &answer else { panic!("the pass ended before its log was saved") };
         let saving_log = request.storage.as_ref().is_some_and(|p| String::from_utf8_lossy(p).contains(super::diag::FILE));
@@ -1059,14 +1059,14 @@ fn a_screen_that_joins_a_pass_past_its_plan_still_gets_a_channel() {
             break;
         }
         let outcome = phone.outcome(&request.clone());
-        answer = phone.vana.parse(&mut phone.store, "pass", &wake, outcome);
+        answer = phone.tornante.parse(&mut phone.store, "pass", &wake, outcome);
     }
-    let Ok(Answer::Now(_)) = phone.vana.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
+    let Ok(Answer::Now(_)) = phone.tornante.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
     phone.drive("pass", &wake, answer).unwrap();
-    assert!(phone.vana.view().ready, "the screen has a session");
+    assert!(phone.tornante.view().ready, "the screen has a session");
     assert_eq!(phone.channels(), 2);
     phone.settle("hold", &[Value::Bool(false)]);
-    assert!(!phone.vana.view().ready);
+    assert!(!phone.tornante.view().ready);
 }
 
 /// A screen that lets go while a pass has yet to plan still closes its channel.
@@ -1076,11 +1076,11 @@ fn a_screen_that_lets_go_during_a_pass_closes_its_channel() {
     phone.near().pass();
     phone.settle("hold", &[Value::Bool(true)]);
     let wake = [Value::str("wake")];
-    let answer = phone.vana.answer(&mut phone.store, "pass", &wake);
+    let answer = phone.tornante.answer(&mut phone.store, "pass", &wake);
     assert!(matches!(answer, Ok(Answer::Later(_))), "the pass asks before its plan");
-    let Ok(Answer::Now(_)) = phone.vana.answer(&mut phone.store, "hold", &[Value::Bool(false)]) else { panic!("joins the pass") };
+    let Ok(Answer::Now(_)) = phone.tornante.answer(&mut phone.store, "hold", &[Value::Bool(false)]) else { panic!("joins the pass") };
     phone.drive("pass", &wake, answer).unwrap();
-    assert!(!phone.vana.view().ready, "the channel goes with the screen");
+    assert!(!phone.tornante.view().ready, "the channel goes with the screen");
 }
 
 /// iOS relaunched the app with the peripheral still connected: `standBy`
@@ -1088,7 +1088,7 @@ fn a_screen_that_lets_go_during_a_pass_closes_its_channel() {
 /// the revision, and the module has the channel's PSM and the ack again.
 #[test]
 fn the_swift_pipe_adopts_a_peripheral_ios_restored_connected() {
-    let swift = include_str!("../../modules/apple/VanaLink.swift");
+    let swift = include_str!("../../modules/apple/TornanteLink.swift");
     let body = |name: &str| swift.split(name).nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
     assert!(body("fileprivate func standBy()").contains("p.state != .disconnected { return use(p) }"), "a held peripheral is used, not passed over");
     assert!(body("private func use(_ p: CBPeripheral)").contains("case .connected: connected(p)"));
@@ -1110,13 +1110,13 @@ fn forgetting_the_bike_computer_keeps_the_rides_on_the_phone() {
     let v = phone.device();
     assert!(!v.paired && v.again);
     assert_eq!(v.rides, "2 on phone · 2 uploading");
-    assert_eq!(phone.vana.companion.sync, Sync::Idle { last_ms: None });
+    assert_eq!(phone.tornante.companion.sync, Sync::Idle { last_ms: None });
     phone.relaunch();
     assert!(phone.device().again, "a launch still says to forget Bike Computer in Settings");
 }
 
 #[test]
-fn through_the_accessory_sheet_vana_offers_it_and_set_up_pairs_with_no_pair_again() {
+fn through_the_accessory_sheet_tornante_offers_it_and_set_up_pairs_with_no_pair_again() {
     let mut phone = Phone::with(two_rides(), vec![(CLOUD_TOKEN.to_string(), b"t0ken".to_vec())]);
     phone.sheet = true;
     let v = phone.device();
@@ -1219,7 +1219,7 @@ fn a_bonded_link_the_bike_computer_refuses_reads_as_forgotten_and_rests_from_a_w
     phone.settle("pass", &[Value::str("wake")]);
     assert_eq!(phone.op("rest").len(), 1, "the wake's pass tells the link to rest");
     assert_eq!(phone.store.get(BOND), Some("lost"));
-    let lines = phone.vana.log.lines();
+    let lines = phone.tornante.log.lines();
     assert_eq!(lines.iter().filter(|l| **l == format!("link lost: {refused}")).count(), 2, "each disconnect logs iOS's error: {lines:?}");
     assert!(lines.contains(&"the bike computer removed the bond".to_string()));
     let v = phone.device();
@@ -1236,7 +1236,7 @@ fn a_bonded_link_the_bike_computer_refuses_reads_as_forgotten_and_rests_from_a_w
 /// a read under the bond unanswered, and stops reconnecting once it reports.
 #[test]
 fn the_swift_link_reads_refused_keys_from_links_that_never_encrypt() {
-    let swift = include_str!("../../modules/apple/VanaLink.swift");
+    let swift = include_str!("../../modules/apple/TornanteLink.swift");
     let body = |name: &str| swift.split(name).nth(1).unwrap().split("\n    }\n").next().unwrap().to_string();
     let disconnect = body("didDisconnectPeripheral");
     assert!(disconnect.contains("Self.unbonded(error) ?? keysRefused(p, error)"), "explicit codes first, then the count");
@@ -1265,14 +1265,14 @@ fn the_device_tab_before_any_sync_writes_nothing() {
 fn without_the_swift_module_the_device_tab_answers_and_says_why() {
     let mut phone = Phone::new(Bike::default(), true);
     let no_module = || Outcome::Failed { kind: exact_runner::FailureKind::Unsupported, message: "no native module".into() };
-    let Ok(Answer::Later(read)) = phone.vana.answer(&mut phone.store, "device", &[Value::Number(0.0)]) else { panic!() };
+    let Ok(Answer::Later(read)) = phone.tornante.answer(&mut phone.store, "device", &[Value::Number(0.0)]) else { panic!() };
     let read = phone.storage(read.storage.as_ref().unwrap());
-    let Ok(Answer::Later(_)) = phone.vana.parse(&mut phone.store, "device", &[Value::Number(0.0)], read) else { panic!() };
-    let Ok(Answer::Now(v)) = phone.vana.parse(&mut phone.store, "device", &[Value::Number(0.0)], no_module()) else {
+    let Ok(Answer::Later(_)) = phone.tornante.parse(&mut phone.store, "device", &[Value::Number(0.0)], read) else { panic!() };
+    let Ok(Answer::Now(v)) = phone.tornante.parse(&mut phone.store, "device", &[Value::Number(0.0)], no_module()) else {
         panic!("a failed module call ends the ask")
     };
-    assert_eq!(v, phone.vana.view().to_value());
-    assert_eq!(phone.vana.view().line, "Bluetooth needs the iPhone app");
+    assert_eq!(v, phone.tornante.view().to_value());
+    assert_eq!(phone.tornante.view().line, "Bluetooth needs the iPhone app");
 }
 
 #[test]
@@ -1327,7 +1327,7 @@ fn each_new_link_sets_the_clock_once_even_with_nothing_new() {
 /// drop the call, as the runner forgets a mutation's request when the same
 /// mutation is sent again: no outcome reaches the data source.
 fn abandon(phone: &mut Phone, source: &str, args: &[Value], heard: usize) {
-    let mut answer = phone.vana.answer(&mut phone.store, source, args);
+    let mut answer = phone.tornante.answer(&mut phone.store, source, args);
     while phone.bike.heard.len() < heard {
         let Ok(Answer::Later(request)) = &answer else { panic!("{source} ended before {heard} requests") };
         let outcome = match &request.storage {
@@ -1335,7 +1335,7 @@ fn abandon(phone: &mut Phone, source: &str, args: &[Value], heard: usize) {
             None if request.is_native() => phone.swift(&serde_json::from_slice(&request.body).unwrap()),
             None => phone.cloud(&request.clone()),
         };
-        answer = phone.vana.parse(&mut phone.store, source, args, outcome);
+        answer = phone.tornante.parse(&mut phone.store, source, args, outcome);
     }
 }
 
@@ -1353,14 +1353,14 @@ fn a_pass_whose_request_the_runner_let_go_does_not_block_the_next() {
     assert!(!v.ready, "letting go closes the channel");
     assert_eq!(phone.bike.acked, Some(phone.bike.revision), "the pass that replaced it finished and acked");
     assert_eq!(phone.manifest().rides.len(), 2);
-    assert!(phone.vana.jobs.is_empty(), "no job is left behind");
+    assert!(phone.tornante.jobs.is_empty(), "no job is left behind");
 
     // A wake while the pass runs under the screen still joins it, as before.
     phone.ride_ends();
     let next = phone.bike.heard.len() + 1;
     abandon(&mut phone, "hold", &[Value::Bool(true)], next);
-    let Ok(Answer::Now(_)) = phone.vana.answer(&mut phone.store, "pass", &[Value::str("wake")]) else { panic!("joins") };
-    assert!(phone.vana.log.lines().iter().any(|l| l.starts_with("joins the pass hold's")));
+    let Ok(Answer::Now(_)) = phone.tornante.answer(&mut phone.store, "pass", &[Value::str("wake")]) else { panic!("joins") };
+    assert!(phone.tornante.log.lines().iter().any(|l| l.starts_with("joins the pass hold's")));
 }
 
 /// The device rebooted under a locked phone: the link went and came back,
@@ -1384,9 +1384,9 @@ fn the_log_says_what_each_pass_did_and_reaches_the_cloud() {
     let mut phone = Phone::new(two_rides(), true);
     phone.near();
     phone.settle("pass", &[Value::str("wake")]);
-    phone.settle("note", &[Value::str("wake vanalink")]);
-    let lines = phone.vana.log.lines();
-    for want in ["link connected", "revision 0", "channel 1 opened", "pass wake", "open a channel", "list rides", "ack ", "pass end: complete; acked", "note wake vanalink"] {
+    phone.settle("note", &[Value::str("wake tornantelink")]);
+    let lines = phone.tornante.log.lines();
+    for want in ["link connected", "revision 0", "channel 1 opened", "pass wake", "open a channel", "list rides", "ack ", "pass end: complete; acked", "note wake tornantelink"] {
         assert!(lines.iter().any(|l| l.contains(want)), "{want} in {lines:?}");
     }
     let sent = &phone.logs[0]["args"]["requests"][0];
@@ -1399,7 +1399,7 @@ fn the_log_says_what_each_pass_did_and_reaches_the_cloud() {
     phone.settle("uploaded", &[Value::str("log:phone"), Value::Bool(true)]);
     phone.relaunch();
     phone.settle("pass", &[Value::str("wake")]);
-    let lines = phone.vana.log.lines();
+    let lines = phone.tornante.log.lines();
     assert!(lines.iter().filter(|l| l.starts_with("pass end")).count() >= 2, "the earlier launch's lines are kept: {lines:?}");
     let sends = phone.logs.iter().filter(|l| l["send"] == "backgroundFetch").count();
     assert_eq!(sends, 2, "sent again once the first landed and was retired");
@@ -1417,7 +1417,7 @@ fn the_ack_waits_for_a_full_pass() {
     phone.drop_after = Some(vec!["GET /api/activities"]);
     phone.pass();
     assert!(phone.op("ack").is_empty(), "a pass the channel cut short acknowledges nothing");
-    assert!(matches!(phone.vana.companion.link, Link::Connected(_)), "losing the channel keeps the link");
+    assert!(matches!(phone.tornante.companion.link, Link::Connected(_)), "losing the channel keeps the link");
     assert!(phone.op("rest").is_empty(), "losing the channel lets nothing go");
 }
 
@@ -1466,12 +1466,12 @@ fn a_screen_holds_the_channel_and_letting_go_closes_it() {
     let v = phone.settle("hold", &[Value::Bool(false)]);
     assert!(!v.ready);
     assert_eq!(phone.op("close").len(), 2);
-    assert!(matches!(phone.vana.companion.link, Link::Connected(_)));
+    assert!(matches!(phone.tornante.companion.link, Link::Connected(_)));
 }
 
 #[test]
 fn the_swift_pipe_keeps_the_link_without_timers() {
-    let swift = include_str!("../../modules/apple/VanaLink.swift");
+    let swift = include_str!("../../modules/apple/TornanteLink.swift");
     assert!(!swift.contains("withServices: nil"), "scan for the sync service only");
     let disconnect = swift.split("didDisconnectPeripheral").nth(1).unwrap().split("\n    }\n").next().unwrap();
     assert!(disconnect.contains("central.connect(p)"), "a disconnect asks to connect again at once");
@@ -1513,7 +1513,7 @@ fn each_data_module_asks_where_the_link_stands_once() {
 /// events held for the data module before and tells where the link stands.
 #[test]
 fn the_swift_pipe_tells_a_fresh_data_module_where_the_link_stands() {
-    let swift = include_str!("../../modules/apple/VanaLink.swift");
+    let swift = include_str!("../../modules/apple/TornanteLink.swift");
     let later = swift.split("final class Link").nth(1).unwrap().split("func later(").nth(1).unwrap().split("switch").next().unwrap();
     assert!(later.contains(r#"request["fresh"] as? Bool == true"#), "before the op runs");
     assert!(later.split("fresh").nth(1).unwrap().contains(r#"request["do"]"#), "the pairing's orders after the introduction, before the op");
@@ -1617,13 +1617,13 @@ fn a_wake_sends_the_log_only_once_it_grew_and_at_most_every_few_minutes() {
     assert_eq!(log_sends(&phone), 1, "a pass that asked the device something sends the log");
     phone.settle("uploaded", &[Value::str("log:phone"), Value::Bool(true)]);
     for _ in 0..4 {
-        phone.later(60_000.0).settle("note", &[Value::str("wake vanalink")]);
+        phone.later(60_000.0).settle("note", &[Value::str("wake tornantelink")]);
         phone.pass();
     }
     assert_eq!(log_sends(&phone), 1, "resting passes and wakes within minutes send nothing");
     phone.later(super::diag::SHIP_EVERY_MS);
     for _ in 0..super::diag::SHIP_GROWTH {
-        phone.settle("note", &[Value::str("wake vanalink")]);
+        phone.settle("note", &[Value::str("wake tornantelink")]);
     }
     assert_eq!(log_sends(&phone), 2, "the grown log goes once");
 }
@@ -1637,7 +1637,7 @@ fn a_wake_is_logged_at_its_own_time_not_the_last_reply_before_the_app_slept() {
     phone.near().pass();
     phone.later(30_000.0).ride_ends();
     phone.settle("pass", &[Value::str("wake")]);
-    let kept: Vec<Json> = String::from_utf8(phone.vana.log.bytes()).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let kept: Vec<Json> = String::from_utf8(phone.tornante.log.bytes()).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let at = |what: &str| kept.iter().rev().find(|l| l["what"] == what).map(|l| l["t"].as_f64().unwrap());
     assert_eq!(at("pass wake"), Some(phone.clock), "{kept:?}");
     assert_eq!(at("open a channel"), Some(phone.clock));
@@ -1645,7 +1645,7 @@ fn a_wake_is_logged_at_its_own_time_not_the_last_reply_before_the_app_slept() {
     let landed = phone.clock;
     phone.later(3_600_000.0).landed("ride:0:ride16-1795400000", &[200]);
     phone.later(3_600_000.0).ride_ends().pass();
-    let kept: Vec<Json> = String::from_utf8(phone.vana.log.bytes()).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let kept: Vec<Json> = String::from_utf8(phone.tornante.log.bytes()).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let line = kept.iter().find(|l| l["what"].as_str().unwrap().starts_with("uploaded ride:0:ride16")).unwrap();
     assert_eq!(line["t"], landed, "a call that read no clock keeps the last reply's time, not a later wake's");
 }
@@ -1770,18 +1770,18 @@ fn a_screen_that_joins_a_wake_after_its_plan_brings_the_ride_a_wake_cut_short() 
     phone.near().pass();
     phone.remind().pass();
     let wake = [Value::str("wake")];
-    let mut answer = phone.vana.answer(&mut phone.store, "pass", &wake);
+    let mut answer = phone.tornante.answer(&mut phone.store, "pass", &wake);
     loop {
         let Ok(Answer::Later(request)) = &answer else { panic!("the pass ended before its log was saved") };
         if request.storage.as_ref().is_some_and(|p| String::from_utf8_lossy(p).contains(super::diag::FILE)) {
             break;
         }
         let outcome = phone.outcome(&request.clone());
-        answer = phone.vana.parse(&mut phone.store, "pass", &wake, outcome);
+        answer = phone.tornante.parse(&mut phone.store, "pass", &wake, outcome);
     }
     assert!(matches!(phone.manifest().rides["ride16-1795400000"], RideEntry::Waiting(_)), "the wake left it to its backoff");
     phone.shown = true;
-    let Ok(Answer::Now(_)) = phone.vana.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
+    let Ok(Answer::Now(_)) = phone.tornante.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
     phone.drive("pass", &wake, answer).unwrap();
     assert_eq!(kept(&phone.manifest(), "ride16-1795400000"), (None, false), "the screen's pass brings it");
 }
@@ -1859,14 +1859,14 @@ fn a_direct_upload_the_runner_let_go_is_sent_again_by_the_next_pass() {
     let mut phone = Phone::new(two_rides(), true);
     phone.put_answer = CloudPut::Status(201);
     phone.near();
-    let mut answer = phone.vana.answer(&mut phone.store, "pass", &[Value::str("wake")]);
+    let mut answer = phone.tornante.answer(&mut phone.store, "pass", &[Value::str("wake")]);
     loop {
         let Ok(Answer::Later(request)) = answer else { panic!("the pass ended before its upload") };
         if request.method == "PUT" {
             break;
         }
         let outcome = phone.outcome(&request);
-        answer = phone.vana.parse(&mut phone.store, "pass", &[Value::str("wake")], outcome);
+        answer = phone.tornante.parse(&mut phone.store, "pass", &[Value::str("wake")], outcome);
     }
     assert!(!kept(&phone.manifest(), "ride16-1795400000").1);
     assert_eq!(phone.uploads(), ["ride:0:ride16-1795400000", "ride:0:ride17-1795500720"], "a wake that ends now leaves each to its background fetch");
@@ -1897,7 +1897,7 @@ fn a_pass_sends_each_upload_directly_once() {
     phone.near().pass();
     phone.remind().pass();
     let wake = [Value::str("wake")];
-    let mut answer = phone.vana.answer(&mut phone.store, "pass", &wake);
+    let mut answer = phone.tornante.answer(&mut phone.store, "pass", &wake);
     let before = phone.puts.len();
     loop {
         let Ok(Answer::Later(request)) = &answer else { panic!("the pass ended before its log was saved") };
@@ -1905,10 +1905,10 @@ fn a_pass_sends_each_upload_directly_once() {
             break;
         }
         let outcome = phone.outcome(&request.clone());
-        answer = phone.vana.parse(&mut phone.store, "pass", &wake, outcome);
+        answer = phone.tornante.parse(&mut phone.store, "pass", &wake, outcome);
     }
     phone.shown = true;
-    let Ok(Answer::Now(_)) = phone.vana.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
+    let Ok(Answer::Now(_)) = phone.tornante.answer(&mut phone.store, "hold", &[Value::Bool(true)]) else { panic!("joins the pass") };
     phone.drive("pass", &wake, answer).unwrap();
     assert_eq!(kept(&phone.manifest(), "ride16-1795400000"), (None, false), "the screen's pass brings it");
     assert_eq!(phone.puts[before..], [RIDE17, RIDE16], "the late ride goes directly; the one that failed waits for the next pass");

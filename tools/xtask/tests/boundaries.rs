@@ -23,14 +23,14 @@ const OWNERS: &[(&str, &str, &[&str])] = &[
             "device-api",
             "firmware-services",
             "firmware-shell",
-            "vana",
-            "vana-domain",
-            "vana-draw",
+            "tornante",
+            "tornante-domain",
+            "tornante-draw",
         ],
     ),
     (
-        "vana-domain",
-        "apps/vana-domain",
+        "tornante-domain",
+        "apps/tornante-domain",
         &[
             "device-api",
             "firmware-services",
@@ -39,20 +39,20 @@ const OWNERS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
-        "vana-draw",
-        "apps/vana-draw",
+        "tornante-draw",
+        "apps/tornante-draw",
         &["device-api", "firmware-shell"],
     ),
     (
-        "vana",
-        "apps/vana",
+        "tornante",
+        "apps/tornante",
         &[
             "device-api",
             "firmware-services",
             "firmware-shell",
             "terrain",
-            "vana-domain",
-            "vana-draw",
+            "tornante-domain",
+            "tornante-draw",
             "wamr",
         ],
     ),
@@ -64,9 +64,9 @@ const OWNERS: &[(&str, &str, &[&str])] = &[
             "firmware-services",
             "firmware-shell",
             "firmware-console",
-            "vana",
-            "vana-domain",
-            "vana-draw",
+            "tornante",
+            "tornante-domain",
+            "tornante-draw",
             "terrain",
         ],
     ),
@@ -78,9 +78,9 @@ const OWNERS: &[(&str, &str, &[&str])] = &[
             "firmware-services",
             "firmware-shell",
             "firmware-console",
-            "vana",
-            "vana-domain",
-            "vana-draw",
+            "tornante",
+            "tornante-domain",
+            "tornante-draw",
             "terrain",
         ],
     ),
@@ -111,9 +111,9 @@ const DEVICE_COMPOSITION: &[&str] = &[
 const DEVICE_PARTS: &[&str] = &[
     "firmware_shell",
     "firmware_console",
-    "vana",
-    "vana_domain",
-    "vana_draw",
+    "tornante",
+    "tornante_domain",
+    "tornante_draw",
     "shell_simulator",
     "main",
     "commands",
@@ -130,7 +130,7 @@ const TEST_SOURCE_SEAMS: &[(&str, &[&str])] = &[(
 )];
 const GENERATED_MODULES: &[(&str, &str)] = &[
     ("devices/c606/src/lib.rs", "fitted.rs"),
-    ("apps/vana-draw/src/lib.rs", "limits.rs"),
+    ("apps/tornante-draw/src/lib.rs", "limits.rs"),
     ("tools/simulator/src/lib.rs", "models.rs"),
 ];
 
@@ -149,20 +149,24 @@ const APP_INTERRUPTS: &[&str] = &["into_async", "set_interrupt_handler"];
 const APP_RULE: &str = "the app core takes no peripheral interrupt: every driver it owns is blocking. Bind interrupts in board.rs, on the radio core";
 
 const CAPABILITY_RULE: &str = "a device-api trait declares how each method is recorded: mark it #[capability(id = N)] (packages/device-api/src/capability.rs)";
-const VANA: &[&str] = &["apps/vana/", "apps/vana-domain/", "apps/vana-draw/"];
-const CONSOLE_RULE: &str = "device_api::console is the terminal task's byte pipe, outside the recorded world: VANA and the shell reach the console only through commands";
+const TORNANTE: &[&str] = &[
+    "apps/tornante/",
+    "apps/tornante-domain/",
+    "apps/tornante-draw/",
+];
+const CONSOLE_RULE: &str = "device_api::console is the terminal task's byte pipe, outside the recorded world: Tornante and the shell reach the console only through commands";
 const ALIAS_RULE: &str =
-    "write `device_api::` in full in VANA and the shell: an alias hides a reach to the console";
+    "write `device_api::` in full in Tornante and the shell: an alias hides a reach to the console";
 
-const COMPOSE: &str = "apps/vana/src/compose/";
-const PIXEL_RULE: &str = "a numeric `Rect { … }` edge outside `apps/vana/src/compose/`: give the box to a tile of the screen's tree and read it back (`Laid::box_of`, `Placed::rect`), or measure from a box the tree or `at.screen()` gives with `at.unit(n)`";
+const COMPOSE: &str = "apps/tornante/src/compose/";
+const PIXEL_RULE: &str = "a numeric `Rect { … }` edge outside `apps/tornante/src/compose/`: give the box to a tile of the screen's tree and read it back (`Laid::box_of`, `Placed::rect`), or measure from a box the tree or `at.screen()` gives with `at.unit(n)`";
 
 const LINE_LIMIT: usize = 2000;
 const GENERATED: &str = "Do not edit by hand.";
 const LINE_CEILINGS: &[(&str, usize)] = &[
     ("tools/simulator/src/session.rs", 2746),
-    ("apps/vana/src/screens/ride/map/tests.rs", 2242),
-    ("apps/vana/src/app/tests/recording.rs", 2111),
+    ("apps/tornante/src/screens/ride/map/tests.rs", 2242),
+    ("apps/tornante/src/app/tests/recording.rs", 2111),
 ];
 
 const DOCUMENTS: &[&str] = &[
@@ -860,8 +864,8 @@ impl<'ast> Visit<'ast> for PixelRects {
     }
 }
 
-fn in_vana(path: &str) -> bool {
-    VANA.iter().any(|crate_dir| path.starts_with(crate_dir))
+fn in_tornante(path: &str) -> bool {
+    TORNANTE.iter().any(|crate_dir| path.starts_with(crate_dir))
 }
 
 fn is_test_file(path: &str) -> bool {
@@ -922,11 +926,11 @@ const RULES: &[(Scope, Check)] = &[
         capabilities,
     ),
     (
-        |path| in_vana(path) || path.starts_with("packages/shell/"),
+        |path| in_tornante(path) || path.starts_with("packages/shell/"),
         console_reach,
     ),
     (
-        |path| in_vana(path) && !path.starts_with(COMPOSE) && !is_test_file(path),
+        |path| in_tornante(path) && !path.starts_with(COMPOSE) && !is_test_file(path),
         pixel_rects,
     ),
 ];
@@ -1140,9 +1144,9 @@ fn routing_refuses_indirection_and_portable_board_names() {
         assert!(!routing(&parsed(source), portable).is_empty(), "{source}");
     }
     let generated = "include!(concat!(env!(\"OUT_DIR\"), \"/limits.rs\"));";
-    assert!(routing(&parsed(generated), "apps/vana-draw/src/lib.rs").is_empty());
+    assert!(routing(&parsed(generated), "apps/tornante-draw/src/lib.rs").is_empty());
     let other = "include!(concat!(env!(\"OUT_DIR\"), \"/other.rs\"));";
-    assert!(!routing(&parsed(other), "apps/vana-draw/src/lib.rs").is_empty());
+    assert!(!routing(&parsed(other), "apps/tornante-draw/src/lib.rs").is_empty());
     let seam = "devices/c606/tests/ant_power.rs";
     assert!(
         routing(
@@ -1180,7 +1184,7 @@ fn routing_refuses_indirection_and_portable_board_names() {
 #[test]
 fn device_drivers_name_no_composition_module() {
     for source in [
-        "use vana::Screen;",
+        "use tornante::Screen;",
         "use crate::{commands as dispatch};",
         "fn f() { crate::world::bind(); }",
         "mod trace;",
@@ -1327,7 +1331,10 @@ fn numeric_rect_edges_are_hand_placed_pixels() {
     ] {
         assert!(pixel_rects(&parsed(source), "").is_empty(), "{source}");
     }
-    assert!(is_test_file("apps/vana/src/ride/tests.rs") && is_test_file("apps/vana/tests/ride.rs"));
+    assert!(
+        is_test_file("apps/tornante/src/ride/tests.rs")
+            && is_test_file("apps/tornante/tests/ride.rs")
+    );
 }
 
 #[test]
@@ -1345,7 +1352,7 @@ fn size_limits_and_ceilings() {
 
 #[test]
 fn document_references_are_links_and_tracked_paths() {
-    let document = "[ui](ui.md) [gone](gone.md#top) [site](https://example.com) `apps/vana/src/lib.rs:12` `apps/vana/src/gone.rs` `ride/recorder.rs`\n```\n[example](example.md)\n```";
+    let document = "[ui](ui.md) [gone](gone.md#top) [site](https://example.com) `apps/tornante/src/lib.rs:12` `apps/tornante/src/gone.rs` `ride/recorder.rs`\n```\n[example](example.md)\n```";
     let found: Vec<(usize, String)> = references(document, "docs/architecture.md")
         .into_iter()
         .map(|(number, target, _)| (number, target))
@@ -1355,8 +1362,8 @@ fn document_references_are_links_and_tracked_paths() {
         [
             (1, "docs/ui.md".to_owned()),
             (1, "docs/gone.md".to_owned()),
-            (1, "apps/vana/src/lib.rs".to_owned()),
-            (1, "apps/vana/src/gone.rs".to_owned()),
+            (1, "apps/tornante/src/lib.rs".to_owned()),
+            (1, "apps/tornante/src/gone.rs".to_owned()),
         ]
     );
     assert_eq!(normalize(Path::new("docs/../.local/x/")), ".local/x/");

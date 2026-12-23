@@ -344,7 +344,7 @@ fn strip_method(function: &mut TraitItemFn, outside: bool) -> syn::Result<Option
             }
             (Some(Role::Input), Type::Reference(r)) if r.mutability.is_none() => Role::Input,
             (Some(Role::Input), _) => {
-                errors.at(&arg.ty, "#[input] marks a `&` buffer VANA hands in");
+                errors.at(&arg.ty, "#[input] marks a `&` buffer Tornante hands in");
                 Role::Input
             }
             (_, Type::Reference(_)) => {
@@ -563,7 +563,7 @@ fn check(kind: &Kind, mutable: bool, args: &[Arg], name: &Ident, errors: &mut Er
     match kind {
         Kind::Observe(Keys::Unkeyed) if count(Role::Identity) > 0 => errors.at(
             name,
-            "an observe is sampled before VANA asks, so its arguments are keys: declare #[observe(keys = ..)] or #[observe(keyed)]",
+            "an observe is sampled before Tornante asks, so its arguments are keys: declare #[observe(keys = ..)] or #[observe(keyed)]",
         ),
         Kind::Observe(Keys::Asked | Keys::All(_)) if count(Role::Identity) != 1 => {
             errors.at(name, "a keyed observe takes exactly one key argument")

@@ -1,5 +1,5 @@
 //! The bike computer's HTTP replies, as the phone shows them. The device
-//! serves `apps/vana/src/app/phone.rs`'s routes over the L2CAP channel; the
+//! serves `apps/tornante/src/app/phone.rs`'s routes over the L2CAP channel; the
 //! Swift module hands back each response whole, and this module reads its
 //! status, its body and the JSON in it, then words it for the view.
 

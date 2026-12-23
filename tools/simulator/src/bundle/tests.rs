@@ -218,13 +218,13 @@ fn nothing_in_a_bundle_leaves_its_tree() {
 #[test]
 fn a_fuzz_finding_reads_back_as_the_bundle_expects_it() {
     let printed = "seeds 1\nFAIL seed=0x00000000000000ff check=\"no panic\" at=step 12 t=0:00:12\n  \
-                   index out of bounds at apps/vana/src/ride/log.rs:88\n  world log 0011\n";
+                   index out of bounds at apps/tornante/src/ride/log.rs:88\n  world log 0011\n";
     assert_eq!(
         finding(printed),
         Some(Expect::Found {
             check: "no panic".into(),
             at: "step 12".into(),
-            detail: "index out of bounds at apps/vana/src/ride/log.rs:88".into(),
+            detail: "index out of bounds at apps/tornante/src/ride/log.rs:88".into(),
         })
     );
     assert_eq!(finding("passed 1 seeds\n"), None);

@@ -145,9 +145,9 @@ use crate::devices::{Fitted, Model};
 use device_api::input::{Fixture, Fixtures, Role, Side};
 use device_api::sensors::SensorSet;
 use device_api::storage::Region;
-use vana_domain::Product;
-use vana_draw::Device;
-use vana_draw::scaled::Scaled;
+use tornante_domain::Product;
+use tornante_draw::Device;
+use tornante_draw::scaled::Scaled;
 
 ",
     );
@@ -202,7 +202,7 @@ pub fn all() -> &'static [&'static Model] {{
     text
 }
 
-/// `vana_draw::limits`: the panels firmware and tests lay out for.
+/// `tornante_draw::limits`: the panels firmware and tests lay out for.
 pub fn limits_rs(devices: &[Device], models: &[Model]) -> String {
     fn largest<'a>(models: impl Iterator<Item = &'a Model> + Clone) -> (u64, u64) {
         (

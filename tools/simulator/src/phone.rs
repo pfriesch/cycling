@@ -19,12 +19,12 @@ pub struct SimServer {
     pub listening: Listen,
     pub phone_on: bool,
     pub confirming: Option<u32>,
-    /// A new bond, offered to VANA until it hands it back, as the device's
+    /// A new bond, offered to Tornante until it hands it back, as the device's
     /// exchange does.
     pub bond: Option<device_api::server::Bond>,
-    /// The sync revision VANA last announced for the phone.
+    /// The sync revision Tornante last announced for the phone.
     pub revision: Option<u32>,
-    /// The navigation events VANA told the phone, oldest first.
+    /// The navigation events Tornante told the phone, oldest first.
     pub guided: Vec<u32>,
     exchange: Option<Exchange>,
     next_id: u32,
@@ -43,8 +43,8 @@ struct Exchange {
 }
 
 impl SimServer {
-    /// What VANA hands the phone's transport before each pass: the new bond
-    /// is offered until VANA hands it back.
+    /// What Tornante hands the phone's transport before each pass: the new bond
+    /// is offered until Tornante hands it back.
     pub fn set_phone(&mut self, phone: device_api::server::Phone) {
         if self.bond.is_some() && self.bond == phone.bond {
             self.bond = None;
@@ -81,7 +81,7 @@ impl SimServer {
         self.handed.filter(|id| *id == current.request.id)
     }
 
-    /// Answer the trace request VANA handed over, from the card read
+    /// Answer the trace request Tornante handed over, from the card read
     /// unrecorded, as the C606's composition does after its drain.
     pub(crate) fn serve_traces(
         &mut self,

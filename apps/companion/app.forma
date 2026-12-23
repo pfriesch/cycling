@@ -1,32 +1,32 @@
-forma vana
+forma tornante
 
 theme
   AccentColor = #0a84ff  scheme=fixed
-  vana.ground = #000000  scheme=fixed
-  vana.card = #1c1c1e  scheme=fixed
-  vana.raised = #2c2c2e  scheme=fixed
-  vana.unlit = #48484a  scheme=fixed
-  vana.white = #ffffff  scheme=fixed
-  vana.secondary = #8e8e93  scheme=fixed
-  vana.accent = #0a84ff  scheme=fixed
-  vana.green = #30d158  scheme=fixed
-  vana.amber = #ff9f0a  scheme=fixed
-  vana.red = #ff453a  scheme=fixed
-  vana.speed = #64d2ff  scheme=fixed
-  vana.power = #ffd60a  scheme=fixed
-  vana.heart = #ff375f  scheme=fixed
-  vana.z7 = #bf5af2  scheme=fixed
-  vana.coldest = #0a84ff  scheme=fixed
-  vana.cooler = #5b8fc0  scheme=fixed
-  vana.even = #7c7c80  scheme=fixed
-  vana.warmer = #c9776f  scheme=fixed
-  vana.hottest = #ff453a  scheme=fixed
-  vana.zone1 = #636366  scheme=fixed
-  vana.sleep = #9e9cff  scheme=fixed
-  vana.deep = #5e5ce6  scheme=fixed
-  vana.rem = #64d2ff  scheme=fixed
-  vana.awake = #ff9f0a  scheme=fixed
-  vana.greenWash = #30d15826  scheme=fixed
-  vana.accentWash = #0a84ff24  scheme=fixed
-  vana.action = #0071e3  scheme=fixed
-  vana.raisedWash = #ffffff12  scheme=fixed
+  tornante.ground = #000000  scheme=fixed
+  tornante.card = #1c1c1e  scheme=fixed
+  tornante.raised = #2c2c2e  scheme=fixed
+  tornante.unlit = #48484a  scheme=fixed
+  tornante.white = #ffffff  scheme=fixed
+  tornante.secondary = #8e8e93  scheme=fixed
+  tornante.accent = #0a84ff  scheme=fixed
+  tornante.green = #30d158  scheme=fixed
+  tornante.amber = #ff9f0a  scheme=fixed
+  tornante.red = #ff453a  scheme=fixed
+  tornante.speed = #64d2ff  scheme=fixed
+  tornante.power = #ffd60a  scheme=fixed
+  tornante.heart = #ff375f  scheme=fixed
+  tornante.z7 = #bf5af2  scheme=fixed
+  tornante.coldest = #0a84ff  scheme=fixed
+  tornante.cooler = #5b8fc0  scheme=fixed
+  tornante.even = #7c7c80  scheme=fixed
+  tornante.warmer = #c9776f  scheme=fixed
+  tornante.hottest = #ff453a  scheme=fixed
+  tornante.zone1 = #636366  scheme=fixed
+  tornante.sleep = #9e9cff  scheme=fixed
+  tornante.deep = #5e5ce6  scheme=fixed
+  tornante.rem = #64d2ff  scheme=fixed
+  tornante.awake = #ff9f0a  scheme=fixed
+  tornante.greenWash = #30d15826  scheme=fixed
+  tornante.accentWash = #0a84ff24  scheme=fixed
+  tornante.action = #0071e3  scheme=fixed
+  tornante.raisedWash = #ffffff12  scheme=fixed

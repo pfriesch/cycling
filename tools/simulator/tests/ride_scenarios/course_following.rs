@@ -92,7 +92,7 @@ fn an_auto_pause_before_following_keeps_the_direction_in_sight() {
     sim.checkpoint("auto paused before following, on the map");
     sim.press(Role::Move);
     sim.expect_text("Ride time");
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     sim.swipe_next();
     sim.expect_no_text("Ride time");
     sim.press(Role::Back);

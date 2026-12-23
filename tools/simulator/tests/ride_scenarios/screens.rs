@@ -11,7 +11,7 @@ fn the_light_theme_turns_every_screen_white_and_keeps_its_colours() {
     sim.option("THEME", "DAY");
     sim.next_frame();
     assert_eq!(corner(&sim), WHITE, "Home turns white at once");
-    let theme = vana_draw::theme::LIGHT;
+    let theme = tornante_draw::theme::LIGHT;
     assert!(shows(&sim, theme.text), "black text on the white page");
     assert!(shows(&sim, theme.good), "the Ride button's green");
     sim.checkpoint("home in the light theme");
@@ -78,7 +78,7 @@ fn tapping_home_s_widget_and_a_sensor_pairs_it_and_ride_starts() {
     sim.checkpoint("home after tapping a sensor");
     sim.tap(120, 273);
     sim.advance(seconds(1));
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     assert_eq!(sim.ride_state(), "recording");
 }
 

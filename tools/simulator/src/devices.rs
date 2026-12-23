@@ -160,13 +160,13 @@ impl Display for DisplayDevice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Model {
     pub name: &'static str,
-    pub product: vana_domain::Product,
+    pub product: tornante_domain::Product,
     pub width: usize,
     pub height: usize,
     pub touch: bool,
     pub buttons: Fixtures,
-    /// The panel as VANA lays it out.
-    pub device: &'static vana_draw::Device,
+    /// The panel as Tornante lays it out.
+    pub device: &'static tornante_draw::Device,
     pub fitted: Fitted,
     /// Owned regions backed by memory, with their sizes: they never survive
     /// power-off. Every other region is the simulator's durable flash.
@@ -496,7 +496,7 @@ impl device_api::sound::Sound for Speaker {
         self.player.stop(now)
     }
 }
-/// Companion battery and button observations as VANA samples them. The
+/// Companion battery and button observations as Tornante samples them. The
 /// simulated companion reports them once a second.
 #[derive(Clone, Copy, Default)]
 pub struct Battery {

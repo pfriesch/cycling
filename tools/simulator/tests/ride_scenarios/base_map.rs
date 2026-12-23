@@ -2,7 +2,7 @@
 use super::*;
 use device_api::server::Method;
 use shell_simulator::artifacts::Canvas;
-use vana_draw::chrome::rgb;
+use tornante_draw::chrome::rgb;
 
 const LAYERS: [(&str, u16); 19] = [
     ("sea", rgb(0x18, 0x2a, 0x42)),

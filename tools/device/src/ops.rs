@@ -83,7 +83,7 @@ pub fn run(
             }
             if !workout::read_back(workout::sent_name(&data), &reply.data) {
                 return Err(format!(
-                    "VANA did not read {}: {}",
+                    "Tornante did not read {}: {}",
                     workout::kept(&data),
                     reply.data
                 ));

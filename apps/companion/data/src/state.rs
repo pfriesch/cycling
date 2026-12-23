@@ -282,10 +282,10 @@ impl Link {
 pub fn view(c: &Companion, manifest: &Manifest, now_ms: f64, utc_offset_min: i64) -> Device {
     let paired = c.pairing.paired();
     let (status, ink) = match (&c.link, c.pairing.bond) {
-        (_, Bonding::Confirming) => ("Pairing", "vana.amber"),
-        (Link::NoBluetooth(_), Bonding::Bonded) => ("Bluetooth Off", "vana.red"),
+        (_, Bonding::Confirming) => ("Pairing", "tornante.amber"),
+        (Link::NoBluetooth(_), Bonding::Bonded) => ("Bluetooth Off", "tornante.red"),
         (Link::Searching, Bonding::Bonded) => ("Not Connected", "-exact-secondary-label"),
-        (Link::Connected(_), Bonding::Bonded) => ("Connected", "vana.green"),
+        (Link::Connected(_), Bonding::Bonded) => ("Connected", "tornante.green"),
         _ => ("Not Paired", "-exact-secondary-label"),
     };
     let failure = |why: &Problem| (why.sentence(), true);

@@ -1,7 +1,7 @@
 [project]
 name = "cycling-terrain"
 version = "0.1.0"
-description = "Build offline road and elevation packs for VANA's climb look-ahead"
+description = "Build offline road and elevation packs for Tornante's climb look-ahead"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = ["osmium>=4.1", "numpy>=2.3", "tifffile>=2025.6", "imagecodecs>=2025.3"]

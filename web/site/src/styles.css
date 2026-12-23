@@ -5,7 +5,7 @@
   font-display: swap;
 }
 
-/* Palette from apps/vana/src/screens/chrome.rs. */
+/* Palette from apps/tornante/src/screens/chrome.rs. */
 :root {
   color-scheme: dark;
   --black: #000000;

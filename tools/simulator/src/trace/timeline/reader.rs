@@ -283,7 +283,7 @@ impl Reader {
         self.pass_start = self.entries.list.len();
     }
 
-    /// Set the ride clock to the ride time VANA showed when they part: a
+    /// Set the ride clock to the ride time Tornante showed when they part: a
     /// storage fallback closes and reopens the recorder, which would start
     /// the clock again, while the rider's ride time carries on.
     fn ride_time_shown(&mut self, fields: &str) {
@@ -873,9 +873,9 @@ pub fn kind(world: &World<'_>) -> Option<Kind> {
     })
 }
 
-/// Which shown readings a ride page draws, from VANA's own pages.
+/// Which shown readings a ride page draws, from Tornante's own pages.
 fn readings(page: &str) -> Option<String> {
-    use vana::screens::ride::{RidePage, paused_readings};
+    use tornante::screens::ride::{RidePage, paused_readings};
     let readings = match page {
         "ride/paused" => paused_readings().to_vec(),
         name => match RidePage::named(name)?.readings() {
@@ -1038,7 +1038,7 @@ fn session(memory: firmware_services::trace::origin::Memory, redacted: bool) -> 
         true => "replaced",
         false => "recorded as they are",
     };
-    format!("session: VANA has {memory}; secrets are {secrets}")
+    format!("session: Tornante has {memory}; secrets are {secrets}")
 }
 
 /// A health record as one timeline line.

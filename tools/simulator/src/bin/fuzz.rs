@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Each boot leaks the device blocks VANA takes as `&'static mut`, about
+/// Each boot leaks the device blocks Tornante takes as `&'static mut`, about
 /// 2.2 MB a session, so a child serves this many sessions and exits: 33 MB
 /// at most, against 0.05 s to start the next.
 const SESSIONS_PER_CHILD: u32 = 8;

@@ -82,7 +82,7 @@ fn laps_and_a_menu(sim: &mut Sim) {
 }
 
 #[test]
-#[ignore = "writes tests/traces; run after VANA changes what it reads or shows"]
+#[ignore = "writes tests/traces; run after Tornante changes what it reads or shows"]
 fn record_trace_fixtures() {
     type Scenario = fn(&mut Sim);
     let scenarios: [(&str, Scenario); 2] = [
@@ -405,7 +405,7 @@ fn the_riders_marks_are_found_by_kind_and_told_as_events() {
     assert!(told[0].starts_with("1 pressed "), "{told:?}");
     assert!(
         Kind::parse_list("seen").unwrap().contains(&Kind::Mark),
-        "a mark is something VANA showed"
+        "a mark is something Tornante showed"
     );
 }
 
@@ -445,7 +445,7 @@ fn a_page_a_harness_press_brought_up_names_the_press() {
 }
 
 #[test]
-fn each_note_names_the_cue_vana_played_it_for() {
+fn each_note_names_the_cue_tornante_played_it_for() {
     let timeline = timeline("laps-and-a-menu");
     let heard: Vec<&str> = timeline
         .entries
@@ -480,7 +480,7 @@ fn otlp_export_is_one_traces_and_one_metrics_request() {
             .starts_with(r#"{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name""#)
     );
     assert!(lines[1].starts_with(r#"{"resourceMetrics":"#));
-    assert!(lines[1].contains(r#""name":"vana.shown.power""#));
+    assert!(lines[1].contains(r#""name":"tornante.shown.power""#));
     assert!(
         lines[1].contains(r#""flags":1"#),
         "dashed power has no value"
@@ -740,8 +740,8 @@ fn the_build_names_an_archived_listing_of_its_sources() {
         .unwrap_or_else(|| panic!("no vana-features line: {listing}"));
     assert_eq!(
         names(archived),
-        names(env!("CYCLING_VANA_FEATURES")),
-        "the listing names the VANA features cargo built: {listing}"
+        names(env!("CYCLING_TORNANTE_FEATURES")),
+        "the listing names the Tornante features cargo built: {listing}"
     );
 }
 
@@ -1022,7 +1022,7 @@ fn the_summary_splits_activity_by_what_the_device_was_doing() {
 
 #[test]
 fn dark_charging_standby_rests_between_passes() {
-    use vana::app::{STANDBY_DARK_PASS_MS, STANDBY_LIT_MS};
+    use tornante::app::{STANDBY_DARK_PASS_MS, STANDBY_LIT_MS};
     let mut sim = Sim::new().boot();
     sim.set_battery(64, true);
     sim.advance(seconds(2));
@@ -1082,7 +1082,7 @@ fn activity_and_health_are_found_by_kind_and_exported_per_task() {
     let metrics = json.lines().nth(1).expect("a metrics request");
     assert!(
         metrics.contains(
-            r#""name":"vana.activity.task.wakeups","unit":"1/s","gauge":{"dataPoints":[{"#
+            r#""name":"tornante.activity.task.wakeups","unit":"1/s","gauge":{"dataPoints":[{"#
         ),
         "{metrics}"
     );
@@ -1093,11 +1093,11 @@ fn activity_and_health_are_found_by_kind_and_exported_per_task() {
         "{metrics}"
     );
     assert!(
-        metrics.contains(r#""name":"vana.health.gps.overflows""#),
+        metrics.contains(r#""name":"tornante.health.gps.overflows""#),
         "{metrics}"
     );
     assert!(
-        !metrics.contains(r#""name":"vana.health.heap_free""#),
+        !metrics.contains(r#""name":"tornante.health.heap_free""#),
         "the simulator knows no heap"
     );
 }

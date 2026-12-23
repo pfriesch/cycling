@@ -217,7 +217,7 @@ impl Shared {
                     continue;
                 };
                 // A sensor that stopped answering (asleep after a ride) leaves
-                // its search timed out; VANA closes such channels too, and the
+                // its search timed out; Tornante closes such channels too, and the
                 // radio confirms that close. Only a close of ours timing out,
                 // or a lost transport, leaves the channel uncertain.
                 match snapshot.link {
@@ -263,7 +263,7 @@ impl Shared {
                     LinkState::Connected if snapshot.selected == Some(identity) => {}
                     LinkState::Connecting | LinkState::Disconnecting => waiting = true,
                     // The radio runs again; a sensor that no longer answers
-                    // is VANA's to retry, not a failed recovery.
+                    // is Tornante's to retry, not a failed recovery.
                     LinkState::TimedOut | LinkState::Disconnected if self.reconnect_sent[index] => {
                     }
                     LinkState::Disconnected if !self.reconnect_sent[index] && self.scan.idle() => {

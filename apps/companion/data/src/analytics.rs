@@ -453,13 +453,13 @@ const HEART_NAMES: [&str; 6] = [
     "Z6 Anaerobic",
 ];
 const ZONE_INKS: [&str; 7] = [
-    "vana.zone1",
-    "vana.accent",
-    "vana.green",
-    "vana.power",
-    "vana.amber",
-    "vana.red",
-    "vana.z7",
+    "tornante.zone1",
+    "tornante.accent",
+    "tornante.green",
+    "tornante.power",
+    "tornante.amber",
+    "tornante.red",
+    "tornante.z7",
 ];
 
 pub fn activity(id: &str, name: &str, fit: &Fit, rider: Rider, tz_min: i64) -> ActivityDetail {
@@ -488,15 +488,15 @@ pub fn activity(id: &str, name: &str, fit: &Fit, rider: Rider, tz_min: i64) -> A
             charts.push(c);
         }
     };
-    add(&mut charts, "Speed", "km/h", "vana.speed", &fit.speed);
-    add(&mut charts, "Power", "W", "vana.power", &fit.power);
-    add(&mut charts, "Heart rate", "bpm", "vana.heart", &fit.heart);
-    add(&mut charts, "Cadence", "rpm", "vana.green", &fit.cadence);
-    add(&mut charts, "Left/right balance", "% left", "vana.accent", &fit.balance);
+    add(&mut charts, "Speed", "km/h", "tornante.speed", &fit.speed);
+    add(&mut charts, "Power", "W", "tornante.power", &fit.power);
+    add(&mut charts, "Heart rate", "bpm", "tornante.heart", &fit.heart);
+    add(&mut charts, "Cadence", "rpm", "tornante.green", &fit.cadence);
+    add(&mut charts, "Left/right balance", "% left", "tornante.accent", &fit.balance);
     if fit.has(&fit.altitude) && fit.iter_finite(&fit.altitude) > 1 {
-        add(&mut charts, "Altitude", "m", "vana.amber", &fit.altitude);
+        add(&mut charts, "Altitude", "m", "tornante.amber", &fit.altitude);
     } else if fit.has(&fit.grade) {
-        add(&mut charts, "Grade", "%", "vana.amber", &fit.grade);
+        add(&mut charts, "Grade", "%", "tornante.amber", &fit.grade);
     } else {
         // Keep the two core charts even when the ride has only power.
     }

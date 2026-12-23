@@ -552,7 +552,7 @@ pub fn screenshot(
     Ok(frame)
 }
 
-/// VANA ignores presses within 350 ms of the previous one.
+/// Tornante ignores presses within 350 ms of the previous one.
 const PHASE_MS: std::ops::Range<u32> = 400..900;
 /// Silence past a press's due time, for its pass and frame.
 const DRAWN_MS: u32 = 250;

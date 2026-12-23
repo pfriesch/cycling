@@ -457,7 +457,7 @@ shape Pmc
   midLabel: string
   endLabel: string
 
-fn barInk(bars: number): string = bars >= 3 ? "-exact-label" : bars == 2 ? "-exact-secondary-label" : "vana.unlit"
+fn barInk(bars: number): string = bars >= 3 ? "-exact-label" : bars == 2 ? "-exact-secondary-label" : "tornante.unlit"
 
 fn fieldLabel(field: string): string = field == "sex" ? "Sex" : field == "birth" ? "Birth date" : field == "height" ? "Height (cm)" : field == "weight" ? "Weight (kg)" : field == "maxHr" ? "Max heart rate (bpm)" : field == "ftp" ? "FTP (W)" : field == "lthr" ? "LTHR (bpm)" : "Rider"
 
@@ -1044,7 +1044,7 @@ component Companion
                         column width=8 height=8 border-radius=4 background-color=device.ink
                         text device.status color="-exact-secondary-label" testId="status-text"
                       footer
-                        text device.line color=(device.failed ? "vana.red" : "-exact-secondary-label") testId="line"
+                        text device.line color=(device.failed ? "tornante.red" : "-exact-secondary-label") testId="line"
                     if device.again
                       section
                         button press=pairAgain disabled=pending(looked) testId="pair-again"
@@ -1075,7 +1075,7 @@ component Companion
                             text status.mode color="-exact-secondary-label" testId="mode"
                         else if failed(status)
                           row
-                            text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="vana.red" testId="status-error"
+                            text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="tornante.red" testId="status-error"
                         else
                           row
                             progress aria-label="Reading bike computer"
@@ -1094,14 +1094,14 @@ component Companion
                         button press=findNow disabled=(not deviceReady or pending(found)) testId="find"
                           text "Find My Bike Computer"
                         footer
-                          text findNote color=(failed(found) ? "vana.red" : "-exact-secondary-label") testId="find-note"
+                          text findNote color=(failed(found) ? "tornante.red" : "-exact-secondary-label") testId="find-note"
                       section
                         link href="https://weatherkit.apple.com/legal-attribution.html" display="flex" gap=12 align-items="center" testId="wind-credit"
                           text "Wind Forecast" flex=1 min-width="5rem"
                           text " Weather" color="-exact-secondary-label" text-align="end"
                       section
                         button commandfor="unpair" command="show-modal" destructive=true testId="unpair"
-                          text "Forget This Bike Computer" color="vana.red"
+                          text "Forget This Bike Computer" color="tornante.red"
                     section
                       button press=openProfile gap=8 align-items="center" testId="open-profile"
                         text "Rider Profile" flex=1
@@ -1200,12 +1200,12 @@ component Companion
                             text b.name testId=`bike-${i}-name`
                             text `${b.weight} kg · ${b.wheel} mm` font="-exact-subheadline" color="-exact-secondary-label"
                           if b.active
-                            image "symbol:checkmark" color="vana.accent" aria-label="Active bike" testId=`bike-${i}-active`
+                            image "symbol:checkmark" color="tornante.accent" aria-label="Active bike" testId=`bike-${i}-active`
                           else
                             button press=useBike(b.id) testId=`bike-${i}-use`
                               text "Use"
                           button press=dropBike(b.id) testId=`bike-${i}-remove`
-                            text "Remove" color="vana.red"
+                            text "Remove" color="tornante.red"
                     section
                       header
                         text "Add a Bike"
@@ -1233,7 +1233,7 @@ component Companion
                     else if failed(climbPlans)
                       section
                         row
-                          text match failure(climbPlans) { case some(f) => f.message, case none => "Could not read climb plans." } color="vana.red"
+                          text match failure(climbPlans) { case some(f) => f.message, case none => "Could not read climb plans." } color="tornante.red"
                     else if current(climbPlans)
                       section
                         header
@@ -1249,7 +1249,7 @@ component Companion
                             button press=useClimb(c.index) testId=`climb-${c.index}-use`
                               text "Use"
                             button press=dropClimb(c.index) testId=`climb-${c.index}-remove`
-                              text "Remove" color="vana.red"
+                              text "Remove" color="tornante.red"
                   list id=`climb-form-${e.id}` appearance="auto" listStyle="inset-grouped"
                     section
                       header
@@ -1275,7 +1275,7 @@ component Companion
                       button press=saveClimbNow disabled=(climbName == "" or climbLat == "" or climbLon == "" or climbLength == "" or climbGain == "" or pending(climbSaved)) testId="save-climb"
                         text "Save Climb"
                       footer
-                        text match failure(climbSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-error"
+                        text match failure(climbSaved) { case some(f) => f.message, case none => "" } color="tornante.red" testId="climb-error"
                     section
                       header
                         text "Download a GPX Plan"
@@ -1284,7 +1284,7 @@ component Companion
                       button press=downloadClimbPlanNow disabled=(climbUrl == "" or pending(climbPlanDownloaded)) testId="download-climb-plan"
                         text "Download Plan"
                       footer
-                        text match failure(climbPlanDownloaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="climb-plan-error"
+                        text match failure(climbPlanDownloaded) { case some(f) => f.message, case none => "" } color="tornante.red" testId="climb-plan-error"
                 else if e.name == "places"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Saved Places" role="heading" aria-level=2
@@ -1297,7 +1297,7 @@ component Companion
                     else if failed(places)
                       section
                         row
-                          text match failure(places) { case some(f) => f.message, case none => "Could not read saved places." } color="vana.red"
+                          text match failure(places) { case some(f) => f.message, case none => "Could not read saved places." } color="tornante.red"
                     else if current(places)
                       section
                         header
@@ -1313,7 +1313,7 @@ component Companion
                             button press=usePlace(p.index) testId=`place-${p.index}-use`
                               text "Use"
                             button press=dropPlace(p.index) testId=`place-${p.index}-remove`
-                              text "Remove" color="vana.red"
+                              text "Remove" color="tornante.red"
                   list id=`place-form-${e.id}` appearance="auto" listStyle="inset-grouped"
                     section
                       header
@@ -1333,7 +1333,7 @@ component Companion
                       button press=savePlaceNow disabled=(placeName == "" or placeLat == "" or placeLon == "" or pending(placeSaved)) testId="save-place"
                         text "Save Place"
                       footer
-                        text match failure(placeSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="place-error"
+                        text match failure(placeSaved) { case some(f) => f.message, case none => "" } color="tornante.red" testId="place-error"
                 else if e.name == "modes"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Ride Modes" role="heading" aria-level=2
@@ -1350,12 +1350,12 @@ component Companion
                             text m.name testId=`mode-${i}-name`
                             text `${m.color} · ${m.icon}` font="-exact-subheadline" color="-exact-secondary-label"
                           if profile.activeMode == m.id
-                            text "Active" font="-exact-caption1" color="vana.accent" testId=`mode-${i}-active`
+                            text "Active" font="-exact-caption1" color="tornante.accent" testId=`mode-${i}-active`
                           else
                             button press=useMode(m.id, m.name, m.color, m.icon) testId=`mode-${i}-use`
                               text "Use"
                           button press=dropMode(m.id) testId=`mode-${i}-remove`
-                            text "Remove" color="vana.red"
+                            text "Remove" color="tornante.red"
                     section
                       header
                         text "Add a Mode"
@@ -1376,7 +1376,7 @@ component Companion
                       button press=saveModeNow disabled=(modeName == "" or pending(savedMode)) testId="save-mode"
                         text "Add Mode"
                       footer
-                        text match failure(savedMode) { case some(f) => f.message, case none => "" } color="vana.red" testId="mode-error"
+                        text match failure(savedMode) { case some(f) => f.message, case none => "" } color="tornante.red" testId="mode-error"
                 else if e.name == "settings"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Settings" role="heading" aria-level=2 testId="settings-title"
@@ -1392,7 +1392,7 @@ component Companion
                       else if failed(appSettings)
                         section
                           row
-                            text match failure(appSettings) { case some(f) => f.message, case none => "Could not read the settings." } color="vana.red"
+                            text match failure(appSettings) { case some(f) => f.message, case none => "Could not read the settings." } color="tornante.red"
                       else if current(appSettings)
                         section
                           header
@@ -1561,7 +1561,7 @@ component Companion
                             if pending(mapCatalogue)
                               progress aria-label="Loading map regions"
                             else if failed(mapCatalogue)
-                              text match failure(mapCatalogue) { case some(f) => f.message, case none => "Could not load the map catalogue." } color="vana.red" testId="map-catalogue-error"
+                              text match failure(mapCatalogue) { case some(f) => f.message, case none => "Could not load the map catalogue." } color="tornante.red" testId="map-catalogue-error"
                             else if current(mapCatalogue)
                               for r in mapCatalogue.regions key=r.url
                                 button press=downloadRegion(r.url) disabled=pending(mapUploaded) testId=`map-region-${r.name}`
@@ -1569,10 +1569,10 @@ component Companion
                           row
                             text "The catalogue is JSON with a regions array of name, detail and url fields." color="-exact-secondary-label" font="-exact-caption1"
                           footer
-                            text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="vana.red" testId="map-error"
+                            text match failure(mapUploaded) { case some(f) => f.message, case none => "" } color="tornante.red" testId="map-error"
                         section
                           footer
-                            text match failure(settingSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="setting-error"
+                            text match failure(settingSaved) { case some(f) => f.message, case none => "" } color="tornante.red" testId="setting-error"
                 else if e.name == "sensors"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Sensors" role="heading" aria-level=2 testId="sensors-title"
@@ -1588,7 +1588,7 @@ component Companion
                       else if failed(sensorList)
                         section
                           row
-                            text match failure(sensorList) { case some(f) => f.message, case none => "Could not read the sensors." } color="vana.red"
+                            text match failure(sensorList) { case some(f) => f.message, case none => "Could not read the sensors." } color="tornante.red"
                       else if current(sensorList)
                         section
                           header
@@ -1603,7 +1603,7 @@ component Companion
                             text (sensorList.calibration == "done" ? `Zeroed (${sensorList.calibrationOffset})` : sensorList.calibration) color="-exact-secondary-label" testId="calibration-state"
                           if sensorList.calibration == "failed"
                             row
-                              text sensorList.calibrationFailure color="vana.red"
+                              text sensorList.calibrationFailure color="tornante.red"
                           button press=calibrateMeter disabled=pending(meterCalibrated) testId="calibrate-meter"
                             text "Zero Power Meter"
                           footer
@@ -1620,7 +1620,7 @@ component Companion
                                 row gap=6 align-items="center"
                                   text s.name flex=1 testId=`sensor-${s.kind}-${s.number}-${s.transmission}-name`
                                   if s.active
-                                    text "Active" font="-exact-caption1" color="vana.accent"
+                                    text "Active" font="-exact-caption1" color="tornante.accent"
                                 text s.connection font="-exact-subheadline" color="-exact-secondary-label"
                                 if s.battery != "" or s.batteryMv > 0
                                   text `Battery ${s.battery}${s.batteryMv > 0 ? " · " + `${s.batteryMv} mV` : ""}` font="-exact-caption1" color="-exact-secondary-label"
@@ -1629,10 +1629,10 @@ component Companion
                               button press=connectSensor(s.kind, s.number, s.transmission) testId=`use-sensor-${s.kind}-${s.number}-${s.transmission}`
                                 text "Use"
                               button press=forgetSensor(s.kind, s.number, s.transmission) testId=`forget-sensor-${s.kind}-${s.number}-${s.transmission}`
-                                text "Forget" color="vana.red"
+                                text "Forget" color="tornante.red"
                         section
                           footer
-                            text match failure(sensorConnected) { case some(f) => f.message, case none => match failure(sensorForgotten) { case some(f) => f.message, case none => "" } } color="vana.red" testId="sensor-error"
+                            text match failure(sensorConnected) { case some(f) => f.message, case none => match failure(sensorForgotten) { case some(f) => f.message, case none => "" } } color="tornante.red" testId="sensor-error"
                 else if e.name == "nearby"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Find Sensors" role="heading" aria-level=2 testId="nearby-title"
@@ -1648,7 +1648,7 @@ component Companion
                       else if failed(nearbyList)
                         section
                           row
-                            text match failure(nearbyList) { case some(f) => f.message, case none => "Could not read nearby sensors." } color="vana.red"
+                            text match failure(nearbyList) { case some(f) => f.message, case none => "Could not read nearby sensors." } color="tornante.red"
                       else if current(nearbyList)
                         section
                           header
@@ -1677,7 +1677,7 @@ component Companion
                                 text "Add"
                         section
                           footer
-                            text match failure(sensorConnected) { case some(f) => f.message, case none => "" } color="vana.red" testId="nearby-error"
+                            text match failure(sensorConnected) { case some(f) => f.message, case none => "" } color="tornante.red" testId="nearby-error"
                 else if e.name == "page"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Data Page" role="heading" aria-level=2
@@ -1717,7 +1717,7 @@ component Companion
                       else if failed(screen)
                         section
                           row
-                            text match failure(screen) { case some(f) => f.message, case none => "Could not read the ride screen." } color="vana.red" testId="page-error"
+                            text match failure(screen) { case some(f) => f.message, case none => "Could not read the ride screen." } color="tornante.red" testId="page-error"
                       else if current(screen)
                         if editingLeaf >= 0 or addingField
                           section
@@ -1736,7 +1736,7 @@ component Companion
                             button press=tileDone testId="cancel-tile"
                               text "Cancel"
                             footer
-                              text match failure(tileSaved) { case some(f) => f.message, case none => "" } color="vana.red" testId="tile-error"
+                              text match failure(tileSaved) { case some(f) => f.message, case none => "" } color="tornante.red" testId="tile-error"
                         else
                           section
                             header
@@ -1782,7 +1782,7 @@ component Companion
                             button press=resetPage disabled=pending(pageReset) destructive=true testId="reset-page"
                               text "Reset to Default"
                             footer
-                              text match failure(pageReset) { case some(f) => f.message, case none => match failure(fieldEdited) { case some(f) => f.message, case none => match failure(fieldAdded) { case some(f) => f.message, case none => "" } } } color="vana.red" testId="reset-error"
+                              text match failure(pageReset) { case some(f) => f.message, case none => match failure(fieldEdited) { case some(f) => f.message, case none => match failure(fieldAdded) { case some(f) => f.message, case none => "" } } } color="tornante.red" testId="reset-error"
                 else if e.name == "courses"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Routes & Navigation" role="heading" aria-level=2
@@ -1799,13 +1799,13 @@ component Companion
                           progress aria-label="Reading the course"
                       else if failed(course)
                         row
-                          text match failure(course) { case some(f) => f.message, case none => "Could not read the course." } color="vana.red"
+                          text match failure(course) { case some(f) => f.message, case none => "Could not read the course." } color="tornante.red"
                       else if course.loaded
                         row gap=8 align-items="center" testId="course"
                           column flex=1 min-width=0 gap=2
                             text course.name testId="course-name"
                             text `${course.distance} · ${course.points} ${course.points == 1 ? "point" : "points"}` font="-exact-subheadline" color="-exact-secondary-label" testId="course-detail"
-                          image "symbol:sf/map.fill" color="vana.accent"
+                          image "symbol:sf/map.fill" color="tornante.accent"
                       else
                         row
                           text (course.store == "damaged" ? "The stored course cannot be read. Load another to replace it." : "No course loaded.") color="-exact-secondary-label" testId="course-empty"
@@ -1868,7 +1868,7 @@ component Companion
                     else if failed(status)
                       section
                         row
-                          text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="vana.red"
+                          text match failure(status) { case some(f) => f.message, case none => "Could not read the bike computer." } color="tornante.red"
                     else
                       section
                         row
@@ -1889,77 +1889,77 @@ component Companion
                           button press=setRange(r) buttonStyle=(range == r ? "filled" : "plain") testId=`range-${r}`
                             text r
                       if current(stats)
-                        column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="stats-card"
+                        column background-color="tornante.card" border-radius=20 padding=16 gap=12 testId="stats-card"
                           row align-items="baseline" gap=6
-                            text `${stats.rides}` font="-exact-title-2" font-weight=700 color="vana.white" testId="stats-rides"
-                            text "rides" font="-exact-subheadline" color="vana.secondary"
-                            text ` · ${stats.days} ${stats.days == 1 ? "day" : "days"}` font="-exact-subheadline" color="vana.secondary"
+                            text `${stats.rides}` font="-exact-title-2" font-weight=700 color="tornante.white" testId="stats-rides"
+                            text "rides" font="-exact-subheadline" color="tornante.secondary"
+                            text ` · ${stats.days} ${stats.days == 1 ? "day" : "days"}` font="-exact-subheadline" color="tornante.secondary"
                           row gap=8
                             column flex=1 gap=2
-                              text stats.time font="-exact-headline" color="vana.white" testId="stats-time"
-                              text "Time" font="-exact-caption1" color="vana.secondary"
+                              text stats.time font="-exact-headline" color="tornante.white" testId="stats-time"
+                              text "Time" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text stats.distance font="-exact-headline" color="vana.white" testId="stats-distance"
-                              text "Distance" font="-exact-caption1" color="vana.secondary"
+                              text stats.distance font="-exact-headline" color="tornante.white" testId="stats-distance"
+                              text "Distance" font="-exact-caption1" color="tornante.secondary"
                           row gap=8
                             column flex=1 gap=2
-                              text stats.ascent font="-exact-headline" color="vana.white" testId="stats-ascent"
-                              text "Ascent" font="-exact-caption1" color="vana.secondary"
+                              text stats.ascent font="-exact-headline" color="tornante.white" testId="stats-ascent"
+                              text "Ascent" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text stats.calories font="-exact-headline" color="vana.white" testId="stats-calories"
-                              text "Calories" font="-exact-caption1" color="vana.secondary"
+                              text stats.calories font="-exact-headline" color="tornante.white" testId="stats-calories"
+                              text "Calories" font="-exact-caption1" color="tornante.secondary"
                           row gap=8
                             column flex=1 gap=2
-                              text stats.tss font="-exact-headline" color="vana.power" testId="stats-tss"
-                              text "Total TSS" font="-exact-caption1" color="vana.secondary"
+                              text stats.tss font="-exact-headline" color="tornante.power" testId="stats-tss"
+                              text "Total TSS" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text stats.avgTss font="-exact-headline" color="vana.white" testId="stats-avg-tss"
-                              text "Avg TSS" font="-exact-caption1" color="vana.secondary"
+                              text stats.avgTss font="-exact-headline" color="tornante.white" testId="stats-avg-tss"
+                              text "Avg TSS" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text stats.avgDistance font="-exact-headline" color="vana.white" testId="stats-avg-distance"
-                              text "Avg ride" font="-exact-caption1" color="vana.secondary"
+                              text stats.avgDistance font="-exact-headline" color="tornante.white" testId="stats-avg-distance"
+                              text "Avg ride" font="-exact-caption1" color="tornante.secondary"
                       else if failed(stats)
-                        text match failure(stats) { case some(f) => f.message, case none => "Could not read the ride history." } color="vana.red" testId="stats-error"
+                        text match failure(stats) { case some(f) => f.message, case none => "Could not read the ride history." } color="tornante.red" testId="stats-error"
                       else
                         row
                           progress aria-label="Reading ride history"
-                      column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="pmc"
+                      column background-color="tornante.card" border-radius=20 padding=16 gap=12 testId="pmc"
                         row align-items="baseline" gap=8
-                          text "Fitness & fatigue" font="-exact-headline" color="vana.white" flex=1
-                          text "PMC" font="-exact-caption1" color="vana.secondary"
+                          text "Fitness & fatigue" font="-exact-headline" color="tornante.white" flex=1
+                          text "PMC" font="-exact-caption1" color="tornante.secondary"
                         if current(pmc)
                           row gap=8
                             column flex=1 gap=2
-                              text pmc.ctl font="-exact-title-3" font-weight=700 color="vana.accent" testId="pmc-ctl"
-                              text "Fitness" font="-exact-caption1" color="vana.secondary"
+                              text pmc.ctl font="-exact-title-3" font-weight=700 color="tornante.accent" testId="pmc-ctl"
+                              text "Fitness" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text pmc.atl font="-exact-title-3" font-weight=700 color="vana.heart" testId="pmc-atl"
-                              text "Fatigue" font="-exact-caption1" color="vana.secondary"
+                              text pmc.atl font="-exact-title-3" font-weight=700 color="tornante.heart" testId="pmc-atl"
+                              text "Fatigue" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text pmc.tsb font="-exact-title-3" font-weight=700 color="vana.green" testId="pmc-tsb"
-                              text "Form" font="-exact-caption1" color="vana.secondary"
+                              text pmc.tsb font="-exact-title-3" font-weight=700 color="tornante.green" testId="pmc-tsb"
+                              text "Form" font="-exact-caption1" color="tornante.secondary"
                             column flex=1 gap=2
-                              text pmc.tss font="-exact-title-3" font-weight=700 color="vana.power" testId="pmc-tss"
-                              text "TSS today" font="-exact-caption1" color="vana.secondary"
+                              text pmc.tss font="-exact-title-3" font-weight=700 color="tornante.power" testId="pmc-tss"
+                              text "TSS today" font="-exact-caption1" color="tornante.secondary"
                           if pmc.hasData
                             svg width="100%" height=120 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label="Fitness and fatigue chart"
-                              line x1=2 y1=96 x2=298 y2=96 stroke="vana.raised" stroke-width=1 vector-effect="non-scaling-stroke"
-                              path d=pmc.tsbLine fill="none" stroke="vana.secondary" stroke-width=1.5 vector-effect="non-scaling-stroke"
-                              path d=pmc.ctlLine fill="none" stroke="vana.accent" stroke-width=2 vector-effect="non-scaling-stroke"
-                              path d=pmc.atlLine fill="none" stroke="vana.heart" stroke-width=2 vector-effect="non-scaling-stroke"
+                              line x1=2 y1=96 x2=298 y2=96 stroke="tornante.raised" stroke-width=1 vector-effect="non-scaling-stroke"
+                              path d=pmc.tsbLine fill="none" stroke="tornante.secondary" stroke-width=1.5 vector-effect="non-scaling-stroke"
+                              path d=pmc.ctlLine fill="none" stroke="tornante.accent" stroke-width=2 vector-effect="non-scaling-stroke"
+                              path d=pmc.atlLine fill="none" stroke="tornante.heart" stroke-width=2 vector-effect="non-scaling-stroke"
                             row gap=8
-                              text pmc.startLabel font="-exact-caption1" color="vana.secondary" flex=1
-                              text pmc.midLabel font="-exact-caption1" color="vana.secondary"
-                              text pmc.endLabel font="-exact-caption1" color="vana.secondary" flex=1 text-align="end"
+                              text pmc.startLabel font="-exact-caption1" color="tornante.secondary" flex=1
+                              text pmc.midLabel font="-exact-caption1" color="tornante.secondary"
+                              text pmc.endLabel font="-exact-caption1" color="tornante.secondary" flex=1 text-align="end"
                             row gap=12
-                              text "Fitness" font="-exact-caption1" color="vana.accent"
-                              text "Fatigue" font="-exact-caption1" color="vana.heart"
-                              text "Form" font="-exact-caption1" color="vana.secondary"
-                            text "Projected 21 days ahead, assuming no further rides." font="-exact-caption1" color="vana.secondary"
+                              text "Fitness" font="-exact-caption1" color="tornante.accent"
+                              text "Fatigue" font="-exact-caption1" color="tornante.heart"
+                              text "Form" font="-exact-caption1" color="tornante.secondary"
+                            text "Projected 21 days ahead, assuming no further rides." font="-exact-caption1" color="tornante.secondary"
                           else
-                            text pmc.note font="-exact-subheadline" color="vana.secondary" testId="pmc-note"
+                            text pmc.note font="-exact-subheadline" color="tornante.secondary" testId="pmc-note"
                         else if failed(pmc)
-                          text match failure(pmc) { case some(f) => f.message, case none => "Could not read the PMC." } color="vana.red"
+                          text match failure(pmc) { case some(f) => f.message, case none => "Could not read the PMC." } color="tornante.red"
                         else
                           row
                             progress aria-label="Reading PMC"
@@ -1976,31 +1976,31 @@ component Companion
                   scroll id=`content-${e.id}` flex=1 min-height=0
                     column gap=16 padding="8px 16px 40px"
                       if current(calendar)
-                        column background-color="vana.card" border-radius=20 padding=14 gap=6
+                        column background-color="tornante.card" border-radius=20 padding=14 gap=6
                           row gap=4
                             for w, wi in ["M", "T", "W", "T", "F", "S", "S"] key=wi
-                              text w font="-exact-caption2" color="vana.secondary" flex=1 text-align="center"
+                              text w font="-exact-caption2" color="tornante.secondary" flex=1 text-align="center"
                           row flex-wrap="wrap" gap=4 testId="calendar-grid"
                             for d, i in calendar.days key=i
                               view width="12.4%" min-width="12.4%" height=52 border-radius=8 padding=4 box-sizing="border-box"
-                                background-color=(d.today ? "vana.accentWash" : d.rides > 0 ? "vana.raised" : "transparent")
+                                background-color=(d.today ? "tornante.accentWash" : d.rides > 0 ? "tornante.raised" : "transparent")
                                 testId=`day-${i}`
                                 if not d.blank
                                   column gap=1 width="100%"
-                                    text d.label font="-exact-caption1" color=(d.today or d.rides > 0 ? "vana.white" : "vana.secondary") font-weight=(d.rides > 0 ? 700 : 400)
+                                    text d.label font="-exact-caption1" color=(d.today or d.rides > 0 ? "tornante.white" : "tornante.secondary") font-weight=(d.rides > 0 ? 700 : 400)
                                     if d.rides > 0
-                                      text `${d.rides} ride` font="-exact-caption2" color="vana.green"
-                                      text `${round(d.km)} km` font="-exact-caption2" color="vana.secondary"
+                                      text `${d.rides} ride` font="-exact-caption2" color="tornante.green"
+                                      text `${round(d.km)} km` font="-exact-caption2" color="tornante.secondary"
                       else if failed(calendar)
-                        text match failure(calendar) { case some(f) => f.message, case none => "Could not read the calendar." } color="vana.red"
+                        text match failure(calendar) { case some(f) => f.message, case none => "Could not read the calendar." } color="tornante.red"
                       else
                         row
                           progress aria-label="Reading the calendar"
                       column gap=8
-                        text "Ride History" font="-exact-title-3" font-weight=700 color="vana.white"
+                        text "Ride History" font="-exact-title-3" font-weight=700 color="tornante.white"
                         if current(history)
                           if history.empty
-                            text "No rides on this iPhone yet." color="vana.secondary" testId="history-empty"
+                            text "No rides on this iPhone yet." color="tornante.secondary" testId="history-empty"
                           for r in history.rides key=r.id
                             button press=openHistoryRide(r.id) gap=8 align-items="center" testId=`history-${r.id}`
                               column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
@@ -2008,7 +2008,7 @@ component Companion
                                 text `${r.distance} · ${r.duration} · ${r.hasFtp ? `${round(r.tss)} TSS` : "no TSS"}` font="-exact-subheadline" color="-exact-secondary-label"
                               image "symbol:forward-chevron"
                         else if failed(history)
-                          text match failure(history) { case some(f) => f.message, case none => "Could not read the rides." } color="vana.red"
+                          text match failure(history) { case some(f) => f.message, case none => "Could not read the rides." } color="tornante.red"
                         else
                           row
                             progress aria-label="Reading rides"
@@ -2023,32 +2023,32 @@ component Companion
                         button press=setExposure("shade") buttonStyle=(exposureKind == "shade" ? "filled" : "plain") testId="exposure-shade"
                           text "Summer shade"
                       if current(exposure)
-                        column background-color="vana.card" border-radius=20 padding=16 gap=12
+                        column background-color="tornante.card" border-radius=20 padding=16 gap=12
                           if exposure.hasData
                             LightMap(lines=exposure.lines, label=(exposureKind == "dark" ? "Your roads after dark, dark and lit" : "Your roads in summer, shaded and open to the sun"))
-                          text exposure.note font="-exact-footnote" color="vana.secondary" testId="exposure-note"
+                          text exposure.note font="-exact-footnote" color="tornante.secondary" testId="exposure-note"
                         if exposure.stretches.length > 0
                           column gap=8
-                            text (exposureKind == "dark" ? "Longest Dark Stretches" : "Longest Shaded Stretches") font="-exact-title-3" font-weight=700 color="vana.white"
+                            text (exposureKind == "dark" ? "Longest Dark Stretches" : "Longest Shaded Stretches") font="-exact-title-3" font-weight=700 color="tornante.white"
                             for s in exposure.stretches key=s.id
-                              column background-color="vana.card" border-radius=16 padding=12 gap=10
+                              column background-color="tornante.card" border-radius=16 padding=12 gap=10
                                 button press=pickStretch(s.id) display="flex" width="100%" gap=8 align-items="center" aria-expanded=(stretchPick == s.id) testId=s.id
                                   column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
-                                    text s.title color="vana.white"
-                                    text s.detail font="-exact-subheadline" color="vana.secondary"
-                                  image "symbol:sf/map" color="vana.accent"
+                                    text s.title color="tornante.white"
+                                    text s.detail font="-exact-subheadline" color="tornante.secondary"
+                                  image "symbol:sf/map" color="tornante.accent"
                                 if stretchPick == s.id
                                   exact-map testId=`${s.id}-map` height=200 width="100%" latitude=s.mapLatitude longitude=s.mapLongitude zoomLevel=s.mapZoom path=(s.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) aria-label=`Map of ${s.title}`
                         if exposure.rides.length > 0
                           column gap=8
-                            text (exposureKind == "dark" ? "Darkest Rides" : "Shadiest Rides") font="-exact-title-3" font-weight=700 color="vana.white"
+                            text (exposureKind == "dark" ? "Darkest Rides" : "Shadiest Rides") font="-exact-title-3" font-weight=700 color="tornante.white"
                             for r in exposure.rides key=r.id
                               button press=openStory(r.id) display="flex" width="100%" gap=8 align-items="center" testId=`exposure-ride-${r.id}`
-                                text r.title flex=1 color="vana.white" text-align="start"
-                                text `${r.share}% of ${r.distance}` font="-exact-subheadline" color="vana.secondary" font-variant-numeric="tabular-nums"
+                                text r.title flex=1 color="tornante.white" text-align="start"
+                                text `${r.share}% of ${r.distance}` font="-exact-subheadline" color="tornante.secondary" font-variant-numeric="tabular-nums"
                                 image "symbol:forward-chevron"
                       else if failed(exposure)
-                        text match failure(exposure) { case some(f) => f.message, case none => "Could not read your rides." } color="vana.red" testId="exposure-error"
+                        text match failure(exposure) { case some(f) => f.message, case none => "Could not read your rides." } color="tornante.red" testId="exposure-error"
                       else
                         row
                           progress aria-label="Reading light from your rides"
@@ -2058,21 +2058,21 @@ component Companion
                   scroll id=`content-${e.id}` flex=1 min-height=0
                     column gap=16 padding="8px 16px 40px" testId="story-page"
                       if current(story)
-                        text story.summary font="-exact-title-3" font-weight=700 color="vana.white" testId="story-summary"
+                        text story.summary font="-exact-title-3" font-weight=700 color="tornante.white" testId="story-summary"
                         if story.route.length > 1
                           exact-map testId="story-map" height=240 width="100%" latitude=story.mapLatitude longitude=story.mapLongitude zoomLevel=story.mapZoom path=(story.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) markers=(story.highlights.filter(h => h.placed).map(h => MapMarker(id=h.id, latitude=h.latitude, longitude=h.longitude, title=some(h.title)))) selected=storyPick aria-label="Map of the ride and its highlights"
                         if story.highlights.length > 0
-                          column background-color="vana.card" border-radius=20 padding="4px 16px"
+                          column background-color="tornante.card" border-radius=20 padding="4px 16px"
                             for h in story.highlights key=h.id
                               button press=pickHighlight(h.id) display="flex" width="100%" gap=12 align-items="center" padding="10px 0px" aria-pressed=(storyPick == h.id) testId=`highlight-${h.id}`
                                 image h.symbol color=h.ink width=28
                                 column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
-                                  text h.title color=(storyPick == h.id ? "vana.accent" : "vana.white") testId=`highlight-${h.id}-title`
-                                  text h.detail font="-exact-subheadline" color="vana.secondary"
-                                  text h.when font="-exact-caption1" color="vana.secondary" font-variant-numeric="tabular-nums"
+                                  text h.title color=(storyPick == h.id ? "tornante.accent" : "tornante.white") testId=`highlight-${h.id}-title`
+                                  text h.detail font="-exact-subheadline" color="tornante.secondary"
+                                  text h.when font="-exact-caption1" color="tornante.secondary" font-variant-numeric="tabular-nums"
                         if story.light.hasLight or story.light.hasTemperature
-                          column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="ride-light"
-                            text "Shade & Temperature" font="-exact-headline" color="vana.white"
+                          column background-color="tornante.card" border-radius=20 padding=16 gap=12 testId="ride-light"
+                            text "Shade & Temperature" font="-exact-headline" color="tornante.white"
                             if story.light.hasLight and story.light.hasTemperature
                               row gap=8
                                 button press=setLightKind("light") buttonStyle=(lightKind == "light" ? "filled" : "plain") testId="light-kind-light"
@@ -2081,24 +2081,24 @@ component Companion
                                   text "Temperature"
                             if story.light.hasLight and (lightKind == "light" or not story.light.hasTemperature)
                               LightMap(lines=story.light.light, label="The ride by sun, shade and darkness")
-                              text "Shade is judged against the brightest parts of this ride. Clouds count as shade, and stretches with the sun too low to tell are left out." font="-exact-footnote" color="vana.secondary"
+                              text "Shade is judged against the brightest parts of this ride. Clouds count as shade, and stretches with the sun too low to tell are left out." font="-exact-footnote" color="tornante.secondary"
                             else
                               LightMap(lines=story.light.temperature, label="The ride by temperature against its average")
                               row gap=8
-                                text "Average" flex=1 color="vana.secondary"
-                                text story.light.average color="vana.white" testId="light-average"
+                                text "Average" flex=1 color="tornante.secondary"
+                                text story.light.average color="tornante.white" testId="light-average"
                               if story.light.coolest != ""
                                 row gap=8
-                                  text "Coolest km" flex=1 color="vana.secondary"
-                                  text story.light.coolest color="vana.white" testId="light-coolest"
+                                  text "Coolest km" flex=1 color="tornante.secondary"
+                                  text story.light.coolest color="tornante.white" testId="light-coolest"
                                 row gap=8
-                                  text "Warmest km" flex=1 color="vana.secondary"
-                                  text story.light.warmest color="vana.white" testId="light-warmest"
-                              text "Measured inside the bike computer, so sun on it reads warmer than the air." font="-exact-footnote" color="vana.secondary"
+                                  text "Warmest km" flex=1 color="tornante.secondary"
+                                  text story.light.warmest color="tornante.white" testId="light-warmest"
+                              text "Measured inside the bike computer, so sun on it reads warmer than the air." font="-exact-footnote" color="tornante.secondary"
                         else
-                          text story.light.note font="-exact-footnote" color="vana.secondary" testId="light-none"
+                          text story.light.note font="-exact-footnote" color="tornante.secondary" testId="light-none"
                       else if failed(story)
-                        text match failure(story) { case some(f) => f.message, case none => "Could not read this ride." } color="vana.red" testId="story-error"
+                        text match failure(story) { case some(f) => f.message, case none => "Could not read this ride." } color="tornante.red" testId="story-error"
                       else
                         row
                           progress aria-label="Reading the ride"
@@ -2108,28 +2108,28 @@ component Companion
                   list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="glossary-list"
                     section
                       row
-                        text "TSS" font="-exact-headline" color="vana.white" width=88
+                        text "TSS" font="-exact-headline" color="tornante.white" width=88
                         text "Training Stress Score: how much load a ride put on you. One hour at FTP scores 100." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "IF" font="-exact-headline" color="vana.white" width=88
+                        text "IF" font="-exact-headline" color="tornante.white" width=88
                         text "Intensity Factor: normalized power divided by FTP. Below 0.75 is easy or endurance; around 0.85–1.05 is tempo to threshold." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "NP" font="-exact-headline" color="vana.white" width=88
+                        text "NP" font="-exact-headline" color="tornante.white" width=88
                         text "Normalized Power: a power average that counts the extra cost of surges, over a 30-second rolling window." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "VI" font="-exact-headline" color="vana.white" width=88
+                        text "VI" font="-exact-headline" color="tornante.white" width=88
                         text "Variability Index: NP divided by average power. Near 1.0 is steady; higher means more surging." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "W/kg" font="-exact-headline" color="vana.white" width=88
+                        text "W/kg" font="-exact-headline" color="tornante.white" width=88
                         text "Average power divided by your rider weight, a way to compare climbing pace between riders." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "CTL" font="-exact-headline" color="vana.white" width=88
+                        text "CTL" font="-exact-headline" color="tornante.white" width=88
                         text "Chronic Training Load: your long-term fitness, a 42-day average of daily TSS." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "ATL" font="-exact-headline" color="vana.white" width=88
+                        text "ATL" font="-exact-headline" color="tornante.white" width=88
                         text "Acute Training Load: your short-term fatigue, a 7-day average of daily TSS." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       row
-                        text "TSB" font="-exact-headline" color="vana.white" width=88
+                        text "TSB" font="-exact-headline" color="tornante.white" width=88
                         text "Training Stress Balance: fitness minus fatigue. Positive is fresher; deeply negative is tired." font="-exact-subheadline" color="-exact-secondary-label" flex=1
                       footer
                         text "Numbers use the FTP and heart-rate thresholds in your Rider Profile."
@@ -2166,7 +2166,7 @@ component Companion
                             image "symbol:sf/wifi" color=barInk(wifi.bars) aria-label=wifi.signal testId="current-signal"
                         if wifi.configured
                           button commandfor="forget" command="show-modal" disabled=busy testId="forget"
-                            text "Forget This Network" color="vana.red"
+                            text "Forget This Network" color="tornante.red"
                         footer
                           text match failure(forgot) { case some(f) => f.message, case none => match failure(wifi) { case some(f) => f.message, case none => "" } } testId="current-error"
                       section
@@ -2183,7 +2183,7 @@ component Companion
                             button press=ask(n.ssid) disabled=busy aria-label=`${n.ssid}, secured, ${n.signal}` testId=`network-${i}`
                               row gap=8 align-items="center" flex=1 min-width=0
                                 if n.joined
-                                  image "symbol:checkmark" color="vana.accent" font="-exact-body" aria-label="Joined" testId=`network-${i}-joined`
+                                  image "symbol:checkmark" color="tornante.accent" font="-exact-body" aria-label="Joined" testId=`network-${i}-joined`
                                 text n.ssid flex=1 min-width=0 color="-exact-label" testId=`network-${i}-ssid`
                                 if pending(joined) and aimed == n.ssid
                                   progress aria-label="Joining"
@@ -2226,7 +2226,7 @@ component Companion
                     list appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                       section
                         button press=openStory(e.params.id) gap=8 align-items="center" testId="open-story"
-                          image "symbol:sparkles" color="vana.accent"
+                          image "symbol:sparkles" color="tornante.accent"
                           text "Ride Story" flex=1
                           image "symbol:forward-chevron"
                         footer
@@ -2261,7 +2261,7 @@ component Companion
                           text r.recorded color="-exact-secondary-label" testId="ride-recorded"
                       section
                         button press=openStory(r.id) gap=8 align-items="center" testId="open-story"
-                          image "symbol:sparkles" color="vana.accent"
+                          image "symbol:sparkles" color="tornante.accent"
                           text "Ride Story" flex=1
                           image "symbol:forward-chevron"
                       section
@@ -2285,51 +2285,51 @@ component Companion
                       else if failed(analysis)
                         section
                           row
-                            text match failure(analysis) { case some(f) => f.message, case none => "Could not read this ride." } color="vana.red" testId="analysis-error"
+                            text match failure(analysis) { case some(f) => f.message, case none => "Could not read this ride." } color="tornante.red" testId="analysis-error"
                       else if current(analysis)
                         section
                           header
                             text "Ride Analysis" testId="analysis-title"
                           row gap=8
                             column flex=1 gap=2
-                              text analysis.duration font="-exact-headline" color="vana.white"
+                              text analysis.duration font="-exact-headline" color="tornante.white"
                               text "Time" font="-exact-caption1" color="-exact-secondary-label"
                             column flex=1 gap=2
-                              text analysis.distance font="-exact-headline" color="vana.white"
+                              text analysis.distance font="-exact-headline" color="tornante.white"
                               text "Distance" font="-exact-caption1" color="-exact-secondary-label"
                             column flex=1 gap=2
-                              text analysis.ascent font="-exact-headline" color="vana.white"
+                              text analysis.ascent font="-exact-headline" color="tornante.white"
                               text "Ascent" font="-exact-caption1" color="-exact-secondary-label"
                           row gap=8
                             column flex=1 gap=2
-                              text analysis.avgPower font="-exact-headline" color="vana.power"
+                              text analysis.avgPower font="-exact-headline" color="tornante.power"
                               text "Avg power" font="-exact-caption1" color="-exact-secondary-label"
                             column flex=1 gap=2
-                              text analysis.avgHeart font="-exact-headline" color="vana.heart"
+                              text analysis.avgHeart font="-exact-headline" color="tornante.heart"
                               text "Avg heart" font="-exact-caption1" color="-exact-secondary-label"
                             column flex=1 gap=2
-                              text analysis.calories font="-exact-headline" color="vana.white"
+                              text analysis.calories font="-exact-headline" color="tornante.white"
                               text "Calories" font="-exact-caption1" color="-exact-secondary-label"
                           if analysis.hasFtp
                             row gap=8
                               column flex=1 gap=2
-                                text analysis.np font="-exact-headline" color="vana.power" testId="analysis-np"
+                                text analysis.np font="-exact-headline" color="tornante.power" testId="analysis-np"
                                 text "NP" font="-exact-caption1" color="-exact-secondary-label"
                               column flex=1 gap=2
-                                text analysis.tss font="-exact-headline" color="vana.power" testId="analysis-tss"
+                                text analysis.tss font="-exact-headline" color="tornante.power" testId="analysis-tss"
                                 text "TSS" font="-exact-caption1" color="-exact-secondary-label"
                               column flex=1 gap=2
-                                text analysis.ifactor font="-exact-headline" color="vana.white" testId="analysis-if"
+                                text analysis.ifactor font="-exact-headline" color="tornante.white" testId="analysis-if"
                                 text "IF" font="-exact-caption1" color="-exact-secondary-label"
                             row gap=8
                               column flex=1 gap=2
-                                text analysis.vi font="-exact-headline" color="vana.white"
+                                text analysis.vi font="-exact-headline" color="tornante.white"
                                 text "VI" font="-exact-caption1" color="-exact-secondary-label"
                               column flex=1 gap=2
-                                text analysis.wkg font="-exact-headline" color="vana.white"
+                                text analysis.wkg font="-exact-headline" color="tornante.white"
                                 text "W/kg" font="-exact-caption1" color="-exact-secondary-label"
                           footer
-                            text (analysis.hasFtp ? (analysis.truncated ? "This FIT file ends early; showing what it holds." : "") : "Set FTP in Rider Profile to see TSS, IF, VI and power zones.") color=(analysis.truncated ? "vana.amber" : "-exact-secondary-label") testId="analysis-note"
+                            text (analysis.hasFtp ? (analysis.truncated ? "This FIT file ends early; showing what it holds." : "") : "Set FTP in Rider Profile to see TSS, IF, VI and power zones.") color=(analysis.truncated ? "tornante.amber" : "-exact-secondary-label") testId="analysis-note"
                         if analysis.charts.length > 0
                           section
                             header
@@ -2337,7 +2337,7 @@ component Companion
                             for c in analysis.charts key=c.key
                               column gap=4 padding="8px 0px" testId=`chart-${c.key}`
                                 row gap=8 align-items="baseline"
-                                  text `${c.label} · ${c.unit}` font="-exact-caption1" color="vana.secondary" flex=1
+                                  text `${c.label} · ${c.unit}` font="-exact-caption1" color="tornante.secondary" flex=1
                                 svg width="100%" height=96 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label=`${c.label} chart`
                                   path d=c.area fill=c.ink fill-opacity=0.15
                                   path d=c.line fill="none" stroke=c.ink stroke-width=2 vector-effect="non-scaling-stroke"
@@ -2351,9 +2351,9 @@ component Companion
                             for c in analysis.powerCurve key=c.label
                               row gap=8 align-items="center" testId=`power-${c.label}`
                                 text c.label font="-exact-subheadline" color="-exact-secondary-label" width="4rem"
-                                view flex=1 height=6 border-radius=3 background-color="vana.raised" overflow="hidden"
-                                  view height=6 width=`${c.share}%` border-radius=3 background-color="vana.power"
-                                text c.value font="-exact-subheadline" font-weight=600 color="vana.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
+                                view flex=1 height=6 border-radius=3 background-color="tornante.raised" overflow="hidden"
+                                  view height=6 width=`${c.share}%` border-radius=3 background-color="tornante.power"
+                                text c.value font="-exact-subheadline" font-weight=600 color="tornante.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
                         if analysis.powerZones.length > 0
                           section
                             header
@@ -2362,7 +2362,7 @@ component Companion
                               row gap=8 align-items="center"
                                 view width=8 height=8 border-radius=4 background-color=z.ink
                                 text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
-                                text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
+                                text z.time font="-exact-subheadline" color="tornante.white" font-variant-numeric="tabular-nums"
                                 text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width="2.75rem" text-align="end"
                         if analysis.heartCurve.length > 0
                           section
@@ -2371,9 +2371,9 @@ component Companion
                             for c in analysis.heartCurve key=c.label
                               row gap=8 align-items="center"
                                 text c.label font="-exact-subheadline" color="-exact-secondary-label" width="4rem"
-                                view flex=1 height=6 border-radius=3 background-color="vana.raised" overflow="hidden"
-                                  view height=6 width=`${c.share}%` border-radius=3 background-color="vana.heart"
-                                text c.value font="-exact-subheadline" font-weight=600 color="vana.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
+                                view flex=1 height=6 border-radius=3 background-color="tornante.raised" overflow="hidden"
+                                  view height=6 width=`${c.share}%` border-radius=3 background-color="tornante.heart"
+                                text c.value font="-exact-subheadline" font-weight=600 color="tornante.white" width="4.5rem" text-align="end" font-variant-numeric="tabular-nums"
                         if analysis.heartZones.length > 0
                           section
                             header
@@ -2382,7 +2382,7 @@ component Companion
                               row gap=8 align-items="center"
                                 view width=8 height=8 border-radius=4 background-color=z.ink
                                 text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
-                                text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
+                                text z.time font="-exact-subheadline" color="tornante.white" font-variant-numeric="tabular-nums"
                                 text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width="2.75rem" text-align="end"
                 else
                   header display="flex" align-items="center" padding="8px 16px"
@@ -2414,9 +2414,9 @@ component Companion
                               text r.title testId=`ride-${r.id}-title`
                               text r.subtitle font="-exact-subheadline" color="-exact-secondary-label" testId=`ride-${r.id}-subtitle`
                             if r.power
-                              image "symbol:sf/bolt.fill" color="vana.power" font="-exact-footnote" aria-label="Power" testId=`ride-${r.id}-power`
+                              image "symbol:sf/bolt.fill" color="tornante.power" font="-exact-footnote" aria-label="Power" testId=`ride-${r.id}-power`
                             if r.heart
-                              image "symbol:heart-fill" color="vana.heart" font="-exact-footnote" aria-label="Heart rate" testId=`ride-${r.id}-heart`
+                              image "symbol:heart-fill" color="tornante.heart" font="-exact-footnote" aria-label="Heart rate" testId=`ride-${r.id}-heart`
                             image "symbol:forward-chevron"
                         footer
                           text match failure(rides) { case some(f) => f.message, case none => (rides.indexing and rides.rides.length > 0 ? "Still looking for older rides." : "") } testId="rides-error"
@@ -2440,7 +2440,7 @@ component Companion
       dialog id="edit-rider" aria-label=`Edit ${fieldLabel(editingField)}`
         text fieldLabel(editingField) font="-exact-headline" testId="edit-label"
         input value=draft input=editDraft placeholder=fieldLabel(editingField) aria-label="New value" testId="rider-draft"
-        text match failure(savedRider) { case some(f) => f.message, case none => "" } color="vana.red" testId="rider-error"
+        text match failure(savedRider) { case some(f) => f.message, case none => "" } color="tornante.red" testId="rider-error"
         button press=saveRiderEdit disabled=pending(savedRider) testId="save-rider"
           text "Save"
         button commandfor="edit-rider" command="close" testId="cancel-rider"
@@ -2448,7 +2448,7 @@ component Companion
       dialog id="reset-confirm" role="alertdialog" aria-label="Factory reset?"
         text "Factory Reset" font="-exact-headline" testId="reset-dialog-title"
         text "This erases all rides, settings, files, traces and custom screens on the bike computer. It cannot be undone."
-        text match failure(factoryReset) { case some(f) => f.message, case none => "" } color="vana.red" testId="reset-error"
+        text match failure(factoryReset) { case some(f) => f.message, case none => "" } color="tornante.red" testId="reset-error"
         button press=confirmReset disabled=pending(factoryReset) destructive=true commandfor="reset-confirm" command="close" testId="confirm-reset"
           text "Erase Everything"
         button commandfor="reset-confirm" command="close" testId="cancel-reset"
@@ -2469,6 +2469,6 @@ component LightMap
           row gap=8 align-items="center" testId=`line-${l.key}`
             svg width=22 height=8 viewBox="0 0 22 8" aria-hidden=true
               line x1=1 y1=4 x2=21 y2=4 stroke=l.ink stroke-width=3 stroke-dasharray=(l.dashed ? "4 3" : "none")
-            text l.label font="-exact-subheadline" color="vana.white" flex=1
-            text l.distance font="-exact-subheadline" color="vana.secondary" font-variant-numeric="tabular-nums"
-            text l.share font="-exact-subheadline" color="vana.white" width="2.75rem" text-align="end" font-variant-numeric="tabular-nums" testId=`line-${l.key}-share`
+            text l.label font="-exact-subheadline" color="tornante.white" flex=1
+            text l.distance font="-exact-subheadline" color="tornante.secondary" font-variant-numeric="tabular-nums"
+            text l.share font="-exact-subheadline" color="tornante.white" width="2.75rem" text-align="end" font-variant-numeric="tabular-nums" testId=`line-${l.key}-share`

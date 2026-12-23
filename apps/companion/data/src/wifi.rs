@@ -1,5 +1,5 @@
 //! The bike computer's Wi-Fi, as the phone shows it and drives it. The
-//! device serves `apps/vana/src/app/phone/wifi.rs`'s routes: `GET /api/wifi`
+//! device serves `apps/tornante/src/app/phone/wifi.rs`'s routes: `GET /api/wifi`
 //! reads the station, and a scan, a join or a forget answers `202
 //! {"seq":n}` at once and finishes later, so a [`Flight`] polls the read
 //! until the station's operation `n` settles.
@@ -71,9 +71,9 @@ pub fn state_label(state: &str) -> &'static str {
 
 fn state_ink(state: &str) -> &'static str {
     match state {
-        "connected" => "vana.green",
-        "joining" | "no_internet" => "vana.amber",
-        "failed" => "vana.red",
+        "connected" => "tornante.green",
+        "joining" | "no_internet" => "tornante.amber",
+        "failed" => "tornante.red",
         _ => "-exact-secondary-label",
     }
 }

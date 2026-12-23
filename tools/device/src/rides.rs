@@ -1123,7 +1123,7 @@ fn mutate_once(
     ))
 }
 
-/// FIT activities through the firmware's own encoder (`apps/vana/src/bin/ride-fit.rs`).
+/// FIT activities through the firmware's own encoder (`apps/tornante/src/bin/ride-fit.rs`).
 pub fn write_fit(
     root: &Path,
     export: &Path,
@@ -1137,7 +1137,7 @@ pub fn write_fit(
         None => {
             let mut cargo = crate::cargo(root);
             cargo.args([
-                "run", "--quiet", "--locked", "-p", "vana", "--bin", "ride-fit", "--",
+                "run", "--quiet", "--locked", "-p", "tornante", "--bin", "ride-fit", "--",
             ]);
             cargo
         }

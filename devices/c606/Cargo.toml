@@ -49,9 +49,9 @@ device-api = { path = "../../packages/device-api" }
 firmware-services = { path = "../../packages/services" }
 firmware-shell = { path = "../../packages/shell" }
 firmware-console = { path = "../../packages/console" }
-vana = { path = "../../apps/vana" }
-vana-domain = { path = "../../apps/vana-domain" }
-vana-draw = { path = "../../apps/vana-draw" }
+tornante = { path = "../../apps/tornante" }
+tornante-domain = { path = "../../apps/tornante-domain" }
+tornante-draw = { path = "../../apps/tornante-draw" }
 
 # Host tests of the phone exchange run its async code on the std time driver.
 [dev-dependencies]

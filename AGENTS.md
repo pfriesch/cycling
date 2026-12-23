@@ -8,9 +8,9 @@ PRs own requirements, decisions and history. Read
 
 | Path | Owns |
 | --- | --- |
-| `apps/vana` | Cycling app: runtime, tile composition and screens |
-| `apps/vana-domain` | Rides, courses, workouts, sensors and kept files |
-| `apps/vana-draw` | Drawing primitives: canvas, chrome, themes, icons, cues |
+| `apps/tornante` | Cycling app: runtime, tile composition and screens |
+| `apps/tornante-domain` | Rides, courses, workouts, sensors and kept files |
+| `apps/tornante-draw` | Drawing primitives: canvas, chrome, themes, icons, cues |
 | `devices/c606` | Hardware and firmware composition; sanitized research in `research/` |
 | `packages/device-api` | Capability contracts |
 | `packages/shell` | Shared UI policy |

@@ -111,7 +111,7 @@ fn init() -> Resources {
     }
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
     // Internal DRAM left after statics and this heap is core 0's stack, where
-    // acquisition's tasks poll. The app core's stack, where VANA prepares
+    // acquisition's tasks poll. The app core's stack, where Tornante prepares
     // its frames, is one of those statics (`fitted::APP_STACK`). cargo dev
     // build fails when statics squeeze core 0's stack below its budget.
     esp_alloc::heap_allocator!(size: 72 * 1024);

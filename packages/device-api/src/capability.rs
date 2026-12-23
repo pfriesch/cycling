@@ -101,7 +101,7 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keys {
     Unkeyed,
-    /// The keys VANA asks for, sampled when it first asks.
+    /// The keys Tornante asks for, sampled when it first asks.
     Asked,
     /// Every key, from the named enumerator, sampled each epoch.
     All(&'static str),
@@ -123,7 +123,7 @@ pub enum Role {
     At,
     /// A buffer the device fills.
     Out,
-    /// A buffer VANA hands in.
+    /// A buffer Tornante hands in.
     Input,
     /// The length of a media erase.
     Len,

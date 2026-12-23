@@ -130,7 +130,7 @@ fn a_manifest_that_breaks_a_rule_is_refused_naming_it() {
         ),
         (swap("\"Tornante C606\"", "\"\""), "1 to 15 bytes"),
         (
-            swap("\"Tornante C606\"", "\"VANA Ç606\""),
+            swap("\"Tornante C606\"", "\"Tornante Ç606\""),
             "printable ASCII",
         ),
         (
@@ -272,7 +272,7 @@ fn a_manifest_that_breaks_a_rule_is_refused_naming_it() {
     }
 }
 
-/// The simulator's build hash names its sources, and VANA's and the
+/// The simulator's build hash names its sources, and Tornante's and the
 /// simulator's build scripts rerun when that list changes: a new device's
 /// manifest joins it.
 #[test]
@@ -348,7 +348,7 @@ fn a_test_model_that_breaks_a_rule_is_refused_naming_it() {
         ("name = \"virtual\"".into(), "virtual", "reserved"),
         ("drop-light".into(), "bare", "[fitted] is missing: light"),
         (
-            "product = \"VANA BARE TOO LONG\"".into(),
+            "product = \"Tornante BARE TOO LONG\"".into(),
             "bare",
             "1 to 15 bytes",
         ),
@@ -384,7 +384,9 @@ fn a_test_model_that_breaks_a_rule_is_refused_naming_it() {
                 "no-wifi" => t.replace("wifi = true", "wifi = false") + VOLATILE_DATA,
                 "width = 170" => t.replace("width = 240", "width = 170"),
                 "name = \"Bare\"" | "name = \"virtual\"" => t.replace("name = \"bare\"", &change),
-                "product = \"VANA BARE TOO LONG\"" => t.replace("product = \"VANA BARE\"", &change),
+                "product = \"Tornante BARE TOO LONG\"" => {
+                    t.replace("product = \"Tornante BARE\"", &change)
+                }
                 text if text.starts_with("[build]") => {
                     t.replace("[panel]", &format!("{text}[panel]"))
                 }

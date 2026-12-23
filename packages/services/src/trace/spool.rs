@@ -97,7 +97,7 @@ pub const SYNC_MS: u64 = 5_000;
 /// The spool the C606 keeps in PSRAM. Riding, at the 2.9 MB an hour the
 /// simulator measures, a pass adds about 8 bytes and the spool holds little
 /// more than the block a flush hands it, even across a 150 ms store stall.
-/// What fills it is a phone upload, which never overlaps a ride: VANA reads
+/// What fills it is a phone upload, which never overlaps a ride: Tornante reads
 /// up to 4 KiB a pass, about nine records, and the drain writes up to
 /// [`IDLE_RECORDS`], so the spool holds about one block whatever the
 /// upload's size (`tests::UPLOAD_BYTES`, the phone server's largest body).
@@ -117,7 +117,7 @@ pub enum Card {
     Riding,
     /// Open and no ride records: up to [`IDLE_RECORDS`].
     Idle,
-    /// Open for the last pass before VANA asks to turn off: everything the
+    /// Open for the last pass before Tornante asks to turn off: everything the
     /// spool holds, then a sync.
     Closing,
 }
@@ -133,7 +133,7 @@ impl Card {
     }
 
     /// The card as the C606 composes it: `open` while its power owner
-    /// admits work, and VANA `riding` or asking to turn off next pass
+    /// admits work, and Tornante `riding` or asking to turn off next pass
     /// (`shutdown_due`).
     pub fn of(open: bool, riding: bool, shutdown_due: bool) -> Self {
         match (open, shutdown_due, riding) {
@@ -599,7 +599,7 @@ impl File {
     }
 
     /// Before a host takes the card in a transfer session, which the trace
-    /// does not see: sync, and note FILES and TERRAIN as they stand, VANA's
+    /// does not see: sync, and note FILES and TERRAIN as they stand, Tornante's
     /// own writes and recorded commands included.
     pub fn before_host<B: AsRef<[u8]> + AsMut<[u8]>, S: Staging>(
         &mut self,
@@ -616,7 +616,7 @@ impl File {
     }
 
     /// After a host had the card. A transfer session (`unseen`) that wrote
-    /// what VANA reads, FILES or TERRAIN, makes `log` forget the card, so
+    /// what Tornante reads, FILES or TERRAIN, makes `log` forget the card, so
     /// the next read of it records its bytes again: true then, and the
     /// caller reads the volume table again. A moved STORE ends the file,
     /// after a recorded volume command too. A store that changed otherwise

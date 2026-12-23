@@ -760,7 +760,7 @@ impl Files<'_> {
         Ok(summary)
     }
 
-    /// VANA reloads today's workout after its file changes.
+    /// Tornante reloads today's workout after its file changes.
     fn reload_today(&mut self, name: &str, result: &mut Value) -> Result<()> {
         if name != volumes::TODAY_WORKOUT {
             return Ok(());

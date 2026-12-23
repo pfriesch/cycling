@@ -1,8 +1,8 @@
 //! The phone's downloads of the stored traces, answered by the composition
 //! from the card it reads unrecorded: a trace's bytes never pass through
-//! VANA, so sending one adds nothing to the trace being recorded (a read
+//! Tornante, so sending one adds nothing to the trace being recorded (a read
 //! of STORE through the recorded card would carry every byte it read).
-//! VANA authorizes the request and hands it over
+//! Tornante authorizes the request and hands it over
 //! (`device_api::server::Server::answer_traces`); [`Downloads::serve`]
 //! then writes the whole response and finishes it, in bounded passes.
 //!
@@ -317,7 +317,7 @@ impl Downloads {
         }
     }
 
-    /// One pass: answer `handed`, the request VANA handed over, as far as
+    /// One pass: answer `handed`, the request Tornante handed over, as far as
     /// the transport has room and the card allows, or with none, size the
     /// files the list cannot give a size yet. A request that went away is
     /// dropped. Only an idle card is read; a request that finds it busy is

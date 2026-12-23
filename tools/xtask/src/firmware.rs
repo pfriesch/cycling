@@ -8,8 +8,8 @@ use crate::{command, git, stack_frames};
 
 const COMMIT_PLACEHOLDER: &str = "zcyclingzcommitzplaceholderzzzzzzzzzzzzzzzzzzzzzzzzz";
 const HASH_PLACEHOLDER: &str = "zcyclingzhashzplaceholderzzzzzzzzzzzzzzz";
-/// VANA builds with none of its own; c606's build script checks cargo built it so.
-const VANA_FEATURES: &str = "";
+/// Tornante builds with none of its own; c606's build script checks cargo built it so.
+const TORNANTE_FEATURES: &str = "";
 const ARCHIVED_ELVES: usize = 24;
 const FRAME_REPORT_TOP: usize = 10;
 
@@ -127,9 +127,14 @@ pub fn build(root: &Path, args: &[String], verb: Verb) -> Result<(), String> {
         None => toolchain.which("rustc")?,
     };
     let rustc_version = firmware_build::toolchain(rustc.as_os_str()).map_err(|e| e.to_string())?;
-    let build =
-        firmware_build::name_build(root, Scope::Tree, &features, VANA_FEATURES, &rustc_version)
-            .map_err(|e| e.to_string())?;
+    let build = firmware_build::name_build(
+        root,
+        Scope::Tree,
+        &features,
+        TORNANTE_FEATURES,
+        &rustc_version,
+    )
+    .map_err(|e| e.to_string())?;
 
     let cc_target = device.target.replace('-', "_");
     let verb_name = match verb {
@@ -147,7 +152,7 @@ pub fn build(root: &Path, args: &[String], verb: Verb) -> Result<(), String> {
             format!("AR_{cc_target}"),
             format!("{}ar", architecture.binutils),
         )
-        .env("CYCLING_VANA_FEATURES", VANA_FEATURES)
+        .env("CYCLING_TORNANTE_FEATURES", TORNANTE_FEATURES)
         .env("CYCLING_BUILD_DIRTY", if build.dirty { "1" } else { "0" })
         .env(
             "CYCLING_BUILD_DEV",

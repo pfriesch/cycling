@@ -1,10 +1,10 @@
 //! Route-wide climb planning files from the bike computer's `/api/climbs`.
 use crate::arg;
-use crate::Vana;
+use crate::Tornante;
 use exact_runner::{Answer, DataError, Outcome, Value};
 use serde_json::Value as Json;
 
-impl Vana {
+impl Tornante {
     pub(crate) fn climbs_answer(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
         let doc: Json = serde_json::from_str(&raw)

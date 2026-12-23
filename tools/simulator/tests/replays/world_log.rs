@@ -28,7 +28,7 @@ fn ridden() -> Sim {
 }
 
 #[test]
-fn a_ride_writes_what_each_capability_gave_vana() {
+fn a_ride_writes_what_each_capability_gave_tornante() {
     let trace = ridden().capture();
     let (_, events) = decode(&trace).expect("the trace decodes");
     let mut methods: BTreeMap<String, usize> = BTreeMap::new();

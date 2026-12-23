@@ -1,5 +1,5 @@
 [package]
-name = "vana-data"
+name = "tornante-data"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ publish = false
 workspace = "../.exact/shells"
 
 [lib]
-name = "vana_data"
+name = "tornante_data"
 crate-type = ["rlib"]
 
 [dependencies]

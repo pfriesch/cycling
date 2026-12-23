@@ -1279,7 +1279,7 @@ pub struct Session {
     settings: Lent,
     /// The owned MMC region; absent unless a scenario fits one.
     pub bulk: crate::bulk::SimBulk,
-    pub sdk: vana::app::Runtime,
+    pub sdk: tornante::app::Runtime,
     trace: Trace,
     trace_is_the_record: bool,
     unrecorded: Option<(&'static str, u64)>,
@@ -1302,13 +1302,15 @@ impl Session {
                 "geometry must be 16..320 wide and 16..512 tall",
             ));
         }
-        let device =
-            vana_draw::scaled::Scaled::fitting(width, height).map_or(&vana_draw::C606, |scaled| {
-                Box::leak(Box::new(vana_draw::Device::of(
+        let device = tornante_draw::scaled::Scaled::fitting(width, height).map_or(
+            &tornante_draw::C606,
+            |scaled| {
+                Box::leak(Box::new(tornante_draw::Device::of(
                     scaled,
                     &crate::models::C606.buttons,
                 )))
-            });
+            },
+        );
         let model = Model {
             name: VIRTUAL,
             width,
@@ -1446,36 +1448,39 @@ impl Session {
         shell.boot_id = boot;
         shell.present();
         let profile = if shell.settings.ble.is_some() {
-            vana_domain::sensors::ble_profile::Profile::from_u8(shell.settings.ble_profile)
+            tornante_domain::sensors::ble_profile::Profile::from_u8(shell.settings.ble_profile)
         } else {
-            vana_domain::sensors::ble_profile::Profile::HeartRate
+            tornante_domain::sensors::ble_profile::Profile::HeartRate
         };
         {
-            use vana::compose::builtin::{Laids, ScreenId};
+            use tornante::compose::builtin::{Laids, ScreenId};
             let mut laids = Laids::new(
                 model.device,
-                vana::compose::Flags::NONE,
-                &vana::compose::Screens::EMPTY,
+                tornante::compose::Flags::NONE,
+                &tornante::compose::Screens::EMPTY,
             );
             laids.show(
                 ScreenId::Brand,
                 model.device,
-                &vana::compose::Screens::EMPTY,
+                &tornante::compose::Screens::EMPTY,
             );
-            let mut view =
-                vana::screens::workout::View::new(vana::screens::workout::Page::Boot, 0, None);
+            let mut view = tornante::screens::workout::View::new(
+                tornante::screens::workout::Page::Boot,
+                0,
+                None,
+            );
             view.device = model.device;
             view.laids = Some(&laids);
             let scene = view.prepare();
             shell.draw_rows(|y, pixels| {
                 firmware_shell::shell::Picture::paint(
                     &scene,
-                    &mut vana_draw::chrome::Row::new(y, pixels),
+                    &mut tornante_draw::chrome::Row::new(y, pixels),
                 );
             });
         }
         shell.forget_frame();
-        let mut sdk = vana::app::Runtime::new(profile, model.product, model.device);
+        let mut sdk = tornante::app::Runtime::new(profile, model.product, model.device);
         sdk.load_preferences(&shell.settings, shell.settings_source);
         sdk.set_micros_clock(host_micros);
         // The look-ahead and its tile cache, which the device keeps in PSRAM;
@@ -1484,17 +1489,26 @@ impl Session {
             sdk.attach_terrain(terrain_blocks::take());
         }
         if memory.phone {
-            sdk.attach_phone(Box::leak(Box::new(vana::app::PhoneWork::new())));
+            sdk.attach_phone(Box::leak(Box::new(tornante::app::PhoneWork::new())));
         }
-        sdk.attach_screens(Box::leak(Box::new(vana::app::Overrides::new())));
+        sdk.attach_screens(Box::leak(Box::new(tornante::app::Overrides::new())));
         if memory.track {
-            let crumbs = Vec::leak(vec![vana::app::Crumb::default(); vana::app::TRACK_CRUMBS]);
-            let map = Box::leak(Box::new(vana::app::MapFrame::default()));
-            let line = Vec::leak(vec![vana::app::Crumb::default(); vana::app::COURSE_POINTS]);
-            let turns = Vec::leak(vec![vana::app::Turn::default(); vana::app::COURSE_TURNS]);
-            let course = Box::leak(Box::new(vana::app::Course::empty()));
-            let finder = Box::leak(Box::new(vana::app::CourseFinder::new()));
-            let track = Box::new(vana::app::RideTrack::new(
+            let crumbs = Vec::leak(vec![
+                tornante::app::Crumb::default();
+                tornante::app::TRACK_CRUMBS
+            ]);
+            let map = Box::leak(Box::new(tornante::app::MapFrame::default()));
+            let line = Vec::leak(vec![
+                tornante::app::Crumb::default();
+                tornante::app::COURSE_POINTS
+            ]);
+            let turns = Vec::leak(vec![
+                tornante::app::Turn::default();
+                tornante::app::COURSE_TURNS
+            ]);
+            let course = Box::leak(Box::new(tornante::app::Course::empty()));
+            let finder = Box::leak(Box::new(tornante::app::CourseFinder::new()));
+            let track = Box::new(tornante::app::RideTrack::new(
                 crumbs, line, turns, map, course, finder,
             ));
             sdk.attach_track(Box::leak(track));
@@ -1557,7 +1571,7 @@ impl Session {
     /// As `replaying`, reading the TERRAIN pack the trace's header names
     /// from the pack files in `packs`. A replay starts from blank flash at
     /// the header's power-on, with the card the trace says enough of: the
-    /// twin serves every byte VANA reads from the trace.
+    /// twin serves every byte Tornante reads from the trace.
     pub fn replaying_with(trace: &[u8], options: Options, packs: &Path) -> io::Result<Self> {
         let (header, _) = firmware_services::trace::decode(trace)
             .map_err(|error| io::Error::other(format!("trace: {error}")))?;
@@ -1702,7 +1716,7 @@ impl Session {
         }
     }
     /// The trace a replay of this session needs: all of it, unless
-    /// something changed what VANA read unseen by the trace.
+    /// something changed what Tornante read unseen by the trace.
     pub fn capture(&self) -> Result<Vec<u8>, String> {
         if let Some((what, at)) = self.unrecorded {
             return Err(format!("{what} at {at} ms, unseen by the trace"));
@@ -1713,7 +1727,7 @@ impl Session {
         Ok(self.trace())
     }
     /// The bulk medium as a host writes it over USB. After the first pass
-    /// such a write changes what VANA reads unseen by the trace, so this
+    /// such a write changes what Tornante reads unseen by the trace, so this
     /// session no longer has a capture.
     pub fn host_bulk(&mut self) -> crate::bulk::SimBulk {
         self.unrecorded("a host wrote the bulk medium");
@@ -1988,7 +2002,7 @@ impl Session {
             self.trace.read_volumes(&mut media);
         }
         // C606 composition scans the ride journal while the companion starts
-        // and runs the shell and VANA only once power work is ready; until
+        // and runs the shell and Tornante only once power work is ready; until
         // then the backlight stays dark.
         if power.state == device_api::power::State::Initializing {
             let log: &RefCell<TraceRecorder> = &self.trace.recorder;
@@ -2120,11 +2134,11 @@ impl Session {
         server.sample();
         sound.sample();
         control.sample();
-        vana::app::pass(
+        tornante::app::pass(
             &mut self.sdk,
             &mut self.shell,
             startup,
-            vana::app::Observations {
+            tornante::app::Observations {
                 position: &position,
                 network_time,
                 input: &companion,
@@ -2133,7 +2147,7 @@ impl Session {
                 fitted,
             },
             now,
-            vana::app::Handles {
+            tornante::app::Handles {
                 ant: &mut ant,
                 ble: &mut ble,
                 bulk: &mut bulk,
@@ -2147,7 +2161,7 @@ impl Session {
                 wifi: &mut wifi,
             },
             &mut |point, shell| {
-                if point == vana::app::Point::InputsReady {
+                if point == tornante::app::Point::InputsReady {
                     record_synthetic(shell, record);
                 }
             },
@@ -2159,11 +2173,11 @@ impl Session {
         let mut recorder = self.trace.recorder.borrow_mut();
         let mut record = |event: Event<'_>| recorder.record(&event);
         self.sdk.report_seen(self.now, &mut |shown| match shown {
-            vana::app::Seen::Page(page) => record(Event::Page(page)),
-            vana::app::Seen::Toast(text) => record(Event::Toast(text)),
-            vana::app::Seen::RideState(state) => record(Event::RideState(state)),
-            vana::app::Seen::Shown(fields) => record(Event::Shown(fields)),
-            vana::app::Seen::Mark {
+            tornante::app::Seen::Page(page) => record(Event::Page(page)),
+            tornante::app::Seen::Toast(text) => record(Event::Toast(text)),
+            tornante::app::Seen::RideState(state) => record(Event::RideState(state)),
+            tornante::app::Seen::Shown(fields) => record(Event::Shown(fields)),
+            tornante::app::Seen::Mark {
                 count,
                 pressed_ms,
                 page,
@@ -2172,7 +2186,7 @@ impl Session {
                 pressed_ms,
                 page,
             }),
-            vana::app::Seen::Note {
+            tornante::app::Seen::Note {
                 cue,
                 pattern,
                 note,
@@ -2217,11 +2231,11 @@ impl Session {
             0
         };
     }
-    /// The device rests in charging standby, VANA off.
+    /// The device rests in charging standby, Tornante off.
     pub fn charging_standby(&self) -> bool {
         matches!(&self.devices, Devices::Simulated(sim) if sim.switch.standby())
     }
-    /// The panel shows something while VANA is off: charging standby.
+    /// The panel shows something while Tornante is off: charging standby.
     pub fn standby_lit(&self) -> bool {
         self.charging_standby() && self.power.0.borrow().brightness > 0
     }
@@ -2256,7 +2270,7 @@ impl Session {
         Ok(())
     }
     /// Advance device and world time together in 10 ms slices, with a pass
-    /// in each slice where VANA's rest (`Runtime::pass_rest_ms`) is over or
+    /// in each slice where Tornante's rest (`Runtime::pass_rest_ms`) is over or
     /// an input edge or a radar page arrived, as they wake the C606 console;
     /// the device clock then reads the last pass.
     /// Off on USB power, the companion starts the device again for
@@ -2288,7 +2302,7 @@ impl Session {
     fn woken_by_ant(&self) -> bool {
         let sim = self.sim();
         sim.ant
-            .page_due(vana::app::WAKING_ANT_TYPE, sim.world.time_ms)
+            .page_due(tornante::app::WAKING_ANT_TYPE, sim.world.time_ms)
     }
     /// The device clock between passes: the last pass's time plus the world
     /// time since, as the C606's input task stamps an edge when it arrives.
@@ -2575,7 +2589,7 @@ impl Session {
         self.sync_trace();
         self.reboot(false)
     }
-    /// Store `app` as VANA's preferences, as a save would; VANA reads them
+    /// Store `app` as Tornante's preferences, as a save would; Tornante reads them
     /// when it next boots.
     pub fn keep_app_preferences(&mut self, app: firmware_shell::preferences::AppPreferences) {
         self.settings.save_app(app).expect("memory media saves");
@@ -2706,7 +2720,7 @@ fn host_micros() -> u64 {
         .as_micros() as u64
 }
 
-/// A replay left the recorded world as VANA booted: why.
+/// A replay left the recorded world as Tornante booted: why.
 #[derive(Debug)]
 pub struct LeftAtBoot(pub String);
 

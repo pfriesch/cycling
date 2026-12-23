@@ -28,7 +28,7 @@ const STORE_ENTRY: usize = NAME + 8;
 pub(crate) const STORE_PAGE: usize = MAX_PAYLOAD / STORE_ENTRY;
 const STORE_RECORDS: u32 = 16;
 pub use firmware_services::trace::spool::TRACES;
-/// The FILES name VANA reads today's workout from (`workout::today::FILE`).
+/// The FILES name Tornante reads today's workout from (`workout::today::FILE`).
 pub const TODAY_WORKOUT: &str = "workouts/today.vw";
 
 fn text(bytes: &[u8]) -> String {

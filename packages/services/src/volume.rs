@@ -29,7 +29,7 @@ pub const TABLE: u64 = 2;
 /// The default plan starts volumes on 1 MiB boundaries.
 pub const ALIGN: u64 = 2048;
 
-/// Rides: the sector log of VANA ride records.
+/// Rides: the sector log of Tornante ride records.
 pub const RIDES: Name = *b"RIDES\0\0\0";
 /// Host-written read-mostly terrain pack (`crate::pack`).
 pub const TERRAIN: Name = *b"TERRAIN\0";

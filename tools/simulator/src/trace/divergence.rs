@@ -12,14 +12,14 @@ use std::fmt;
 pub enum Meaning {
     /// The rider saw or heard something else than in the recording.
     RiderVisible,
-    /// VANA panicked or broke an invariant.
+    /// Tornante panicked or broke an invariant.
     Broken,
     /// The simulator could not replay a recorded event, or the build left
     /// the recorded world.
     ReplayFault,
     /// `--model` answered where the recording held nothing.
     Modelled,
-    /// VANA asked other than the recording did.
+    /// Tornante asked other than the recording did.
     CallLevel,
     /// The phone page's pixels, where the trace redacted the credentials
     /// it draws.
@@ -56,15 +56,15 @@ impl Meaning {
             Self::RiderVisible => {
                 "the rider saw or heard something else; compare screens.txt with timeline.txt"
             }
-            Self::Broken => "VANA panicked or broke an invariant",
+            Self::Broken => "Tornante panicked or broke an invariant",
             Self::ReplayFault => {
-                "the trace held no value for an input VANA read, or an event the simulator cannot replay"
+                "the trace held no value for an input Tornante read, or an event the simulator cannot replay"
             }
             Self::Modelled => {
                 "--model answered with the nearest recorded value where the trace held none; the replay is on that branch"
             }
             Self::CallLevel => {
-                "VANA asked other than the recording: a VANA change, or a recording bug on the same build"
+                "Tornante asked other than the recording: a Tornante change, or a recording bug on the same build"
             }
             Self::Redacted => {
                 "the phone page drew other credentials than the redacted trace holds; expected"
@@ -155,13 +155,13 @@ pub fn summarize(
         }
     }
     let seen = if by_meaning.contains_key(&Meaning::Broken) {
-        "VANA panicked or broke an invariant"
+        "Tornante panicked or broke an invariant"
     } else if by_meaning.contains_key(&Meaning::RiderVisible) {
         "the rider saw something else than the recording in this window"
     } else if by_meaning.contains_key(&Meaning::ReplayFault) {
         "the rider saw what the recording saw, but the replay lacked recorded input or skipped events"
     } else if by_meaning.contains_key(&Meaning::CallLevel) {
-        "the rider saw what the recording saw; VANA asked differently"
+        "the rider saw what the recording saw; Tornante asked differently"
     } else if by_meaning.is_empty() {
         "the replay matched the recording"
     } else {

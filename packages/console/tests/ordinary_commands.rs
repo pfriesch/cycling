@@ -228,7 +228,7 @@ impl device_api::power::PowerControl for Switch {
     }
 }
 
-const PRODUCT: vana_domain::Product = vana_domain::Product {
+const PRODUCT: tornante_domain::Product = tornante_domain::Product {
     name: "Tornante C606",
     fit_id: 606,
 };
@@ -317,7 +317,7 @@ board!(Twin, "", "virtual", "unknown", "UNSUPPORTED", "");
 
 struct Device<B> {
     system: System,
-    sdk: vana::app::Runtime,
+    sdk: tornante::app::Runtime,
     board: B,
     ble: Radio,
     wifi: Station,
@@ -338,7 +338,8 @@ impl<B: Board<System>> Device<B> {
             0,
         )
         .expect("the panel is ready");
-        let mut sdk = vana::app::Runtime::new(Default::default(), PRODUCT, &vana_draw::C606);
+        let mut sdk =
+            tornante::app::Runtime::new(Default::default(), PRODUCT, &tornante_draw::C606);
         sdk.service_format(&mut system, &mut card(), 0);
         assert!(!sdk.holds_host_storage(), "the boot read its format intent");
         Self {

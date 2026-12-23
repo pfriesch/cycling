@@ -353,10 +353,10 @@ fn affected(names: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn a_change_selects_its_package_and_the_packages_that_read_it() {
-    let Tests::Affected { packages, .. } = selected(&["apps/vana/src/app.rs"]) else {
+    let Tests::Affected { packages, .. } = selected(&["apps/tornante/src/app.rs"]) else {
         panic!("an app edit selects packages");
     };
-    assert_eq!(packages, affected(&["vana", "xtask"]));
+    assert_eq!(packages, affected(&["tornante", "xtask"]));
     let tests = selected(&[
         "packages/services/src/lib.rs",
         "tools/simulator/tests/traces/laps-and-a-menu.trace",
@@ -376,14 +376,14 @@ fn a_shared_or_unknown_path_runs_every_test() {
     for path in [
         "Cargo.lock",
         "Cargo.toml",
-        "apps/vana/Cargo.toml",
+        "apps/tornante/Cargo.toml",
         ".config/nextest.toml",
         "tools/xtask/src/main.rs",
         "vendor/trouble-host/src/lib.rs",
         "nix/shell.nix",
         "a-new-directory/file.rs",
     ] {
-        let tests = selected(&["apps/vana/src/app.rs", path]);
+        let tests = selected(&["apps/tornante/src/app.rs", path]);
         assert!(matches!(tests, Tests::All { .. }), "{path} runs every test");
         assert_eq!(tests.filter(), None);
     }

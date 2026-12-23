@@ -4,7 +4,7 @@
 //! as on C606. This module plays the companion: it answers requests after a
 //! transit delay, reports discoveries and link events, and broadcasts sensor
 //! pages encoded from the simulated world. Admission mirrors the C606 adapter,
-//! including its scan ownership window, so VANA sees the same `Busy` replies.
+//! including its scan ownership window, so Tornante sees the same `Busy` replies.
 use crate::world::{Side, World};
 use device_api::ant::{
     Admission, Ant, AntOperation, CHANNEL_CAPACITY, CONNECT_TIMEOUT_MS, Capabilities, Discovery,
@@ -13,7 +13,7 @@ use device_api::ant::{
 };
 use device_api::observation::Availability;
 use firmware_services::ant::Channels;
-use vana_domain::sensors::pedals::{Balance, Technique};
+use tornante_domain::sensors::pedals::{Balance, Technique};
 
 pub mod device_type {
     pub const POWER: u8 = 11;
@@ -38,7 +38,7 @@ const COMPANION_MS: u64 = 40;
 pub const SEARCH_TIMEOUT_MS: u64 = 10_000;
 /// Time an open channel takes to acquire a sensor that is in range.
 const ACQUIRE_MS: u64 = 700;
-/// Wheel circumference VANA assumes, and a simulated wheel has unless set.
+/// Wheel circumference Tornante assumes, and a simulated wheel has unless set.
 pub(crate) const WHEEL_MM: f64 = 2136.0;
 
 /// Time a power meter takes to answer a zero request once the companion has
@@ -65,7 +65,7 @@ const TECHNIQUE_EVERY: u32 = 4;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BatteryReport {
     /// The descriptive status field: 1 New, 2 Good, 3 Ok, 4 Low, 5 Critical.
-    /// Reserved values are allowed, to see how VANA treats them.
+    /// Reserved values are allowed, to see how Tornante treats them.
     pub status: u8,
     pub millivolts: u16,
 }
@@ -712,7 +712,7 @@ impl SimulatedAnt {
 
     /// Whether an open channel hears a page of `device_type` that is due by
     /// world time `time_ms`: the C606 ends a rest as one of
-    /// `vana::app::WAKING_ANT_TYPE` arrives.
+    /// `tornante::app::WAKING_ANT_TYPE` arrives.
     pub fn page_due(&self, device_type: u8, time_ms: u64) -> bool {
         self.availability == Availability::Ready
             && self.sensors.iter().any(|sensor| {

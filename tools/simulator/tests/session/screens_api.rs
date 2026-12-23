@@ -9,7 +9,7 @@ use shell_simulator::replay::first_difference;
 use shell_simulator::sim::{Sim, seconds};
 
 /// The main ride page's key in the record.
-const MAIN: u8 = vana::compose::builtin::ScreenId::RideMain.key();
+const MAIN: u8 = tornante::compose::builtin::ScreenId::RideMain.key();
 
 fn json(sim: &mut Sim, method: Method, path: &str, body: &[u8]) -> (u16, Value) {
     let (status, text) = sim.phone_request(method, path, body);
@@ -181,14 +181,14 @@ fn a_main_page_the_phone_saved_is_the_one_the_ride_shows() {
     let (status, saved) = json(&mut sim, Method::Put, &path, &nodes);
     assert_eq!(status, 200, "{saved}");
 
-    while sim.vana_page() != "home" {
+    while sim.tornante_page() != "home" {
         sim.press(Role::Back);
         sim.advance(seconds(1));
     }
     sim.start_ride();
     // Past the note that auto-pause is off without a speed.
     sim.advance(seconds(11));
-    assert_eq!(sim.vana_page(), "ride");
+    assert_eq!(sim.tornante_page(), "ride");
     let inside: Vec<String> = sim
         .screen()
         .frame()

@@ -470,7 +470,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     Ok(Request { id, command })
 }
 
-/// A VANA domain command carried as its trimmed text in a bounded buffer.
+/// A Tornante domain command carried as its trimmed text in a bounded buffer.
 fn domain(
     verb: &str,
     line: &str,

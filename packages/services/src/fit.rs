@@ -455,7 +455,7 @@ mod tests {
                 Value::U32(Some(0x0102_0304)),
                 Value::U8(None),
                 Value::I32(Some(-2)),
-                Value::Str("VANA C606"),
+                Value::Str("Tornante C606"),
             ],
         );
         writer.finish(&mut out);
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(
             record,
             &[
-                3, 4, 3, 2, 1, 0xff, 0xfe, 0xff, 0xff, 0xff, b'V', b'A', b'N', b'A', b' ', 0
+                3, 4, 3, 2, 1, 0xff, 0xfe, 0xff, 0xff, 0xff, b'T', b'o', b'r', b'n', b'a', 0
             ]
         );
         assert_eq!(bytes.len(), HEADER_SIZE + size as usize + CRC_SIZE);

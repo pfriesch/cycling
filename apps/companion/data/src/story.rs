@@ -90,14 +90,14 @@ pub fn story(track: &Track, rider: Rider, tz_min: i64) -> Story {
 
 fn look(kind: &str) -> (&'static str, &'static str) {
     match kind {
-        "climb" => ("symbol:sf/mountain.2.fill", "vana.amber"),
-        "sprint" => ("symbol:sf/bolt.fill", "vana.power"),
-        "stop" => ("symbol:sf/pause.circle.fill", "vana.secondary"),
-        "rough" => ("symbol:sf/road.lanes", "vana.z7"),
-        "pothole" => ("symbol:sf/exclamationmark.triangle.fill", "vana.red"),
-        "traffic" => ("symbol:sf/car.fill", "vana.red"),
-        "sunrise" => ("symbol:sf/sunrise.fill", "vana.amber"),
-        _ => ("symbol:sf/sunset.fill", "vana.amber"),
+        "climb" => ("symbol:sf/mountain.2.fill", "tornante.amber"),
+        "sprint" => ("symbol:sf/bolt.fill", "tornante.power"),
+        "stop" => ("symbol:sf/pause.circle.fill", "tornante.secondary"),
+        "rough" => ("symbol:sf/road.lanes", "tornante.z7"),
+        "pothole" => ("symbol:sf/exclamationmark.triangle.fill", "tornante.red"),
+        "traffic" => ("symbol:sf/car.fill", "tornante.red"),
+        "sunrise" => ("symbol:sf/sunrise.fill", "tornante.amber"),
+        _ => ("symbol:sf/sunset.fill", "tornante.amber"),
     }
 }
 

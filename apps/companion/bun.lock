@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "vana-companion",
+      "name": "tornante-companion",
       "dependencies": {
         "@exact/background": "file:.exact/checkout/packages/background",
         "@exact/background-transfer": "file:.exact/checkout/packages/background-transfer",

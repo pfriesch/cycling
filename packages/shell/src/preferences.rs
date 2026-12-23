@@ -552,8 +552,8 @@ pub(crate) mod tests {
 
     #[test]
     fn application_preferences_survive_every_shell_update() {
-        let app = AppPreferences::new(b"vana").unwrap();
-        assert_eq!(app.bytes(), b"vana");
+        let app = AppPreferences::new(b"tornante").unwrap();
+        assert_eq!(app.bytes(), b"tornante");
         assert!(AppPreferences::new(&[0; APP_CAPACITY]).is_some());
         assert!(AppPreferences::new(&[0; APP_CAPACITY + 1]).is_none());
         let mut settings = Settings {

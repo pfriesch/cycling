@@ -7,10 +7,10 @@ use shell_simulator::models::{C606, SMALL, WIDE};
 use shell_simulator::route::{Point, Route};
 use shell_simulator::sim::{NoteKind, Sim, seconds};
 use shell_simulator::world::{Side, Vehicle};
-use vana::app::Store;
-use vana::compose::Flags;
-use vana::compose::builtin::{Laid, ScreenId};
-use vana::screens::workout::Page;
+use tornante::app::Store;
+use tornante::compose::Flags;
+use tornante::compose::builtin::{Laid, ScreenId};
+use tornante::screens::workout::Page;
 
 const KINDS: [&str; 4] = ["HEART RATE", "POWER METER", "SPEED/CAD", "RADAR"];
 
@@ -65,7 +65,7 @@ impl Twin {
     }
 
     /// Today's workout on both, started from Home's card on the guide.
-    fn start_workout(&mut self, workout: &vana_domain::workout::model::Workout) {
+    fn start_workout(&mut self, workout: &tornante_domain::workout::model::Workout) {
         self.both(|sim| sim.load_workout(workout));
         self.guide(|sim| {
             sim.press_home_start();
@@ -237,7 +237,7 @@ fn every_ride_page_draws_on_both_test_panels() {
 fn the_workout_page_draws_on_both_test_panels() {
     for model in [WIDE, SMALL] {
         let mut twin = Twin::paired(model, world, &KINDS);
-        twin.start_workout(&vana_domain::workout::fixtures::VO2_MAX);
+        twin.start_workout(&tornante_domain::workout::fixtures::VO2_MAX);
         twin.both(|sim| sim.ride_at(30.0, 120.0, 142.0, 90.0));
         twin.advance(seconds(20));
         assert_eq!(twin.guide.ride_page_name().as_deref(), Some("ride/workout"));
@@ -322,7 +322,7 @@ fn home_lays_out_and_takes_taps_on_both_test_panels() {
         let laid =
             Laid::new(ScreenId::Home, model.device, Flags::NONE, None).expect("Home has a tree");
         let solved = laid.solved();
-        let middle = |card: vana::compose::Rect16| {
+        let middle = |card: tornante::compose::Rect16| {
             (card.left + card.width() / 2, card.top + card.height() / 2)
         };
         let mut stops = solved.focus_order().map(|placed| middle(placed.rect));
@@ -361,7 +361,7 @@ fn the_boot_draws_on_both_test_panels() {
     for model in [WIDE, SMALL] {
         let name = model.name;
         let mut twin = fresh(model, world);
-        while !(twin.sim.vana_page() == "boot" && twin.sim.device.lit()) {
+        while !(twin.sim.tornante_page() == "boot" && twin.sim.device.lit()) {
             assert!(twin.sim.now() < seconds(15), "{name} never shows the brand");
             twin.advance(1);
         }

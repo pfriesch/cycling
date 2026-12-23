@@ -191,8 +191,8 @@ impl Kind {
         }
     }
 
-    /// What the rider saw or heard, or VANA logged; the rest is input.
-    /// Storage holds both: faults the media reported, and VANA's warnings
+    /// What the rider saw or heard, or Tornante logged; the rest is input.
+    /// Storage holds both: faults the media reported, and Tornante's warnings
     /// about saving or reading, which `about_storage` sorts out of `log`.
     pub const fn seen(self) -> bool {
         matches!(
@@ -313,7 +313,7 @@ pub enum Cause {
     Ride(String),
     /// A toast came up or cleared in the same pass.
     Toast(String),
-    /// None of those: VANA's own rule, such as the climb page following the
+    /// None of those: Tornante's own rule, such as the climb page following the
     /// road, or a screen that moves on when its work is done.
     Itself,
     /// The first page of the session.

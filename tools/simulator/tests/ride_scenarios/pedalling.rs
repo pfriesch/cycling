@@ -1,7 +1,7 @@
 //! Leg balance, smoothness and torque effectiveness, from the power meter to
 //! the ride file.
 use super::*;
-use vana_domain::sensors::pedals::{Balance, Legs, Smoothness, Technique};
+use tornante_domain::sensors::pedals::{Balance, Legs, Smoothness, Technique};
 
 fn session_with(technique: Technique) -> std::collections::BTreeMap<u8, u64> {
     let mut sim = rider();

@@ -7,7 +7,7 @@
 //! up to COMMAND_TIMEOUT per command phase, BUSY_TIMEOUT for programming and
 //! CMD13 readiness, INIT_TIMEOUT for card identification and 20 ms after CMD0.
 //! The `device_api::bulk` contract is synchronous, so these waits cannot yield
-//! without making that contract and its console and VANA callers async. Keep
+//! without making that contract and its console and Tornante callers async. Keep
 //! command sequencing and DMA buffer lifetimes unchanged if that happens.
 
 use core::sync::atomic::AtomicU32;

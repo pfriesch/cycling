@@ -1,4 +1,4 @@
-//! Host render benchmark (#167): paint representative VANA screens many
+//! Host render benchmark (#167): paint representative Tornante screens many
 //! times and print host CPU microseconds per frame with the painters' work.
 //!
 //! `cargo run -p shell-simulator --release --bin sim-bench -- [frames] [scene filter]`
@@ -65,7 +65,7 @@ fn main() {
     );
     println!("|---|---:|---:|---:|---:|---:|---:|");
     for (name, work) in map_work {
-        let mean = |t: vana::app::Timed| t.busy_us.checked_div(t.runs).unwrap_or(0);
+        let mean = |t: tornante::app::Timed| t.busy_us.checked_div(t.runs).unwrap_or(0);
         println!(
             "| {name} | {} | {} | {} | {} | {} | {} |",
             work.fill.runs,

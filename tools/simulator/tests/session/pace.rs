@@ -2,7 +2,7 @@
 //! passes a second on a still page, lit, dimmed or charging, about as many
 //! as a recording ride draws, and 100 while a finger, a sheet, a coasting
 //! list, a press awaiting its frame, the look-ahead or storage work needs
-//! them (`vana::app::pace`). A press or a radar page ends a rest at once, a
+//! them (`tornante::app::pace`). A press or a radar page ends a rest at once, a
 //! harness press runs when it is due, and a replay of a resting
 //! session is exact.
 use device_api::input::{Input, Point, Role};
@@ -12,7 +12,7 @@ use shell_simulator::bulk::Presence;
 use shell_simulator::replay::first_difference;
 use shell_simulator::route::{self, Route, to_gpx};
 use shell_simulator::sim::{Sim, minutes, seconds};
-use vana::screens::workout::Page;
+use tornante::screens::workout::Page;
 
 /// Passes a second still pages run, at most 50 ms apart in 10 ms slices.
 const STILL: core::ops::RangeInclusive<u64> = 15..=25;

@@ -63,7 +63,7 @@ only change device firmware through the `cargo dev` operations.
 
 | Path | What it owns |
 | --- | --- |
-| `apps/vana` | Cycling features and screens |
+| `apps/tornante` | Cycling features and screens |
 | `devices/c606` | Magene C606 hardware support and research notes |
 | `packages/device-api` | What a device must provide |
 | `packages/shell` | Shared UI policy |

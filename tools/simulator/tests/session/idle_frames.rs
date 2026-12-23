@@ -76,7 +76,7 @@ fn saved_sensors_out_of_range_do_not_add_frames() {
     sim.power_loss();
     sim.wait_usable();
     assert!(sim.on_home(), "{}", sim.screen().text());
-    // VANA keeps asking for each saved sensor while it is away.
+    // Tornante keeps asking for each saved sensor while it is away.
     expect_pace(&mut sim, "home, 4 sensors away", STILL);
     sim.set_battery(80, true);
     expect_pace(&mut sim, "home charging, 4 sensors away", ANIMATED);

@@ -1,7 +1,7 @@
 //! The companion app's synced settings from the C606's `/api/settings`.
 
 use crate::shapes::{ContractValue, Outcome as Done, Settings};
-use crate::{arg, device, Vana};
+use crate::{arg, device, Tornante};
 use exact_runner::{Answer, DataError, Outcome, Value};
 use serde::Deserialize;
 
@@ -65,7 +65,7 @@ pub fn parse(raw: &str) -> Result<Settings, String> {
     })
 }
 
-impl Vana {
+impl Tornante {
     pub(crate) fn settings_answer(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
         let settings = parse(&raw).map_err(DataError::Unavailable)?;

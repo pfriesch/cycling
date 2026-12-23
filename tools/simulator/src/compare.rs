@@ -7,7 +7,7 @@
 //!
 //! - The trace stream: every event as the recorder takes it, before the
 //!   spool can refuse its block, the BLE calls the trace passes through
-//!   unrecorded, and every log line as it is logged, VANA's `info` lines
+//!   unrecorded, and every log line as it is logged, Tornante's `info` lines
 //!   included, with its pass time. Each session's stream is folded in with
 //!   its ordinal when the session ends.
 //! - The storage stream: every operation on either medium through the

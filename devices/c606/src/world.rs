@@ -1,6 +1,6 @@
-//! The devices VANA's passes use. The composition hands them over at boot
+//! The devices Tornante's passes use. The composition hands them over at boot
 //! and reaches them only through this owner: a pass gets each one bound to
-//! its recorder, so an unwrapped device cannot reach `vana::app::pass`.
+//! its recorder, so an unwrapped device cannot reach `tornante::app::pass`.
 use crate::trace::{Trace, WorldLog};
 use c606_firmware as device;
 use core::cell::RefCell;
@@ -120,7 +120,7 @@ impl World {
         }
     }
 
-    /// The devices a pass hands VANA, each sampled for the pass through
+    /// The devices a pass hands Tornante, each sampled for the pass through
     /// its recorder, in the order the simulator's session samples them.
     #[inline(always)]
     #[allow(clippy::type_complexity)]
@@ -130,7 +130,7 @@ impl World {
         observed: &'a crate::trace::Observed,
         started: &'a mut heapless::Vec<u8, 4>,
         phone: device_api::server::Phone,
-    ) -> vana::app::Handles<
+    ) -> tornante::app::Handles<
         impl device_api::ant::Ant + 'a,
         impl device_api::ble_transport::Ble + 'a,
         impl device_api::bulk::ReadWrite + 'a,
@@ -155,7 +155,7 @@ impl World {
         server.sample();
         sound.sample();
         control.sample();
-        vana::app::Handles {
+        tornante::app::Handles {
             ant,
             ble,
             bulk,
@@ -171,7 +171,7 @@ impl World {
         }
     }
 
-    /// The card as VANA's storage and a recorded command reach it.
+    /// The card as Tornante's storage and a recorded command reach it.
     #[inline(always)]
     pub fn recorded_bulk(
         &mut self,
@@ -244,9 +244,9 @@ impl World {
         (sensors.snapshot(now), sensors.light(now), sensors.fitted())
     }
 
-    /// Hand VANA the motion reports since the last pass.
+    /// Hand Tornante the motion reports since the last pass.
     #[inline(always)]
-    pub fn feel(&mut self, trace: &Trace, sdk: &mut vana::app::Runtime) {
+    pub fn feel(&mut self, trace: &Trace, sdk: &mut tornante::app::Runtime) {
         sdk.feel(&mut SensorsRecorder::new(
             &mut self.sensors,
             trace.log,

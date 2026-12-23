@@ -1,8 +1,8 @@
-//! The look-ahead blocks sessions run on. VANA holds its block as `&'static
+//! The look-ahead blocks sessions run on. Tornante holds its block as `&'static
 //! mut`, as on the device, so each block is leaked once and then handed from
 //! one session or boot to the next instead of leaking one per boot.
 use std::sync::{Mutex, PoisonError};
-use vana::app::{MAP_ARENA_BYTES, MapCache, PlanWork, TERRAIN_ARENA_BYTES, Terrain};
+use tornante::app::{MAP_ARENA_BYTES, MapCache, PlanWork, TERRAIN_ARENA_BYTES, Terrain};
 
 /// Blocks of ended sessions.
 static BLOCKS: Mutex<Vec<&'static mut Terrain>> = Mutex::new(Vec::new());

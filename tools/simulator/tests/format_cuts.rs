@@ -1,6 +1,6 @@
 //! A Clear cut by power through the whole simulated device keeps every trace
 //! in STORE decodable. The other cut cases run in memory in
-//! `apps/vana/src/app/format/cuts.rs`.
+//! `apps/tornante/src/app/format/cuts.rs`.
 
 mod wipes;
 

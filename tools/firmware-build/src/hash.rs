@@ -32,7 +32,7 @@ pub fn name_build(
     root: &Path,
     scope: Scope,
     features: &str,
-    vana_features: &str,
+    tornante_features: &str,
     toolchain: &str,
 ) -> Result<Build, Error> {
     let listed = fs::read_to_string(root.join(BUILD_SOURCES))?;
@@ -49,7 +49,10 @@ pub fn name_build(
         lines.push(format!("source {path} {object}"));
     }
     lines.push(format!("features {}", feature_names(features)));
-    lines.push(format!("vana-features {}", feature_names(vana_features)));
+    lines.push(format!(
+        "vana-features {}",
+        feature_names(tornante_features)
+    ));
     lines.extend(toolchain.lines().map(|line| format!("toolchain {line}")));
     let listing: String = lines.iter().map(|line| format!("{line}\n")).collect();
     let name = listing_name(&listing);
@@ -236,7 +239,7 @@ pub fn toolchain(rustc: &OsStr) -> Result<String, Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Archived {
     pub sources: Vec<(String, String)>,
-    pub vana_features: Vec<String>,
+    pub tornante_features: Vec<String>,
 }
 
 pub fn builds_dir(root: &Path) -> PathBuf {
@@ -250,7 +253,7 @@ pub fn archived(builds: &Path, name: &str) -> Option<Archived> {
     }
     let text = fs::read_to_string(builds.join(name).join("listing")).ok()?;
     let mut sources = Vec::new();
-    let mut vana_features = Vec::new();
+    let mut tornante_features = Vec::new();
     for line in text.lines() {
         match line.split_once(' ') {
             Some(("source", value)) => {
@@ -258,12 +261,12 @@ pub fn archived(builds: &Path, name: &str) -> Option<Archived> {
                 sources.push((path.to_owned(), object.to_owned()));
             }
             Some(("vana-features", value)) => {
-                vana_features = value
+                tornante_features = value
                     .split(',')
                     .filter(|f| !f.is_empty())
                     .map(str::to_owned)
                     .collect();
-                vana_features.sort();
+                tornante_features.sort();
             }
             _ => {}
         }
@@ -271,7 +274,7 @@ pub fn archived(builds: &Path, name: &str) -> Option<Archived> {
     sources.sort();
     (!sources.is_empty()).then_some(Archived {
         sources,
-        vana_features,
+        tornante_features,
     })
 }
 

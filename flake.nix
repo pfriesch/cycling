@@ -1,5 +1,5 @@
 {
-  description = "cycling: VANA, C606 firmware and host tools";
+  description = "cycling: Tornante, C606 firmware and host tools";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

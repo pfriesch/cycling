@@ -228,7 +228,7 @@ impl Live {
             self.sim.repeat(held.button);
         }
         // While a key is held the device runs in real time, as the companion
-        // repeats every 100 ms of device time: VANA sees one continuous hold,
+        // repeats every 100 ms of device time: Tornante sees one continuous hold,
         // not presses seconds apart, at any selected speed. A finger on the
         // screen does too, so a click stays a tap and a drag a swipe.
         let speed = if self.held.is_some() || self.finger.is_some() {

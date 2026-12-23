@@ -196,8 +196,8 @@ fn map(roads: &[Road], cells: &HashMap<Cell, Tally>, home: (f64, f64), search: S
     }
     let total: f64 = paths.iter().map(|(_, length)| length).sum();
     let names = match search {
-        Search::Dark => [("dark", "Dark", "vana.accent"), ("lit", "Lit", "vana.amber")],
-        Search::Shade => [("shade", "Shaded", "vana.accent"), ("sun", "Open to the sun", "vana.amber")],
+        Search::Dark => [("dark", "Dark", "tornante.accent"), ("lit", "Lit", "tornante.amber")],
+        Search::Shade => [("shade", "Shaded", "tornante.accent"), ("sun", "Open to the sun", "tornante.amber")],
     };
     names
         .into_iter()

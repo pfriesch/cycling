@@ -406,7 +406,7 @@ pub fn print(name: &str, calls: &[Call], then: &str) -> String {
         ("Kept {", "shell_simulator::sim::Kept"),
         (
             "TrainingProfile {",
-            "vana_domain::ride::zones::TrainingProfile",
+            "tornante_domain::ride::zones::TrainingProfile",
         ),
     ] {
         if uses(named) {

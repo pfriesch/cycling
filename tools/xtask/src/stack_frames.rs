@@ -308,24 +308,24 @@ Disassembly of section .rwtext:
 
 Disassembly of section .flash.text:
 
-4211de14 <<vana::screens::workout::View>::new>:
+4211de14 <<tornante::screens::workout::View>::new>:
 4211de14:\tentry\ta1, 0x2af0
 4211de17:\tmov.n\ta8, a7
 4211de19:\tmov.n\ta7, a1
 
-421217b8 <<vana::screens::workout::View>::prepare>:
+421217b8 <<tornante::screens::workout::View>::prepare>:
 421217b8:\tentry\ta1, 0x110
 421217bb:\tmov.n\ta7, a1
 421217bd:\tl32r\ta8, 420ef04c <<qrcodegen_no_heap::QrCode>::encode_segments_to_codewords+0x2784> (2970 <VECTORS_SIZE+0x2570>)
 421217c0:\tadd.n\ta8, a2, a8
 421217c2:\tl8ui\ta8, a8, 0
 
-42121be8 <vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#0}>>:
+42121be8 <tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#0}>>:
 42121be8:\tentry\ta1, 0xe00
 42121beb:\tmov.n\ta7, a1
 42121bed:\tmovi.n\ta8, 0
 
-42121c1c <vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#1}>>:
+42121c1c <tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#1}>>:
 42121c1c:\tentry\ta1, 0x1c20
 42121c1f:\tmov.n\ta7, a1
 42121c21:\tmov.n\ta3, a2
@@ -362,14 +362,14 @@ Disassembly of section .flash.text:
     fn each_windowed_entry_names_its_frame_and_other_code_none() {
         let sizes = parse(FIRMWARE).unwrap();
         let expected = [
-            ("<vana::screens::workout::View>::new", 0x2af0),
-            ("<vana::screens::workout::View>::prepare", 0x110),
+            ("<tornante::screens::workout::View>::new", 0x2af0),
+            ("<tornante::screens::workout::View>::prepare", 0x110),
             (
-                "vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#0}>",
+                "tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#0}>",
                 0xe00,
             ),
             (
-                "vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#1}>",
+                "tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#1}>",
                 0x1c20,
             ),
             ("<c606_firmware::drivers::sdmmc::Host>::reset_card", 64),
@@ -405,8 +405,8 @@ Disassembly of section .flash.text:
     #[test]
     fn the_first_matching_rule_judges_a_frame() {
         let rules = [
-            rule("<vana::screens::workout::View>::new", 11_000),
-            rule("vana::screens::workout::fill::<*>", 4_000),
+            rule("<tornante::screens::workout::View>::new", 11_000),
+            rule("tornante::screens::workout::fill::<*>", 4_000),
             rule("*", 5_000),
         ];
         let frames = assess(&parse(FIRMWARE).unwrap(), &rules);
@@ -416,7 +416,7 @@ Disassembly of section .flash.text:
             .collect();
         assert_eq!(
             judged[0],
-            ("<vana::screens::workout::View>::new", Some(0), false)
+            ("<tornante::screens::workout::View>::new", Some(0), false)
         );
         assert_eq!(judged[1].1, Some(1));
         assert!(
@@ -427,7 +427,11 @@ Disassembly of section .flash.text:
         assert!(!judged[2].2);
         assert_eq!(
             judged[3],
-            ("<vana::screens::workout::View>::prepare", Some(2), false)
+            (
+                "<tornante::screens::workout::View>::prepare",
+                Some(2),
+                false
+            )
         );
     }
 
@@ -445,7 +449,7 @@ Disassembly of section .flash.text:
     #[test]
     fn the_report_marks_frames_over_budget_and_names_rules_that_match_nothing() {
         let rules = [
-            rule("vana::screens::workout::fill::<*>", 4_000),
+            rule("tornante::screens::workout::fill::<*>", 4_000),
             rule("gone", 1),
             rule("*", 20_000),
         ];
@@ -461,14 +465,14 @@ Disassembly of section .flash.text:
         assert_eq!(
             table,
             "#### Largest stack frames\n\n| frame | bytes | budget | rule |\n| --- | ---: | ---: | --- |\n\
-             | `<vana::screens::workout::View>::new` | 10,992 | 20,000 | `*` |\n\
-             | `vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#1}>` | 7,200 ❌ | 4,000 | `vana::screens::workout::fill::<*>` |\n\
+             | `<tornante::screens::workout::View>::new` | 10,992 | 20,000 | `*` |\n\
+             | `tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#1}>` | 7,200 ❌ | 4,000 | `tornante::screens::workout::fill::<*>` |\n\
              \nWARNING: stack frame rule \"gone\" in stack-frames.toml matches no function; update or delete it.\n"
         );
         assert_eq!(
             failures(&frames, &rules, "stack-frames.toml"),
             [
-                "Stack frame over budget: vana::screens::workout::fill::<<vana::screens::workout::View>::prepare::{closure#1}> is 7,200 B, budget 4,000 B (rule \"vana::screens::workout::fill::<*>\" in stack-frames.toml)."
+                "Stack frame over budget: tornante::screens::workout::fill::<<tornante::screens::workout::View>::prepare::{closure#1}> is 7,200 B, budget 4,000 B (rule \"tornante::screens::workout::fill::<*>\" in stack-frames.toml)."
             ]
         );
     }
@@ -476,15 +480,15 @@ Disassembly of section .flash.text:
     #[test]
     fn suggest_resets_named_budgets_and_names_frames_over_the_catch_all() {
         let rules = [
-            rule("vana::screens::workout::fill::<*>", 4_000),
+            rule("tornante::screens::workout::fill::<*>", 4_000),
             rule("gone", 1),
             rule("*", 5_000),
         ];
         let frames = assess(&parse(FIRMWARE).unwrap(), &rules);
         assert_eq!(
             suggest(&frames, &rules),
-            "\"vana::screens::workout::fill::<*>\" = 8224\n\
-             \"<vana::screens::workout::View>::new\" = 12092\n\
+            "\"tornante::screens::workout::fill::<*>\" = 8224\n\
+             \"<tornante::screens::workout::View>::new\" = 12092\n\
              \"*\" = 5000\n"
         );
     }

@@ -3,7 +3,7 @@
 use super::*;
 use device_api::server::Method;
 use shell_simulator::motion::{Ground, MotionSensor};
-use vana_domain::ride::road::Surface;
+use tornante_domain::ride::road::Surface;
 
 /// A value of a `name=value` reply.
 #[track_caller]

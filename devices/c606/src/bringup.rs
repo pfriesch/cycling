@@ -1,6 +1,6 @@
 //! Saved Wi-Fi and BLE connections start in the background. Startup used to
 //! wait up to three seconds for each configuration before the first pass of
-//! the foreground loop; polling here lets the panel, terminal and VANA run
+//! the foreground loop; polling here lets the panel, terminal and Tornante run
 //! while the radios settle. Composition chooses what is saved; this only
 //! sequences the requests.
 use c606_firmware::drivers::wifi;

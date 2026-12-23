@@ -5,7 +5,7 @@
 # any text, and the last rule bounds every frame not named above it. Each
 # budget is the measured frame plus max(1 KiB, 10%). A rule that matches nothing prints a warning: inlining
 # can remove a function after unrelated edits. View::prepare and
-# climb_frame sit under every frame VANA prepares, so their budgets are
+# climb_frame sit under every frame Tornante prepares, so their budgets are
 # tighter than the catch-all on purpose. A failed build prints the command
 # that suggests new budgets for its ELF.
 
@@ -15,12 +15,12 @@
 # dev. The glob also covers helpers whose types name that closure.
 "*cycling_os::app::__console_task::__console_task_inner_function::{closure#0}*" = 9088
 "cycling_os::app::compose" = 13940
-"<vana::app::Runtime>::present::<*>" = 12021
-"<vana::app::Runtime>::draw_boot::<*>" = 7712
-"<vana::app::Runtime>::record::<*>" = 5680
-"<vana::screens::workout::View>::new" = 5040
-"vana::screens::workout::fill::<*>" = 8912
-"vana::screens::ride::climb_frame" = 4208
+"<tornante::app::Runtime>::present::<*>" = 12021
+"<tornante::app::Runtime>::draw_boot::<*>" = 7712
+"<tornante::app::Runtime>::record::<*>" = 5680
+"<tornante::screens::workout::View>::new" = 5040
+"tornante::screens::workout::fill::<*>" = 8912
+"tornante::screens::ride::climb_frame" = 4208
 "<firmware_shell::storage::Store<*> as firmware_shell::storage::Settings>::load" = 5792
 "<embassy_executor::raw::TaskStorage<c606_firmware::drivers::bluetooth::__start_task::__start_task_inner_function::{closure#0}>>::poll" = 8848
 "*trouble_host::new*" = 6848

@@ -2,12 +2,12 @@
 //!
 //! `#[capability]` emits a `<Trait>Recorder` beside each recorded trait. It
 //! holds the device and forwards every call, and tells a [`Journal`] what the
-//! call gave VANA. The journal owns the encoding: a wrapper hands it values
+//! call gave Tornante. The journal owns the encoding: a wrapper hands it values
 //! through [`Put`] and media accesses through [`Media`], and never sees a
 //! byte of the trace.
 //!
 //! An observe is frozen for the pass: the wrapper samples it once, at
-//! [`sample`](crate::ant::AntRecorder::sample) or when VANA first asks, and
+//! [`sample`](crate::ant::AntRecorder::sample) or when Tornante first asks, and
 //! every read until the next pass returns that sample. A sample is recorded
 //! only when it differs from the last recorded value aged to this pass.
 //! A call that `refreshes` samples again whatever the pass had sampled.
@@ -24,7 +24,7 @@
 //! A replay runs the other way. `#[capability]` also emits a
 //! `<Trait>Replay`, which holds no device: it answers every call from a
 //! [`Script`], the recording read a pass at a time. A recorder around it
-//! writes the recording again, so a replay that hands VANA what the
+//! writes the recording again, so a replay that hands Tornante what the
 //! recording did records the same bytes.
 
 /// A method of a capability: the capability's id and the method's place in
@@ -79,7 +79,7 @@ pub trait Put<T: ?Sized> {
 /// A medium a journal records: `At` is the address a media method takes,
 /// its `#[at]` arguments in order, and `Outcome` what the method returns.
 pub trait Media<At, Outcome> {
-    /// A read that left `bytes` in VANA's buffer, or failed.
+    /// A read that left `bytes` in Tornante's buffer, or failed.
     fn read(&mut self, method: MethodId, at: At, bytes: &[u8], outcome: &Outcome);
 
     /// A write of `bytes`, or its failure.

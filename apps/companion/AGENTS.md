@@ -1,5 +1,5 @@
 <!-- exact:begin (exact new writes this block; bun exact.mjs update rewrites it) -->
-# vana-companion: an Exact app
+# tornante-companion: an Exact app
 
 Run `bun exact.mjs --help` first to create `.exact/checkout`; set `EXACT=<checkout>` if needed.
 
@@ -68,9 +68,9 @@ write. Sign a build with it on a Mac, under a paid Apple Developer membership:
 1. Turn WeatherKit on for the app's id, under both App Capabilities and App Services, then make
    an iOS App Development profile for it that names the iPhone and a certificate on the Mac.
    Another account needs an id of its own: change it in `app.json`, `app_id` in
-   `data/src/lib.rs` and `restore` in `modules/apple/VanaLink.swift`.
-2. `bun exact.mjs ios --device --archive vana.ipa --unsigned --development`
-3. `bun sign-weather.mjs vana.ipa <profile> <identity> vana-signed.ipa`
+   `data/src/lib.rs` and `restore` in `modules/apple/TornanteLink.swift`.
+2. `bun exact.mjs ios --device --archive tornante.ipa --unsigned --development`
+3. `bun sign-weather.mjs tornante.ipa <profile> <identity> tornante-signed.ipa`
 
 A signature AppDrop makes is not known to keep the entitlement. Without it the app syncs as
 before and brings no wind.

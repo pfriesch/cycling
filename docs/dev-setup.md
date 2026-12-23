@@ -111,7 +111,7 @@ pin at once and belongs in its own PR with `cargo ci` results.
   `cargo dev stack-frames <ELF> --suggest` prints new budgets
   for a deliberate frame change.
 - The tables generated from the manifests (the drivers' `fitted`
-  constants, `vana_draw::limits`, the simulator's `models`) and the
+  constants, `tornante_draw::limits`, the simulator's `models`) and the
   gzipped phone web client are build script outputs in `OUT_DIR`; nothing
   generated is committed.
 
@@ -198,26 +198,26 @@ it does not reach. Run any of them at any time; none of them posts anything.
   `-E 'test(/name/)'` some of them. The alias always builds the whole
   workspace with one feature set, so `-p` would only rebuild it another way. `cargo dev check-firmware` is a firmware `cargo check`
   without the link. Run them after every edit.
-- An `explore` search (`apps/vana-domain/src/testing.rs`) runs a state machine's real
+- An `explore` search (`apps/tornante-domain/src/testing.rs`) runs a state machine's real
   code breadth first from every starting state within small bounds, checks
   every named rule on every state and edge, and prints the shortest path to
   each broken rule. It catches an ordering or an interleaving that no
   hand-written test tried. Three machines have one: the ride recorder
-  (`apps/vana-domain/src/ride/recorder/explore.rs`), the ANT sensor scan
-  (`apps/vana-domain/src/sensors/scan/explore.rs`) and the course Follower
-  (`apps/vana-domain/src/ride/course/follow/tests/explore/`). The small searches run
-  with the tests. After any change to `apps/vana-domain/src/ride/recorder.rs`, its
-  directory or `apps/vana-domain/src/ride/journal.rs`, also run the recorder's
+  (`apps/tornante-domain/src/ride/recorder/explore.rs`), the ANT sensor scan
+  (`apps/tornante-domain/src/sensors/scan/explore.rs`) and the course Follower
+  (`apps/tornante-domain/src/ride/course/follow/tests/explore/`). The small searches run
+  with the tests. After any change to `apps/tornante-domain/src/ride/recorder.rs`, its
+  directory or `apps/tornante-domain/src/ride/journal.rs`, also run the recorder's
   ignored wide search. Its `#[ignore]` reason gives its time and memory.
 
   ```sh
-  cargo nextest run --locked --no-default-features -p vana-domain --lib --run-ignored only -E 'test(/^ride::recorder::explore::/)'
+  cargo nextest run --locked --no-default-features -p tornante-domain --lib --run-ignored only -E 'test(/^ride::recorder::explore::/)'
   ```
 
 - The invariants are rules that must hold after every pass, such as "both
   journals riding" or "ride done shown while riding". Tornante states them in
-  `apps/vana/src/app/invariants.rs` and
-  `apps/vana-domain/src/ride/recorder/invariants.rs`, compiled for tests and for the
+  `apps/tornante/src/app/invariants.rs` and
+  `apps/tornante-domain/src/ride/recorder/invariants.rs`, compiled for tests and for the
   `invariants` feature and never for a device. The simulator checks them
   after every pass and panics on the first broken one, so every simulator
   test and every fuzz session checks them.
@@ -236,7 +236,7 @@ it does not reach. Run any of them at any time; none of them posts anything.
   private, so no gate runs it. Run it after a change to recording, storage
   or course following.
 - The course Follower's large `explore` searches are `#[ignore]`d in
-  `apps/vana-domain/src/ride/course/follow/tests/explore/deep.rs`; run them with
+  `apps/tornante-domain/src/ride/course/follow/tests/explore/deep.rs`; run them with
   `--run-ignored only` after a change to course following.
 - Every night at 03:00 a systemd user timer (`cargo dev trace nightly
   --install`) pulls the day's rides from the C606 when it answers on USB and
@@ -250,7 +250,7 @@ These run by hand when their inputs change, outside every gate, in
 
 | Generator | Writes | Run |
 | --- | --- | --- |
-| [Icons](../apps/vana-draw/icons/generate.py) | `apps/vana-draw/src/icons/art*.rs` | `uv run apps/vana-draw/icons/generate.py` ([ui](ui.md)) |
+| [Icons](../apps/tornante-draw/icons/generate.py) | `apps/tornante-draw/src/icons/art*.rs` | `uv run apps/tornante-draw/icons/generate.py` ([ui](ui.md)) |
 | [Fonts](../packages/shell/fonts/generate.py) | `packages/shell/src/rendering/font/faces*.rs` | `uv run packages/shell/fonts/generate.py` ([ui](ui.md)) |
 | [Terrain packs](../tools/terrain/README.md) | `.local/terrain/*.terrain`, test packs | `uv run --project tools/terrain --locked cycling-terrain <command>` ([terrain](terrain.md)) |
 | [Stock unpacker](../devices/c606/research/unpack.py) | `.local/stock` analysis files | `uv run --script devices/c606/research/unpack.py` ([research](../devices/c606/research/README.md)) |

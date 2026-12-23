@@ -28,7 +28,7 @@ fn ride_shows_live_metrics_and_records_the_gps_track() {
     sim.expect_field("PWR 3S W", "210");
     sim.expect_field("HEART", "142");
     assert_eq!(sim.screen().elapsed().as_deref(), Some("0:05:00"));
-    use vana::compose::data::Metric;
+    use tornante::compose::data::Metric;
     assert_eq!(sim.reading(Metric::Power).as_deref(), Some("210"));
     assert_eq!(sim.reading(Metric::Heart).as_deref(), Some("142"));
     assert_eq!(

@@ -66,14 +66,14 @@ pub struct Observed {
 }
 
 /// Spool sizes to try, largest first, each leaving [`RESERVE`] of PSRAM for
-/// what allocates later: VANA's runtime, the transfer session, the phone
+/// what allocates later: Tornante's runtime, the transfer session, the phone
 /// server's DHCP.
 const RINGS: [usize; 3] = [
     spool::RING_BYTES,
     spool::RING_BYTES / 2,
     spool::RING_BYTES / 4,
 ];
-const RESERVE: usize = 64 * 1024 + core::mem::size_of::<vana::app::Runtime>();
+const RESERVE: usize = 64 * 1024 + core::mem::size_of::<tornante::app::Runtime>();
 const CUE_NAME: usize = 32;
 
 #[derive(Clone, Copy, Default)]
@@ -123,7 +123,7 @@ pub struct Trace {
 impl Trace {
     /// The trace of a session that just powered on, before its shell
     /// loads the settings: it takes its PSRAM, replaces secrets from its
-    /// first record, and opens with the working `memory` VANA starts with.
+    /// first record, and opens with the working `memory` Tornante starts with.
     pub fn start(boot: u32, memory: Memory) -> Self {
         let media = psram::place(MEDIA).expect("PSRAM exhausted");
         let (recording, start, file) = match Self::allocate(boot) {
@@ -214,7 +214,7 @@ impl Trace {
         matches!(self.file, File::Waiting)
     }
 
-    /// At the first pass the card admits work, before VANA reads it: stage
+    /// At the first pass the card admits work, before Tornante reads it: stage
     /// the file on `bulk`, unrecorded, and note the TERRAIN pack for the
     /// header. The caller then reads the volume table for the log.
     #[inline(never)]
@@ -248,10 +248,10 @@ impl Trace {
     /// What the rider saw this pass, as the simulator records it
     /// (`record_seen` in `tools/simulator/src/session.rs`). Not inlined, so
     /// its locals stay out of `traced_pass`'s frame, which stays under every
-    /// frame VANA runs.
+    /// frame Tornante runs.
     #[inline(never)]
-    pub fn seen(&mut self, sdk: &mut vana::app::Runtime, frame: Option<u32>, now: u64) {
-        use vana::app::Seen;
+    pub fn seen(&mut self, sdk: &mut tornante::app::Runtime, frame: Option<u32>, now: u64) {
+        use tornante::app::Seen;
         let mut heard: Option<Note> = None;
         let mut log = self.log.borrow_mut();
         sdk.report_seen(now, &mut |shown| match shown {
@@ -319,7 +319,7 @@ impl Trace {
         heap_min: usize,
         now: u64,
         quiet: bool,
-        map_work: impl FnOnce() -> Option<vana::app::MapWork>,
+        map_work: impl FnOnce() -> Option<tornante::app::MapWork>,
     ) {
         use device_api::ant::Ant as _;
         use device_api::ble_transport::Ble as _;
@@ -528,7 +528,7 @@ impl Trace {
         Self::ended(&mut log, passed);
     }
 
-    /// Answer the trace request VANA handed the exchange, from the card
+    /// Answer the trace request Tornante handed the exchange, from the card
     /// read unrecorded, as `card` allows (`trace::download`). Not inlined,
     /// so its locals stay out of the console task's frame.
     #[inline(never)]

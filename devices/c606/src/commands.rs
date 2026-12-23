@@ -22,8 +22,8 @@ const TEST_HANG: u8 = 45;
 const TEST_HANG_PASS: u8 = 46;
 const TEST_HANG_PASS_MASKED: u8 = 47;
 const TEST_HANG_PARKED: u8 = 50;
-const PANEL: vana_draw::scaled::Scaled =
-    vana_draw::scaled::Scaled::of(device::fitted::PANEL_WIDTH, device::fitted::PANEL_HEIGHT);
+const PANEL: tornante_draw::scaled::Scaled =
+    tornante_draw::scaled::Scaled::of(device::fitted::PANEL_WIDTH, device::fitted::PANEL_HEIGHT);
 
 struct Text {
     bytes: [u8; 1280],
@@ -67,7 +67,7 @@ pub fn execute<C: device_api::console::Console>(
     now: u64,
     world: &mut crate::world::World,
     diagnostics: &impl Diagnostics,
-    sdk: &mut vana::app::Runtime,
+    sdk: &mut tornante::app::Runtime,
     trace: &mut crate::trace::Trace,
 ) {
     let crate::world::Console {
@@ -129,7 +129,7 @@ pub fn execute<C: device_api::console::Console>(
     terminal.command_completed();
 }
 
-/// The station as a capability: the console and VANA's phone routes hold
+/// The station as a capability: the console and Tornante's phone routes hold
 /// it, each bound to the trace's recorder.
 pub(crate) struct Station;
 
@@ -349,7 +349,7 @@ impl<C: device_api::console::Console, G: Diagnostics> Board<crate::app::Firmware
                 }
                 TEST_COMPOSE => {
                     let now = || embassy_time::Instant::now().as_micros();
-                    vana::compose::bench::report(&PANEL, &now, out);
+                    tornante::compose::bench::report(&PANEL, &now, out);
                     "OK"
                 }
                 TEST_PROBE_IDLE..=TEST_PROBE_PANIC => {
@@ -370,8 +370,8 @@ impl<C: device_api::console::Console, G: Diagnostics> Board<crate::app::Firmware
                 }
                 TEST_SCRIPTS => {
                     let now = || embassy_time::Instant::now().as_micros();
-                    let data = vana::compose::data::Nothing;
-                    vana::compose::script::bench::report(
+                    let data = tornante::compose::data::Nothing;
+                    tornante::compose::script::bench::report(
                         &PANEL,
                         &data,
                         &now,

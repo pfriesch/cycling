@@ -14,9 +14,9 @@ details into this document.
 
 | Path | Owns |
 | --- | --- |
-| `apps/vana` (`vana`) | The cycling application: its `Runtime`, app preferences, tile composition and screens. |
-| `apps/vana-domain` (`vana-domain`) | Tornante's domain: ride state, metrics, recording, recovery, export, courses, workouts, sensor selection and profiles, and the files Tornante keeps. |
-| `apps/vana-draw` (`vana-draw`) | Tornante's drawing primitives: canvas, chrome, themes, icons, key cues, panel scaling and the panels Tornante lays out for. |
+| `apps/tornante` (`tornante`) | The cycling application: its `Runtime`, app preferences, tile composition and screens. |
+| `apps/tornante-domain` (`tornante-domain`) | Tornante's domain: ride state, metrics, recording, recovery, export, courses, workouts, sensor selection and profiles, and the files Tornante keeps. |
+| `apps/tornante-draw` (`tornante-draw`) | Tornante's drawing primitives: canvas, chrome, themes, icons, key cues, panel scaling and the panels Tornante lays out for. |
 | `devices/c606` (`c606-firmware`) | C606 hardware and the firmware assembled for it. Drivers, wiring, HAL resources, interrupts, DMA, memory placement, startup and board quirks live here. Sanitized device research lives in `research/`. Its `device.toml` declares the model's build, flash layout, owned ranges, panel, buttons, product and fitted parts once; its build script generates the drivers' `fitted` constants from it ([tools/firmware-build](../tools/firmware-build/src/manifest.rs)), `cargo dev build` builds from it, and `cargo dev` reads it for flash. |
 | `packages/device-api` (`device-api`) | Hardware-independent capability contracts and the observations needed to use them. |
 | `packages/shell` (`firmware-shell`) | Foreground presentation, physical-input routing, shared rendering, preferences and inactivity policy. |
@@ -40,24 +40,24 @@ A package earns its boundary by owning behavior, resources or a contract that
 callers can use without learning its internals. File count and line count do not
 decide package boundaries.
 
-Tornante is three crates along its layers: `vana-domain` and `vana-draw` at the
-bottom, `vana` above them. Each is checked on its own, so an edit rebuilds only
+Tornante is three crates along its layers: `tornante-domain` and `tornante-draw` at the
+bottom, `tornante` above them. Each is checked on its own, so an edit rebuilds only
 the crate it touches and the ones above it. Keep simulated devices with
 the simulator until another consumer needs them. Component drivers can stay
 private to the device that uses them. Screens follow one visual language and
 input model, described in [ui](ui.md).
 
-Tornante's domain is the `vana-domain` crate: `ride/`, `kept/`, `sensors/` and `workout/`.
+Tornante's domain is the `tornante-domain` crate: `ride/`, `kept/`, `sensors/` and `workout/`.
 `kept/` holds what Tornante keeps on FILES beside the ride journals, each file with
 its own record, codec and state machine. `ride/settle.rs` is the save protocol
 and the only code that writes FILES after a recorder result, so a ride's files
-are saved in one order. [`Ride`](../apps/vana-domain/src/ride/current.rs) is the
+are saved in one order. [`Ride`](../apps/tornante-domain/src/ride/current.rs) is the
 rider's ride. Its fields are private and every write is a method, so its rules
 live in one file; its module doc gives the order of one recording pass, which
 the trace hash fixes.
-The application layer, `vana`'s `app/`, holds `Runtime` and the glue that turns domain
-state into pages, toasts and redraws; `screens/` draws them with `vana-draw`.
-`vana-domain` depends on neither `vana` nor `vana-draw`, so domain code
+The application layer, `tornante`'s `app/`, holds `Runtime` and the glue that turns domain
+state into pages, toasts and redraws; `screens/` draws them with `tornante-draw`.
+`tornante-domain` depends on neither `tornante` nor `tornante-draw`, so domain code
 takes what it needs as arguments; `tools/xtask/tests/boundaries.rs` holds each
 crate to its allowed dependencies in `cargo t`. The ANT search, `sensors/scan.rs`, shows the pure shape: its
 `step` reads the radio as a `Seen` value and returns the request to submit,
@@ -96,7 +96,7 @@ Shells and applications consume `device-api`. Device implementations provide tho
 contracts, using portable services, component drivers and an MCU HAL. The console
 is the shared command composition: `firmware_console::commands::execute` answers
 every ordinary command for the C606 and the simulator alike, so it depends on
-`vana::app::Runtime` and hands Tornante's own commands to it. Each composition
+`tornante::app::Runtime` and hands Tornante's own commands to it. Each composition
 implements `Board` for what only it answers: its card and trace, its terminal,
 its clock and its hardware diagnostics. Application-specific commands keep their
 policy in the application.
@@ -174,8 +174,8 @@ Use typed results and observations; terminal code owns their text formatting.
 
 Behavior with states, such as the ride screens, a phone session or a sensor
 scan, gets one file named for the behavior beside its owner.
-[Ride control](../apps/vana/src/app/ride_control.rs) and
-[auto-pause](../apps/vana-domain/src/ride/auto.rs) are the models to copy.
+[Ride control](../apps/tornante/src/app/ride_control.rs) and
+[auto-pause](../apps/tornante-domain/src/ride/auto.rs) are the models to copy.
 
 - Use plain enums and `match`, with no crate and no shared trait. Every machine
   here is flat, and a macro would hide its transitions from the compiler's
@@ -194,7 +194,7 @@ scan, gets one file named for the behavior beside its owner.
   of what they touch. An outcome, accepted or refused, comes back to `step` as
   an event.
 - An owner that holds a capability splits its service into `step`, `apply` and
-  `settle`, as [the recorder](../apps/vana-domain/src/ride/recorder.rs) does with its
+  `settle`, as [the recorder](../apps/tornante-domain/src/ride/recorder.rs) does with its
   journal.
   - Its state is a `Lifecycle` and an `Inbox`. An operation in progress keeps
     its token in its own variant: a pause or finish in `Stopping`, an
@@ -226,14 +226,14 @@ scan, gets one file named for the behavior beside its owner.
   host sees (page, status, toasts, journal and `RIDE STATUS`), never variants.
   Simulator scenarios stay the acceptance check.
 - Search a machine whose bounded configuration is small with `explore` in
-  [`testing.rs`](../apps/vana-domain/src/testing.rs). It runs the real code breadth
+  [`testing.rs`](../apps/tornante-domain/src/testing.rs). It runs the real code breadth
   first from every starting state, checks each named rule on every state and
   edge it reaches, and returns the shortest path to each broken rule. A search
   that closed within its budget claims every reachable state of that
   configuration, up to a fingerprint collision. A truncated search claims
   nothing, so its test fails; shrink the bounds instead. Capacities beyond the
   bounds stay covered by targeted and property tests. The
-  [recorder's search](../apps/vana-domain/src/ride/recorder/explore.rs) is the model
+  [recorder's search](../apps/tornante-domain/src/ride/recorder/explore.rs) is the model
   to copy.
 - To rewrite a searched machine, freeze the old copy beside it as a test-only
   module that the search drives and observes on its own, with no shared trait.
@@ -243,11 +243,11 @@ scan, gets one file named for the behavior beside its owner.
 - Hold a rule in a type before writing it as an invariant. The recorder's
   `Lifecycle` carries a waiting start only in Ready, Saved and Recovered, a
   waiting resume only in Paused, and no completion beside an operation; its
-  [`bounds`](../apps/vana-domain/src/ride/recorder/bounds.rs) keep the batch within
+  [`bounds`](../apps/tornante-domain/src/ride/recorder/bounds.rs) keep the batch within
   one record and the head within the medium.
 - Enforce a single writer with privacy: make the fields private to the
   owner's module and give it one writer. The page is the model.
-  [`Navigation`](../apps/vana/src/app/navigation.rs) keeps the page and its
+  [`Navigation`](../apps/tornante/src/app/navigation.rs) keeps the page and its
   sidecar fields private, and `go(To)` is the only code that writes them. Each
   `To` variant is one kind of page move with everything it moves, so a reader
   finds every page change by searching for `To::`.
@@ -260,7 +260,7 @@ sees depend on when the frame happened to run, and a write moved between tiers
 changes the trace. The view a frame draws lives only on the draw's stack, and
 the tiers do not inline into each other, so the deepest stack is one tier's
 frame, not their sum, inside the device's stack budget.
-[`app/view.rs`](../apps/vana/src/app/view.rs) lists the tiers. A new write
+[`app/view.rs`](../apps/tornante/src/app/view.rs) lists the tiers. A new write
 goes into the tier that runs at its moment, never into the draw.
 
 ## Owners say why
@@ -294,7 +294,7 @@ says what a rider sees at each scale step.
   the bottom band, the course sign and the radar strip. Each is a `const fn`
   of the panel's `Scaled` beside the code that paints it (`chrome::status_bar`,
   `chrome::toast_band`, `sign::forms`, `ride::radar_columns`).
-- **Cues come from the buttons.** `vana_draw::Device::of` takes the device's
+- **Cues come from the buttons.** `tornante_draw::Device::of` takes the device's
   button fixtures as well as its panel, and `cue::Corners` gives each role the
   corner nearest its button. A screen names the role a cue answers, never a
   corner, so a cue follows its button on any device. Accept refuses a tile
@@ -305,9 +305,9 @@ says what a rider sees at each scale step.
   own boxes. Firmware sees only the devices' panels, so its arrays stay the
   size its own panel needs; tests also see the simulator models' panels.
 - **Pixel numbers stay in `compose/`.** `tools/xtask/tests/boundaries.rs` refuses a
-  numeric `Rect` edge anywhere in Tornante outside `apps/vana/src/compose/` (inline
+  numeric `Rect` edge anywhere in Tornante outside `apps/tornante/src/compose/` (inline
   unit-test modules aside), so no placement bypasses the tree or the scale.
-- **Every frame is checked.** [`screens/check.rs`](../apps/vana/src/screens/check.rs)
+- **Every frame is checked.** [`screens/check.rs`](../apps/tornante/src/screens/check.rs)
   runs on every frame in tests and the simulator: boxes lie inside the
   panel, each run and shape stays inside the region it was laid out in, and
   runs do not overlap. `tools/simulator/tests/session/responsive.rs` walks every screen

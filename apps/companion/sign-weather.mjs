@@ -1,5 +1,5 @@
 // Signs an unsigned device build with WeatherKit, which Exact writes no entitlement for.
-//   bun exact.mjs ios --device --archive vana.ipa --unsigned --development
+//   bun exact.mjs ios --device --archive tornante.ipa --unsigned --development
 //   bun sign-weather.mjs <unsigned .ipa or .app> <.mobileprovision> <signing identity> <new .ipa or .app>
 // The identity is a name or SHA-1 `security find-identity -v -p codesigning` lists, or - for an
 // ad hoc signature, which no iPhone installs.
@@ -82,7 +82,7 @@ if (!output || rest.length) {
   console.error('usage: bun sign-weather.mjs <unsigned .ipa or .app> <.mobileprovision> <signing identity> <new .ipa or .app>');
   process.exit(2);
 }
-const scratch = mkdtempSync(join(tmpdir(), 'vana-sign-'));
+const scratch = mkdtempSync(join(tmpdir(), 'tornante-sign-'));
 try {
   const out = resolve(output);
   if (!/\.(ipa|app)$/.test(out)) fail('the output is an .ipa or an .app');

@@ -43,15 +43,16 @@ fn main() {
         println!("cargo::rerun-if-changed={}", exclude.display());
     }
     models(checkout);
-    let vana = std::env::var("DEP_VANA_FEATURES").expect("vana's build script names its features");
+    let tornante =
+        std::env::var("DEP_TORNANTE_FEATURES").expect("tornante's build script names its features");
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let build = firmware_build::toolchain(&rustc)
         .and_then(|toolchain| {
-            firmware_build::name_build(&root, Scope::Sources, &features(), &vana, &toolchain)
+            firmware_build::name_build(&root, Scope::Sources, &features(), &tornante, &toolchain)
         })
         .unwrap_or_else(|e| panic!("naming the simulator build: {e}"));
     println!("cargo::rustc-env=CYCLING_BUILD_HASH={}", build.name);
-    println!("cargo::rustc-env=CYCLING_VANA_FEATURES={vana}");
+    println!("cargo::rustc-env=CYCLING_TORNANTE_FEATURES={tornante}");
 }
 
 /// `models` from every device manifest and test model.

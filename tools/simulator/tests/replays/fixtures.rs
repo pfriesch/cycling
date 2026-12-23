@@ -196,7 +196,7 @@ fn a_slice_from_a_device_set_up_before_lifts_to_one_that_boots_to_home_with_its_
     sim.advance(5_000);
     sim.cut_power();
     sim.wait_usable();
-    assert_eq!(sim.vana_page(), "home");
+    assert_eq!(sim.tornante_page(), "home");
     let lifted = lift(&sim.trace()).unwrap();
     let Start::PowerOn(Some(Kept { sensors, .. })) = &lifted.plan.setup.start else {
         panic!("kept preferences: {:?}", lifted.plan.setup.start);
@@ -204,7 +204,7 @@ fn a_slice_from_a_device_set_up_before_lifts_to_one_that_boots_to_home_with_its_
     assert_eq!(*sensors, vec![(device_type::POWER, 1234)]);
     let mut replay = replayed(&lifted.plan);
     replay.wait_usable();
-    assert_eq!(replay.vana_page(), "home", "{}", replay.screen().text());
+    assert_eq!(replay.tornante_page(), "home", "{}", replay.screen().text());
 }
 
 #[test]

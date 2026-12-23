@@ -1,6 +1,6 @@
 use super::*;
 use device_api::server::Method;
-use vana_draw::chrome::BLACK;
+use tornante_draw::chrome::BLACK;
 
 const MOCKUP: &str = include_str!("../../../../docs/design/course-navigation/map-approach.svg");
 const SANTIAGO: &[u8] =
@@ -149,8 +149,8 @@ fn badge(sim: &Sim) -> Vec<String> {
 
 const SANTIAGO_COURSE: &str =
     include_str!("../../../../packages/terrain/tests/data/santiago-centro-course.gpx");
-const MINOR_ROAD: u16 = vana_draw::chrome::rgb(0x2a, 0x2a, 0x2d);
-const MAJOR_ROAD: u16 = vana_draw::chrome::rgb(0x44, 0x44, 0x48);
+const MINOR_ROAD: u16 = tornante_draw::chrome::rgb(0x2a, 0x2a, 0x2d);
+const MAJOR_ROAD: u16 = tornante_draw::chrome::rgb(0x44, 0x44, 0x48);
 
 #[test]
 fn a_course_through_central_santiago_runs_over_its_streets_on_the_map() {
@@ -431,11 +431,11 @@ fn a_v4_pack_draws_its_base_map_under_the_course() {
         sim.advance(seconds(1));
     }
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"));
-    let water = map_pixels(&sim, vana_draw::chrome::rgb(0x24, 0x3c, 0x58));
-    let green = map_pixels(&sim, vana_draw::chrome::rgb(0x1e, 0x30, 0x22));
-    let building = map_pixels(&sim, vana_draw::chrome::rgb(0x38, 0x38, 0x40));
-    let primary = map_pixels(&sim, vana_draw::chrome::rgb(0x58, 0x50, 0x48));
-    let residential = map_pixels(&sim, vana_draw::chrome::rgb(0x36, 0x36, 0x3a));
+    let water = map_pixels(&sim, tornante_draw::chrome::rgb(0x24, 0x3c, 0x58));
+    let green = map_pixels(&sim, tornante_draw::chrome::rgb(0x1e, 0x30, 0x22));
+    let building = map_pixels(&sim, tornante_draw::chrome::rgb(0x38, 0x38, 0x40));
+    let primary = map_pixels(&sim, tornante_draw::chrome::rgb(0x58, 0x50, 0x48));
+    let residential = map_pixels(&sim, tornante_draw::chrome::rgb(0x36, 0x36, 0x3a));
     assert!(water > 1_000, "water {water}");
     assert!(green > 100, "green {green}");
     assert!(building > 20, "building {building}");
@@ -499,9 +499,9 @@ fn a_container_selects_the_area_holding_the_ride() {
     for _ in 0..10 {
         sim.advance(seconds(1));
     }
-    let green = map_pixels(&sim, vana_draw::chrome::rgb(0x1e, 0x30, 0x22));
-    let building = map_pixels(&sim, vana_draw::chrome::rgb(0x38, 0x38, 0x40));
-    let water = map_pixels(&sim, vana_draw::chrome::rgb(0x24, 0x3c, 0x58));
+    let green = map_pixels(&sim, tornante_draw::chrome::rgb(0x1e, 0x30, 0x22));
+    let building = map_pixels(&sim, tornante_draw::chrome::rgb(0x38, 0x38, 0x40));
+    let water = map_pixels(&sim, tornante_draw::chrome::rgb(0x24, 0x3c, 0x58));
     assert!(green > 1_000, "second area green {green}");
     assert!(
         building > 10 || water == 0,

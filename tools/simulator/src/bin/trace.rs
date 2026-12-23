@@ -48,7 +48,7 @@ an entry with type entry or {type stretch, from, to, first}, at most --limit
 of them; replay {header, mode, why, from_ms, to_ms, model, reached,
 trace_ended, divergence (with ok and verdict), faithful {ok, physical,
 semantic, ended, exclusions}, artifacts, parted, stopped {kind, at_ms, detail}
-(where it left the recorded world, kind Unrecorded or LeftOver, or VANA
+(where it left the recorded world, kind Unrecorded or LeftOver, or Tornante
 panicked or broke an invariant, kind Panicked), bundle}; replay --set
 {sets, recorded, set, diff}; diff {a, b, seen, panel, world, exclusions};
 otlp {traces,
@@ -83,7 +83,7 @@ commands:
   timeline <trace> [--from T] [--to T] [--kinds LIST] [--all] [--hex]
       Every event in the window, inputs and what the rider saw. Kinds: gap,
       input, command, startup, ant, ant.packet, ant.request, ble, ble.packet,
-      gps, sensors, battery, time, storage (media faults and VANA's warnings
+      gps, sensors, battery, time, storage (media faults and Tornante's warnings
       about saving or reading), entropy, page, toast, sound, ride, shown,
       log, phone, power, display, buzzer, trace, health, activity, mark;
       groups seen, inputs, default, all (health and activity, every few seconds,
@@ -116,7 +116,7 @@ commands:
       missing (bundle in JSON: {written} or {failed}). --no-bundle skips it.
       An existing --out is replaced only when a replay or scenario wrote it
       (it holds .simulator-output) or it is empty; anything else is refused.
-      Every replay answers VANA from the trace's world records and stops
+      Every replay answers Tornante from the trace's world records and stops
       where this build leaves them: a call the trace holds no answer for,
       a recorded call it never made, or media the trace does not hold.
       The mode is the verdict. faithful expects the recording build: any
@@ -124,7 +124,7 @@ commands:
       fails only on a stop, a panic or a broken invariant, and reports the
       first difference as what the change did. auto (default) picks
       faithful when this build recorded the trace, or a build of the same
-      VANA sources and features did (by the listings .local/builds archived
+      Tornante sources and features did (by the listings .local/builds archived
       for both hashes), else changed, and says why. --model goes on past
       each stop on a branch labelled with its kind: the nearest recorded
       answer (Modelled), a dropped recorded call (NotRequested), or the
@@ -696,13 +696,13 @@ fn pick_mode(asked: &str, relation: BuildRelation) -> Result<(Mode, String), Str
         BuildRelation::SameSources { recorded, current } => (
             true,
             format!(
-                "build {recorded} recorded the trace from the VANA sources this build {current} has"
+                "build {recorded} recorded the trace from the Tornante sources this build {current} has"
             ),
         ),
         BuildRelation::Other { recorded, current } => (
             false,
             format!(
-                "build {recorded} recorded the trace from other VANA sources or features than this build {current}"
+                "build {recorded} recorded the trace from other Tornante sources or features than this build {current}"
             ),
         ),
         BuildRelation::Unknown { why } => (false, why),
@@ -716,7 +716,9 @@ fn pick_mode(asked: &str, relation: BuildRelation) -> Result<(Mode, String), Str
         "faithful" if matched => Ok((Mode::Faithful, format!("asked; {builds}"))),
         "faithful" => Ok((
             Mode::Faithful,
-            format!("asked, but {builds}: a difference may be VANA's change, not a recording bug"),
+            format!(
+                "asked, but {builds}: a difference may be Tornante's change, not a recording bug"
+            ),
         )),
         "changed" => Ok((Mode::Changed, format!("asked; {builds}"))),
         other => Err(format!(

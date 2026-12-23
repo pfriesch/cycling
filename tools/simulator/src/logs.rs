@@ -44,15 +44,15 @@ impl log::Log for Logger {
             log::Level::Info => Line::Info,
             _ => return,
         };
-        let vana = record
+        let tornante = record
             .module_path()
             .and_then(|path| path.split("::").next())
-            .is_some_and(|root| ["vana", "vana_domain", "vana_draw"].contains(&root));
+            .is_some_and(|root| ["tornante", "tornante_domain", "tornante_draw"].contains(&root));
         let text = DEVICE.with(|device| {
             let device = device.borrow();
             let device = device
                 .as_ref()
-                .filter(|_| matches!(line, Line::Kept(_)) || vana)?;
+                .filter(|_| matches!(line, Line::Kept(_)) || tornante)?;
             let text = record.args().to_string();
             device.tap.log(device.now_ms, line, record.target(), &text);
             Some(text)

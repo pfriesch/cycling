@@ -1,0 +1,61 @@
+//! A road's profile: the rider's marker over the climb chart, which
+//! `screens::ride::climb` paints row by row under it.
+use super::px;
+use crate::compose::data::Data;
+use crate::compose::solve::Placed;
+use crate::compose::tile::{Form, Forms, Tile, forms};
+use tornante_draw::canvas::{Canvas, Shape};
+use tornante_draw::chrome::Rect;
+use tornante_draw::scaled::Scaled;
+use tornante_draw::theme::LAYOUT;
+
+pub struct Profile;
+
+pub fn chart(profile: Rect, at: &Scaled) -> Rect {
+    let gutter = px(at, LAYOUT.space.gutter);
+    Rect {
+        left: profile.left + gutter,
+        right: profile
+            .right
+            .saturating_sub(gutter)
+            .max(profile.left + gutter),
+        ..profile
+    }
+}
+
+impl Tile for Profile {
+    type Arg = ();
+    const NAME: &'static str = "road profile";
+
+    fn forms((): (), at: &Scaled) -> Forms {
+        let space = &LAYOUT.space;
+        forms(&[Form {
+            width: (2 * px(at, space.gutter) + px(at, space.chart)) as u16,
+            height: px(at, space.chart) as u16,
+            shapes: 2,
+            runs: 0,
+        }])
+    }
+
+    fn heavy() -> bool {
+        true
+    }
+
+    fn prepare((): (), _: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let Some((cx, cy)) = data.road().and_then(|road| road.frame.rider()) else {
+            return;
+        };
+        let theme = data.theme();
+        let space = &LAYOUT.space;
+        let ink = 2 * px(at, space.marker) as i32;
+        let halo = ink + 4 * px(at, space.stroke) as i32;
+        for (radius, color) in [(halo, theme.bg), (ink, theme.text)] {
+            out.shape(Shape::Disc {
+                cx,
+                cy,
+                radius,
+                color,
+            });
+        }
+    }
+}

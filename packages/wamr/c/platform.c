@@ -1,4 +1,4 @@
-/* WAMR's platform for VANA: one thread, no operating system, and every byte
+/* WAMR's platform for Tornante: one thread, no operating system, and every byte
  * from what the runtime was started with: its pool and its memory slabs. */
 #include "platform_api_vmcore.h"
 #include "platform_api_extension.h"

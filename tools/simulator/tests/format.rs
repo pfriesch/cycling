@@ -3,8 +3,8 @@ mod wipes;
 use device_api::storage::Region;
 use shell_simulator::bulk::Presence;
 use shell_simulator::sim::{Sim, seconds};
-use vana::app::Store;
-use vana::screens::workout::Page;
+use tornante::app::Store;
+use tornante::screens::workout::Page;
 use wipes::*;
 
 fn device_with_foreign(name: &str, stores: &[Store]) -> Sim {
@@ -387,8 +387,8 @@ fn a_resumed_clear_erases_again_a_sector_its_cut_erase_left_reading_erased() {
     sim.wait_usable();
     assert_eq!(internal_slots(&mut sim), "0", "the wipe finished");
     let erased = sim.device.media.fault.borrow().erased.clone();
-    for sector in 0..vana_domain::ride::log::sectors(shell_simulator::storage::DATA_BYTES) {
-        let offset = sector * vana_domain::ride::log::SECTOR_SIZE;
+    for sector in 0..tornante_domain::ride::log::sectors(shell_simulator::storage::DATA_BYTES) {
+        let offset = sector * tornante_domain::ride::log::SECTOR_SIZE;
         assert!(
             erased.contains(&(Region::Data, offset)),
             "sector {sector} was erased again"
@@ -734,7 +734,7 @@ fn a_clear_waits_for_a_ride_on_the_card_to_end() {
 }
 
 #[test]
-fn an_older_vana_record_resets_vana_alone_and_keeps_the_shell_settings() {
+fn an_older_tornante_record_resets_tornante_alone_and_keeps_the_shell_settings() {
     use device_api::ble_transport::Selection;
     use device_api::connectivity::{Text, WifiConfig};
     use firmware_services::storage::Journal;
@@ -775,7 +775,7 @@ fn an_older_vana_record_resets_vana_alone_and_keeps_the_shell_settings() {
     assert_eq!(status, "OK");
     assert_eq!(
         profile, "ftp=215 lthr=185 weight=0 age=0 sex=- stored=current persistence=saved",
-        "VANA's own preferences are back to their defaults"
+        "Tornante's own preferences are back to their defaults"
     );
     let after = SettingsStore::new(sim.device.media.untapped())
         .load()
@@ -789,6 +789,6 @@ fn an_older_vana_record_resets_vana_alone_and_keeps_the_shell_settings() {
     assert_ne!(
         after.settings.app.bytes(),
         &older[..],
-        "VANA rewrote its own record"
+        "Tornante rewrote its own record"
     );
 }

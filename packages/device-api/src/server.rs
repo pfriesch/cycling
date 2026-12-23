@@ -206,7 +206,7 @@ pub trait Server {
     #[take(redact)]
     fn bond(&mut self) -> Option<Bond>;
     /// Tell the paired phone `word`, a navigation event it can speak
-    /// (`vana`'s `app/guide.rs` gives its bits). The device passes it on at
+    /// (`tornante`'s `app/guide.rs` gives its bits). The device passes it on at
     /// once or, with no phone subscribed, never: a late turn is a wrong one.
     #[request(refreshes)]
     fn guide(&mut self, word: u32);

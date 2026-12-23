@@ -1,5 +1,5 @@
 //! A world record as the trace tools read it: the
-//! value one call gave VANA, typed by the method its capability table names.
+//! value one call gave Tornante, typed by the method its capability table names.
 use crate::twin::script::declared;
 use device_api::ant;
 use device_api::ble_transport;

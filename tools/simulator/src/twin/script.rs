@@ -313,7 +313,7 @@ impl Pass {
 
     /// The view the next pass starts from, and the calls the twin never
     /// made. What those calls observed is in the view all the same: the
-    /// world arrives whatever VANA asks.
+    /// world arrives whatever Tornante asks.
     pub fn finish(mut self) -> (View, Vec<Left>) {
         let mut left = Vec::new();
         for call in self.calls {

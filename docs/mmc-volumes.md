@@ -11,7 +11,7 @@ it, volumes included (never run on hardware).
 
 | Volume | Default size | Owner | Holds |
 | --- | --- | --- | --- |
-| `RIDES` | 1 GiB, about 2,330 h | Tornante (`apps/vana-domain/src/ride/bulk.rs`) | The sector log of bulk rides ([ride recording](ride-recording.md)) |
+| `RIDES` | 1 GiB, about 2,330 h | Tornante (`apps/tornante-domain/src/ride/bulk.rs`) | The sector log of bulk rides ([ride recording](ride-recording.md)) |
 | `FILES` | 256 MiB | `firmware_services::files` | Up to 128 named files of at most 1 MiB: workouts, workout records, the course, companion settings |
 | `TERRAIN` | 1.25 GiB | `firmware_services::pack` | One opaque pack written by the host and read by the firmware |
 | `STORE` | the rest, about 1.19 GiB | `firmware_services::store` | Growable append-only files in directories, such as ride traces in `traces/` |
@@ -164,15 +164,15 @@ writes over them. `FORMAT CONFIRM` never wipes it, and flash and rollback
 never write it; a full stock restore (`cargo dev stock --confirm-restore`)
 writes the backup's `0xff` over it.
 
-`apps/vana/src/app/format/cuts.rs` cuts power at every write of a wipe, on
+`apps/tornante/src/app/format/cuts.rs` cuts power at every write of a wipe, on
 the card and on the boot flash, then boots and checks that the wipe finished
 and every other store kept its bytes. `tools/simulator/tests/format_cuts.rs`
 cuts once through the whole simulated device, for the trace file a Clear
 keeps.
 
-The code is `apps/vana/src/app/storage.rs` (what each store holds) and
-`apps/vana/src/app/format.rs` (the offer and the wipe), and
-`apps/vana/src/app/intent.rs` (the intent journal). The only functions that
+The code is `apps/tornante/src/app/storage.rs` (what each store holds) and
+`apps/tornante/src/app/format.rs` (the offer and the wipe), and
+`apps/tornante/src/app/intent.rs` (the intent journal). The only functions that
 write over a foreign store are `erase` in the sector log, files, store and
 pack, `volume::replace`, `ride::bulk::wipe`, `ride::journal::wipe_sector` and
 the settings journal's `erase`.

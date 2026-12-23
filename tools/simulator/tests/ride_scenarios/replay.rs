@@ -145,7 +145,7 @@ fn a_trace_names_the_terrain_pack_and_the_working_memory_its_session_started_wit
 }
 
 #[test]
-fn a_replay_gives_vana_only_the_working_memory_the_recording_had() {
+fn a_replay_gives_tornante_only_the_working_memory_the_recording_had() {
     use firmware_services::trace::{Event, decode};
     let mut sim = equip(Sim::new().boot());
     sim.advance(seconds(5));

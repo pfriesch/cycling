@@ -42,11 +42,11 @@ fn turning_off_from_home_asks_first_and_the_top_left_hold_turns_it_back_on() {
     sim.wait_usable();
 }
 
-/// Power on closes the VANA ring round the wordmark while Home gets ready;
+/// Power on closes the Tornante ring round the wordmark while Home gets ready;
 /// turning off unwinds it to black before the device powers down.
 #[test]
 fn the_brand_ring_closes_on_power_on_and_unwinds_on_power_off() {
-    use vana_draw::chrome::ACCENT;
+    use tornante_draw::chrome::ACCENT;
     let accent = |sim: &Sim| {
         let screen = sim.screen();
         screen.pixels.iter().filter(|&&p| p == ACCENT).count()
@@ -93,7 +93,7 @@ fn the_brand_ring_closes_on_power_on_and_unwinds_on_power_off() {
 /// the charge shows on a ring until the screen goes dark.
 #[test]
 fn charging_while_off_shows_the_charge_then_goes_dark() {
-    use vana::app::STANDBY_LIT_MS;
+    use tornante::app::STANDBY_LIT_MS;
     let mut sim = Sim::new().boot();
     sim.set_battery(64, false);
     sim.advance(seconds(2));
@@ -105,7 +105,7 @@ fn charging_while_off_shows_the_charge_then_goes_dark() {
     sim.press(Role::Back);
     sim.press(Role::Act);
     sim.advance(seconds(2));
-    assert!(sim.is_off(), "VANA stays on while charging");
+    assert!(sim.is_off(), "Tornante stays on while charging");
     assert!(sim.device.standby_lit(), "charging standby is dark");
     sim.expect_text("64%");
     sim.expect_text("CHARGING");
@@ -252,8 +252,8 @@ fn a_fast_drain_during_a_ride_warns_once_that_the_battery_may_not_last() {
 }
 
 #[test]
-fn a_ble_heart_strap_on_home_keeps_vana_on() {
-    use vana::app::AUTO_OFF_MS;
+fn a_ble_heart_strap_on_home_keeps_tornante_on() {
+    use tornante::app::AUTO_OFF_MS;
     let mut sim = Sim::new().boot();
     sim.select_ble_heart_strap();
     sim.ble_heart_strap(true);
@@ -335,7 +335,7 @@ fn an_unsaved_brightness_change_is_reported_before_turning_off() {
 
 #[test]
 fn a_press_during_the_idle_warning_keeps_the_device_on() {
-    use vana::app::{AUTO_OFF_MS, AUTO_OFF_WARNING_MS};
+    use tornante::app::{AUTO_OFF_MS, AUTO_OFF_WARNING_MS};
     let mut sim = Sim::new().boot();
     sim.set_battery(60, false);
     sim.advance(AUTO_OFF_MS - AUTO_OFF_WARNING_MS + seconds(2));

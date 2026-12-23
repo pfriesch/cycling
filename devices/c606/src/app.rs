@@ -1,5 +1,5 @@
 //! The app core's one task: the console, which runs the pass, the shell,
-//! VANA and the terminal on core 1, with the memory it composes them from.
+//! Tornante and the terminal on core 1, with the memory it composes them from.
 use crate::{bringup, commands, logging, trace, world};
 use c606_firmware as device;
 use device::activity::{Stage, stage_ended};
@@ -104,8 +104,8 @@ fn zeroed_external(layout: core::alloc::Layout) -> *mut u8 {
 /// while a course uploads (48 KiB) and their state live in PSRAM: the app
 /// stack shares DRAM with `Runtime`'s static future and cannot spare them.
 /// Without PSRAM the map says NO TRACK and no course loads; `None` then.
-fn ride_track() -> Option<&'static mut vana::app::RideTrack> {
-    use vana::app::{
+fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
+    use tornante::app::{
         COURSE_POINTS, COURSE_TURNS, Course, CourseFinder, Crumb, MapFrame, RideTrack,
         TRACK_CRUMBS, Turn,
     };
@@ -187,12 +187,12 @@ fn ride_track() -> Option<&'static mut vana::app::RideTrack> {
     Some(track)
 }
 
-/// The working memory VANA runs on, in PSRAM. Without a block VANA does
+/// The working memory Tornante runs on, in PSRAM. Without a block Tornante does
 /// without its feature: the trace says which it has.
 struct Working {
-    terrain: Option<&'static mut vana::app::Terrain>,
-    track: Option<&'static mut vana::app::RideTrack>,
-    phone: Option<&'static mut vana::app::PhoneWork>,
+    terrain: Option<&'static mut tornante::app::Terrain>,
+    track: Option<&'static mut tornante::app::RideTrack>,
+    phone: Option<&'static mut tornante::app::PhoneWork>,
 }
 
 impl Working {
@@ -204,7 +204,7 @@ impl Working {
         }
     }
 
-    fn attach(&mut self, sdk: &mut vana::app::Runtime) {
+    fn attach(&mut self, sdk: &mut tornante::app::Runtime) {
         if let Some(terrain) = self.terrain.take() {
             sdk.attach_terrain(terrain);
         }
@@ -222,7 +222,7 @@ fn working_memory() -> &'static mut Working {
     let track = ride_track();
     // The phone session's indexes and response state are copied from a
     // constant, so they cost no task stack.
-    const PHONE_WORK: vana::app::PhoneWork = vana::app::PhoneWork::new();
+    const PHONE_WORK: tornante::app::PhoneWork = tornante::app::PhoneWork::new();
     let phone = device::drivers::psram::place(PHONE_WORK);
     external(|| Working {
         terrain,
@@ -233,8 +233,9 @@ fn working_memory() -> &'static mut Working {
 
 /// The base-map tile cache state and its arena, in PSRAM.
 #[inline(never)]
-fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
-    let map_layout = core::alloc::Layout::from_size_align(vana::app::MAP_ARENA_BYTES, 4).unwrap();
+fn map_cache() -> Option<&'static mut tornante::app::MapCache<'static>> {
+    let map_layout =
+        core::alloc::Layout::from_size_align(tornante::app::MAP_ARENA_BYTES, 4).unwrap();
     let map_pointer = zeroed_external(map_layout);
     if map_pointer.is_null() {
         log::warn!("terrain: no PSRAM for the base-map tile cache");
@@ -243,10 +244,10 @@ fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
     // SAFETY: `zeroed_external` returned `map_layout.size()` initialized bytes.
     // The block is never deallocated and this is its only reference.
     let arena = unsafe { core::slice::from_raw_parts_mut(map_pointer, map_layout.size()) };
-    let layout = core::alloc::Layout::new::<vana::app::MapCache<'static>>();
+    let layout = core::alloc::Layout::new::<tornante::app::MapCache<'static>>();
     // SAFETY: the block is never freed.
     let cache = unsafe { device::drivers::psram::allocate_external(layout) }
-        .cast::<vana::app::MapCache<'static>>();
+        .cast::<tornante::app::MapCache<'static>>();
     if cache.is_null() {
         log::warn!("terrain: no PSRAM for the base-map cache state");
         return None;
@@ -254,15 +255,15 @@ fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
     // SAFETY: the block holds a MapCache at its alignment and is its only
     // reference after this write.
     Some(unsafe {
-        cache.write(vana::app::MapCache::new(arena));
+        cache.write(tornante::app::MapCache::new(arena));
         &mut *cache
     })
 }
 
 /// The route planner's memory (112 KiB), in PSRAM. Without it no route is
 /// planned.
-fn plan_work() -> Option<&'static mut vana::app::PlanWork> {
-    let work = zeroed_external(core::alloc::Layout::new::<vana::app::PlanWork>());
+fn plan_work() -> Option<&'static mut tornante::app::PlanWork> {
+    let work = zeroed_external(core::alloc::Layout::new::<tornante::app::PlanWork>());
     if work.is_null() {
         log::warn!("terrain: no PSRAM for the route planner");
         return None;
@@ -270,13 +271,14 @@ fn plan_work() -> Option<&'static mut vana::app::PlanWork> {
     // SAFETY: the block holds a `PlanWork` at its alignment, all zero bytes,
     // which is a valid `PlanWork`. It is never deallocated and this is its
     // only reference.
-    Some(unsafe { &mut *work.cast::<vana::app::PlanWork>() })
+    Some(unsafe { &mut *work.cast::<tornante::app::PlanWork>() })
 }
 
 /// The terrain look-ahead and its tile cache. Without them the climb page
 /// says "NO MAP" and keeps to the barometer.
-fn terrain() -> Option<&'static mut vana::app::Terrain> {
-    let layout = core::alloc::Layout::from_size_align(vana::app::TERRAIN_ARENA_BYTES, 4).unwrap();
+fn terrain() -> Option<&'static mut tornante::app::Terrain> {
+    let layout =
+        core::alloc::Layout::from_size_align(tornante::app::TERRAIN_ARENA_BYTES, 4).unwrap();
     let pointer = zeroed_external(layout);
     if pointer.is_null() {
         log::warn!("terrain: no PSRAM for the tile cache");
@@ -289,10 +291,10 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     let plans = plan_work();
     // Allocate the roughly 7 KB look-ahead state in PSRAM to conserve internal RAM. Allocation
     // failure disables terrain instead of aborting boot.
-    let state = core::alloc::Layout::new::<vana::app::Terrain>();
+    let state = core::alloc::Layout::new::<tornante::app::Terrain>();
     // SAFETY: `Terrain` has a non-zero size; the block is never freed.
-    let terrain =
-        unsafe { device::drivers::psram::allocate_external(state) }.cast::<vana::app::Terrain>();
+    let terrain = unsafe { device::drivers::psram::allocate_external(state) }
+        .cast::<tornante::app::Terrain>();
     if terrain.is_null() {
         log::warn!("terrain: no PSRAM for the look-ahead");
         return None;
@@ -301,18 +303,18 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // alignment. It is initialized by this write, never deallocated, and
     // this is its only reference.
     Some(unsafe {
-        terrain.write(vana::app::Terrain::new(arena, map, plans));
+        terrain.write(tornante::app::Terrain::new(arena, map, plans));
         &mut *terrain
     })
 }
 
-const PRODUCT: vana_domain::Product = vana_domain::Product {
+const PRODUCT: tornante_domain::Product = tornante_domain::Product {
     name: device::fitted::PRODUCT_NAME,
     fit_id: device::fitted::FIT_PRODUCT,
 };
 
-static DEVICE: vana_draw::Device = vana_draw::Device::of(
-    vana_draw::scaled::Scaled::of(device::fitted::PANEL_WIDTH, device::fitted::PANEL_HEIGHT),
+static DEVICE: tornante_draw::Device = tornante_draw::Device::of(
+    tornante_draw::scaled::Scaled::of(device::fitted::PANEL_WIDTH, device::fitted::PANEL_HEIGHT),
     &device::fitted::BUTTONS,
 );
 
@@ -321,7 +323,7 @@ struct Composed {
     usb: device::drivers::usb::Usb,
     system: &'static mut FirmwareShell,
     world: world::World,
-    profile: vana_domain::sensors::ble_profile::Profile,
+    profile: tornante_domain::sensors::ble_profile::Profile,
     trace: &'static mut trace::Trace,
     working: &'static mut Working,
 }
@@ -336,7 +338,7 @@ fn compose(board: device::board::Parts, boot: u32) -> Composed {
     let capture = zeroed_external(
         core::alloc::Layout::from_size_align(firmware_shell::harness::CAPTURE_BYTES, 4).unwrap(),
     );
-    // VANA's working memory comes before the trace, which opens by saying
+    // Tornante's working memory comes before the trace, which opens by saying
     // what of it there is, and the trace before the shell, so that it
     // holds the settings the shell loads, with their secrets replaced.
     boot_watch::boot(Boot::Memory);
@@ -387,7 +389,8 @@ fn compose(board: device::board::Parts, boot: u32) -> Composed {
     system.reset = board.reset;
     system.crash = board.crash;
     system.heap_min_sampled = esp_alloc::HEAP.free();
-    let profile = vana_domain::sensors::ble_profile::Profile::from_u8(system.settings.ble_profile);
+    let profile =
+        tornante_domain::sensors::ble_profile::Profile::from_u8(system.settings.ble_profile);
     Composed {
         usb: board.terminal,
         system,
@@ -422,15 +425,15 @@ pub(crate) async fn console(board: device::board::Parts, boot: u32) {
     boot_watch::boot(Boot::Console);
     let mut terminal = firmware_console::session::Terminal::new(usb);
     let mut next_health = 0;
-    const RUNTIME: &vana::app::Runtime = &vana::app::Runtime::unsolved(PRODUCT, &DEVICE);
+    const RUNTIME: &tornante::app::Runtime = &tornante::app::Runtime::unsolved(PRODUCT, &DEVICE);
     // SAFETY: the constant owns nothing, and this is its only copy.
     let sdk = unsafe { device::drivers::psram::place_image(RUNTIME) }.expect("PSRAM exhausted");
     sdk.start(profile);
-    device::capabilities::ant::wake_on(vana::app::WAKING_ANT_TYPE);
+    device::capabilities::ant::wake_on(tornante::app::WAKING_ANT_TYPE);
     working.attach(sdk);
     // The rider's screens are optional, so they take PSRAM only after the
     // runtime above has its own.
-    const SCREENS: &vana::app::Overrides = &vana::app::Overrides::new();
+    const SCREENS: &tornante::app::Overrides = &tornante::app::Overrides::new();
     // SAFETY: as for the runtime.
     match unsafe { device::drivers::psram::place_image(SCREENS) } {
         Some(screens) => sdk.attach_screens(screens),
@@ -444,8 +447,8 @@ pub(crate) async fn console(board: device::board::Parts, boot: u32) {
     start_scripts();
     let mut terrain_step_max_us = 0u64;
     let ble_selection = system.settings.ble.and_then(|saved| {
-        vana_domain::sensors::ble::selection(
-            vana_domain::sensors::ble_profile::Profile::from_u8(system.settings.ble_profile),
+        tornante_domain::sensors::ble::selection(
+            tornante_domain::sensors::ble_profile::Profile::from_u8(system.settings.ble_profile),
             saved.name.bytes(),
             saved.address,
         )
@@ -579,11 +582,11 @@ pub(crate) async fn console(board: device::board::Parts, boot: u32) {
     }
 }
 
-/// Inlined: a frame of its own would sit under every frame VANA prepares.
+/// Inlined: a frame of its own would sit under every frame Tornante prepares.
 /// True for a pass in dark charging standby.
 #[inline(always)]
 fn traced_pass(
-    sdk: &mut vana::app::Runtime,
+    sdk: &mut tornante::app::Runtime,
     trace: &mut trace::Trace,
     system: &mut FirmwareShell,
     world: &mut world::World,
@@ -606,7 +609,7 @@ fn traced_pass(
         return quiet;
     }
     let companion = companion.unwrap_or_else(|| world.companion(trace, now));
-    // Before VANA first reads the card, the trace stages its file there and
+    // Before Tornante first reads the card, the trace stages its file there and
     // the log learns which sectors are TERRAIN and STORE.
     let admits = power.ready || power.state == State::Initializing;
     if admits && trace.waiting() && !device::capabilities::power::ACCESS.closed() {
@@ -614,14 +617,14 @@ fn traced_pass(
         trace.read_volumes(&mut world.recorded_bulk(trace.log, trace.observed));
     }
     stage_ended(Stage::Inputs);
-    // While the companion starts, VANA scans its ride journal so Home
+    // While the companion starts, Tornante scans its ride journal so Home
     // opens with storage ready. Charging standby and transitions skip it.
     if power.state == State::Initializing {
         let mut bulk = world.recorded_bulk(trace.log, trace.observed);
         sdk.prepare(&mut system.data_storage(), &mut bulk, now);
     }
-    // On USB power with VANA off, VANA shows the charge for a while,
-    // then the panel goes dark; holding top left starts VANA as usual.
+    // On USB power with Tornante off, Tornante shows the charge for a while,
+    // then the panel goes dark; holding top left starts Tornante as usual.
     if power.state == State::Charging {
         let lit = sdk.standby(system, &companion, now);
         device::capabilities::power::standby_light(if lit {
@@ -648,11 +651,11 @@ fn traced_pass(
         let handles = world.handles(log, trace.observed, &mut trace.started, sdk.phone());
         stage_ended(Stage::Observe);
         let mut started = embassy_time::Instant::MIN;
-        vana::app::pass(
+        tornante::app::pass(
             sdk,
             system,
             startup,
-            vana::app::Observations {
+            tornante::app::Observations {
                 position: &position,
                 network_time,
                 input: &companion,
@@ -663,34 +666,34 @@ fn traced_pass(
             now,
             handles,
             &mut |point, system| match point {
-                vana::app::Point::InputsReady => {
+                tornante::app::Point::InputsReady => {
                     for input in system.take_synthetic() {
                         log.borrow_mut().record(&Event::Synthetic(input));
                     }
                 }
-                vana::app::Point::Shell => {
+                tornante::app::Point::Shell => {
                     stage_ended(Stage::Shell);
                     started = embassy_time::Instant::now();
                 }
-                vana::app::Point::ShellPresent => {
+                tornante::app::Point::ShellPresent => {
                     system.display_max_ms =
                         system.display_max_ms.max(started.elapsed().as_millis());
                     stage_ended(Stage::ShellPresent);
                 }
-                vana::app::Point::VanaTick => {
-                    stage_ended(Stage::VanaTick);
+                tornante::app::Point::TornanteTick => {
+                    stage_ended(Stage::TornanteTick);
                     started = embassy_time::Instant::now();
                 }
-                vana::app::Point::LookAhead => {
+                tornante::app::Point::LookAhead => {
                     *terrain_step_max_us =
                         (*terrain_step_max_us).max(started.elapsed().as_micros());
                     stage_ended(Stage::LookAhead);
                 }
-                vana::app::Point::Phone => stage_ended(Stage::Phone),
-                vana::app::Point::VanaPresent => stage_ended(Stage::VanaPresent),
-                // After VANA's "TURNING OFF" frame, the device's coordinated
+                tornante::app::Point::Phone => stage_ended(Stage::Phone),
+                tornante::app::Point::TornantePresent => stage_ended(Stage::TornantePresent),
+                // After Tornante's "TURNING OFF" frame, the device's coordinated
                 // shutdown takes over; this loop then only serves the terminal.
-                vana::app::Point::VanaAfter => stage_ended(Stage::VanaAfter),
+                tornante::app::Point::TornanteAfter => stage_ended(Stage::TornanteAfter),
             },
         );
         trace.status = world.power(trace);
@@ -718,7 +721,7 @@ fn traced_pass(
 const SCRIPT_STACK_GUARD: usize = 4096;
 
 fn offer_times(
-    sdk: &mut vana::app::Runtime,
+    sdk: &mut tornante::app::Runtime,
     position: &impl device_api::positioning::Positioning,
     now: u64,
 ) {
@@ -735,7 +738,7 @@ fn offer_times(
 /// instance, in PSRAM. Without them no script tile is accepted, and the
 /// rest of the firmware runs on.
 fn start_scripts() {
-    use vana::compose::script::{INSTANCES, Memory, POOL, start};
+    use tornante::compose::script::{INSTANCES, Memory, POOL, start};
     let pool = zeroed_external(core::alloc::Layout::from_size_align(POOL, 16).unwrap());
     let memories = zeroed_external(core::alloc::Layout::new::<[Memory; INSTANCES]>());
     if pool.is_null() || memories.is_null() {
@@ -765,7 +768,7 @@ fn start_scripts() {
 /// future. Task futures are internal DRAM statics, and every byte there comes
 /// out of the main stack (#167). Not inlined, so the value is built in this
 /// frame, which is gone before the task's loop, rather than in the console
-/// task's poll frame, which stays under every frame VANA prepares.
+/// task's poll frame, which stays under every frame Tornante prepares.
 #[inline(never)]
 pub(crate) fn external<T>(make: impl FnOnce() -> T) -> &'static mut T {
     let value = make();

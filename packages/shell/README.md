@@ -24,7 +24,7 @@ profile interpretation out of this crate.
 The settings record has a small application area. The shell bounds its length
 and carries its bytes through every save without interpreting them; the
 application owns their schema, versioning and recovery (Tornante stores its training
-profile and saved ANT sensors there, see `apps/vana/src/app/preferences.rs`).
+profile and saved ANT sensors there, see `apps/tornante/src/app/preferences.rs`).
 
 The settings format includes the BLE profile selector. Retain its bytes even
 though Tornante interprets the selection; moving it changes the format and bumps the

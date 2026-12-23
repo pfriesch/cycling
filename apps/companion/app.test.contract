@@ -30,7 +30,7 @@ test "device: a bond the bike computer dropped offers Pair Again"
   expect state looked.line == "Bring the bike computer close and keep Tornante open."
 
 test "device: connected and synced, the rows from the manifest"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Connected"
@@ -43,7 +43,7 @@ test "device: connected and synced, the rows from the manifest"
   expect tree missing "pair-again"
 
 test "device: find makes the bike computer beep and flash"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source find with {"ok": true, "text": "It beeps and flashes for a minute. Touch it to stop."}
   tap "tab-device"
   clock data
@@ -52,7 +52,7 @@ test "device: find makes the bike computer beep and flash"
   expect text "find-note" == "It beeps and flashes for a minute. Touch it to stop."
 
 test "device: syncing shows the step and the count"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Syncing rides · 2 of 5", "failed": false, "rides": "12 on phone · 2 uploading", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Syncing rides · 2 of 5", "failed": false, "rides": "12 on phone · 2 uploading", "workout": "Threshold 2×20 on bike"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Connected"
@@ -76,7 +76,7 @@ test "device: out of range keeps the last sync"
   expect text "line" == "Synced 12:18"
 
 test "device: Bluetooth off"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Bluetooth Off", "ink": "vana.red", "line": "Turn on Bluetooth", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Bluetooth Off", "ink": "tornante.red", "line": "Turn on Bluetooth", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Bluetooth Off"
@@ -89,8 +89,8 @@ test "device: a failed pass says why in one sentence"
   expect text "line" == "This iPhone could not save a file (disk full)."
 
 test "device: a paired app on show runs the pass by itself"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": false, "status": "Connected", "ink": "vana.green", "line": "Not synced yet", "failed": false, "rides": "None yet", "workout": "Threshold 2×20 on bike"}
-  answer source pass with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": false, "status": "Connected", "ink": "tornante.green", "line": "Not synced yet", "failed": false, "rides": "None yet", "workout": "Threshold 2×20 on bike"}
+  answer source pass with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   tap "tab-device"
   clock data
   clock +400
@@ -99,7 +99,7 @@ test "device: a paired app on show runs the pass by itself"
 
 test "device: Forget This Bike Computer is the last row and asks first"
   tap "tab-device"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source unpair with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again.", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   clock data
   tap "unpair"
@@ -122,9 +122,9 @@ test "each tab opens its screen"
 
 test "connected: today's workout and the rides"
   time-zone "Europe/Berlin"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": true, "name": "Sweet spot 3x12", "detail": "45 min · 12 steps"}
-  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}, {"id": "i0-16", "title": "Ride 16", "subtitle": "15:05", "power": false, "heart": true, "date": "Unknown", "start": "Unknown", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "vana-ride16.fit"}]}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}, {"id": "i0-16", "title": "Ride 16", "subtitle": "15:05", "power": false, "heart": true, "date": "Unknown", "start": "Unknown", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "tornante-ride16.fit"}]}
   tap "tab-activities"
   clock data
   expect text "today-name" == "Sweet spot 3x12"
@@ -138,7 +138,7 @@ test "connected: today's workout and the rides"
   expect tree missing "no-rides"
 
 test "connected: no workout and no rides yet"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
   answer source rides with {"indexing": false, "rides": []}
   tap "tab-activities"
@@ -148,7 +148,7 @@ test "connected: no workout and no rides yet"
   expect text "no-rides" == "No rides yet"
 
 test "a ride pushes its detail, and Share FIT downloads it"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
   answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
   answer source fit with {"path": "app:/cache/rides/tornante-2026-11-24-0712-ride17.fit"}
@@ -173,8 +173,8 @@ test "Wi-Fi waits for a connected bike computer"
   expect tree missing "open-wifi"
 
 test "Wi-Fi: the current network and the scan"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "vana.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
   answer source scan with {"ok": true, "text": ""}
   tap "tab-device"
   clock data
@@ -191,8 +191,8 @@ test "Wi-Fi: the current network and the scan"
   expect tree missing "scanning"
 
 test "Wi-Fi: a wrong password asks again"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "vana.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
   answer source scan with {"ok": true, "text": ""}
   answer source join with {"outcome": "wrong_password", "ssid": "Neighbour", "text": ""}
   tap "tab-device"
@@ -215,8 +215,8 @@ test "Wi-Fi: a wrong password asks again"
   clock settle
 
 test "Wi-Fi: joined with no internet says so"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "vana.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
   answer source scan with {"ok": true, "text": ""}
   answer source join with {"outcome": "no_internet", "ssid": "Neighbour", "text": "Joined, no internet"}
   tap "tab-device"
@@ -232,8 +232,8 @@ test "Wi-Fi: joined with no internet says so"
   expect text "networks-note" == "Joined, no internet"
 
 test "Wi-Fi: a failed join tells why"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "vana.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
   answer source scan with {"ok": true, "text": ""}
   answer source join with {"outcome": "failed", "ssid": "Neighbour", "text": "Bike computer is busy"}
   tap "tab-device"
@@ -251,8 +251,8 @@ test "Wi-Fi: a failed join tells why"
   clock settle
 
 test "Wi-Fi: forget asks first"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "vana.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source wifi with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
   answer source scan with {"ok": true, "text": ""}
   answer source forget with {"ok": true, "text": "Forgot the network"}
   tap "tab-device"
@@ -334,7 +334,7 @@ test "settings and sensors screens open without a bike computer"
   expect tree has "sensors-title"
 
 test "settings shows notification and map catalogue controls"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source appSettings with {"language": "en", "units": "metric", "clock": "24", "temperature": "c", "navigation": "heading", "cueStyle": "full", "water": "colored", "theme": "dark", "display": "normal", "wheelMm": 2155, "wheelMode": "auto", "chainrings": 2, "sprockets": 12, "modeName": "Road", "modeColor": "blue", "modeIcon": "road", "routeSurface": "paved", "routeTraffic": "quiet", "routeCycleways": "any"}
   tap "tab-device"
   clock data
@@ -368,10 +368,10 @@ test "ride modes can be added and removed"
   expect tree has "modes-empty"
 
 test "a ride opens its story: the highlights and the shade along it"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
   answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
-  answer source story with {"summary": "48.3 km with 1 climb and the sunset", "highlights": [{"id": "h0", "kind": "climb", "title": "Climb of 124 m", "detail": "2.1 km at 5.9%", "when": "12.4 km · 07:41", "symbol": "symbol:sf/mountain.2.fill", "ink": "vana.amber", "placed": true, "latitude": 47.1, "longitude": 8.1}, {"id": "h1", "kind": "stop", "title": "Stop of 6 min", "detail": "", "when": "20.0 km · 08:02", "symbol": "symbol:sf/pause.circle.fill", "ink": "vana.accent", "placed": false, "latitude": 0, "longitude": 0}], "light": {"note": "", "hasLight": true, "hasTemperature": true, "light": [{"key": "sun", "label": "Sun", "ink": "vana.amber", "dashed": false, "path": "M10 10L200 100", "distance": "30.0 km", "share": "62%"}], "temperature": [{"key": "even", "label": "Near average", "ink": "vana.even", "dashed": false, "path": "M10 10L200 100", "distance": "48.3 km", "share": "100%"}], "average": "17.5 °C", "coolest": "14.0 °C at 12 km", "warmest": "21.0 °C at 40 km"}, "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 11}
+  answer source story with {"summary": "48.3 km with 1 climb and the sunset", "highlights": [{"id": "h0", "kind": "climb", "title": "Climb of 124 m", "detail": "2.1 km at 5.9%", "when": "12.4 km · 07:41", "symbol": "symbol:sf/mountain.2.fill", "ink": "tornante.amber", "placed": true, "latitude": 47.1, "longitude": 8.1}, {"id": "h1", "kind": "stop", "title": "Stop of 6 min", "detail": "", "when": "20.0 km · 08:02", "symbol": "symbol:sf/pause.circle.fill", "ink": "tornante.accent", "placed": false, "latitude": 0, "longitude": 0}], "light": {"note": "", "hasLight": true, "hasTemperature": true, "light": [{"key": "sun", "label": "Sun", "ink": "tornante.amber", "dashed": false, "path": "M10 10L200 100", "distance": "30.0 km", "share": "62%"}], "temperature": [{"key": "even", "label": "Near average", "ink": "tornante.even", "dashed": false, "path": "M10 10L200 100", "distance": "48.3 km", "share": "100%"}], "average": "17.5 °C", "coolest": "14.0 °C at 12 km", "warmest": "21.0 °C at 40 km"}, "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 11}
   tap "tab-activities"
   clock data
   tap "ride-f12-17"
@@ -393,9 +393,9 @@ test "a ride opens its story: the highlights and the shade along it"
   expect tree missing "line-sun-share"
 
 test "a ride from before the readings says so in its story"
-  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
-  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "15:05", "power": false, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "vana-ride17.fit"}]}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "15:05", "power": false, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "tornante-ride17.fit"}]}
   answer source story with {"summary": "A quiet ride", "highlights": [], "light": {"note": "No readings on this ride.", "hasLight": false, "hasTemperature": false, "light": [], "temperature": [], "average": "", "coolest": "", "warmest": ""}, "route": [], "mapLatitude": 0, "mapLongitude": 0, "mapZoom": 1}
   tap "tab-activities"
   clock data
@@ -409,7 +409,7 @@ test "a ride from before the readings says so in its story"
   expect tree missing "ride-light"
 
 test "analysis opens the dark and shaded roads, and a ride's story from them"
-  answer source exposure with {"hasData": true, "note": "From 3 rides after dark.", "lines": [{"key": "dark", "label": "Dark", "ink": "vana.accent", "dashed": true, "path": "M10 10L200 100", "distance": "12.0 km", "share": "40%"}], "stretches": [{"id": "stretch-0", "title": "2.4 km dark", "detail": "Ridden 3 times", "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 13}], "rides": [{"id": "f12-17", "title": "Tue 24 Nov", "distance": "18.2 km", "share": 71}]}
+  answer source exposure with {"hasData": true, "note": "From 3 rides after dark.", "lines": [{"key": "dark", "label": "Dark", "ink": "tornante.accent", "dashed": true, "path": "M10 10L200 100", "distance": "12.0 km", "share": "40%"}], "stretches": [{"id": "stretch-0", "title": "2.4 km dark", "detail": "Ridden 3 times", "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 13}], "rides": [{"id": "f12-17", "title": "Tue 24 Nov", "distance": "18.2 km", "share": 71}]}
   answer source story with {"summary": "A quiet ride", "highlights": [], "light": {"note": "No readings on this ride.", "hasLight": false, "hasTemperature": false, "light": [], "temperature": [], "average": "", "coolest": "", "warmest": ""}, "route": [], "mapLatitude": 0, "mapLongitude": 0, "mapZoom": 1}
   tap "tab-analysis"
   clock data

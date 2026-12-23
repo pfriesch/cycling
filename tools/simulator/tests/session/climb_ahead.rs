@@ -1,4 +1,4 @@
-//! CLIMB AHEAD: VANA reads the road ahead from an offline terrain pack in the
+//! CLIMB AHEAD: Tornante reads the road ahead from an offline terrain pack in the
 //! MMC TERRAIN volume and shows its climbs before and while riding them.
 use shell_simulator::ant::device_type;
 use shell_simulator::bulk::Presence;

@@ -29,7 +29,7 @@ env.PATH = `/run/current-system/sw/bin:${resolve(homedir(), '.cargo/bin')}:${env
 const addPlistKeys = (keys) => {
   const entry = spawnSync('unzip', ['-Z1', ipa], { encoding: 'utf8' }).stdout.split('\n').find(n => /^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
   if (!entry) throw new Error('dev-client: the archive has no app Info.plist');
-  const scratch = mkdtempSync(join(tmpdir(), 'vana-plist-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'tornante-plist-'));
   run('unzip', ['-q', ipa, entry, '-d', scratch]);
   const path = join(scratch, entry), plist = readFileSync(path, 'utf8'), end = plist.lastIndexOf('</dict>');
   const escape = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');

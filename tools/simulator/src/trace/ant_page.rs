@@ -2,7 +2,7 @@
 //! Speed and cadence sensors send revolution counters, so a rate needs the
 //! sensor's packet before; the reader keeps one per sensor.
 //!
-//! Field positions follow VANA's decoders in `apps/vana-domain/src/sensors/ant.rs`
+//! Field positions follow Tornante's decoders in `apps/tornante-domain/src/sensors/ant.rs`
 //! and `radar.rs`.
 use device_api::ant::Identity;
 use std::collections::HashMap;
@@ -78,7 +78,7 @@ fn power(out: &mut String, data: [u8; 8]) -> fmt::Result {
     }
 }
 
-/// Every heart rate page ends with the reading VANA takes, its own battery
+/// Every heart rate page ends with the reading Tornante takes, its own battery
 /// page too; only the common battery page reuses those bytes.
 fn heart_rate(out: &mut String, data: [u8; 8]) -> fmt::Result {
     let page = data[0] & 0x7f;
@@ -258,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn heart_rate_battery_page_still_carries_the_reading_vana_reads() {
+    fn heart_rate_battery_page_still_carries_the_reading_tornante_reads() {
         let mut pages = Pages::default();
         assert_eq!(
             said(

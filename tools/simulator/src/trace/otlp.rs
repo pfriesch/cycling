@@ -65,7 +65,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
     };
     let resource = format!(
         r#"{{"attributes":[{},{},{},{},{}]}}"#,
-        attribute("service.name", "vana"),
+        attribute("service.name", "tornante"),
         attribute(
             "service.version",
             if timeline.build.is_empty() {
@@ -74,10 +74,10 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
                 &timeline.build
             }
         ),
-        attribute("vana.boot", &timeline.boot.to_string()),
-        attribute("vana.trace.version", &trace::VERSION.to_string()),
+        attribute("tornante.boot", &timeline.boot.to_string()),
+        attribute("tornante.trace.version", &trace::VERSION.to_string()),
         attribute(
-            "vana.clock",
+            "tornante.clock",
             if timeline.utc_at_boot_ms.is_some() {
                 "utc"
             } else {
@@ -89,10 +89,10 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
 
     let mut spans = Vec::new();
     for (index, span) in story.spans.iter().enumerate() {
-        let mut attributes = vec![attribute("vana.start", &span.start.to_string())];
+        let mut attributes = vec![attribute("tornante.start", &span.start.to_string())];
         attributes.extend(span.attributes.iter().map(|(k, v)| attribute(k, v)));
         if span.open {
-            attributes.push(attribute("vana.open_at_end", "true"));
+            attributes.push(attribute("tornante.open_at_end", "true"));
         }
         let events = story
             .events
@@ -104,7 +104,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
                     nanos(event.at.session_ms),
                     json(&event.name),
                     attribute("text", &event.text),
-                    attribute("vana.at", &event.at.to_string()),
+                    attribute("tornante.at", &event.at.to_string()),
                 )
             })
             .collect::<Vec<_>>()
@@ -137,7 +137,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
             .filter_map(|e| Some((e.at.session_ms, field(&e.text, name)?)))
             .map(|(at, value)| point(nanos(at), value.trim_end_matches('%')))
             .collect();
-        metrics.push(gauge(&format!("vana.shown.{name}"), unit, &points));
+        metrics.push(gauge(&format!("tornante.shown.{name}"), unit, &points));
     }
     let battery: Vec<String> = timeline
         .entries
@@ -146,7 +146,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
         .filter_map(|e| Some((e.at.session_ms, e.text.split_once('%')?.0)))
         .map(|(at, value)| point(nanos(at), value))
         .collect();
-    metrics.push(gauge("vana.battery", "%", &battery));
+    metrics.push(gauge("tornante.battery", "%", &battery));
     let health: [Metric<Health>; 14] = [
         ("heap_free", "By", |h| h.heap_free.map(f64::from)),
         ("heap_min", "By", |h| h.heap_min.map(f64::from)),
@@ -181,7 +181,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
             .iter()
             .filter_map(|(at, h)| Some(number(nanos(*at), read(h)?, &[])))
             .collect();
-        metrics.push(gauge(&format!("vana.health.{name}"), unit, &points));
+        metrics.push(gauge(&format!("tornante.health.{name}"), unit, &points));
     }
     let backlight: Vec<String> = timeline
         .activity
@@ -194,7 +194,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
             )
         })
         .collect();
-    metrics.push(gauge("vana.activity.backlight", "%", &backlight));
+    metrics.push(gauge("tornante.activity.backlight", "%", &backlight));
     type CoreMetric = (
         &'static str,
         &'static str,
@@ -221,7 +221,7 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
                     })
             })
             .collect();
-        metrics.push(gauge(&format!("vana.activity.{name}"), unit, &points));
+        metrics.push(gauge(&format!("tornante.activity.{name}"), unit, &points));
     }
     let (mut wakeups, mut cpu) = (Vec::new(), Vec::new());
     for window in &timeline.activity {
@@ -237,8 +237,8 @@ pub fn export(timeline: &Timeline, story: &Story) -> Requests {
             }
         }
     }
-    metrics.push(gauge("vana.activity.task.wakeups", "1/s", &wakeups));
-    metrics.push(gauge("vana.activity.task.cpu", "1", &cpu));
+    metrics.push(gauge("tornante.activity.task.wakeups", "1/s", &wakeups));
+    metrics.push(gauge("tornante.activity.task.cpu", "1", &cpu));
     metrics.retain(|m| !m.is_empty());
     let metrics = format!(
         r#"{{"resourceMetrics":[{{"resource":{resource},"scopeMetrics":[{{"scope":{scope},"metrics":[{}]}}]}}]}}"#,

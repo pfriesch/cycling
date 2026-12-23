@@ -196,7 +196,7 @@ impl Build {
     }
 
     const fn from_bits(bits: u32) -> Option<Self> {
-        // Bits 1 and 2 marked VANA and harness builds before every build had
+        // Bits 1 and 2 marked Tornante and harness builds before every build had
         // both; ignore them so records written by older firmware still read.
         if bits & !0x3f != 0 {
             return None;
@@ -472,7 +472,7 @@ mod tests {
             commit: "15178ed1119a",
             uptime_ms: 3_600_123,
             core: 1,
-            file: "apps/vana/src/screens/ride/overflowing/map.rs",
+            file: "apps/tornante/src/screens/ride/overflowing/map.rs",
             line: 217,
             message: b"attempt to subtract with overflow",
             pcs: &[0x4200_1234, 0x4200_5678, 0x4037_9abc],
@@ -520,7 +520,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_from_firmware_that_marked_vana_and_harness_still_reads() {
+    fn a_record_from_firmware_that_marked_tornante_and_harness_still_reads() {
         let mut words = encode(&panic());
         words[LENGTHS] |= 0b11 << 25;
         words[CHECKSUM] = checksum(&words[..CHECKSUM]);

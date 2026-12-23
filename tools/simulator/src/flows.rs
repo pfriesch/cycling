@@ -1,4 +1,4 @@
-//! What a rider does on VANA, as button sequences that read the screen.
+//! What a rider does on Tornante, as button sequences that read the screen.
 use crate::sim::{NoteKind, Sim, seconds};
 use device_api::input::Role;
 
@@ -10,10 +10,10 @@ pub fn status_field<'a>(status: &'a str, name: &str) -> Option<&'a str> {
 }
 
 const ONE_PASS_MS: u64 = 100;
-const WIDGET_RING: (usize, usize) = (30, vana::compose::tiles::home::FACE_UNITS as usize + 1);
+const WIDGET_RING: (usize, usize) = (30, tornante::compose::tiles::home::FACE_UNITS as usize + 1);
 
 impl Sim {
-    /// The host reads its last outcome (`RIDE STATUS`) before VANA accepts another ride action.
+    /// The host reads its last outcome (`RIDE STATUS`) before Tornante accepts another ride action.
     pub fn command_after_reading_outcome(&mut self, text: &str) -> (&'static str, String) {
         self.command("RIDE STATUS");
         self.command(text)
@@ -24,7 +24,7 @@ impl Sim {
     pub fn leave_boot_page(&mut self, within_ms: u64) -> bool {
         let from = self.now();
         loop {
-            let booting = self.is_off() || !self.device.lit() || self.vana_page() == "boot";
+            let booting = self.is_off() || !self.device.lit() || self.tornante_page() == "boot";
             if !booting {
                 return true;
             }
@@ -92,10 +92,10 @@ impl Sim {
     #[track_caller]
     pub fn disconnect_sensor(&mut self, kind: &str) {
         self.open_sensor_detail(kind);
-        self.advance(vana::screens::sensors::SETTLE_MS);
+        self.advance(tornante::screens::sensors::SETTLE_MS);
         self.press(Role::Move);
         self.expect_text("FORGET");
-        self.advance(vana::screens::sensors::SETTLE_MS);
+        self.advance(tornante::screens::sensors::SETTLE_MS);
         self.press(Role::Act);
     }
 
@@ -151,13 +151,13 @@ impl Sim {
     }
 
     pub fn on_home(&self) -> bool {
-        self.device.lit() && self.vana_page() == "home"
+        self.device.lit() && self.tornante_page() == "home"
     }
 
     fn widget_focused(&self) -> bool {
-        use vana_draw::theme::{DARK, LIGHT};
+        use tornante_draw::theme::{DARK, LIGHT};
         let screen = self.screen();
-        let at = vana_draw::scaled::Scaled::fitting(screen.width, screen.height);
+        let at = tornante_draw::scaled::Scaled::fitting(screen.width, screen.height);
         let unit = |n: usize| at.map_or(n, |at| at.unit(n));
         let (x, y) = (unit(WIDGET_RING.0), unit(WIDGET_RING.1));
         let pixel = screen.pixels[y * screen.width + x];
@@ -194,8 +194,8 @@ impl Sim {
         self.wait_for("RECORDING", seconds(2)).unwrap();
     }
 
-    /// The page VANA shows, such as "ride_done".
-    pub fn vana_page(&self) -> &'static str {
+    /// The page Tornante shows, such as "ride_done".
+    pub fn tornante_page(&self) -> &'static str {
         self.device.sdk.page().name()
     }
 
@@ -222,7 +222,7 @@ impl Sim {
         self.wait_for("RESUMED", seconds(3)).unwrap();
     }
 
-    /// Set one of VANA's options from the terminal, as `cargo dev terminal`
+    /// Set one of Tornante's options from the terminal, as `cargo dev terminal`
     /// does: `OPTION NAME VALUE`.
     #[track_caller]
     pub fn option(&mut self, name: &str, value: &str) {
@@ -253,16 +253,16 @@ impl Sim {
             .to_string()
     }
 
-    /// Put `workout` on FILES as today's workout and have VANA read it, as
+    /// Put `workout` on FILES as today's workout and have Tornante read it, as
     /// `cargo dev workout-load` does. A board without an MMC gets one, since
     /// FILES lives there.
     #[track_caller]
-    pub fn load_workout(&mut self, workout: &vana_domain::workout::model::Workout) {
+    pub fn load_workout(&mut self, workout: &tornante_domain::workout::model::Workout) {
         if self.device.bulk.presence() == crate::bulk::Presence::Absent {
             self.fit_bulk(crate::bulk::Presence::Ready);
         }
-        let bytes = vana_domain::workout::codec::encode(workout);
-        self.put_file(vana_domain::workout::today::FILE, &bytes);
+        let bytes = tornante_domain::workout::codec::encode(workout);
+        self.put_file(tornante_domain::workout::today::FILE, &bytes);
         let (status, out) = self.command("WORKOUT LOAD");
         assert_eq!(status, "OK", "WORKOUT LOAD: {out}");
     }
@@ -270,7 +270,7 @@ impl Sim {
     /// Load `workout` as today's, then start it from Home, which opens on
     /// its card.
     #[track_caller]
-    pub fn start_workout(&mut self, workout: &vana_domain::workout::model::Workout) {
+    pub fn start_workout(&mut self, workout: &tornante_domain::workout::model::Workout) {
         self.load_workout(workout);
         self.press_home_start();
         self.wait_for("RECORDING", seconds(2)).unwrap();
@@ -293,7 +293,7 @@ impl Sim {
         let heart_bpm = self.world().heart_bpm;
         self.ride_at(0.0, 0.0, heart_bpm, 0.0);
         if self.ride_state() == "recording" {
-            // An auto pause may already be on its way, and VANA ignores the
+            // An auto pause may already be on its way, and Tornante ignores the
             // press while one is: either pause lets the ride end.
             self.press(Role::Act);
             self.wait_until(seconds(3), |screen| {
@@ -447,7 +447,7 @@ impl Sim {
         assert_eq!(
             self.device.sim_mut().phone_server.bond,
             None,
-            "VANA saved the new bond and handed it back"
+            "Tornante saved the new bond and handed it back"
         );
     }
 
@@ -506,7 +506,7 @@ fn on_nearby(screen: &crate::sim::Screen) -> bool {
 }
 
 fn row_name(kind: &str) -> String {
-    let names = vana::screens::sensors::NAMES.iter();
+    let names = tornante::screens::sensors::NAMES.iter();
     let named = names.into_iter().find(|names| {
         names.long.eq_ignore_ascii_case(kind) || names.short.eq_ignore_ascii_case(kind)
     });
@@ -528,7 +528,7 @@ fn row_live(screen: &crate::sim::Screen, kind: &str) -> bool {
 /// A sensor row has the focus: the accent ring runs down its card's left
 /// edge, in the margin left of the card's icon.
 fn focused(screen: &crate::sim::Screen, run: &crate::screen::TextRun) -> bool {
-    let accent = vana_draw::chrome::ACCENT;
+    let accent = tornante_draw::chrome::ACCENT;
     let accent = screen.look.ink(accent).0;
     let row = (run.y + 8) * screen.width;
     let margin = screen.pixels.get(row..row + screen.width / 12);

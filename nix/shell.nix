@@ -10,7 +10,7 @@ let
       "clippy"
       "rustfmt"
     ];
-    # Script tiles: VANA's build compiles its WebAssembly guests.
+    # Script tiles: Tornante's build compiles its WebAssembly guests.
     targets = [ "wasm32-unknown-unknown" ];
   };
   # The WebAssembly runtime script tiles run under (packages/wamr builds its C).

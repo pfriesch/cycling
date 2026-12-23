@@ -1,5 +1,5 @@
 [package]
-name = "vana-logic"
+name = "tornante-logic"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,5 +12,5 @@ test = false
 bench = false
 
 [dependencies]
-vana-data = { path = "../data" }
+tornante-data = { path = "../data" }
 exact-logic-abi.workspace = true

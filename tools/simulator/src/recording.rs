@@ -780,7 +780,10 @@ mod tests {
     #[test]
     fn a_panic_location_names_no_machine() {
         let cases = [
-            ("apps/vana/src/ride/log.rs", "apps/vana/src/ride/log.rs"),
+            (
+                "apps/tornante/src/ride/log.rs",
+                "apps/tornante/src/ride/log.rs",
+            ),
             (
                 "/home/rider/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/heapless-0.8.0/src/vec.rs",
                 "heapless-0.8.0/src/vec.rs",

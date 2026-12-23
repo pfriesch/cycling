@@ -14,10 +14,10 @@ fn main() {
     let out = std::env::var_os("OUT_DIR").expect("set by cargo");
     std::fs::write(Path::new(&out).join("fitted.rs"), fitted).expect("OUT_DIR is writable");
 
-    println!("cargo:rerun-if-env-changed=CYCLING_VANA_FEATURES");
-    if let Ok(hashed) = std::env::var("CYCLING_VANA_FEATURES") {
-        let built =
-            std::env::var("DEP_VANA_FEATURES").expect("vana's build script names its features");
+    println!("cargo:rerun-if-env-changed=CYCLING_TORNANTE_FEATURES");
+    if let Ok(hashed) = std::env::var("CYCLING_TORNANTE_FEATURES") {
+        let built = std::env::var("DEP_TORNANTE_FEATURES")
+            .expect("tornante's build script names its features");
         let names = |list: &str| {
             let mut names: Vec<String> = list
                 .split(',')
@@ -30,7 +30,7 @@ fn main() {
         assert_eq!(
             names(&hashed),
             names(&built),
-            "cargo dev build hashed VANA features {hashed:?}, but cargo built VANA with {built:?}: name them in tools/xtask/src/firmware.rs"
+            "cargo dev build hashed Tornante features {hashed:?}, but cargo built Tornante with {built:?}: name them in tools/xtask/src/firmware.rs"
         );
     }
     println!("cargo:rerun-if-env-changed=CYCLING_BUILD_DEV");

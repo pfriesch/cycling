@@ -9,8 +9,8 @@
 //!
 //! A call the trace holds no answer for has left the recorded world. The
 //! world notes why and unwinds with [`Left`], which ends the replay at that
-//! pass: there is no value it could hand VANA instead. Unless it models:
-//! then it hands VANA the nearest value the trace holds, labels the stop,
+//! pass: there is no value it could hand Tornante instead. Unless it models:
+//! then it hands Tornante the nearest value the trace holds, labels the stop,
 //! and every later pass is on that branch.
 use super::index::{Index, Model};
 use super::media::Change;
@@ -432,9 +432,9 @@ impl Recorded {
         std::panic::resume_unwind(Box::new(Left))
     }
 
-    /// VANA panicked or broke an invariant in the step that ran.
+    /// Tornante panicked or broke an invariant in the step that ran.
     pub fn panicked(&mut self, why: &str) {
-        self.part(Kind::Panicked, format!("VANA panicked: {why}"));
+        self.part(Kind::Panicked, format!("Tornante panicked: {why}"));
     }
 
     fn branch(&mut self, kind: Kind, why: String) {

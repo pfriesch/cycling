@@ -1,7 +1,7 @@
 use super::link::tests::device;
 use super::shapes::{ContractValue, Fit, Joined, Network, Outcome as Done, Ride, Rides, Today, Wifi};
 use super::state::{Link, Peer};
-use super::{Vana, BOND};
+use super::{Tornante, BOND};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use exact_runner::{Answer, DataError, DataSource, Outcome, Response, Store, Value};
@@ -22,7 +22,7 @@ fn heard(plain: &[u8], native: &Json) -> Json {
 }
 
 struct Bench {
-    vana: Vana,
+    tornante: Tornante,
     store: Store,
     heard: Vec<Json>,
     natives: Vec<Json>,
@@ -32,10 +32,10 @@ struct Bench {
 impl Bench {
     fn kept(word: Option<&str>) -> Bench {
         let secrets = word.map(|w| (BOND.to_string(), w.as_bytes().to_vec()));
-        let store = Store::new(Vana::default().grants(), secrets);
+        let store = Store::new(Tornante::default().grants(), secrets);
         // One the Swift module has answered: sync_tests drives a new one.
-        let vana = Vana { heard: true, ..Vana::default() };
-        Bench { vana, store, heard: Vec::new(), natives: Vec::new(), saved: None }
+        let tornante = Tornante { heard: true, ..Tornante::default() };
+        Bench { tornante, store, heard: Vec::new(), natives: Vec::new(), saved: None }
     }
 
     fn bonded() -> Bench {
@@ -44,7 +44,7 @@ impl Bench {
 
     fn connected() -> Bench {
         let mut bench = Bench::bonded();
-        bench.vana.companion.link = Link::Connected(Peer { channel: Some(1), ..Peer::default() });
+        bench.tornante.companion.link = Link::Connected(Peer { channel: Some(1), ..Peer::default() });
         bench
     }
 
@@ -62,7 +62,7 @@ impl Bench {
                 self.heard.push(heard(&plain, request));
                 module_reply(json!({ "frames": B64.encode(frames), "unix_ms": NOW_MS }))
             }
-            "open" if !self.vana.companion.link.ready() => {
+            "open" if !self.tornante.companion.link.ready() => {
                 Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"not connected".to_vec() })
             }
             "fetchCatalog" => {
@@ -83,7 +83,7 @@ impl Bench {
 
     /// Answer `source`, playing one device reply per HTTP request, until it answers now.
     fn run(&mut self, source: &str, args: &[Value], replies: &[&str]) -> Result<Answer, DataError> {
-        let mut answer = self.vana.answer(&mut self.store, source, args);
+        let mut answer = self.tornante.answer(&mut self.store, source, args);
         let mut replies = replies.iter();
         loop {
             let Ok(Answer::Later(request)) = &answer else {
@@ -100,7 +100,7 @@ impl Bench {
                     self.swift(&native, reply)
                 }
             };
-            answer = self.vana.parse(&mut self.store, source, args, outcome);
+            answer = self.tornante.parse(&mut self.store, source, args, outcome);
         }
     }
 }
@@ -188,12 +188,12 @@ fn saved_places_use_the_device_api() {
 #[test]
 fn a_reply_that_does_not_frame_drops_the_channel_and_the_link_stays() {
     let mut bench = Bench::connected();
-    bench.vana.answer(&mut bench.store, "today", &[]).unwrap();
+    bench.tornante.answer(&mut bench.store, "today", &[]).unwrap();
     let cut = module_reply(json!({ "frames": B64.encode([5, 0, b'H']) }));
-    assert_eq!(bench.vana.parse(&mut bench.store, "today", &[], cut), Err(DataError::Unavailable("the bike computer sent half a frame".into())));
-    assert!(bench.vana.companion.link.peer().is_some(), "the peripheral stays connected");
+    assert_eq!(bench.tornante.parse(&mut bench.store, "today", &[], cut), Err(DataError::Unavailable("the bike computer sent half a frame".into())));
+    assert!(bench.tornante.companion.link.peer().is_some(), "the peripheral stays connected");
     assert_eq!(
-        bench.vana.answer(&mut bench.store, "wifi", &[]),
+        bench.tornante.answer(&mut bench.store, "wifi", &[]),
         Err(DataError::Unavailable("Not connected to the bike computer".into())),
         "the channel out of step is not used again"
     );
@@ -202,7 +202,7 @@ fn a_reply_that_does_not_frame_drops_the_channel_and_the_link_stays() {
 #[test]
 fn a_join_without_a_channel_never_sends_the_password() {
     let mut bench = Bench::bonded();
-    let answer = bench.vana.answer(&mut bench.store, "join", &join_args());
+    let answer = bench.tornante.answer(&mut bench.store, "join", &join_args());
     assert_eq!(answer, Err(DataError::Unavailable("Not connected to the bike computer".into())));
     assert!(bench.natives.is_empty());
 }
@@ -222,7 +222,7 @@ fn forget_asks_the_bike_computer_to_drop_the_bond_then_the_module_forgets_it() {
     let Ok(Answer::Now(v)) = bench.run("unpair", &[], &["HTTP/1.1 204 No Content\r\n\r\n"]) else { panic!() };
     assert_eq!(bench.heard, [json!({ "method": "DELETE", "path": "/api/phone", "body": "", "after_ms": 0 })]);
     assert_eq!(bench.natives.last().unwrap(), &json!({ "op": "events", "do": ["rest"] }));
-    let view = bench.vana.view();
+    let view = bench.tornante.view();
     assert_eq!(v, view.to_value());
     assert!(!view.paired && view.again && !view.failed, "the rider forgets Tornante in Settings too");
     assert_eq!(bench.store.get(BOND), Some("forgot"));
@@ -231,14 +231,14 @@ fn forget_asks_the_bike_computer_to_drop_the_bond_then_the_module_forgets_it() {
 #[test]
 fn forget_away_from_the_bike_computer_still_forgets_it_here() {
     let mut bench = Bench::bonded();
-    bench.vana.companion.link = Link::Connected(Peer::default());
+    bench.tornante.companion.link = Link::Connected(Peer::default());
     let Ok(Answer::Now(_)) = bench.run("unpair", &[], &[]) else { panic!() };
     assert!(bench.heard.is_empty());
     let ops: Vec<&Json> = bench.natives.iter().map(|n| &n["op"]).collect();
     assert_eq!(ops, ["open", "events"]);
     assert_eq!(bench.natives[1]["do"], json!(["rest"]), "this iPhone lets go all the same");
     assert_eq!(bench.store.get(BOND), Some("kept"));
-    let view = bench.vana.view();
+    let view = bench.tornante.view();
     assert_eq!((view.line.as_str(), view.failed), ("The bike computer was not reached and still knows this iPhone. On it, open Phone and tap Forget.", true));
 }
 
@@ -247,8 +247,8 @@ fn pair_again_looks_once_more_and_clears_the_refusal() {
     let mut bench = Bench::kept(Some("refused"));
     let Ok(Answer::Now(v)) = bench.run("look", &[], &[]) else { panic!() };
     assert_eq!(bench.natives, [json!({ "op": "events", "do": ["look"] })]);
-    assert_eq!(v, bench.vana.view().to_value());
-    assert!(!bench.vana.view().again);
+    assert_eq!(v, bench.tornante.view().to_value());
+    assert!(!bench.tornante.view().again);
     assert_eq!(bench.store.get(BOND), None, "a launch starts unpaired until iOS bonds");
 }
 
@@ -260,19 +260,19 @@ fn a_ride_downloads_to_a_file_for_the_share_sheet() {
         [format!("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.ant.fit\r\nContent-Length: {}\r\n\r\n", fit.len()).as_bytes(), &fit]
             .concat();
     let mut bench = Bench::connected();
-    let Ok(Answer::Later(request)) = bench.vana.answer(&mut bench.store, "fit", &args) else { panic!() };
+    let Ok(Answer::Later(request)) = bench.tornante.answer(&mut bench.store, "fit", &args) else { panic!() };
     let native: Json = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(native["timeout_ms"], 120_000);
     let send = B64.decode(native["send"].as_str().unwrap()).unwrap();
     let frames = device(&send, |_| response.clone());
     let reply = module_reply(json!({ "frames": B64.encode(frames) }));
-    let Ok(Answer::Later(write)) = bench.vana.parse(&mut bench.store, "fit", &args, reply) else { panic!() };
+    let Ok(Answer::Later(write)) = bench.tornante.parse(&mut bench.store, "fit", &args, reply) else { panic!() };
     let write: Json = serde_json::from_slice(write.storage.as_ref().unwrap()).unwrap();
     assert_eq!(write["op"], "fs.writeFile");
     assert_eq!(write["args"]["path"], "app:/cache/tornante-2026-11-24-0712-ride17.fit");
     assert_eq!(serde_json::from_value::<Vec<u8>>(write["args"]["bytes"].clone()).unwrap(), fit);
     let want = Fit { path: "app:/cache/tornante-2026-11-24-0712-ride17.fit".into() };
-    assert_eq!(bench.vana.parse(&mut bench.store, "fit", &args, Outcome::Storage(b"null".to_vec())), Ok(Answer::Now(want.to_value())));
+    assert_eq!(bench.tornante.parse(&mut bench.store, "fit", &args, Outcome::Storage(b"null".to_vec())), Ok(Answer::Now(want.to_value())));
 }
 
 #[test]
@@ -370,9 +370,9 @@ fn a_refusal_or_broken_reply_fails_the_resource() {
     assert!(matches!(ask("today", &[], "HTTP/1.1 200 OK\r\n"), Err(DataError::Unavailable(_))));
     assert!(matches!(ask("today", &[], &ok(r#"{"store":"io","workout":null}"#)), Err(DataError::Unavailable(_))));
     let mut bench = Bench::connected();
-    bench.vana.answer(&mut bench.store, "today", &[]).unwrap();
+    bench.tornante.answer(&mut bench.store, "today", &[]).unwrap();
     let channel_closed = Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"channel closed".to_vec() });
-    assert_eq!(bench.vana.parse(&mut bench.store, "today", &[], channel_closed), Err(DataError::Unavailable("channel closed".into())));
+    assert_eq!(bench.tornante.parse(&mut bench.store, "today", &[], channel_closed), Err(DataError::Unavailable("channel closed".into())));
 }
 
 #[test]
@@ -391,7 +391,7 @@ fn wifi_shows_the_current_network_and_the_scan() {
         configured: true,
         ssid: "home".into(),
         state: "Connected".into(),
-        ink: "vana.green".into(),
+        ink: "tornante.green".into(),
         bars: 3.0,
         signal: "Strong signal".into(),
         networks: vec![
@@ -522,7 +522,7 @@ fn a_scan_and_a_forget_finish_when_their_operation_does() {
 fn requests_leave_in_the_order_they_were_made() {
     let mut bench = Bench::connected();
     for source in ["rides", "today", "wifi"] {
-        let Ok(Answer::Later(request)) = bench.vana.answer(&mut bench.store, source, &[]) else { panic!("{source}") };
+        let Ok(Answer::Later(request)) = bench.tornante.answer(&mut bench.store, source, &[]) else { panic!("{source}") };
         assert_eq!(request.http, exact_runner::HttpScheduling::Ordered, "{source}");
     }
 }
@@ -641,10 +641,10 @@ fn history_and_analysis_read_the_fit_files_on_the_phone() {
             retry: None,
         },
     );
-    bench.vana.record = super::Record::Read(manifest);
-    bench.vana.profile_loaded = true;
-    bench.vana.profile = Some(super::profile::Stored::default());
-    bench.vana.utc_offset_min = 60;
+    bench.tornante.record = super::Record::Read(manifest);
+    bench.tornante.profile_loaded = true;
+    bench.tornante.profile = Some(super::profile::Stored::default());
+    bench.tornante.utc_offset_min = 60;
     let fit = crate::fit::Fit {
         t: (0..60).map(|i| i as f64).collect(),
         power: vec![200.0; 60],
@@ -658,7 +658,7 @@ fn history_and_analysis_read_the_fit_files_on_the_phone() {
     let rider = crate::fit::Rider::default();
     let one =
         crate::analytics::history_ride("f1-2".into(), "ride2-1795500000".into(), &fit, rider, 60);
-    bench.vana.fits.insert("ride2-1795500000".into(), Ok(fit));
+    bench.tornante.fits.insert("ride2-1795500000".into(), Ok(fit));
     let Ok(Answer::Now(v)) = bench.run("history", &[], &[]) else {
         panic!()
     };
@@ -676,7 +676,7 @@ fn history_and_analysis_read_the_fit_files_on_the_phone() {
     // An error at once would refuse the tap that opens the page.
     for source in ["analysis", "story"] {
         let args = [Value::str("not-synced")];
-        let first = bench.vana.answer(&mut bench.store, source, &args);
+        let first = bench.tornante.answer(&mut bench.store, source, &args);
         assert!(matches!(first, Ok(Answer::Later(_))), "{source} opens first");
         let Err(super::DataError::Unavailable(why)) = bench.run(source, &args, &[]) else {
             panic!()
@@ -701,7 +701,7 @@ fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
     let mut bench = Bench::connected();
     let args = [Value::str("doc:/1/route.gpx")];
     let gpx = "<gpx><trk><trkseg><trkpt lat=\"48.1\" lon=\"11.5\"/></trkseg></trk></gpx>";
-    let Ok(Answer::Later(read)) = bench.vana.answer(&mut bench.store, "loadCourse", &args) else {
+    let Ok(Answer::Later(read)) = bench.tornante.answer(&mut bench.store, "loadCourse", &args) else {
         panic!()
     };
     let payload: Json =
@@ -715,7 +715,7 @@ fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
     );
     let Ok(Answer::Later(exchange)) =
         bench
-            .vana
+            .tornante
             .parse(&mut bench.store, "loadCourse", &args, stored)
     else {
         panic!()
@@ -727,7 +727,7 @@ fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
         &ok(r#"{"store":"kept","loaded":true,"name":"Route","points":2,"distance_m":100}"#),
     );
     let answer = bench
-        .vana
+        .tornante
         .parse(&mut bench.store, "loadCourse", &args, reply);
     assert_eq!(
         answer,
@@ -902,7 +902,7 @@ fn notification_decisions_are_worded_in_the_companion() {
     ] {
         let mut bench = Bench::connected();
         let outcome = module_reply(json!({ "decision": decision }));
-        let answer = bench.vana.parse(&mut bench.store, "requestNotifications", &[], outcome);
+        let answer = bench.tornante.parse(&mut bench.store, "requestNotifications", &[], outcome);
         assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: text.into() }.to_value())));
     }
 }
@@ -912,7 +912,7 @@ fn a_downloaded_map_pack_is_then_read_and_streamed() {
     let mut bench = Bench::connected();
     let args = [Value::str("https://maps.example/area.terrain")];
     let bytes = vec![9u8; 70_000];
-    let mut answer = bench.vana.answer(&mut bench.store, "downloadMap", &args);
+    let mut answer = bench.tornante.answer(&mut bench.store, "downloadMap", &args);
     let replies = [
         "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
         "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
@@ -939,7 +939,7 @@ fn a_downloaded_map_pack_is_then_read_and_streamed() {
             };
             bench.swift(&native, reply)
         };
-        answer = bench.vana.parse(&mut bench.store, "downloadMap", &args, outcome);
+        answer = bench.tornante.parse(&mut bench.store, "downloadMap", &args, outcome);
     }
     assert_eq!(
         answer,
@@ -1077,7 +1077,7 @@ fn a_map_pack_is_streamed_to_the_bike_computer() {
     let mut bench = Bench::connected();
     let args = [Value::str("app:/tmp/picked/map.terrain")];
     let bytes = vec![7u8; 70_000];
-    let mut answer = bench.vana.answer(&mut bench.store, "uploadMap", &args);
+    let mut answer = bench.tornante.answer(&mut bench.store, "uploadMap", &args);
     let replies = [
         "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
         "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
@@ -1099,7 +1099,7 @@ fn a_map_pack_is_streamed_to_the_bike_computer() {
             next += 1;
             bench.swift(&native, reply)
         };
-        answer = bench.vana.parse(&mut bench.store, "uploadMap", &args, outcome);
+        answer = bench.tornante.parse(&mut bench.store, "uploadMap", &args, outcome);
     }
     assert_eq!(
         answer,

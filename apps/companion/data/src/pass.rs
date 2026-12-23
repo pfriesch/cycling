@@ -8,7 +8,7 @@ use crate::sync::{
 };
 use crate::shapes::ContractValue;
 use crate::wind::{self, Place};
-use crate::{module, native, Record, Vana, FIT_TIMEOUT_MS};
+use crate::{module, native, Record, Tornante, FIT_TIMEOUT_MS};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use exact_runner::{Answer, DataError, Outcome, Request};
@@ -272,7 +272,7 @@ fn retry_after_ms(head: &str) -> Option<u32> {
     header(head, "Retry-After").and_then(|s| s.parse::<u32>().ok()).map(|s| s.clamp(1, 30) * 1000)
 }
 
-impl Vana {
+impl Tornante {
     pub(crate) fn drive(&mut self, key: &str) -> Result<Answer, DataError> {
         loop {
             let job = self.jobs.get_mut(key).expect("a job runs");

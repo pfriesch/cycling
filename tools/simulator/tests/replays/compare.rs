@@ -270,14 +270,14 @@ fn after_logging(lines: &[(log::Level, &str)]) -> String {
     let mut sim = booted_card_unrecorded();
     sim.advance(seconds(1));
     for &(level, text) in lines {
-        log_line(level, "vana::app", text);
+        log_line(level, "tornante::app", text);
     }
     sim.advance(seconds(1));
     sim.hashes().unwrap().trace
 }
 
 #[test]
-fn vana_info_lines_count_in_the_trace_hash_and_others_do_not() {
+fn tornante_info_lines_count_in_the_trace_hash_and_others_do_not() {
     let run = |module: Option<&'static str>| {
         let mut sim = booted_card_unrecorded();
         if let Some(module) = module {
@@ -287,10 +287,10 @@ fn vana_info_lines_count_in_the_trace_hash_and_others_do_not() {
         sim.hashes().unwrap().trace
     };
     let none = run(None);
-    assert_ne!(none, run(Some("vana::app")));
-    assert_ne!(none, run(Some("vana_domain::ride::recorder")));
+    assert_ne!(none, run(Some("tornante::app")));
+    assert_ne!(none, run(Some("tornante_domain::ride::recorder")));
     assert_eq!(none, run(Some("firmware_shell::shell")));
-    assert_eq!(none, run(Some("vanadium")));
+    assert_eq!(none, run(Some("tornantium")));
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn lines_of_either_level_count_in_the_order_they_were_logged() {
 
 #[test]
 fn a_line_counts_at_the_quiet_pass_it_was_logged_in() {
-    use vana::app::{STANDBY_DARK_PASS_MS, STANDBY_LIT_MS};
+    use tornante::app::{STANDBY_DARK_PASS_MS, STANDBY_LIT_MS};
     let run = |quiet_passes: u64| {
         let mut sim = Sim::comparing().boot();
         sim.discard_recording();
@@ -313,7 +313,7 @@ fn a_line_counts_at_the_quiet_pass_it_was_logged_in() {
         assert!(sim.is_off(), "turned off into charging standby");
         sim.advance(STANDBY_LIT_MS + seconds(65));
         sim.advance(STANDBY_DARK_PASS_MS * quiet_passes);
-        log_line(log::Level::Info, "vana::app", "dark");
+        log_line(log::Level::Info, "tornante::app", "dark");
         sim.advance(STANDBY_DARK_PASS_MS * (3 - quiet_passes));
         sim.hashes().unwrap().trace
     };
@@ -339,7 +339,7 @@ fn lines_logged_after_the_last_pass_count() {
         let mut sim = booted_card_unrecorded();
         sim.advance(seconds(1));
         if let Some(level) = level {
-            log_line(level, "vana::app", "late");
+            log_line(level, "tornante::app", "late");
         }
         sim.hashes().unwrap().trace
     };
@@ -355,11 +355,11 @@ fn a_warning_waiting_at_a_power_cut_stays_with_its_session() {
         sim.discard_recording();
         sim.advance(seconds(1));
         if before {
-            log_line(log::Level::Warn, "vana::app", "around the cut");
+            log_line(log::Level::Warn, "tornante::app", "around the cut");
         }
         sim.cut_power();
         if !before {
-            log_line(log::Level::Warn, "vana::app", "around the cut");
+            log_line(log::Level::Warn, "tornante::app", "around the cut");
         }
         sim.advance(seconds(5));
         let timeline = read(&sim.trace()).expect("the trace decodes");
@@ -380,7 +380,7 @@ fn a_warning_waiting_at_a_power_cut_stays_with_its_session_without_comparison() 
     let mut sim = Sim::new().boot();
     sim.discard_recording();
     sim.advance(seconds(1));
-    log_line(log::Level::Warn, "vana::app", "before the cut");
+    log_line(log::Level::Warn, "tornante::app", "before the cut");
     sim.cut_power();
     sim.advance(seconds(5));
     let timeline = read(&sim.trace()).expect("the trace decodes");

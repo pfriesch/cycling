@@ -1,5 +1,5 @@
 //! Values as a replay reads them back from a record body: owned, so that
-//! a server can hand them to VANA after the trace's bytes are gone.
+//! a server can hand them to Tornante after the trace's bytes are gone.
 use super::AntCapabilities;
 use super::wire::{Reader, Wire};
 use device_api::{ant, sound};

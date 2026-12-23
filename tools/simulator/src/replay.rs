@@ -64,7 +64,7 @@ pub struct Options {
 /// A way a replay parted from its recording.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
-    /// VANA or the shell read an input the trace holds no value for.
+    /// Tornante or the shell read an input the trace holds no value for.
     Unrecorded,
     /// `--model` answered a call with the nearest recorded answer.
     Modelled,
@@ -79,7 +79,7 @@ pub enum Kind {
     /// The page draws the session's credentials, which a redacted trace
     /// replaced, so this is expected and never the first divergence.
     Redacted,
-    /// What the replay handed VANA, as it recorded it again, differs from
+    /// What the replay handed Tornante, as it recorded it again, differs from
     /// the trace it replayed.
     Rerecorded,
     /// An event the simulator cannot replay.
@@ -88,7 +88,7 @@ pub enum Kind {
     Truncated,
     /// The recording lost events here: its sink had no room for them.
     Lost,
-    /// VANA panicked, or broke an invariant.
+    /// Tornante panicked, or broke an invariant.
     Panicked,
 }
 
@@ -127,7 +127,7 @@ pub struct Report {
     pub counts: BTreeMap<Kind, u32>,
     /// What the replay proved by recording the world again.
     pub faithful: Option<Faithful>,
-    /// Where it left the recorded world, or VANA panicked: the replay
+    /// Where it left the recorded world, or Tornante panicked: the replay
     /// ended there.
     pub stopped: Option<Divergence>,
     /// Where `--model` first went on past a stop: every later pass is on
@@ -242,7 +242,7 @@ impl Report {
         }
     }
 
-    /// What answered VANA's reads.
+    /// What answered Tornante's reads.
     pub fn header(&self) -> &'static str {
         match self.mode {
             Mode::Faithful => {

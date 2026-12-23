@@ -157,7 +157,7 @@ fn nightly(state_path: &Path, dev: Dev, forge: &dyn Forge) -> Result<Value> {
                 forge,
                 trace,
                 "broken",
-                &format!("Nightly: VANA breaks on {file}"),
+                &format!("Nightly: Tornante breaks on {file}"),
                 result,
             )? {
                 filed.push(format!("{trace} broken"));
