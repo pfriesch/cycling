@@ -293,7 +293,7 @@ impl DataSource for Vana {
     }
 
     fn grants(&self) -> &str {
-        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nnet.fetch https://sync.cycling.computer\nnet.fetch https://api.open-meteo.com\nsecret.keep vana.bond\nsecret.keep vana.cloud"
+        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
     }
 }
 

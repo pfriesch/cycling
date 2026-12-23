@@ -131,6 +131,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 send(reply, [:])
             case "ack": writeAck(request, reply)
             case "exchange": exchange(request, reply)
+            case "wind": WindForecast.answer(request, reply: reply)
             default: reply.fail("unknown op")
             }
         }
