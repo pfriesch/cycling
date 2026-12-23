@@ -2,14 +2,14 @@
 //! of one type only the active one, the one used last, is connected.
 use super::Runtime;
 use super::preferences::Persistence;
-use crate::screens::sensors::{Action, Connection, MenuMessage, Selected};
+use crate::screens::sensors::{Action, Connection, Groupset, MenuMessage, Own, Selected};
 use device_api::ant::{
     Admission, Ant, AntOperation, CONNECT_TIMEOUT_MS, DISCOVERY_CAPACITY, Discovery as Found,
     Error, Identity, LinkState, Packet, STALE_MS, ScanState, Snapshot,
 };
 use device_api::observation::Availability;
 use firmware_services::why;
-use tornante_domain::sensors::ant::{Battery, BatteryReports, Product};
+use tornante_domain::sensors::ant::{Battery, BatteryReports, Product, device_type};
 use tornante_domain::sensors::saved::{SAVED_CAPACITY, Saved};
 use tornante_domain::sensors::scan::{self, Scan, Status};
 
@@ -797,6 +797,7 @@ impl Runtime {
             | Action::StopScan
             | Action::Calibrate(_)
             | Action::CheckWheel(_)
+            | Action::Battery
             | Action::Ride => false,
         };
         if changed {
@@ -840,6 +841,34 @@ impl Runtime {
 
     pub(super) fn refresh_sensor_menu(&mut self, ant: &impl Ant, now: u64) {
         let tiles = self.sensor_tiles(ant, now);
+        let own = Own {
+            percent: self.readings.live.battery_percent,
+            charging: self.readings.battery.charging(),
+            minutes_left: self.readings.battery_life.minutes_left(now),
+        };
+        let groupset = tiles
+            .iter()
+            .flatten()
+            .find(|sensor| {
+                sensor.live()
+                    && matches!(
+                        sensor.identity.device_type,
+                        device_type::SHIFTING | device_type::SHIFTING_DI2
+                    )
+            })
+            .map(|sensor| {
+                let shifting = self.readings.shifting(now);
+                (
+                    sensor.identity,
+                    Groupset {
+                        percent: shifting.and_then(|shifting| shifting.battery_percent),
+                        gears: shifting.map(|shifting| (shifting.front, shifting.rear)),
+                        ..Groupset::default()
+                    },
+                )
+            });
+        self.menu.set_own(own);
+        self.menu.set_groupset(groupset);
         let busy = self.discovery.scan.busy(ant.scan().state);
         self.menu.refresh(
             ant.discoveries(),

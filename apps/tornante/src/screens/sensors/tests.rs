@@ -92,7 +92,16 @@ impl Rider {
     /// MOVE until `kind`'s sensor is focused, or ADD SENSOR's row for `None`.
     fn focus(&mut self, menu: &mut Menu, kind: Option<u8>) {
         for _ in 0..24 {
-            if menu.diagnostics().focus.map(|f| f.device_type) == kind {
+            let diagnostics = menu.diagnostics();
+            let reached = match kind {
+                Some(kind) => diagnostics.focus.map(|f| f.device_type) == Some(kind),
+                None => {
+                    diagnostics.page == Page::Sensors
+                        && diagnostics.focus.is_none()
+                        && !diagnostics.device
+                }
+            };
+            if reached {
                 return;
             }
             self.press(menu, Role::Move);
@@ -240,19 +249,16 @@ fn move_walks_the_rows_and_wraps_and_back_leaves() {
     let mut menu = opened(&[], &tiles);
     let mut rider = Rider::new();
     let mut seen = std::vec::Vec::new();
+    let mut devices = std::vec::Vec::new();
     for _ in 0..5 {
         seen.push(menu.diagnostics().focus.map(|f| f.device_type));
+        devices.push(menu.diagnostics().device);
         rider.press(&mut menu, Role::Move);
     }
+    assert_eq!(devices, [false, false, false, false, true]);
     use device_type::{HEART_RATE, POWER, SPEED};
-    let walk = [
-        Some(HEART_RATE),
-        Some(POWER),
-        Some(SPEED),
-        None,
-        Some(HEART_RATE),
-    ];
-    assert_eq!(seen, walk);
+    let walk = [Some(HEART_RATE), Some(POWER), Some(SPEED), None, None];
+    assert_eq!(seen, walk, "ADD SENSOR, then the device row");
     rider.focus(&mut menu, Some(POWER));
     rider.press(&mut menu, Role::Act);
     assert_eq!(page(&menu), Page::Detail);
@@ -501,58 +507,75 @@ fn rows_name_each_state_in_its_tone_and_a_battery_after_it() {
         assert_eq!(run(&menu, text).map(|r| r.color), Some(color), "{text}");
     }
     let batteries = [
-        (BatteryStatus::New, Some(3_100), "Live · 3.1 V", DARK.good),
-        (BatteryStatus::Good, Some(2_949), "Live · 2.9 V", DARK.good),
-        (BatteryStatus::Ok, None, "Live", DARK.good),
-        (BatteryStatus::Low, Some(2_400), "Battery Low", DARK.warn),
-        (BatteryStatus::Critical, None, "Battery Critical", DARK.bad),
+        (BatteryStatus::New, "New", DARK.text),
+        (BatteryStatus::Good, "Good", DARK.text),
+        (BatteryStatus::Ok, "OK", DARK.text),
+        (BatteryStatus::Low, "Low", DARK.warn),
+        (BatteryStatus::Critical, "Critical", DARK.bad),
     ];
-    for (status, millivolts, text, color) in batteries {
+    for (status, word, color) in batteries {
         let mut tiles = saved(&[(strap(1), Connection::Live)]);
         tiles[0].as_mut().unwrap().battery = Some(Battery {
             status,
-            millivolts,
+            millivolts: Some(3_100),
             identifier: 0,
         });
         let mut menu = Menu::new();
         menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
         menu.open();
-        assert_eq!(run(&menu, text).map(|r| r.color), Some(color), "{text}");
+        assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
+        assert_eq!(run(&menu, word).map(|r| r.color), Some(color), "{word}");
+        assert!(!canvas(&menu).shows("Battery Low"));
+        assert!(!canvas(&menu).shows("Live · 3.1 V"));
     }
+    let mut tiles = saved(&[(strap(1), Connection::Live)]);
+    tiles[0].as_mut().unwrap().battery = None;
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    assert_eq!(run(&menu, "--").map(|r| r.color), Some(DARK.sub));
+    assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
 }
 
 #[test]
-fn a_live_row_shows_its_reading_and_one_not_in_use_shows_dashes() {
+fn a_live_row_shows_its_reading_and_one_not_in_use_shows_no_reading() {
     let meters = [
         (identity(device_type::POWER, 1), Connection::Live),
         (identity(device_type::POWER, 2), Connection::NotInRange),
     ];
     let menu = opened(&[], &meters);
-    let canvas = canvas(&menu);
-    let readings: std::vec::Vec<_> = canvas
+    let canvas = self::canvas(&menu);
+    let dashes: std::vec::Vec<_> = canvas
         .runs
         .iter()
         .filter(|run| run.line.text() == b"--")
         .map(|run| run.color)
         .collect();
-    assert_eq!(readings, [DARK.sub, DARK.sub], "no power reading yet");
-    let units = canvas.runs.iter().filter(|run| run.line.text() == b"W");
-    assert_eq!(units.count(), 0, "dashes stand without a unit");
+    assert_eq!(
+        dashes,
+        [DARK.sub, DARK.sub, DARK.sub],
+        "the device and both sensors report no charge"
+    );
+    let reading = canvas.find(" · --").expect("waiting for a reading");
+    assert_eq!(reading.color, DARK.sub);
+    assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
+    assert_eq!(run(&menu, "Not in range").map(|r| r.color), Some(DARK.sub));
     let mut tiles = saved(&meters);
     tiles[0].as_mut().unwrap().reading = Some(250);
     let mut live = Menu::new();
     live.refresh([None; DISCOVERY_CAPACITY], tiles, false);
     live.open();
     let canvas = self::canvas(&live);
-    let (number, unit) = (canvas.find("250").unwrap(), canvas.find("W").unwrap());
-    assert_eq!(number.color, DARK.power);
-    assert_eq!(unit.color, DARK.sub);
+    let reading = canvas
+        .find(" · 250 W")
+        .expect("the reading follows the state");
+    assert_eq!(reading.color, DARK.power);
+    assert_eq!(run(&live, "Live").map(|r| r.color), Some(DARK.good));
     assert_eq!(
-        number.top + number.line.face().fit_height(),
-        unit.top + unit.line.face().fit_height(),
-        "one baseline"
+        run(&live, "Live").map(|r| r.left < reading.left),
+        Some(true)
     );
-    assert!(number.left < unit.left, "the unit after the number");
+    assert!(!canvas.shows(" · --"), "the live reading replaced the dash");
     let names: std::vec::Vec<_> = menu
         .rows(List::Sensors)
         .filter_map(|row| match row {
@@ -716,7 +739,11 @@ fn taps_act_on(device: &'static Device) {
     };
     let now = 50_000;
     let tap = |menu: &mut Menu, (x, y): (usize, usize), now| tap(menu, device, x, y, now);
-    let second = middle(row(&menu, device, 1).expect("the second row"));
+    let device_row = middle(row(&menu, device, 0).expect("This device"));
+    assert_eq!(tap(&mut menu, device_row, now), Some(Action::Battery));
+    assert!(menu.diagnostics().device);
+    assert_eq!(page(&menu), Page::Sensors);
+    let second = middle(row(&menu, device, 2).expect("the power meter row"));
     assert_eq!(tap(&mut menu, second, now), None);
     assert_eq!(page(&menu), Page::Detail);
     assert_eq!(menu.diagnostics().focus, Some(meter));
@@ -740,7 +767,7 @@ fn taps_act_on(device: &'static Device) {
     let back = title(&menu);
     assert_eq!(tap(&mut menu, back, now + SETTLE_MS), None);
     assert_eq!(page(&menu), Page::Sensors);
-    let add = middle(row(&menu, device, 2).expect("Add sensor"));
+    let add = middle(row(&menu, device, 3).expect("Add sensor"));
     assert_eq!(tap(&mut menu, add, now), Some(Action::Scan));
     assert_eq!(page(&menu), Page::Nearby);
     let first = middle(row(&menu, device, 0).expect("a found sensor"));
@@ -808,15 +835,30 @@ fn home_glance_lists_selected_sensors_with_their_state() {
 }
 
 #[test]
-fn the_page_shows_the_sensor_its_state_its_battery_as_a_glyph_and_its_id() {
+fn the_page_shows_the_sensor_its_state_its_battery_and_its_id() {
     use crate::compose::registry::SENSOR_HEAD;
     let cases = [
-        (Some(BatteryStatus::Good), Some(2_898), Some(DARK.text)),
-        (Some(BatteryStatus::Low), Some(2_449), Some(DARK.warn)),
-        (Some(BatteryStatus::Critical), None, Some(DARK.bad)),
-        (None, None, None),
+        (
+            Some(BatteryStatus::Good),
+            Some(2_898),
+            Some(("Good", DARK.text, 4)),
+            "100 · 2.9 V",
+        ),
+        (
+            Some(BatteryStatus::Low),
+            Some(2_449),
+            Some(("Low", DARK.warn, 2)),
+            "100 · 2.4 V",
+        ),
+        (
+            Some(BatteryStatus::Critical),
+            None,
+            Some(("Critical", DARK.bad, 1)),
+            "100 · ANT+",
+        ),
+        (None, None, None, "100 · ANT+"),
     ];
-    for (status, millivolts, fill) in cases {
+    for (status, millivolts, level, id) in cases {
         let mut tiles = saved(&[(strap(100), Connection::Live)]);
         tiles[0].as_mut().unwrap().battery = status.map(|status| Battery {
             status,
@@ -829,16 +871,15 @@ fn the_page_shows_the_sensor_its_state_its_battery_as_a_glyph_and_its_id() {
         menu.open();
         Rider::new().press(&mut menu, Role::Act);
         assert_eq!(page(&menu), Page::Detail);
-        let canvas = canvas(&menu);
+        let canvas = self::canvas(&menu);
         let header = run(&menu, "Heart rate").expect("the header names the sensor");
         let head = laid(&menu, &C606).box_of(SENSOR_HEAD).expect("the head");
         assert!(header.top < head.top, "the name is in the header");
+        assert!(canvas.shows("Status"));
         assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
+        assert!(canvas.shows("ID"));
+        assert!(canvas.shows(id), "{id}");
         assert_eq!(run(&menu, "--").map(|r| r.color), Some(DARK.sub));
-        assert!(canvas.shows("ID 100 · ANT+"));
-        for gone in ["Polar", "Status", "Battery", "Link", "2.9 V"] {
-            assert!(!canvas.shows(gone), "{gone}");
-        }
         let bars = |color: u16| {
             canvas
                 .shapes
@@ -846,12 +887,42 @@ fn the_page_shows_the_sensor_its_state_its_battery_as_a_glyph_and_its_id() {
                 .filter(|shape| matches!(shape, Shape::Bar { color: c, .. } if *c == color))
                 .count()
         };
-        match fill {
-            Some(fill) => {
-                assert_eq!(bars(DARK.sub), 2, "the glyph's outline and nub");
-                assert!(bars(fill) >= 1, "{status:?} fills it in its tone");
+        match level {
+            Some((word, color, segments)) => {
+                assert_eq!(run(&menu, word).map(|r| r.color), Some(color));
+                assert_eq!(bars(color), segments, "{word} lights whole segments");
+                let wording: std::vec::Vec<_> = canvas
+                    .runs
+                    .iter()
+                    .filter(|run| {
+                        let text = run.line.text();
+                        text.starts_with(b"Reports a level")
+                            || text == b"time left"
+                            || text == b"not time left"
+                    })
+                    .collect();
+                assert!(!wording.is_empty());
+                assert!(wording.iter().all(|run| run.color == DARK.sub));
+                let joined = wording
+                    .iter()
+                    .map(|run| std::string::String::from_utf8_lossy(run.line.text()).into_owned())
+                    .collect::<std::vec::Vec<_>>()
+                    .join(" ");
+                assert_eq!(joined, "Reports a level, not time left");
             }
-            None => assert_eq!(bars(DARK.sub), 0, "no battery reported, no glyph"),
+            None => {
+                assert_eq!(run(&menu, "--").map(|r| r.color), Some(DARK.sub));
+                assert!(canvas.shows("No battery report yet"));
+                for word in ["New", "Good", "OK", "Low", "Critical"] {
+                    assert!(!canvas.shows(word), "{word}");
+                }
+                assert_eq!(bars(DARK.bad), 0);
+                assert_eq!(bars(DARK.warn), 0);
+            }
+        }
+        assert_eq!(bars(DARK.sub), 1, "the battery nub");
+        for gone in ["Polar", "Battery", "Link"] {
+            assert!(!canvas.shows(gone), "{gone}");
         }
     }
 }
@@ -947,7 +1018,7 @@ pub(in crate::screens) fn crowded() -> std::vec::Vec<(std::string::String, Menu)
         Connection::Live,
         Connection::NotFound,
         Connection::WaitingForData,
-        Connection::Unsupported,
+        Connection::Live,
         Connection::DataLost,
         Connection::Searching,
         // The speed sensor, live, shows the widest speed.
@@ -991,6 +1062,21 @@ pub(in crate::screens) fn crowded() -> std::vec::Vec<(std::string::String, Menu)
     let mut menu = Menu::new();
     menu.refresh(found, tiles, true);
     menu.open();
+    menu.set_own(Own {
+        percent: Some(72),
+        charging: false,
+        minutes_left: Some(550),
+    });
+    let shifting = tiles[5].unwrap().identity;
+    menu.set_groupset(Some((
+        shifting,
+        Groupset {
+            percent: Some(84),
+            minutes_left: Some(42 * 60),
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        },
+    )));
     menu.set_message(MenuMessage::Scanning);
     for step in 0..11 {
         states.push((std::format!("sensors {step}"), menu_copy(&menu)));
@@ -1048,7 +1134,380 @@ fn menu_copy(menu: &Menu) -> Menu {
     copy.state.notice = menu.state.notice;
     copy.state.calibration = menu.state.calibration;
     copy.state.added = menu.state.added.clone();
+    copy.state.own = menu.state.own;
+    copy.state.groupset = menu.state.groupset;
     copy
+}
+
+fn detail_menu_for(
+    identity: Identity,
+    connection: Connection,
+    battery: Option<Battery>,
+    groupset: Option<Groupset>,
+) -> Menu {
+    let mut tiles = saved(&[(identity, connection)]);
+    tiles[0].as_mut().unwrap().battery = battery;
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.set_groupset(groupset.map(|groupset| (identity, groupset)));
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    assert_eq!(page(&menu), Page::Detail);
+    menu
+}
+
+#[test]
+fn the_device_row_shows_its_charge_time_left_and_green_fill_while_charging() {
+    let mut menu = opened(&[], &[(strap(1), Connection::NotInRange)]);
+    menu.set_own(Own {
+        percent: Some(72),
+        charging: false,
+        minutes_left: Some(550),
+    });
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("This device"));
+    assert_eq!(run(&menu, "72%").map(|r| r.color), Some(DARK.text));
+    assert_eq!(run(&menu, "9:10 h left").map(|r| r.color), Some(DARK.sub));
+    let device = row(&menu, &C606, 0).expect("the device row");
+    let split = canvas
+        .shapes
+        .iter()
+        .find_map(|shape| match *shape {
+            Shape::Split {
+                rect,
+                split,
+                colors,
+                ..
+            } if rect.top >= device.top && rect.bottom <= device.bottom => {
+                Some((rect, split, colors))
+            }
+            _ => None,
+        })
+        .expect("the battery glyph");
+    assert_eq!(split.2, [DARK.text, DARK.off]);
+    assert_eq!(
+        split.1 - split.0.left,
+        (72 * split.0.width()).div_ceil(100),
+        "72% of the body"
+    );
+    menu.set_own(Own {
+        percent: Some(50),
+        charging: true,
+        minutes_left: None,
+    });
+    let canvas = self::canvas(&menu);
+    assert_eq!(run(&menu, "Charging").map(|r| r.color), Some(DARK.good));
+    assert_eq!(run(&menu, "50%").map(|r| r.color), Some(DARK.text));
+    let split = canvas
+        .shapes
+        .iter()
+        .find_map(|shape| match *shape {
+            Shape::Split { rect, colors, .. }
+                if rect.top >= device.top && rect.bottom <= device.bottom =>
+            {
+                Some(colors)
+            }
+            _ => None,
+        })
+        .expect("the battery glyph");
+    assert_eq!(split, [DARK.good, DARK.off], "charging fills in good");
+}
+
+#[test]
+fn a_level_fills_its_row_glyph_by_its_word_and_a_stale_charge_is_sub() {
+    let mut tiles = saved(&[(strap(1), Connection::Live)]);
+    tiles[0].as_mut().unwrap().battery = Some(Battery {
+        status: BatteryStatus::Good,
+        millivolts: None,
+        identifier: 0,
+    });
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    let row_rect = row(&menu, &C606, 1).expect("the sensor row");
+    let split = |canvas: &Canvas, row: Rect| {
+        canvas
+            .shapes
+            .iter()
+            .find_map(|shape| match *shape {
+                Shape::Split {
+                    rect,
+                    split,
+                    colors,
+                    ..
+                } if rect.top >= row.top && rect.bottom <= row.bottom => {
+                    Some((rect, split, colors))
+                }
+                _ => None,
+            })
+            .expect("a battery glyph")
+    };
+    let canvas = self::canvas(&menu);
+    let (body, split_at, colors) = split(&canvas, row_rect);
+    assert_eq!(colors, [DARK.text, DARK.off]);
+    assert_eq!(
+        split_at - body.left,
+        (75 * body.width()).div_ceil(100),
+        "Good fills three quarters"
+    );
+    assert_eq!(run(&menu, "Good").map(|r| r.color), Some(DARK.text));
+    let mut tiles = saved(&[(strap(1), Connection::NotInRange)]);
+    tiles[0].as_mut().unwrap().battery = Some(Battery {
+        status: BatteryStatus::Low,
+        millivolts: None,
+        identifier: 0,
+    });
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    let row_rect = row(&menu, &C606, 1).expect("the sensor row");
+    let canvas = self::canvas(&menu);
+    let (body, split_at, colors) = split(&canvas, row_rect);
+    assert_eq!(colors, [DARK.sub, DARK.off], "last known is drawn in sub");
+    assert_eq!(
+        split_at - body.left,
+        (25 * body.width()).div_ceil(100),
+        "Low fills one quarter"
+    );
+    assert_eq!(run(&menu, "Low").map(|r| r.color), Some(DARK.sub));
+}
+
+#[test]
+fn crowded_rows_drop_new_then_time_left_then_reading_never_state_or_charge() {
+    let di2 = identity(device_type::SHIFTING_DI2, 1234);
+    let tiles = saved(&[(di2, Connection::Live)]);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.set_groupset(Some((
+        di2,
+        Groupset {
+            percent: Some(84),
+            minutes_left: Some(2520),
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        },
+    )));
+    menu.added(di2);
+    menu.open();
+    let canvas = self::canvas(&menu);
+    assert!(
+        !canvas.shows("New · Live"),
+        "the new prefix gives way first"
+    );
+    assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
+    assert_eq!(run(&menu, " · 2-7").map(|r| r.color), Some(DARK.text));
+    assert_eq!(run(&menu, "42 h left").map(|r| r.color), Some(DARK.sub));
+    assert_eq!(run(&menu, "84%").map(|r| r.color), Some(DARK.text));
+    let meter = identity(device_type::POWER, 1234);
+    let mut tiles = saved(&[(meter, Connection::Live)]);
+    tiles[0].as_mut().unwrap().reading = Some(i32::MAX);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.set_groupset(Some((
+        meter,
+        Groupset {
+            percent: Some(84),
+            minutes_left: Some(u32::MAX),
+            seen: None,
+            gears: None,
+        },
+    )));
+    menu.open();
+    let canvas = self::canvas(&menu);
+    assert!(
+        !canvas
+            .runs
+            .iter()
+            .any(|run| run.line.text().ends_with(b" left")),
+        "the time left gives way next"
+    );
+    assert_eq!(run(&menu, "Live").map(|r| r.color), Some(DARK.good));
+    let reading = canvas
+        .runs
+        .iter()
+        .find(|run| run.line.text().starts_with(b" \xc2\xb7 "))
+        .expect("the reading stays when the time left is dropped");
+    assert_eq!(reading.color, DARK.power);
+    assert_eq!(run(&menu, "84%").map(|r| r.color), Some(DARK.text));
+}
+
+#[test]
+fn sensor_detail_pages_word_each_battery_state_honestly() {
+    let di2 = identity(device_type::SHIFTING_DI2, 1234);
+    let healthy = detail_menu_for(
+        di2,
+        Connection::Live,
+        None,
+        Some(Groupset {
+            percent: Some(84),
+            minutes_left: Some(2520),
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        }),
+    );
+    let canvas = self::canvas(&healthy);
+    assert_eq!(run(&healthy, "84").map(|r| r.color), Some(DARK.text));
+    assert_eq!(run(&healthy, "%").map(|r| r.color), Some(DARK.text));
+    assert_eq!(
+        run(&healthy, "42 h of riding left").map(|r| r.color),
+        Some(DARK.text)
+    );
+    assert!(canvas.shows("Gear"));
+    assert!(canvas.shows("2 - 7"));
+    assert_eq!(run(&healthy, "Live").map(|r| r.color), Some(DARK.good));
+
+    let learning = detail_menu_for(
+        di2,
+        Connection::Live,
+        None,
+        Some(Groupset {
+            percent: Some(84),
+            minutes_left: None,
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        }),
+    );
+    assert_eq!(
+        run(&learning, "Time left not known yet").map(|r| r.color),
+        Some(DARK.sub)
+    );
+
+    let dated = detail_menu_for(
+        di2,
+        Connection::NotInRange,
+        None,
+        Some(Groupset {
+            percent: Some(84),
+            minutes_left: None,
+            seen: Some((21, "Dec")),
+            gears: None,
+        }),
+    );
+    assert_eq!(
+        run(&dated, "Last known 21 Dec").map(|r| r.color),
+        Some(DARK.sub)
+    );
+    assert_eq!(run(&dated, "84").map(|r| r.color), Some(DARK.sub));
+    assert_eq!(run(&dated, "%").map(|r| r.color), Some(DARK.sub));
+
+    let stale_level = detail_menu_for(
+        strap(1),
+        Connection::NotInRange,
+        Some(Battery {
+            status: BatteryStatus::Low,
+            millivolts: None,
+            identifier: 0,
+        }),
+        None,
+    );
+    assert_eq!(
+        run(&stale_level, "Last known level").map(|r| r.color),
+        Some(DARK.sub)
+    );
+    assert_eq!(run(&stale_level, "Low").map(|r| r.color), Some(DARK.sub));
+
+    let level = detail_menu_for(
+        strap(1),
+        Connection::Live,
+        Some(Battery {
+            status: BatteryStatus::Good,
+            millivolts: None,
+            identifier: 0,
+        }),
+        None,
+    );
+    assert!(!self::canvas(&level).shows("Time left not known yet"));
+    let canvas = self::canvas(&level);
+    let wording: std::vec::Vec<_> = canvas
+        .runs
+        .iter()
+        .filter(|run| {
+            let text = run.line.text();
+            text.starts_with(b"Reports a level") || text == b"time left"
+        })
+        .collect();
+    assert!(wording.iter().all(|run| run.color == DARK.sub));
+    assert_eq!(
+        wording
+            .iter()
+            .map(|run| std::string::String::from_utf8_lossy(run.line.text()).into_owned())
+            .collect::<std::vec::Vec<_>>()
+            .join(" "),
+        "Reports a level, not time left"
+    );
+
+    let unknown = detail_menu_for(strap(1), Connection::Live, None, None);
+    assert_eq!(
+        run(&unknown, "No battery report yet").map(|r| r.color),
+        Some(DARK.sub)
+    );
+    assert_eq!(run(&unknown, "--").map(|r| r.color), Some(DARK.sub));
+}
+
+#[test]
+fn a_sensors_facts_name_its_kind_value_gear_or_maker_and_link_or_voltage() {
+    let meter = identity(device_type::POWER, 1234);
+    let mut tiles = saved(&[(meter, Connection::Live)]);
+    tiles[0].as_mut().unwrap().reading = Some(212);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("Power"));
+    assert_eq!(run(&menu, "212 W").map(|r| r.color), Some(DARK.power));
+    assert!(canvas.shows("ID"));
+    assert!(canvas.shows("1234 · ANT+"));
+
+    let heart = identity(device_type::HEART_RATE, 1234);
+    let mut tiles = saved(&[(heart, Connection::Live)]);
+    tiles[0].as_mut().unwrap().reading = Some(142);
+    tiles[0].as_mut().unwrap().battery = Some(Battery {
+        status: BatteryStatus::Good,
+        millivolts: Some(2_898),
+        identifier: 0,
+    });
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("Heart rate"));
+    assert_eq!(run(&menu, "142 bpm").map(|r| r.color), Some(DARK.heart));
+    assert!(canvas.shows("1234 · 2.9 V"));
+
+    let cadence = identity(device_type::CADENCE, 1234);
+    let mut tiles = saved(&[(cadence, Connection::Live)]);
+    tiles[0].as_mut().unwrap().reading = Some(88);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("Cadence"));
+    assert_eq!(run(&menu, "88 rpm").map(|r| r.color), Some(DARK.cadence));
+
+    let speed = identity(device_type::SPEED, 1234);
+    let mut tiles = saved(&[(speed, Connection::Live)]);
+    tiles[0].as_mut().unwrap().reading = Some(10_000);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("Speed"));
+    assert_eq!(run(&menu, "36.0 km/h").map(|r| r.color), Some(DARK.speed));
+
+    let lights = identity(device_type::BIKE_LIGHTS, 1234);
+    let mut tiles = saved(&[(lights, Connection::Live)]);
+    tiles[0].as_mut().unwrap().product.manufacturer = Some(263);
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    Rider::new().press(&mut menu, Role::Act);
+    let canvas = self::canvas(&menu);
+    assert!(canvas.shows("Maker"));
+    assert!(canvas.shows("Favero"));
 }
 
 #[test]
@@ -1058,9 +1517,21 @@ fn crowded_sensor_pages_never_overlap_clip_or_drop_anything() {
         for (what, menu) in crowded() {
             let canvas = canvas_on(&menu, device);
             let want: &[&str] = match (what.as_str(), menu.state.view) {
-                ("sensors 0", _) => &["Sensors", "Power", "Lights", "Radio unavailable"],
+                ("sensors 0", _) => &[
+                    "Sensors",
+                    "This device",
+                    "72%",
+                    "9:10 h left",
+                    "Power",
+                    "Lights",
+                    "Radio unavailable",
+                ],
                 ("add 0", _) => &["NOT SAVED", "Power", "Lights", "ID 65535 · ANT+"],
-                (_, View::Detail(_)) => &[],
+                ("sensors 5", _) => &["Lights", "84%", "42 h left", "Live"],
+                ("detail 5", _) | ("detail, zeroed 5", _) => {
+                    &["Status", "ID", "42 h of riding left", "Gear", "2 - 7"]
+                }
+                (_, View::Detail(_)) => &["Status", "ID"],
                 (_, View::Forget(_)) => &["FORGET", "Sensor"],
                 _ => &[],
             };
@@ -1077,10 +1548,10 @@ fn crowded_sensor_pages_never_overlap_clip_or_drop_anything() {
                 );
             }
             if let View::Detail(_) = menu.state.view {
-                let id = canvas
-                    .runs
-                    .iter()
-                    .any(|run| run.line.text().starts_with(b"ID "));
+                let id = canvas.runs.iter().any(|run| {
+                    let text = run.line.text();
+                    text == b"ID" || text.windows(4).any(|w| w == b" \xc2\xb7 ".as_slice())
+                });
                 assert!(id, "{what} on {:?}: its ID", device.scaled.panel);
             }
             menu.frame(device).prepare().check_layout();
@@ -1109,4 +1580,12 @@ fn painted_rows_match_the_per_pixel_reference() {
             }
         }
     }
+}
+
+#[test]
+fn a_di2_names_itself_apart_from_shifting() {
+    assert_eq!(names(device_type::SHIFTING).short, "Shifting");
+    assert_eq!(names(device_type::SHIFTING).long, "Shifting");
+    assert_eq!(names(device_type::SHIFTING_DI2).short, "Di2");
+    assert_eq!(names(device_type::SHIFTING_DI2).long, "Di2 groupset");
 }

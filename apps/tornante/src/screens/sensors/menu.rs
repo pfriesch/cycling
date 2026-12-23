@@ -1,6 +1,6 @@
 //! Sensor pages, their focus and physical-button navigation.
 use super::shown::Target;
-use super::slot::{LinkStatus, Selected};
+use super::slot::{Groupset, LinkStatus, Own, Selected};
 use super::{CalibrationNote, MenuMessage, WheelNote};
 use device_api::ant::{DISCOVERY_CAPACITY, Discovery, Identity};
 use device_api::input::Role;
@@ -22,6 +22,8 @@ pub enum Action {
     Calibrate(Identity),
     /// Check the wheel this speed sensor counts, or stop the check.
     CheckWheel(Identity),
+    /// Open the bike computer's own battery page.
+    Battery,
     Ride,
 }
 
@@ -82,9 +84,11 @@ pub enum Page {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Diagnostics {
     pub page: Page,
-    /// The focused sensor, saved or nearby; `None` on the ADD SENSOR row or
-    /// an empty list.
+    /// The focused sensor, saved or nearby; `None` on the device row, the
+    /// ADD SENSOR row or an empty list.
     pub focus: Option<Identity>,
+    /// The bike computer's own row is focused.
+    pub device: bool,
     pub last_press: Option<u64>,
     pub needs_nav: bool,
     pub message: Option<MenuMessage>,
@@ -94,6 +98,8 @@ pub struct Diagnostics {
 /// A row of SENSORS.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mine {
+    /// The bike computer itself, first.
+    Device,
     /// The saved sensor in this slot.
     Saved(usize),
     /// The ADD SENSOR row, the last, which opens NEARBY.
@@ -159,6 +165,20 @@ impl Menu {
 
     pub fn set_wheel_check(&mut self, check: Option<(Identity, WheelNote)>) {
         self.state.wheel_check = check;
+    }
+
+    pub fn set_groupset(&mut self, groupset: Option<(Identity, Groupset)>) {
+        self.state.groupset = groupset;
+    }
+
+    pub fn set_own(&mut self, own: Own) {
+        self.state.own = own;
+    }
+
+    /// Focus the bike computer's own row on SENSORS, as back from its
+    /// battery page does.
+    pub fn focus_device(&mut self) {
+        self.state.view = View::Mine(Mine::Device);
     }
 
     /// Open the sensor pages: SENSORS on its first row, or straight to
@@ -264,6 +284,10 @@ pub(super) struct State {
     pub(super) calibration: Option<(Identity, CalibrationNote)>,
     /// How the check of the wheel this speed sensor counts stands.
     pub(super) wheel_check: Option<(Identity, WheelNote)>,
+    /// The bike computer's own battery.
+    pub(super) own: Own,
+    /// The live groupset's battery and gears, and which sensor reported it.
+    pub(super) groupset: Option<(Identity, Groupset)>,
 }
 
 /// ACT does nothing this long after a detail page or FORGET SENSOR? opens,
@@ -294,12 +318,20 @@ impl State {
             notice: None,
             calibration: None,
             wheel_check: None,
+            own: Own {
+                percent: None,
+                charging: false,
+                minutes_left: None,
+            },
+            groupset: None,
         }
     }
 
     fn diagnostics(&self) -> Diagnostics {
         let saved = |slot: usize| self.selected[slot].map(|s| s.identity);
+        let device = matches!(self.view, View::Mine(Mine::Device));
         let (page, focus) = match self.view {
+            View::Mine(Mine::Device) => (Page::Sensors, None),
             View::Mine(Mine::Saved(slot)) => (Page::Sensors, saved(slot)),
             View::Mine(Mine::Add) => (Page::Sensors, None),
             View::Nearby(index) => (
@@ -312,6 +344,7 @@ impl State {
         Diagnostics {
             page,
             focus,
+            device,
             last_press: self.last_press,
             needs_nav: self.needs_navigation,
             message: self.message,
@@ -324,7 +357,10 @@ impl State {
         if self.nothing_saved() {
             return self.open_nearby();
         }
-        let first = self.rows().next().unwrap_or(Mine::Add);
+        let first = self
+            .rows()
+            .find(|row| !matches!(row, Mine::Device))
+            .unwrap_or(Mine::Add);
         self.view = View::Mine(first);
         None
     }
@@ -440,6 +476,7 @@ impl State {
                 self.view = View::Mine(self.next_row(row));
                 None
             }
+            (View::Mine(Mine::Device), Press::Act) => Some(Action::Battery),
             (View::Mine(Mine::Saved(slot)), Press::Act) => {
                 self.view = View::Detail(slot);
                 self.opened = now;
@@ -542,12 +579,16 @@ impl State {
         })
     }
 
-    /// The rows of SENSORS, top to bottom.
+    /// The rows of SENSORS, top to bottom: the bike computer, the saved
+    /// sensors, then ADD SENSOR.
     pub(super) fn rows(&self) -> impl Iterator<Item = Mine> + '_ {
         let saved = self.selected.iter().enumerate();
-        saved
-            .filter(|(_, selected)| selected.is_some())
-            .map(|(slot, _)| Mine::Saved(slot))
+        core::iter::once(Mine::Device)
+            .chain(
+                saved
+                    .filter(|(_, selected)| selected.is_some())
+                    .map(|(slot, _)| Mine::Saved(slot)),
+            )
             .chain([Mine::Add])
     }
 

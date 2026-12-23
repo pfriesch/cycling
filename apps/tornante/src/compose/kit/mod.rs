@@ -13,6 +13,7 @@
 //!   its own: `Tile::action` returns its spec's action.
 mod band;
 pub mod bar;
+pub mod charge;
 pub mod chart;
 pub mod digits;
 pub mod facts;

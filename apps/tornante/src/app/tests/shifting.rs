@@ -119,3 +119,26 @@ fn an_ant_shifting_sensor_gives_sram_gears_and_feeds_the_gear_ratio() {
     assert!(options.drivetrain.set_rear(&[34, 30, 12]));
     assert_eq!(options.drivetrain.ratio_hundredths(2, 3), Some(417));
 }
+
+#[test]
+fn the_sensor_menu_reads_the_live_di2s_battery_and_gears() {
+    let mut runtime = restored(&[di2()]);
+    let mut radio = Radio::new();
+    ride(&mut runtime, &mut radio, 0, 5_000);
+    runtime
+        .navigation
+        .go(To::Page(crate::screens::workout::Page::Sensors));
+    runtime.refresh_sensor_menu(&radio, 4_990);
+    let groupset = runtime.menu.groupset(di2()).expect("the live Di2");
+    assert_eq!(groupset.percent, Some(85));
+    assert_eq!(groupset.gears, Some((Some(2), Some(7))));
+    assert_eq!(groupset.minutes_left, None);
+    assert_eq!(groupset.seen, None);
+    let own = runtime.menu.own();
+    assert_eq!(own.percent, runtime.readings.live.battery_percent);
+    assert_eq!(own.charging, runtime.readings.battery.charging());
+    assert_eq!(
+        own.minutes_left,
+        runtime.readings.battery_life.minutes_left(4_990)
+    );
+}

@@ -271,3 +271,91 @@ fn a_move_hold_before_home_s_first_frame_back_marks_and_home_opens_on_its_start(
     assert_eq!(runtime.toast_at(3900).unwrap().text(), b"MARK 1");
     assert_eq!(runtime.focus_index(), 1, "Home opens on Ride again");
 }
+
+#[test]
+fn the_device_row_opens_the_battery_page_and_back_returns_to_its_row() {
+    use crate::compose::registry::{NAV_HEADER, SENSOR_LIST};
+    use crate::compose::tiles::sensor_list;
+    use crate::screens::sensors::List;
+    let heart = Identity {
+        device_type: tornante_domain::sensors::ant::device_type::HEART_RATE,
+        device_number: 4242,
+        transmission_type: 1,
+    };
+    let mut radio = Radio::new();
+    let mut runtime = restored(&[heart]);
+    runtime.open_sensors(&mut radio, 1_000);
+    assert_eq!(runtime.menu.diagnostics().focus, Some(heart));
+    assert!(!runtime.menu.diagnostics().device);
+    let mut now = 2_000;
+    for _ in 0..2 {
+        runtime.input_received(press(Role::Move), now, now, &mut radio);
+        now += 400;
+    }
+    assert!(runtime.menu.diagnostics().device);
+    runtime.input_received(press(Role::Act), now, now, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Battery);
+    assert!(runtime.battery_view.from_sensors());
+    now += 400;
+    runtime.input_received(press(Role::Back), now, now, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Sensors);
+    assert!(runtime.menu.diagnostics().device, "back on the device row");
+
+    runtime.compose_shown();
+    let laid = runtime
+        .composition
+        .laids()
+        .get(runtime.screen_id())
+        .expect("the sensors tree");
+    let list = laid.box_of(SENSOR_LIST).expect("the list");
+    let rows = sensor_list::placed(&runtime.menu, List::Sensors, list, &runtime.device.scaled);
+    let (_, _, device_row) = rows
+        .iter()
+        .find(|(index, ..)| *index == 0)
+        .expect("the device row shows");
+    let device_point = (
+        device_row.center_x() as u16,
+        device_row.top.midpoint(device_row.bottom) as u16,
+    );
+    touch(&mut runtime, &mut radio, &[device_point], now + 1_000);
+    assert_eq!(runtime.navigation.page(), Page::Battery);
+    assert!(runtime.battery_view.from_sensors());
+
+    runtime.compose_shown();
+    let laid = runtime
+        .composition
+        .laids()
+        .get(crate::compose::builtin::ScreenId::Battery)
+        .expect("the battery tree");
+    let header = laid.box_of(NAV_HEADER).expect("the header");
+    let header_point = (
+        header.center_x() as u16,
+        header.top.midpoint(header.bottom) as u16,
+    );
+    touch(&mut runtime, &mut radio, &[header_point], now + 2_000);
+    assert_eq!(runtime.navigation.page(), Page::Sensors);
+    assert!(runtime.menu.diagnostics().device);
+
+    runtime.navigation.go(To::Page(Page::Home));
+    touch(
+        &mut runtime,
+        &mut radio,
+        &[(60, 150), (140, 152), (200, 155)],
+        now + 3_000,
+    );
+    assert_eq!(runtime.navigation.page(), Page::Battery);
+    assert!(!runtime.battery_view.from_sensors());
+    runtime.compose_shown();
+    let laid = runtime
+        .composition
+        .laids()
+        .get(crate::compose::builtin::ScreenId::Battery)
+        .expect("the battery tree");
+    let header = laid.box_of(NAV_HEADER).expect("the header");
+    let header_point = (
+        header.center_x() as u16,
+        header.top.midpoint(header.bottom) as u16,
+    );
+    touch(&mut runtime, &mut radio, &[header_point], now + 4_000);
+    assert_eq!(runtime.navigation.page(), Page::Home);
+}

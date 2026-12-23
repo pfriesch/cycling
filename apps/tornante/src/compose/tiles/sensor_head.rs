@@ -1,16 +1,20 @@
-//! The top of a sensor's page: its icon large on a raised disc ringed in
-//! the colour of its state, over its live reading big in the metric's
-//! colour. FORGET? shows a trash on a red disc over the question.
+//! The top of a sensor's page: a large battery graphic beside its charge,
+//! over one line of what the battery means. FORGET? shows a trash on a red
+//! disc over the question.
 use crate::compose::data::Data;
+use crate::compose::kit::charge;
 use crate::compose::kit::px;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
-use crate::screens::sensors::{NAMES, Part, Selected, names, reading};
+use crate::screens::sensors::{
+    Charge, Groupset, LineFace, NAMES, Part, Selected, detail_line, names,
+};
 use core::fmt::Write;
 use firmware_shell::rendering::font::SPILL;
+use tornante_domain::sensors::ant::BatteryStatus;
 use tornante_draw::canvas::{Canvas, Shape};
 use tornante_draw::chrome::{Align, Rect};
-use tornante_draw::icons::{Icon, Size, StaticIcon, Symbol};
+use tornante_draw::icons::{Icon, StaticIcon, Symbol};
 use tornante_draw::scaled::Scaled;
 use tornante_draw::text::Text;
 use tornante_draw::theme::{LAYOUT, Theme};
@@ -19,7 +23,6 @@ pub struct SensorHead;
 
 pub const UNKNOWN_MAKER: &str = "ANT+ sensor";
 const FORGET_NOTE: &str = "It stops reconnecting";
-const DISC: usize = 68;
 
 fn question(sensor: Selected) -> Text<32> {
     let long = names(sensor.identity.device_type).long;
@@ -39,28 +42,38 @@ fn forget_baselines(at: &Scaled) -> (usize, usize, usize) {
     (title, subtitle, bottom)
 }
 
-fn reading_base(at: &Scaled) -> usize {
-    let digits = at.face(LAYOUT.face.digits_mid);
-    at.unit(DISC) + px(at, LAYOUT.space.gutter) + digits.fit_height()
-}
-
-fn widest_reading(at: &Scaled) -> usize {
-    use tornante_domain::sensors::ant::device_type;
-    let (digits, unit) = (at.face(LAYOUT.face.digits_mid), at.face(LAYOUT.face.label));
-    let kinds = [
-        device_type::POWER,
-        device_type::HEART_RATE,
-        device_type::CADENCE,
-        device_type::SPEED,
+fn widest_detail_line(at: &Scaled) -> usize {
+    let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+    let groupset = |minutes_left, seen| Groupset {
+        percent: Some(100),
+        minutes_left,
+        seen,
+        gears: None,
+    };
+    let cases = [
+        detail_line(
+            Charge::Percent(100),
+            true,
+            Some(groupset(Some(u32::MAX), None)),
+        ),
+        detail_line(Charge::Percent(100), true, Some(groupset(None, None))),
+        detail_line(Charge::Level(BatteryStatus::Good), true, None),
+        detail_line(Charge::Unknown, true, None),
+        detail_line(
+            Charge::Percent(100),
+            false,
+            Some(groupset(None, Some((31, "Dec")))),
+        ),
+        detail_line(Charge::Level(BatteryStatus::Critical), false, None),
     ];
-    kinds
+    cases
         .into_iter()
-        .filter_map(reading)
-        .map(|reading| {
-            let extremes = reading.metric.extremes();
-            let number = extremes.iter().map(|text| digits.width(text.as_bytes()));
-            let tight = px(at, LAYOUT.space.tight);
-            number.max().unwrap_or(0) + tight + unit.fit_width(reading.tag.as_bytes())
+        .map(|line| {
+            let face = match line.face {
+                LineFace::Label => label,
+                LineFace::Note => note,
+            };
+            face.fit_width(line.text.as_bytes())
         })
         .max()
         .unwrap_or(0)
@@ -85,68 +98,75 @@ fn icon_in(out: &mut Canvas, icon: &'static Icon, tile: Rect, color: u16) {
     });
 }
 
-fn detail(out: &mut Canvas, at: &Scaled, theme: &Theme, rect: Rect, sensor: Selected) {
-    let middle = (rect.left + rect.right) / 2;
-    let diameter = at.unit(DISC);
-    let ring = px(at, LAYOUT.space.ring);
-    let centre = (middle, rect.top + diameter / 2);
-    let (_, state) = sensor.state();
-    disc(out, centre, diameter, theme.tone(state));
-    disc(out, centre, diameter - 2 * ring, theme.raised);
-    let kind = super::sensor_icon(sensor.identity.device_type);
-    let tile = Rect {
-        left: middle - diameter / 2,
-        top: rect.top,
-        right: middle - diameter / 2 + diameter,
-        bottom: rect.top + diameter,
+fn detail(
+    out: &mut Canvas,
+    at: &Scaled,
+    theme: &Theme,
+    rect: Rect,
+    menu: &crate::screens::sensors::Menu,
+    sensor: Selected,
+) {
+    let groupset = menu.groupset(sensor.identity);
+    let charge = Charge::of_sensor(sensor, groupset);
+    let known = charge != Charge::Unknown;
+    let color = if !sensor.live() && known {
+        theme.sub
+    } else {
+        theme.tone(charge.tone())
     };
-    icon_in(
-        out,
-        at.art.sensor(kind, Size::Large),
-        tile,
-        theme.tone(kind.tone()),
-    );
-    let Some(reading) = reading(sensor.identity.device_type) else {
-        return;
+    let hero_height = charge::hero_height(at);
+    let hero_rect = Rect {
+        bottom: rect.top + hero_height,
+        ..rect
     };
-    let (digits, unit) = (at.face(LAYOUT.face.digits_mid), at.face(LAYOUT.face.label));
-    let base = rect.top + reading_base(at);
-    let mut number = Text::<12>::new();
-    reading.metric.write(sensor.reading, &mut number);
-    if sensor.reading.is_none() {
-        let left = middle.saturating_sub(digits.width(number.as_bytes()) / 2);
+    charge::hero(out, at, theme, hero_rect, charge, color);
+    let line = detail_line(charge, sensor.live(), groupset);
+    let face = match line.face {
+        LineFace::Label => at.face(LAYOUT.face.label),
+        LineFace::Note => at.face(LAYOUT.face.note),
+    };
+    let base = hero_rect.bottom + px(at, LAYOUT.space.gap) + face.fit_height();
+    let color = theme.tone(line.tone);
+    let text = line.text.as_bytes();
+    if text.len() <= 24 {
+        let centre = rect.left + rect.width().saturating_sub(SPILL) / 2;
         out.fit(
-            &[digits],
-            number.as_bytes(),
+            &[face],
+            text,
             rect.width(),
-            left,
+            centre,
             base,
-            Align::Left,
-            theme.sub,
+            Align::Center,
+            color,
         );
         return;
     }
-    let tight = px(at, LAYOUT.space.tight);
-    let group = digits.width(number.as_bytes()) + tight + unit.width(reading.tag.as_bytes());
-    let left = middle.saturating_sub(group / 2);
-    let shown = out.fit(
-        &[digits],
-        number.as_bytes(),
-        rect.width(),
+    let at_space = text[..24]
+        .iter()
+        .rposition(|&byte| byte == b' ')
+        .unwrap_or(24);
+    let (first, rest) = (&text[..at_space], &text[at_space + 1..]);
+    let gap = face.width(b" ");
+    let total = face.width(first) + gap + face.width(rest);
+    let left = rect.left + rect.width().saturating_sub(total) / 2;
+    let first_run = out.fit(
+        &[face],
+        first,
+        face.fit_width(first),
         left,
         base,
         Align::Left,
-        theme.tone(reading.tone),
+        color,
     );
-    let after = shown.left + digits.width(number.as_bytes()) + tight;
+    let after = first_run.left + face.width(first) + gap;
     out.fit(
-        &[unit],
-        reading.tag.as_bytes(),
+        &[face],
+        rest,
         rect.right.saturating_sub(after),
         after,
         base,
         Align::Left,
-        theme.sub,
+        color,
     );
 }
 
@@ -189,40 +209,48 @@ impl Tile for SensorHead {
     const NAME: &'static str = "sensor head";
 
     fn forms(part: Part, at: &Scaled) -> Forms {
-        let gutters = 2 * px(at, LAYOUT.space.gutter);
-        let (width, height, shapes) = match part {
+        let space = &LAYOUT.space;
+        let gutters = 2 * px(at, space.gutter);
+        let (width, height, shapes, runs) = match part {
             Part::Detail => {
-                let width = at.unit(DISC).max(widest_reading(at));
-                let descent = {
-                    let digits = at.face(LAYOUT.face.digits_mid);
-                    usize::from(digits.height - digits.top - digits.cap)
-                };
-                (width, reading_base(at) + descent, 3)
+                let pair =
+                    charge::hero_width(at) + px(at, space.pad) + charge::widest_charge_width(at);
+                let width = pair.max(widest_detail_line(at));
+                let line = at.face(LAYOUT.face.label).fit_height();
+                (
+                    width,
+                    charge::hero_height(at) + px(at, space.gap) + line,
+                    7,
+                    3,
+                )
             }
             Part::Forget => {
                 let label = at.face(LAYOUT.face.label);
                 let longest = NAMES.iter().map(|names| label.width(names.long.as_bytes()));
                 let title = label.fit_width(b"Forget ?") + longest.max().unwrap_or(0);
                 let note = at.face(LAYOUT.face.note).fit_width(FORGET_NOTE.as_bytes());
-                (title.max(note), forget_baselines(at).2, 2)
+                (title.max(note), forget_baselines(at).2, 2, 2)
             }
         };
         forms(&[Form {
             width: (gutters + width) as u16,
             height: height as u16,
             shapes,
-            runs: 2,
+            runs,
         }])
     }
 
     fn prepare(part: Part, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some(sensor) = data.sensors().and_then(|menu| menu.shown()) else {
+        let Some(menu) = data.sensors() else {
+            return;
+        };
+        let Some(sensor) = menu.shown() else {
             return;
         };
         let theme = data.theme();
         let rect = placed.rect.rect();
         match part {
-            Part::Detail => detail(out, at, theme, rect, sensor),
+            Part::Detail => detail(out, at, theme, rect, menu, sensor),
             Part::Forget => forget(out, at, theme, rect, sensor),
         }
     }

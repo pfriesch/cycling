@@ -573,10 +573,13 @@ The session trace names what held it (`power.auto_off_held`).
 
 ## Battery log
 
-A swipe to the right on Home opens Battery. It shows the charge now, how long
-a full charge lasts, the battery's health, the full charges it has taken and
-one session of the log. MOVE or ACT steps to an older session; BACK goes
-Home.
+Battery opens from two places: a swipe to the right on Home, or ACT or a tap
+on This device, the first row of SENSORS. It shows the bike computer's own
+charge and time left (green while charging), how long a full charge lasts,
+the battery's health, the full charges it has taken and one session of the
+log with its detail. MOVE or ACT steps to an older session. BACK, or a tap on
+the header's back chevron, returns where it opened: Home after the swipe, or
+SENSORS with This device focused after the device row.
 
 A session is one spell on USB power or off it, with its start, its length and
 the charge at both ends. A charge taken while the device was off is logged at
@@ -640,12 +643,17 @@ Home ──> SENSORS ── ACT on ADD SENSOR ───────────�
                                  v
                                FORGET SENSOR?
                                  trash cue: forget; back cue: the sensor's page
+
+SENSORS ── ACT or tap on This device ──> Battery ── BACK: SENSORS, on This device
 ```
 
-SENSORS lists the saved sensors, each with its state, then ADD SENSOR. MOVE
-walks the rows and wraps; ACT opens the focused one; BACK leaves for where
-Sensors opened from. With nothing saved, Sensors opens straight on NEARBY,
-and BACK there leaves too.
+SENSORS lists the bike computer itself first, This device, then the saved
+sensors, each with its state and live reading, its charge and its time left,
+then ADD SENSOR. MOVE walks the rows and wraps; ACT on This device opens the
+Battery page; ACT on a saved sensor opens its page; ACT on ADD SENSOR opens
+NEARBY; BACK leaves for where Sensors opened from. Opening SENSORS focuses
+the first saved sensor, not This device. With nothing saved, Sensors opens
+straight on NEARBY, and BACK there leaves too.
 
 NEARBY searches as it opens, and only there: leaving it stops the
 search. It lists each nearby sensor not saved yet, strongest signal first
@@ -673,10 +681,15 @@ SENSORS.
 A sensor's page shows its state, battery and number with button cues: back
 beside BACK, and the trash beside ACT, or beside MOVE on a power meter, whose
 ACT zeroes it, and on a speed sensor, whose ACT checks its wheel (see The
-ride). The trash asks FORGET SENSOR? with the sensor's
+ride). Its battery graphic and the line under it say what is known: a
+percentage and time left for a Di2, a level word for a sensor that reports
+only levels, or that no report has come; a sensor last heard earlier says
+when it was last known. The card under it names its state, live value or
+maker and number and link. The trash asks FORGET SENSOR? with the sensor's
 name and number; ACT forgets it and returns to SENSORS, BACK returns to its
-page. MOVE does nothing on these pages but a power meter's and a speed sensor's. A forgotten
-sensor is never connected again until it is chosen on NEARBY.
+page. MOVE does nothing on these pages but a power meter's and a speed
+sensor's. A forgotten sensor is never connected again until it is chosen on
+NEARBY.
 
 ### By ear
 
@@ -777,7 +790,7 @@ shortcut for navigation only; [UI](ui.md#input) gives the gestures.
 
 | Button | Home | Sensors | Ride |
 | --- | --- | --- | --- |
-| BottomRight (ACT) | Open the focused card | Open the focused row; on a sensor's page, zero a power meter, check a speed sensor's wheel or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
+| BottomRight (ACT) | Open the focused card | Open the focused row (This device opens Battery); on a sensor's page, zero a power meter, check a speed sensor's wheel or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
 | BottomLeft (MOVE) | Focus the next card; held 1.5 s: mark the moment (MARK n) | Focus the next row (wraps); on a power meter's page, ask FORGET SENSOR? | Next page (wraps); while paused, the paused screen is one of the pages (a manual pause, or an automatic one without a course, opens on it; an automatic pause on a course opens on the ride page); held 1.5 s: mark the moment (MARK n), except on the workout page during a running step, where it extends the step (+1 MIN, +0.5 KM), and on the map while following a course, where it stops following (COURSE OFF) |
 | TopLeft (BACK / MARK) | Turn off, after the TURN OFF sheet confirms, on a device that can turn off | Back a page: SENSORS, then where Sensors opened from | LAP while recording, which during a workout also ends the step (next step); asks END RIDE? while paused; on the NEW FTP sheet, keep the old FTP |
 

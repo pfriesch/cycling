@@ -316,6 +316,7 @@ impl Runtime {
                     self.battery_log.log(),
                     self.readings.live.battery_percent,
                     self.readings.battery_life.minutes_left(now),
+                    self.readings.battery.charging(),
                     self.preferences.options.zone,
                 );
             }

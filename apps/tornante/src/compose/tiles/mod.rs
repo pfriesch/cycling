@@ -1,3 +1,4 @@
+pub mod battery;
 pub mod caption;
 pub mod chip;
 pub mod effort;

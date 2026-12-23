@@ -1,8 +1,8 @@
 //! What the sensor pages show, as their tiles read it, and what a finger
 //! lands on.
 use super::menu::{Action, Menu, Mine, View, bars};
-use super::slot::Selected;
-use super::{CalibrationNote, MenuMessage, WheelNote, names};
+use super::slot::{Groupset, Own, Selected};
+use super::{CalibrationNote, Charge, MenuMessage, WheelNote, names};
 use crate::compose::builtin::{Laid, ScreenId};
 use crate::compose::data::Metric;
 use crate::compose::registry::{self, ITEM, NAV_HEADER, SENSOR_LIST, SENSOR_SEARCH};
@@ -15,6 +15,37 @@ use tornante_domain::sensors::ant::device_type;
 use tornante_draw::Device;
 use tornante_draw::text::Text;
 use tornante_draw::theme::Tone;
+
+/// A sensor's live reading with its unit, such as `212 W`.
+pub fn reading_text(reading: Reading, value: Option<i32>) -> Text<24> {
+    let mut text = Text::new();
+    if let Some(value) = value {
+        let mut number = Text::<12>::new();
+        reading.metric.write(Some(value), &mut number);
+        let _ = text.push_str(number.as_str());
+        let _ = text.push_str(reading.unit);
+    }
+    text
+}
+
+/// The gears as `2-7` in a list or `2 - 7` on a page; none when unknown.
+pub fn gear_text(gears: Option<(Option<u8>, Option<u8>)>, spaced: bool) -> Option<Text<24>> {
+    let (front, rear) = gears?;
+    if front.is_none() && rear.is_none() {
+        return None;
+    }
+    let mut text = Text::new();
+    let _ = match front {
+        Some(gear) => write!(text, "{gear}"),
+        None => text.push_str("--"),
+    };
+    let _ = text.push_str(if spaced { " - " } else { "-" });
+    let _ = match rear {
+        Some(gear) => write!(text, "{gear}"),
+        None => text.push_str("--"),
+    };
+    Some(text)
+}
 
 /// What a tap lands on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,6 +115,8 @@ impl Arg for Part {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Row {
+    /// The bike computer itself.
+    Device,
     /// A saved sensor; `new` when the search just before added it.
     Saved { sensor: Selected, new: bool },
     /// SENSORS' last row, which opens NEARBY.
@@ -163,6 +196,7 @@ impl Menu {
         let state = &self.state;
         let mine = (list == List::Sensors).then(|| {
             state.rows().filter_map(|row| match row {
+                Mine::Device => Some(Row::Device),
                 Mine::Saved(slot) => state.selected[slot].map(|sensor| Row::Saved {
                     sensor,
                     new: state.added.contains(&sensor.identity),
@@ -253,6 +287,22 @@ impl Menu {
         } else {
             "BACK WHEN DONE"
         }
+    }
+
+    /// The bike computer's own battery.
+    pub fn own(&self) -> Own {
+        self.state.own
+    }
+
+    /// The live groupset's battery and gears, when `identity` is it.
+    pub fn groupset(&self, identity: Identity) -> Option<Groupset> {
+        let (sensor, groupset) = self.state.groupset?;
+        (sensor == identity).then_some(groupset)
+    }
+
+    /// What a saved sensor's battery shows on its row and page.
+    pub fn charge(&self, sensor: Selected) -> Charge {
+        Charge::of_sensor(sensor, self.groupset(sensor.identity))
     }
 
     /// The saved sensor a detail page or FORGET? shows.
