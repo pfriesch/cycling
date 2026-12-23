@@ -59,3 +59,18 @@ https://appdrop.app/d/ivktrs4mfc, keeping the link and build number in `.exact/a
 The token is `~/.exact-build-token` (Expo device login, 30 days); share prints the sign-in link
 when it is missing. The release app has the dev client's bundle id, so installing one replaces
 the other on the phone.
+
+## Builds with Apple Weather
+
+The wind forecast needs the `com.apple.developer.weatherkit` entitlement, which Exact does not
+write. Sign a build with it on a Mac, under a paid Apple Developer membership:
+
+1. Turn WeatherKit on for the app's id, under both App Capabilities and App Services, then make
+   an iOS App Development profile for it that names the iPhone and a certificate on the Mac.
+   Another account needs an id of its own: change it in `app.json`, `app_id` in
+   `data/src/lib.rs` and `restore` in `modules/apple/VanaLink.swift`.
+2. `bun exact.mjs ios --device --archive vana.ipa --unsigned --development`
+3. `bun sign-weather.mjs vana.ipa <profile> <identity> vana-signed.ipa`
+
+A signature AppDrop makes is not known to keep the entitlement. Without it the app syncs as
+before and brings no wind.
