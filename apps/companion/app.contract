@@ -318,7 +318,7 @@ component Companion
                             text (wifi.configured ? wifi.ssid : "Off") color="-exact-secondary-label" testId="wifi-summary"
                           image "symbol:forward-chevron"
                       section
-                        link href="https://weatherkit.apple.com/legal-attribution.html" gap=12 align-items="center" testId="wind-credit"
+                        link href="https://weatherkit.apple.com/legal-attribution.html" display="flex" gap=12 align-items="center" testId="wind-credit"
                           text "Wind Forecast" flex=1 min-width="5rem"
                           text " Weather" color="-exact-secondary-label" text-align="end"
                       section
