@@ -1,11 +1,11 @@
-//! Battery: how long a full charge lasts, the estimated health, and one
-//! charge or drain of the log. MOVE or ACT shows the one before, BACK goes
-//! Home.
+//! Battery: the bike computer's own charge and time left, how long a full
+//! charge lasts, the estimated health, and one charge or drain of the log.
+//! MOVE or ACT shows the one before; BACK returns to where it opened.
 use super::{Builtin, Nodes};
 use crate::compose::input::Buttons;
-use crate::compose::kit::text::Say;
 use crate::compose::node::{Node, Size};
-use crate::compose::registry::{SPACE, TEXT};
+use crate::compose::registry::{BATTERY_CARD, BATTERY_HEAD, NAV_HEADER, SPACE};
+use crate::compose::tiles::nav_header::Titled;
 use tornante_draw::theme::LAYOUT;
 
 pub const BUILTIN: &Builtin = &Builtin {
@@ -18,26 +18,13 @@ fn tree() -> Nodes {
     let content = Size::CONTENT;
     let ip = |size| Node::leaf(SPACE, 0, size);
     [
-        Node::row(3, Size::grow(1)),
-        ip(Size::units(space.pad)),
-        Node::col(16, Size::grow(1)),
-        ip(Size::units(2 * space.pad)),
-        Node::leaf(TEXT, Say::BatteryTitle as u8, content),
-        ip(Size::units(space.gutter)),
-        Node::leaf(TEXT, Say::BatteryRow0 as u8, content),
-        ip(Size::units(space.gap)),
-        Node::leaf(TEXT, Say::BatteryRow1 as u8, content),
-        ip(Size::units(space.gap)),
-        Node::leaf(TEXT, Say::BatteryRow2 as u8, content),
-        ip(Size::units(space.gap)),
-        Node::leaf(TEXT, Say::BatteryRow3 as u8, content),
-        ip(Size::units(space.gutter)),
-        Node::leaf(TEXT, Say::BatteryRow4 as u8, content),
-        ip(Size::units(space.gap)),
-        Node::leaf(TEXT, Say::BatteryRow5 as u8, content),
+        Node::col(6, Size::grow(1)),
+        Node::leaf(NAV_HEADER, Titled::Battery as u8, content),
         ip(Size::grow(1)),
-        ip(Size::units(2 * space.pad)),
-        ip(Size::units(space.pad)),
+        Node::leaf(BATTERY_HEAD, 0, content),
+        ip(Size::units(space.gutter)),
+        Node::leaf(BATTERY_CARD, 0, content),
+        ip(Size::grow(1)),
     ]
     .into_iter()
     .collect()

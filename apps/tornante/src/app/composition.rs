@@ -389,6 +389,7 @@ impl<A: Ant> Owners for Carried<'_, A> {
             (Page::Boot, OnPage::Back) => runtime.navigation.go(To::Page(runtime.first_page())),
             (Page::Phone, act) if !held => runtime.phone_page_act(act),
             (Page::History, OnPage::Back) if !held => runtime.navigation.go(To::Home),
+            (Page::Battery, OnPage::Back) if !held => runtime.battery_back(),
             (Page::Setup, OnPage::Back) if !held => runtime.setup_back(),
             (Page::Setup, OnPage::Item(_)) if !held => runtime.setup_field(),
             _ => why!("compose.unowned", act),

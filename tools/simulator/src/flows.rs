@@ -86,7 +86,7 @@ impl Sim {
         }
         self.focus_row(kind);
         self.press(Role::Act);
-        self.expect_text("ANT+");
+        self.expect_text("Status");
     }
 
     #[track_caller]

@@ -2,14 +2,15 @@
 //! of one type only the active one, the one used last, is connected.
 use super::Runtime;
 use super::preferences::Persistence;
-use crate::screens::sensors::{Action, Connection, MenuMessage, Selected};
+use crate::clock::{Day, Zone};
+use crate::screens::sensors::{Action, Connection, Groupset, MenuMessage, Own, Selected};
 use device_api::ant::{
     Admission, Ant, AntOperation, CONNECT_TIMEOUT_MS, DISCOVERY_CAPACITY, Discovery as Found,
     Error, Identity, LinkState, Packet, STALE_MS, ScanState, Snapshot,
 };
 use device_api::observation::Availability;
 use firmware_services::why;
-use tornante_domain::sensors::ant::{Battery, BatteryReports, Product};
+use tornante_domain::sensors::ant::{Battery, BatteryReports, Product, device_type};
 use tornante_domain::sensors::saved::{SAVED_CAPACITY, Saved};
 use tornante_domain::sensors::scan::{self, Scan, Status};
 
@@ -792,11 +793,15 @@ impl Runtime {
                 }
                 added
             }
-            Action::Forget(peer) => self.links.forget(&mut saved, peer, now),
+            Action::Forget(peer) => {
+                self.shift_battery.forget(peer);
+                self.links.forget(&mut saved, peer, now)
+            }
             Action::Scan
             | Action::StopScan
             | Action::Calibrate(_)
             | Action::CheckWheel(_)
+            | Action::Battery
             | Action::Ride => false,
         };
         if changed {
@@ -840,6 +845,41 @@ impl Runtime {
 
     pub(super) fn refresh_sensor_menu(&mut self, ant: &impl Ant, now: u64) {
         let tiles = self.sensor_tiles(ant, now);
+        let own = Own {
+            percent: self.readings.live.battery_percent,
+            charging: self.readings.battery.charging(),
+            minutes_left: self.readings.battery_life.minutes_left(now),
+        };
+        let zone = self.preferences.options.zone;
+        let fresh = self.readings.shifting_from(now);
+        let mut groupsets: heapless::Vec<(Identity, Groupset), SAVED_CAPACITY> =
+            heapless::Vec::new();
+        for sensor in tiles.iter().flatten() {
+            if !matches!(
+                sensor.identity.device_type,
+                device_type::SHIFTING | device_type::SHIFTING_DI2
+            ) {
+                continue;
+            }
+            let known = self.shift_battery.known(sensor.identity);
+            let groupset = match fresh {
+                Some((peer, shifting)) if peer == sensor.identity && sensor.live() => Groupset {
+                    percent: shifting.battery_percent,
+                    minutes_left: known.and_then(|known| known.minutes_left),
+                    seen: None,
+                    gears: Some((shifting.front, shifting.rear)),
+                },
+                _ => Groupset {
+                    percent: known.map(|known| known.percent),
+                    minutes_left: known.and_then(|known| known.minutes_left),
+                    seen: known.and_then(|known| groupset_seen(known.seen_s, zone)),
+                    gears: None,
+                },
+            };
+            let _ = groupsets.push((sensor.identity, groupset));
+        }
+        self.menu.set_own(own);
+        self.menu.set_groupset(&groupsets);
         let busy = self.discovery.scan.busy(ant.scan().state);
         self.menu.refresh(
             ant.discoveries(),
@@ -870,6 +910,15 @@ impl Runtime {
         });
         self.display.redraw();
     }
+}
+
+/// The local day and month of a stored report, or none when its clock was unset.
+fn groupset_seen(seen_s: u32, zone: Zone) -> Option<(u8, &'static str)> {
+    if seen_s == 0 {
+        return None;
+    }
+    let day = zone.local(u64::from(seen_s)).day();
+    Some((day.date, Day::MONTHS[usize::from(day.month - 1)]))
 }
 
 #[cfg(test)]

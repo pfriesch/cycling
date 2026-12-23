@@ -4,10 +4,13 @@ use super::phone::Shown;
 use super::power::Sheet;
 use super::ride::laps::LapSheet;
 use super::ride::{ClimbLent, Outlook, RidePage};
-use super::sensors::{Glance, Menu};
+use super::sensors::{Connection, Glance, Groupset, Menu, Own, SETTLE_MS, Selected};
 use super::workout::{Page, View};
 use crate::clock::Local;
 use crate::compose::builtin::{Laids, ScreenId};
+use device_api::ant::{DISCOVERY_CAPACITY, Identity};
+use device_api::input::Role;
+use firmware_shell::input::Input;
 use std::string::String;
 use std::vec::Vec;
 use tornante_domain::ride::climb::Summary;
@@ -16,8 +19,11 @@ use tornante_domain::ride::course::nav::{Distance, Glyph, Sign};
 use tornante_domain::ride::laps::Laps;
 use tornante_domain::ride::log::{Sample, Status};
 use tornante_domain::ride::totals::Totals;
-use tornante_domain::sensors::ant::device_type;
+use tornante_domain::sensors::ant::{
+    Battery as SensorBattery, BatteryStatus, Product, device_type,
+};
 use tornante_domain::sensors::radar;
+use tornante_domain::sensors::saved::SAVED_CAPACITY;
 use tornante_domain::workout::fixtures::{FTP_TWENTY, VO2_MAX};
 use tornante_domain::workout::player::Player;
 use tornante_domain::workout::shape::Shape;
@@ -65,9 +71,91 @@ const PAGES: &[(&str, &str, Fill)] = &[
             phase: 0,
         });
     }),
-    ("sensors", "list", |v| {
+    ("sensors", "list-many", |v| {
         v.page = Page::Sensors;
-        v.show_sensors(leak(Menu::default()));
+        v.show_sensors(list_many());
+    }),
+    ("sensors", "list-di2-low", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(list_di2_low());
+    }),
+    ("sensors", "list-di2-not-in-range", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(list_di2_not_in_range());
+    }),
+    ("sensor-detail", "di2-healthy", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(di2_detail(Di2Case::Healthy));
+    }),
+    ("sensor-detail", "di2-low", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(di2_detail(Di2Case::Low));
+    }),
+    ("sensor-detail", "di2-learning", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(di2_detail(Di2Case::Learning));
+    }),
+    ("sensor-detail", "di2-not-in-range", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(di2_detail(Di2Case::NotInRange));
+    }),
+    ("sensor-detail", "power-meter", |v| {
+        v.page = Page::Sensors;
+        let meter = sensor(
+            device_type::POWER,
+            1234,
+            Connection::Live,
+            Some(SensorBattery {
+                status: BatteryStatus::Good,
+                millivolts: None,
+                identifier: 0,
+            }),
+            Some(212),
+        );
+        v.show_sensors(detail(meter, None, false));
+    }),
+    ("sensor-detail", "sensor-unknown", |v| {
+        v.page = Page::Sensors;
+        let mut radar = sensor(device_type::RADAR, 42, Connection::Live, None, None);
+        radar.product = Product {
+            manufacturer: Some(263),
+            model: None,
+        };
+        v.show_sensors(detail(radar, None, false));
+    }),
+    ("sensor-detail", "speed-sensor", |v| {
+        v.page = Page::Sensors;
+        let speed = sensor(
+            device_type::SPEED,
+            1234,
+            Connection::Live,
+            Some(SensorBattery {
+                status: BatteryStatus::Good,
+                millivolts: Some(2_900),
+                identifier: 0,
+            }),
+            Some(8_333),
+        );
+        v.show_sensors(detail(speed, None, false));
+    }),
+    ("sensor-detail", "forget", |v| {
+        v.page = Page::Sensors;
+        let mut meter = sensor(
+            device_type::POWER,
+            5512,
+            Connection::Live,
+            Some(SensorBattery {
+                status: BatteryStatus::Good,
+                millivolts: None,
+                identifier: 0,
+            }),
+            Some(212),
+        );
+        meter.product = Product {
+            manufacturer: Some(263),
+            model: None,
+        };
+        v.show_sensors(detail(meter, None, true));
     }),
     ("ride-main", "ready", |v| {
         ride(v, RidePage::Main, Status::Ready)
@@ -262,28 +350,51 @@ const PAGES: &[(&str, &str, Fill)] = &[
         bikes.push(2, 2136, 0);
         v.show_bikes(leak(bikes));
     }),
-    ("battery", "log", |v| {
+    ("battery", "discharging", |v| {
         v.page = Page::Battery;
-        let mut watch = tornante_domain::kept::battery_log::Watch::new();
-        let mut now = 0;
-        for (from, to, minutes) in [(90u8, 50u8, 9u64), (50, 90, 2)].repeat(3) {
-            for step in 0..=from.abs_diff(to) {
-                let charging = to > from;
-                watch.observe(
-                    tornante_domain::kept::battery_log::Report {
-                        percent: if charging { from + step } else { from - step },
-                        millivolts: 3_900,
-                        charging,
-                        utc_s: Some(20_781 * 86_400),
-                    },
-                    now,
-                );
-                now += minutes * 60_000;
-            }
-        }
+        let watch = logged_watch();
         let mut battery = super::battery::Battery::default();
         battery.step(watch.log());
-        battery.update(watch.log(), Some(84), Some(605), crate::clock::Zone::utc(0));
+        battery.update(
+            watch.log(),
+            Some(84),
+            Some(605),
+            false,
+            crate::clock::Zone::utc(0),
+        );
+        v.show_battery(leak(battery));
+    }),
+    ("battery", "charging", |v| {
+        v.page = Page::Battery;
+        let watch = logged_watch();
+        let mut battery = super::battery::Battery::default();
+        battery.update(
+            watch.log(),
+            Some(50),
+            None,
+            true,
+            crate::clock::Zone::utc(0),
+        );
+        v.show_battery(leak(battery));
+    }),
+    ("battery", "low", |v| {
+        v.page = Page::Battery;
+        let watch = logged_watch();
+        let mut battery = super::battery::Battery::default();
+        battery.update(
+            watch.log(),
+            Some(12),
+            None,
+            false,
+            crate::clock::Zone::utc(0),
+        );
+        v.show_battery(leak(battery));
+    }),
+    ("battery", "unknown", |v| {
+        v.page = Page::Battery;
+        let watch = tornante_domain::kept::battery_log::Watch::new();
+        let mut battery = super::battery::Battery::default();
+        battery.update(watch.log(), None, None, false, crate::clock::Zone::utc(0));
         v.show_battery(leak(battery));
     }),
     ("setup", "pages", |v| {
@@ -443,6 +554,222 @@ const SHEETS: &[(&str, Sheet)] = &[
         },
     ),
 ];
+
+fn sensor(
+    kind: u8,
+    number: u16,
+    connection: Connection,
+    battery: Option<SensorBattery>,
+    reading: Option<i32>,
+) -> Selected {
+    Selected {
+        identity: Identity {
+            device_type: kind,
+            device_number: number,
+            transmission_type: 1,
+        },
+        connection,
+        battery,
+        product: Product::default(),
+        reading,
+    }
+}
+
+fn menu_of(
+    tiles: &[Selected],
+    groupset: Option<(Identity, Groupset)>,
+    own: Own,
+    detail: bool,
+    forget: bool,
+) -> &'static Menu {
+    let mut slots = [None; SAVED_CAPACITY];
+    for (slot, &tile) in slots.iter_mut().zip(tiles) {
+        *slot = Some(tile);
+    }
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], slots, false);
+    menu.open();
+    menu.set_groupset(groupset.as_slice());
+    menu.set_own(own);
+    if detail {
+        let press = |role| Input::Press { role, code: 1 };
+        let now = 20_000;
+        menu.input(press(Role::Act), now);
+        if forget {
+            menu.input(press(Role::Move), now + SETTLE_MS);
+        }
+    }
+    leak(menu)
+}
+
+fn detail(sensor: Selected, groupset: Option<Groupset>, forget: bool) -> &'static Menu {
+    menu_of(
+        &[sensor],
+        groupset.map(|g| (sensor.identity, g)),
+        Own::default(),
+        true,
+        forget,
+    )
+}
+
+enum Di2Case {
+    Healthy,
+    Low,
+    Learning,
+    NotInRange,
+}
+
+fn di2_detail(case: Di2Case) -> &'static Menu {
+    let connection = match case {
+        Di2Case::NotInRange => Connection::NotInRange,
+        _ => Connection::Live,
+    };
+    let di2 = sensor(device_type::SHIFTING_DI2, 1234, connection, None, None);
+    let groupset = match case {
+        Di2Case::Healthy => Groupset {
+            percent: Some(84),
+            minutes_left: Some(42 * 60),
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        },
+        Di2Case::Low => Groupset {
+            percent: Some(12),
+            minutes_left: Some(45),
+            seen: None,
+            gears: Some((Some(1), Some(3))),
+        },
+        Di2Case::Learning => Groupset {
+            percent: Some(84),
+            minutes_left: None,
+            seen: None,
+            gears: Some((Some(2), Some(7))),
+        },
+        Di2Case::NotInRange => Groupset {
+            percent: Some(84),
+            minutes_left: Some(42 * 60),
+            seen: Some((3, "Dec")),
+            gears: None,
+        },
+    };
+    detail(di2, Some(groupset), false)
+}
+
+fn list_many() -> &'static Menu {
+    let di2 = sensor(
+        device_type::SHIFTING_DI2,
+        1234,
+        Connection::Live,
+        None,
+        None,
+    );
+    let meter = sensor(
+        device_type::POWER,
+        1234,
+        Connection::Live,
+        Some(SensorBattery {
+            status: BatteryStatus::Good,
+            millivolts: None,
+            identifier: 0,
+        }),
+        Some(212),
+    );
+    let heart = sensor(
+        device_type::HEART_RATE,
+        1234,
+        Connection::Live,
+        Some(SensorBattery {
+            status: BatteryStatus::Low,
+            millivolts: Some(2_450),
+            identifier: 0,
+        }),
+        Some(142),
+    );
+    let speed = sensor(device_type::SPEED, 1234, Connection::NotInRange, None, None);
+    let groupset = Groupset {
+        percent: Some(84),
+        minutes_left: Some(42 * 60),
+        seen: None,
+        gears: Some((Some(2), Some(7))),
+    };
+    let own = Own {
+        percent: Some(72),
+        charging: false,
+        minutes_left: Some(9 * 60 + 10),
+    };
+    menu_of(
+        &[di2, meter, heart, speed],
+        Some((di2.identity, groupset)),
+        own,
+        false,
+        false,
+    )
+}
+
+fn list_di2_low() -> &'static Menu {
+    let di2 = sensor(
+        device_type::SHIFTING_DI2,
+        1234,
+        Connection::Live,
+        None,
+        None,
+    );
+    let groupset = Groupset {
+        percent: Some(12),
+        minutes_left: Some(45),
+        seen: None,
+        gears: Some((Some(1), Some(3))),
+    };
+    let own = Own {
+        percent: Some(72),
+        charging: false,
+        minutes_left: Some(9 * 60 + 10),
+    };
+    menu_of(&[di2], Some((di2.identity, groupset)), own, false, false)
+}
+
+fn list_di2_not_in_range() -> &'static Menu {
+    let di2 = sensor(
+        device_type::SHIFTING_DI2,
+        1234,
+        Connection::NotInRange,
+        None,
+        None,
+    );
+    let groupset = Groupset {
+        percent: Some(84),
+        minutes_left: Some(42 * 60),
+        seen: Some((3, "Dec")),
+        gears: None,
+    };
+    menu_of(
+        &[di2],
+        Some((di2.identity, groupset)),
+        Own::default(),
+        false,
+        false,
+    )
+}
+
+fn logged_watch() -> tornante_domain::kept::battery_log::Watch {
+    let mut watch = tornante_domain::kept::battery_log::Watch::new();
+    let mut now = 0;
+    for (from, to, minutes) in [(90u8, 50u8, 9u64), (50, 90, 2)].repeat(3) {
+        for step in 0..=from.abs_diff(to) {
+            let charging = to > from;
+            watch.observe(
+                tornante_domain::kept::battery_log::Report {
+                    percent: if charging { from + step } else { from - step },
+                    millivolts: 3_900,
+                    charging,
+                    utc_s: Some(20_781 * 86_400),
+                },
+                now,
+            );
+            now += minutes * 60_000;
+        }
+    }
+    watch
+}
 
 fn leak<T>(value: T) -> &'static T {
     std::boxed::Box::leak(std::boxed::Box::new(value))
@@ -881,22 +1208,6 @@ fn every_screen_paints_in_each_variant_on_each_panel_and_look() {
 }
 
 const UNDRAWN: &[(ScreenId, &str)] = &[
-    (
-        ScreenId::SensorDetail,
-        "needs a saved sensor the menu opened",
-    ),
-    (
-        ScreenId::PowerMeter,
-        "needs a saved power meter the menu opened",
-    ),
-    (
-        ScreenId::SpeedSensor,
-        "needs a saved speed sensor the menu opened",
-    ),
-    (
-        ScreenId::ForgetSensor,
-        "needs a saved sensor the menu opened",
-    ),
     (
         ScreenId::SensorsNearby,
         "needs sensors the menu found nearby",

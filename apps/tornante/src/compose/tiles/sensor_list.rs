@@ -1,11 +1,16 @@
 use crate::compose::data::Data;
+use crate::compose::kit::charge::{small_glyph, small_width};
 use crate::compose::kit::px;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
-use crate::screens::sensors::{List, Menu, Row, Selected, names, reading, widest};
+use crate::screens::sensors::{
+    Charge, List, Menu, Row, Selected, gear_text, list_time_left, names, reading, reading_text,
+    widest,
+};
 use core::fmt::Write;
 use device_api::ant::Identity;
 use firmware_shell::rendering::font::Face;
+use tornante_domain::sensors::ant::device_type;
 use tornante_draw::canvas::{Canvas, Shape};
 use tornante_draw::chrome::{Align, Rect};
 use tornante_draw::icons::{Icon, Sensor, Size, StaticIcon, Symbol};
@@ -97,32 +102,50 @@ fn baselines(rect: Rect, name: &Face, under: &Face, at: &Scaled) -> (usize, usiz
     (first, first + gap + usize::from(under.cap))
 }
 
-fn state_line(sensor: Selected, new: bool, fits: impl Fn(&[u8]) -> bool) -> (Text<32>, Tone) {
-    let mut line = Text::new();
-    if let Some((word, warning)) = sensor.battery_warning().filter(|_| sensor.live()) {
-        let _ = write!(line, "Battery {word}");
-        if !fits(line.as_bytes()) {
-            line = Text::new();
-            let _ = write!(line, "Batt. {word}");
-        }
-        return (line, warning);
+fn reading_piece(menu: &Menu, sensor: Selected) -> Option<(Text<24>, Tone)> {
+    if !sensor.live() {
+        return None;
     }
-    let (state, tone) = sensor.state();
-    let volts = sensor.volts().filter(|_| sensor.live());
-    for (new, volts) in [(new, volts), (new, None), (false, None)] {
-        line = Text::new();
-        if new {
-            let _ = line.push_str("New · ");
+    let kind = sensor.identity.device_type;
+    let mut piece = Text::<24>::new();
+    let tone = if matches!(kind, device_type::SHIFTING | device_type::SHIFTING_DI2) {
+        match gear_text(menu.groupset(sensor.identity).and_then(|g| g.gears), false) {
+            Some(gear) => {
+                let _ = write!(piece, " · {}", gear.as_str());
+                Tone::Text
+            }
+            None => {
+                let _ = piece.push_str(" · --");
+                Tone::Sub
+            }
         }
-        let _ = line.push_str(state);
-        if let Some(volts) = volts {
-            let _ = write!(line, " · {} V", volts.as_str());
+    } else {
+        let metric = reading(kind)?;
+        let value = reading_text(metric, sensor.reading);
+        if value.as_str().is_empty() {
+            let _ = piece.push_str(" · --");
+            Tone::Sub
+        } else {
+            let _ = write!(piece, " · {}", value.as_str());
+            metric.tone
         }
-        if fits(line.as_bytes()) {
-            break;
-        }
-    }
-    (line, tone)
+    };
+    Some((piece, tone))
+}
+
+struct RowInfo<'a> {
+    icon: &'static Icon,
+    icon_color: u16,
+    name: &'a [u8],
+    state: &'a str,
+    state_tone: Tone,
+    new: bool,
+    reading: Option<(&'a [u8], Tone)>,
+    charge: Charge,
+    charge_color: u16,
+    fill: u8,
+    fill_color: u16,
+    time_left: Option<&'a [u8]>,
 }
 
 struct Draw<'d> {
@@ -140,74 +163,200 @@ impl Draw<'_> {
         left + usize::from(icon.size) + px(self.at, LAYOUT.space.pad)
     }
 
+    fn device(&self, out: &mut Canvas, rect: Rect) {
+        let at = self.at;
+        let own = self.menu.own();
+        let charge = Charge::of_percent(own.percent);
+        let charge_color = self.theme.tone(charge.tone());
+        let fill_color = if own.charging && own.percent.is_some() {
+            self.theme.good
+        } else {
+            charge_color
+        };
+        let (state, state_tone) = if own.charging {
+            ("Charging", Tone::Good)
+        } else {
+            ("", Tone::Sub)
+        };
+        let time = own
+            .minutes_left
+            .map(|minutes| list_time_left(u32::from(minutes)));
+        let sensor = Sensor::Generic;
+        let icon = at.art.sensor(sensor, Size::Small);
+        let row = RowInfo {
+            icon,
+            icon_color: self.theme.tone(sensor.tone()),
+            name: b"This device",
+            state,
+            state_tone,
+            new: false,
+            reading: None,
+            charge,
+            charge_color,
+            fill: charge.fill(),
+            fill_color,
+            time_left: time.as_ref().map(|text| text.as_bytes()),
+        };
+        self.body(out, rect, row);
+    }
+
     fn saved(&self, out: &mut Canvas, sensor: Selected, new: bool, rect: Rect) {
         let at = self.at;
-        let face = &LAYOUT.face;
-        let (label, note, tag, digits) = (
-            self.at.face(face.label),
-            self.at.face(face.note),
-            self.at.face(face.tag),
-            self.at.face(face.digits_small),
-        );
-        let text = self.sensor_icon(out, sensor.identity.device_type, rect);
-        let right = right_edge(rect, at);
-        let (name_base, under_base) = baselines(rect, label, note, at);
-        let mut end = right;
-        if let Some(reading) = reading(sensor.identity.device_type) {
-            let mut value = Text::<12>::new();
-            let shown = sensor.reading;
-            reading.metric.write(shown, &mut value);
-            let color = if shown.is_some() {
-                self.theme.tone(reading.tone)
-            } else {
-                self.theme.sub
-            };
-            let base = rect.top + (rect.height() + usize::from(digits.cap)) / 2;
-            let mut number_right = right;
-            if shown.is_some() {
-                let unit = out.fit(
-                    &[tag],
-                    reading.tag.as_bytes(),
-                    right - text,
-                    right,
-                    base,
-                    Align::Right,
-                    self.theme.sub,
-                );
-                number_right = unit.left.saturating_sub(px(at, LAYOUT.space.tight));
-            }
-            let shown = out.fit(
-                &[digits],
-                value.as_bytes(),
-                number_right - text,
-                number_right,
-                base,
-                Align::Right,
-                color,
-            );
-            end = shown.left.saturating_sub(px(at, LAYOUT.space.gap));
-        }
+        let kind = sensor.identity.device_type;
+        let sensor_icon = super::sensor_icon(kind);
+        let icon = at.art.sensor(sensor_icon, Size::Small);
+        let charge = self.menu.charge(sensor);
+        let known = charge != Charge::Unknown;
+        let charge_color = if !sensor.live() && known {
+            self.theme.sub
+        } else {
+            self.theme.tone(charge.tone())
+        };
+        let groupset = self.menu.groupset(sensor.identity);
+        let time = groupset
+            .and_then(|groupset| groupset.minutes_left)
+            .map(list_time_left);
+        let piece = reading_piece(self.menu, sensor);
         let name = self.menu.row_name(sensor);
-        let room = end.saturating_sub(text);
+        let (state, state_tone) = sensor.state();
+        let row = RowInfo {
+            icon,
+            icon_color: self.theme.tone(sensor_icon.tone()),
+            name: name.as_bytes(),
+            state,
+            state_tone,
+            new,
+            reading: piece.as_ref().map(|(text, tone)| (text.as_bytes(), *tone)),
+            charge,
+            charge_color,
+            fill: charge.fill(),
+            fill_color: charge_color,
+            time_left: time.as_ref().map(|text| text.as_bytes()),
+        };
+        self.body(out, rect, row);
+    }
+
+    fn body(&self, out: &mut Canvas, rect: Rect, row: RowInfo) {
+        let at = self.at;
+        let face = &LAYOUT.face;
+        let space = &LAYOUT.space;
+        let (label, note) = (at.face(face.label), at.face(face.note));
+        let left = rect.left + px(at, space.gutter);
+        icon_at(out, row.icon, left, rect, row.icon_color);
+        let text = left + usize::from(row.icon.size) + px(at, space.pad);
+        let right = right_edge(rect, at);
+        let (name_base, state_base) = baselines(rect, label, note, at);
+        let gap = px(at, space.gap);
+        let tight = px(at, space.tight);
+        let charge = row.charge.text();
+        let charge_bytes = charge.as_bytes();
+        let charge_width = note.fit_width(charge_bytes);
+        let glyph_width = small_width(at);
+        let charge_group = glyph_width + tight + charge_width;
+        let name = row.name;
+        let name_room = right
+            .saturating_sub(charge_group)
+            .saturating_sub(text)
+            .saturating_sub(gap);
+        let name_fits = label.fit_width(name) <= name_room || note.fit_width(name) <= name_room;
+        let time_width = row.time_left.map_or(0, |text| note.fit_width(text));
+        let has_new = row.new;
+        let has_time = row.time_left.is_some();
+        let has_reading = row.reading.is_some();
+        let choices = [
+            (has_new, has_time, has_reading),
+            (false, has_time, has_reading),
+            (false, false, has_reading),
+            (false, false, false),
+        ];
+        let state_room = |keep_time: bool| {
+            let used = if keep_time { time_width + gap } else { 0 };
+            right.saturating_sub(text).saturating_sub(used)
+        };
+        let mut chosen = None;
+        for (keep_new, keep_time, keep_reading) in choices {
+            let room = state_room(keep_time);
+            let mut state = Text::<32>::new();
+            if keep_new {
+                let _ = state.push_str("New · ");
+            }
+            let _ = state.push_str(row.state);
+            let mut line_width = note.fit_width(state.as_bytes());
+            if keep_reading && let Some((reading, _)) = row.reading {
+                line_width += note.width(reading);
+            }
+            if name_fits && line_width <= room {
+                chosen = Some((keep_new, keep_time, keep_reading, room));
+                break;
+            }
+        }
+        let (keep_new, keep_time, keep_reading, room) =
+            chosen.unwrap_or_else(|| (false, false, false, state_room(false)));
+        let mut state_text = Text::<32>::new();
+        if keep_new {
+            let _ = state_text.push_str("New · ");
+        }
+        let _ = state_text.push_str(row.state);
         out.fit(
             &[label, note],
-            name.as_bytes(),
-            room,
+            name,
+            name_room,
             text,
             name_base,
             Align::Left,
             self.theme.text,
         );
-        let (line, tone) = state_line(sensor, new, |line| note.fit_width(line) <= room);
-        out.fit(
+        let state_run = out.fit(
             &[note],
-            line.as_bytes(),
+            state_text.as_bytes(),
             room,
             text,
-            under_base,
+            state_base,
             Align::Left,
-            self.theme.tone(tone),
+            self.theme.tone(row.state_tone),
         );
+        if keep_reading && let Some((reading, tone)) = row.reading {
+            let after = state_run.left + note.width(state_text.as_bytes());
+            out.fit(
+                &[note],
+                reading,
+                right.saturating_sub(after),
+                after,
+                state_base,
+                Align::Left,
+                self.theme.tone(tone),
+            );
+        }
+        let charge_run = out.fit(
+            &[note],
+            charge_bytes,
+            right.saturating_sub(text),
+            right,
+            name_base,
+            Align::Right,
+            row.charge_color,
+        );
+        let glyph_right = charge_run.left.saturating_sub(tight);
+        let middle = name_base.saturating_sub(usize::from(label.cap) / 2);
+        small_glyph(
+            out,
+            at,
+            self.theme,
+            (glyph_right, middle),
+            row.fill,
+            row.fill_color,
+        );
+        if keep_time && let Some(time) = row.time_left {
+            out.fit(
+                &[note],
+                time,
+                right.saturating_sub(text),
+                right,
+                state_base,
+                Align::Right,
+                self.theme.sub,
+            );
+        }
     }
 
     fn add(&self, out: &mut Canvas, rect: Rect) {
@@ -329,42 +478,33 @@ impl Draw<'_> {
 }
 
 fn widest_saved(at: &Scaled) -> usize {
-    use tornante_domain::sensors::ant::device_type;
     let face = &LAYOUT.face;
-    let (label, tag, digits) = (
-        at.face(face.label),
-        at.face(face.tag),
-        at.face(face.digits_small),
-    );
-    let kinds = [
-        device_type::RADAR,
-        device_type::POWER,
-        device_type::HEART_RATE,
-        device_type::SPEED_CADENCE,
-        device_type::CADENCE,
-        device_type::SPEED,
-        device_type::SHIFTING,
-        device_type::FITNESS_EQUIPMENT,
-        device_type::BIKE_LIGHTS,
-        0,
-    ];
-    kinds
+    let space = &LAYOUT.space;
+    let note = at.face(face.note);
+    let names = crate::screens::sensors::NAMES
+        .iter()
+        .map(|names| names.short.as_bytes())
+        .chain([b"This device".as_slice()]);
+    let name_width = widest::of(note, names);
+    let states = crate::screens::sensors::Connection::ALL
+        .map(crate::screens::sensors::Connection::text)
         .into_iter()
-        .map(|kind| {
-            let name = label.fit_width(names(kind).short.as_bytes());
-            let value = reading(kind).map_or(0, |reading| {
-                let extremes = reading.metric.extremes();
-                let number = extremes.iter().map(|text| digits.width(text.as_bytes()));
-                let unit = tag.fit_width(reading.tag.as_bytes());
-                px(at, LAYOUT.space.gap)
-                    + number.max().unwrap_or(0)
-                    + px(at, LAYOUT.space.tight)
-                    + unit
-            });
-            name + value
-        })
-        .max()
-        .unwrap_or(0)
+        .map(str::as_bytes)
+        .chain([b"Charging".as_slice()]);
+    let state_width = widest::of(note, states);
+    let charges = [
+        b"100%".as_slice(),
+        b"New".as_slice(),
+        b"Good".as_slice(),
+        b"OK".as_slice(),
+        b"Low".as_slice(),
+        b"Critical".as_slice(),
+        b"--".as_slice(),
+    ];
+    let charge_width = widest::of(note, charges);
+    let name_line =
+        name_width + px(at, space.gap) + small_width(at) + px(at, space.tight) + charge_width;
+    state_width.max(name_line)
 }
 
 impl Tile for SensorList {
@@ -391,7 +531,7 @@ impl Tile for SensorList {
         };
         let width = 2 * px(at, space.gutter) + px(at, space.pad) + px(at, space.ring) + icon + row;
         let (shapes, runs) = match list {
-            List::Sensors => (2 * SHOWN + 2, 4 * SHOWN),
+            List::Sensors => (4 * SHOWN + 2, 5 * SHOWN),
             List::Nearby => (4 * SHOWN + 2, 2 * SHOWN),
         };
         forms(&[Form {
@@ -425,6 +565,7 @@ impl Tile for SensorList {
                 rule_under(out, at, theme, area);
             }
             match row {
+                Row::Device => draw.device(out, area),
                 Row::Saved { sensor, new } => draw.saved(out, sensor, new, area),
                 Row::Add => draw.add(out, area),
                 Row::Added(sensor) => draw.added(out, sensor, area),

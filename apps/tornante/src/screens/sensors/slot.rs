@@ -105,6 +105,27 @@ impl LinkStatus {
     }
 }
 
+/// What is known of a groupset's battery and gears.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Groupset {
+    /// Battery charge reported by the Di2, now or last time.
+    pub percent: Option<u8>,
+    /// Estimated riding minutes left.
+    pub minutes_left: Option<u32>,
+    /// Day of month and month of the last report, shown while not live.
+    pub seen: Option<(u8, &'static str)>,
+    /// Front and rear gears while fresh.
+    pub gears: Option<(Option<u8>, Option<u8>)>,
+}
+
+/// The bike computer's own battery.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Own {
+    pub percent: Option<u8>,
+    pub charging: bool,
+    pub minutes_left: Option<u16>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Selected {
     pub identity: Identity,

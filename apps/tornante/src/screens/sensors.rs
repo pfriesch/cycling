@@ -1,4 +1,5 @@
 //! Sensor selection and physical-button navigation, independent of radio scheduling.
+mod charge;
 mod menu;
 mod message;
 mod shown;
@@ -6,10 +7,11 @@ mod slot;
 #[cfg(test)]
 pub(super) mod tests;
 
+pub use charge::{Charge, DetailLine, LineFace, detail_line, list_time_left, own_line};
 pub use menu::{Action, Diagnostics, GLANCES, Glance, Menu, Page, SETTLE_MS};
 pub use message::{CalibrationNote, MenuMessage, WheelNote};
-pub use shown::{List, Part, Reading, Row, Search, reading, widest};
-pub use slot::{Connection, Selected};
+pub use shown::{List, Part, Reading, Row, Search, gear_text, reading, reading_text, widest};
+pub use slot::{Connection, Groupset, Own, Selected};
 
 use tornante_domain::sensors::ant::device_type;
 
@@ -25,7 +27,7 @@ const fn named(short: &'static str, long: &'static str) -> Names {
     Names { short, long }
 }
 
-pub const NAMES: [Names; 10] = [
+pub const NAMES: [Names; 11] = [
     named("Radar", "Radar"),
     named("Power", "Power meter"),
     named("Heart rate", "Heart rate"),
@@ -36,6 +38,7 @@ pub const NAMES: [Names; 10] = [
     named("Trainer", "Trainer"),
     named("Lights", "Bike lights"),
     named("Sensor", "Sensor"),
+    named("Di2", "Di2 groupset"),
 ];
 
 pub const fn names(kind: u8) -> Names {
@@ -46,9 +49,10 @@ pub const fn names(kind: u8) -> Names {
         device_type::SPEED_CADENCE => 3,
         device_type::CADENCE => 4,
         device_type::SPEED => 5,
-        device_type::SHIFTING | device_type::SHIFTING_DI2 => 6,
+        device_type::SHIFTING => 6,
         device_type::FITNESS_EQUIPMENT => 7,
         device_type::BIKE_LIGHTS => 8,
+        device_type::SHIFTING_DI2 => 10,
         _ => 9,
     }]
 }

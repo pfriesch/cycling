@@ -146,10 +146,15 @@ size and saved-sensor count, the active profile marked with `*`. MOVE or
 ACT stores the current profile and switches to the next one, applying its
 sensors, wheel and gearing; BACK returns to Home.
 
-Swiping right on Home opens the Battery screen, in the same rows as Bikes: the
-charge now, how long a full charge lasts, the health, the full charges taken,
-and one session of the log over its detail. MOVE or ACT steps to an older
-session; BACK returns to Home.
+Swiping right on Home opens the Battery screen, the bike computer's own
+battery in the sensor pages' kit look: a `nav header` titled Battery with the
+back chevron and clock, the large battery graphic beside its charge (green
+while charging) over a centred line: `10:05 h left`, `Charging`, or `Time
+left not known yet`; a three-row facts card: `Full charge lasts` `15:00 h`,
+`Health` `about 100%` (or `after 3 rides`) and `Full charges` `1.2`; then one
+session of the log over its detail. MOVE or ACT steps to an older session;
+BACK, or a tap on the header, returns where it opened: Home after the swipe,
+or This device's row on SENSORS.
 
 ## Principles
 
@@ -451,22 +456,40 @@ pixel of each other at any size; `--zoom DIR` writes 8x sheets to review.
 
 The sensor screens are kit pages in both looks (`ScreenId::themed`). Every
 page but FORGET? opens with one `nav header`: the back chevron in `sub`, the
-page's title in `HEADING` (Sensors, Nearby, or the sensor's long name) and
-the clock on the right in the top line's face. A tap on it goes back.
+page's title in `HEADING` (Sensors, Nearby, Battery or the sensor's long name)
+and the clock on the right in the top line's face. A tap on it goes back.
 FORGET? is a question, phone style, like the other confirmations.
 
-- SENSORS lists the saved sensors. A row is an icon in its metric's tone,
-  the name in `LABEL` over a `NOTE` state line in its state's tone (Live in
-  `good`, Searching in `warn`, Not in range in `sub`), and at the right,
-  clear of the focus ring, the live reading in `DIGITS_26` with its unit in
-  `TAG` on one baseline, centred down the row, or `--` alone while the
-  sensor sends nothing. A live sensor's line adds its voltage, or a
-  battery that wants changing in its tone; a sensor the search just added
-  says New. Where the line runs into the reading, the voltage, then New,
-  give way, and Battery shortens to Batt. Two saved sensors of one kind
-  take their maker's name. Add sensor, in `good` with a plus, is the last
-  row and opens NEARBY. A save or radio problem takes the title's place
-  in `warn`, and the clock's room.
+One charge helper decides what every page shows: a percentage (under 20 in
+`bad`, 30 or less in `warn`, else `text`), a sensor's level word (`New`,
+`Good` and `OK` in `text`, `Low` in `warn`, `Critical` in `bad`), or unknown
+(`--` in `sub`). A charge last reported by a sensor that is not live now is
+drawn in `sub`. Time left reads as hours (`42 h left`), hours and minutes
+under 10 h (`3:20 h left`), or minutes under 1 h (`45 min left`). A Di2's
+time left is an estimate from observed riding drain and is absent until
+enough was seen; its percentage and learned drain are kept in `shift.dat`.
+
+- SENSORS lists the bike computer first, then the saved sensors, then ADD
+  SENSOR. The first row is This device, with a generic sensor icon, its charge
+  in the right column and its time left, and `Charging` in `good` while it
+  charges; ACT or a tap opens the Battery page, and BACK there returns to
+  SENSORS with this row focused. Opening SENSORS focuses the first saved
+  sensor, not This device. Each row (`space.item` high) has its icon in its
+  metric's tone, the name in `LABEL` over a `NOTE` line with the state in its
+  tone and, while live, the live reading in its metric's tone after `·`
+  (`Live · 212 W`, or `Live · 2-7` for a groupset). At the right, on the
+  name's baseline, a small battery glyph (one `Split` body of fill over the
+  `off` track and a nub `Bar`) and the charge in its tone; under it, on the
+  state's baseline, the time left in `sub`. A percentage fills the glyph
+  continuously, a level fills it by its word (New 100%, Good 80%, OK 60%, Low
+  40%, Critical 20%), and a charging device's fill is `good`. Unknown charge
+  draws `--` in `sub` with no fill. Where the lines do not fit they give way
+  in this order: `New · `, the time left, then the reading; the state and the
+  charge never do. A Di2 is named `Di2` in a row and `Di2 groupset` at the
+  top of its page; Shifting stays `Shifting`. Two saved sensors of one kind
+  take their maker's name. Add sensor, in `good` with a plus, is the last row
+  and opens NEARBY. A save or radio problem takes the title's place in
+  `warn`, and the clock's room.
 - NEARBY is the only page that searches: it asks for a search as it opens,
   and leaving it stops the search. A `TAG` line under its header says how
   the search goes behind a dot (SEARCHING in `info`, or a problem in
@@ -478,17 +501,27 @@ FORGET? is a question, phone style, like the other confirmations.
 - Both lists are plain focus lists (`compose::tiles::sensor_list`): MOVE
   steps the focus, a tap selects, and the rows start at the first that
   lets the focused one show whole, at most five at once.
-- A sensor's page shows its icon large on a `raised` disc ringed in its
-  state's tone, the live reading under it in `DIGITS_34` and the metric's
-  tone with its unit, then two chips: its battery as the top line's glyph,
-  filled by the status it reports in that status's tone (none when it
-  reports none), and a dot and its state, or how the last zero went on a
-  power meter and the wheel check on a speed sensor. "ID 1234 · ANT+" in `NOTE` and `sub` closes it. Forget sits
-  over MOVE and, on a power meter, Zero over ACT, on a speed sensor, Spin; on any other sensor
-  Forget takes the whole row. FORGET? asks with a trash disc, says which
-  sensor, and puts Back over MOVE and Forget over ACT. Each button is the
-  kit's `item`, whose chevron is in `sub` as the header's is; a tap on one
-  acts as its key.
+- A sensor's page shows a large battery graphic (about 84 × 40 units,
+  rounded, with a nub) beside its charge: a percentage in `DIGITS_40` with
+  the `%` in a smaller face, filling the graphic continuously in its tone; a
+  level word in `HEADING`, lighting whole segments of five (Critical 1, Low
+  2, OK 3, Good 4, New 5); or an empty graphic and `--`. Below it one centred
+  line: `42 h of riding left` in `LABEL` for a groupset live with an
+  estimate; otherwise in `NOTE` and `sub`, `Time left not known yet` (a live
+  groupset without one), `Reports a level, not time left` (level only), `No
+  battery report yet` (unknown), or for a groupset not live, `42 h left,
+  seen 3 Dec` when both its estimate and report day are known, `Last known 3
+  Dec` with the day only, or `Last known level`; a level not live says `Last
+  known level`. Under it a
+  card of three dense rows (`kit::facts::draw_card`): Status with the state
+  in its tone (or the zeroing or wheel note, as now), the live value
+  (`Power 212 W`, `Heart rate 142 bpm`, `Cadence`, `Speed`, `Gear 2 - 7`, or
+  `Maker` for other kinds), and ID with `1234 · ANT+`, or `1234 · 2.9 V`
+  when a voltage was reported. Forget sits over MOVE and, on a power meter,
+  Zero over ACT, on a speed sensor, Spin; on any other sensor Forget takes
+  the whole row. FORGET? asks with a trash disc, says which sensor, and puts
+  Back over MOVE and Forget over ACT. Each button is the kit's `item`, whose
+  chevron is in `sub` as the header's is; a tap on one acts as its key.
 
 ## Spacing and chrome
 

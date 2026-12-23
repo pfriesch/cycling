@@ -1,6 +1,6 @@
 //! Sensor data intake and the live ride sample built from it.
 use super::{Observations, Runtime, sensing};
-use device_api::ant::{Ant, CHANNEL_CAPACITY, LinkState, PACKET_CAPACITY, Packet};
+use device_api::ant::{Ant, CHANNEL_CAPACITY, Identity, LinkState, PACKET_CAPACITY, Packet};
 use device_api::ble_transport::Ble;
 use device_api::gps::FixState;
 use device_api::input::InputObservation;
@@ -118,7 +118,7 @@ pub(super) struct Readings {
     pub(super) temperature_centi_c: Option<i16>,
     /// Gears and the shifting battery, and which of the two shifting
     /// profiles reported them: only that one's restart forgets them.
-    shifting: Option<(Decoded, Timed<Shifting>)>,
+    shifting: Option<(Decoded, Identity, Timed<Shifting>)>,
     /// The D-Fly channels' last events, and the presses not yet acted on.
     buttons: ButtonWatch,
     pub(super) hood: heapless::Vec<ButtonEvent, 8>,
@@ -321,7 +321,7 @@ impl Readings {
             Decoded::Crank => self.crank.reset(),
             Decoded::Combined => self.combined_crank.reset(),
             Decoded::Shifting | Decoded::Di2 => {
-                if self.shifting.is_some_and(|(from, _)| from == decoded) {
+                if self.shifting.is_some_and(|(from, _, _)| from == decoded) {
                     self.shifting = None;
                 }
                 if decoded == Decoded::Di2 {
@@ -333,9 +333,24 @@ impl Readings {
 
     /// The shifting sensor's gears and battery while its reports are fresh.
     pub(super) fn shifting(&self, now: u64) -> Option<Shifting> {
+        self.shifting_from(now).map(|(_, shifting)| shifting)
+    }
+
+    /// The fresh shifting reading and the sensor that sent it.
+    pub(super) fn shifting_from(&self, now: u64) -> Option<(Identity, Shifting)> {
         self.shifting
-            .filter(|(_, shifting)| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
-            .map(|(_, shifting)| shifting.value)
+            .filter(|(_, _, shifting)| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
+            .map(|(_, identity, shifting)| (identity, shifting.value))
+    }
+
+    /// The fresh percentage a Di2 itself reported, and the sensor that sent it.
+    pub(super) fn di2_battery(&self, now: u64) -> Option<(Identity, u8)> {
+        self.shifting
+            .filter(|(decoded, _, shifting)| {
+                *decoded == Decoded::Di2
+                    && now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS
+            })
+            .and_then(|(_, identity, shifting)| Some((identity, shifting.value.battery_percent?)))
     }
 
     /// The power meter's torque effectiveness and smoothness while fresh.
@@ -431,11 +446,11 @@ impl Readings {
                 } else if let Some(report) = report {
                     let mut value = self
                         .shifting
-                        .filter(|(from, _)| *from == decoded)
-                        .map(|(_, held)| held.value)
+                        .filter(|(from, _, _)| *from == decoded)
+                        .map(|(_, _, held)| held.value)
                         .unwrap_or_default();
                     value.note(report);
-                    self.shifting = Some((decoded, Timed { value, received_ms }));
+                    self.shifting = Some((decoded, packet.identity, Timed { value, received_ms }));
                 }
             }
         }

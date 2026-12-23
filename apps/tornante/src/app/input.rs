@@ -239,7 +239,7 @@ impl Runtime {
         if self.navigation.page() == Page::Battery {
             match button {
                 Role::Move | Role::Act => self.battery_view.step(self.battery_log.log()),
-                Role::Back => self.navigation.go(To::Home),
+                Role::Back => self.battery_back(),
             }
             return;
         }
@@ -252,6 +252,17 @@ impl Runtime {
         }
         if let Some(super::composition::Pressed::Asks(action)) = self.composed_press(button) {
             self.act(action, held, received, now, ant);
+        }
+    }
+
+    /// Leave the battery page for where it opened: Home after the swipe,
+    /// or SENSORS on the bike computer's own row.
+    pub(super) fn battery_back(&mut self) {
+        if self.battery_view.from_sensors() {
+            self.menu.focus_device();
+            self.navigation.go(To::Page(Page::Sensors));
+        } else {
+            self.navigation.go(To::Home);
         }
     }
 
@@ -453,7 +464,7 @@ impl Runtime {
             Page::Ride => self.previous_ride_page(),
             Page::Home if next => self.navigation.go(To::Page(Page::Bikes)),
             Page::Home => {
-                self.battery_view.rewind();
+                self.battery_view.open_home();
                 self.navigation.go(To::Page(Page::Battery));
             }
             _ => {}
@@ -484,6 +495,10 @@ impl Runtime {
             }
             Some(Action::Calibrate(meter)) => self.calibrate(meter, ant, now),
             Some(Action::CheckWheel(sensor)) => self.check_wheel(sensor, now),
+            Some(Action::Battery) => {
+                self.battery_view.open_device();
+                self.navigation.go(To::Page(Page::Battery));
+            }
             Some(Action::Ride) => {
                 self.cancel_search(ant, now);
                 self.navigation.go(To::Page(Page::Home));

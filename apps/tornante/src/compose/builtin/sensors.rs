@@ -117,7 +117,7 @@ fn page(part: Part, first: Item, second: Option<Item>) -> Nodes {
             Node::leaf(NAV_HEADER, Titled::Sensor as u8, Size::CONTENT),
             space(Size::grow(1)),
             Node::leaf(SENSOR_HEAD, part as u8, Size::CONTENT),
-            space(Size::units(units.gutter)),
+            space(Size::grow(1)),
             Node::leaf(SENSOR_FACTS, part as u8, Size::CONTENT),
             space(Size::grow(1)),
         ],
@@ -125,9 +125,7 @@ fn page(part: Part, first: Item, second: Option<Item>) -> Nodes {
             space(Size::units(units.top_line)),
             Node::leaf(SENSOR_HEAD, part as u8, Size::CONTENT),
             space(Size::units(units.gutter)),
-            Node::row(3, Size::CONTENT),
-            space(Size::units(units.gap)),
-            Node::leaf(SENSOR_FACTS, part as u8, Size::grow(1)),
+            Node::leaf(SENSOR_FACTS, part as u8, Size::CONTENT),
             space(Size::units(units.gap)),
             space(Size::grow(1)),
         ],
@@ -145,7 +143,7 @@ fn page(part: Part, first: Item, second: Option<Item>) -> Nodes {
     };
     let children = match part {
         Part::Detail => 8,
-        Part::Forget => 7,
+        Part::Forget => 8,
     };
     core::iter::once(Node::col(children, Size::grow(1)))
         .chain(body.iter().copied())

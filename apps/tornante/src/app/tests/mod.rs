@@ -32,6 +32,7 @@ mod screens;
 mod sensor_links;
 mod setup;
 mod sheet;
+mod shift_battery;
 mod shifting;
 mod state;
 mod surroundings;

@@ -12,6 +12,7 @@ mod bell;
 mod bikes;
 mod calibration;
 mod climb_page;
+mod shift_battery;
 pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
 pub use tornante_domain::ride::course::stored::Finder as CourseFinder;
 pub use tornante_domain::ride::course::turns::{TURNS as COURSE_TURNS, Turn};
@@ -173,6 +174,7 @@ pub struct Runtime {
     bikes_dirty: bool,
     bike_view: crate::screens::bikes::Bikes,
     battery_log: battery_log::BatteryLog,
+    shift_battery: shift_battery::ShiftBattery,
     battery_view: crate::screens::battery::Battery,
     shift_coach: tornante_domain::ride::shift_coach::Coach,
     setup: setup::Setup,
@@ -320,6 +322,7 @@ impl Runtime {
             bikes_dirty: false,
             bike_view: crate::screens::bikes::Bikes::EMPTY,
             battery_log: battery_log::BatteryLog::new(),
+            shift_battery: shift_battery::ShiftBattery::new(),
             battery_view: crate::screens::battery::Battery::EMPTY,
             shift_coach: tornante_domain::ride::shift_coach::Coach::new(),
             setup: setup::Setup::EMPTY,
@@ -642,6 +645,7 @@ impl Runtime {
             });
         let battery_fresh = matches!(battery, device_api::observation::Observation::Fresh { .. });
         self.log_battery(battery, charging, sample.utc_ms, now);
+        self.log_shift_battery(sample.utc_ms, now);
         if battery_fresh || charging == Some(true) {
             self.readings
                 .battery_life
@@ -667,6 +671,7 @@ impl Runtime {
         self.record(store, bulk, now, sample);
         self.service_bikes(bulk, now);
         self.service_battery_log(bulk, now);
+        self.service_shift_battery(bulk, now);
         self.service_trip_file(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);

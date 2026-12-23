@@ -3,6 +3,7 @@
 //! SENSORS names takes the title's place in its tone, and the clock's room
 //! too. A tap on the header goes back.
 use crate::compose::data::Data;
+use crate::compose::input::{Action, OnPage};
 use crate::compose::kit::px;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
@@ -22,6 +23,7 @@ pub enum Titled {
     Sensors = 0,
     Nearby = 1,
     Sensor = 2,
+    Battery = 3,
 }
 
 impl Arg for Titled {
@@ -30,6 +32,7 @@ impl Arg for Titled {
             0 => Some(Self::Sensors),
             1 => Some(Self::Nearby),
             2 => Some(Self::Sensor),
+            3 => Some(Self::Battery),
             _ => None,
         }
     }
@@ -43,6 +46,7 @@ impl Arg for Titled {
             Self::Sensors => "SENSORS",
             Self::Nearby => "NEARBY",
             Self::Sensor => "SENSOR",
+            Self::Battery => "BATTERY",
         }
     }
 }
@@ -76,6 +80,7 @@ fn widest(titled: Titled, at: &Scaled) -> usize {
         }
         Titled::Nearby => heading.fit_width(b"Nearby") + clock,
         Titled::Sensor => widest::of(label, NAMES.map(|names| names.long.as_bytes())) + clock,
+        Titled::Battery => heading.fit_width(b"Battery") + clock,
     }
 }
 
@@ -94,16 +99,29 @@ impl Tile for NavHeader {
     }
 
     fn prepare(titled: Titled, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some(menu) = data.sensors() else {
-            return;
-        };
         let (title, tone) = match titled {
-            Titled::Sensors => menu.title(List::Sensors),
-            Titled::Nearby => menu.title(List::Nearby),
-            Titled::Sensor => match menu.shown() {
-                Some(sensor) => (names(sensor.identity.device_type).long, Tone::Text),
-                None => return,
-            },
+            Titled::Sensors => {
+                let Some(menu) = data.sensors() else {
+                    return;
+                };
+                menu.title(List::Sensors)
+            }
+            Titled::Nearby => {
+                let Some(menu) = data.sensors() else {
+                    return;
+                };
+                menu.title(List::Nearby)
+            }
+            Titled::Sensor => {
+                let Some(menu) = data.sensors() else {
+                    return;
+                };
+                match menu.shown() {
+                    Some(sensor) => (names(sensor.identity.device_type).long, Tone::Text),
+                    None => return,
+                }
+            }
+            Titled::Battery => ("Battery", Tone::Text),
         };
         let theme = data.theme();
         let space = &LAYOUT.space;
@@ -144,5 +162,9 @@ impl Tile for NavHeader {
             Align::Left,
             theme.tone(tone),
         );
+    }
+
+    fn action(_: Titled) -> Option<Action> {
+        Some(Action::Page(OnPage::Back))
     }
 }

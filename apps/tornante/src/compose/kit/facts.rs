@@ -195,10 +195,12 @@ pub fn draw_card<'t>(
         }
         let middle = top + row / 2;
         let base = middle + label.cap as usize / 2;
+        let label_room = note.fit_width(line.label);
+        let value_room = (right - left).saturating_sub(label_room + px(at, space.gap));
         let run = out.fit(
-            &[label],
+            &[label, note],
             line.value,
-            right - left,
+            value_room,
             right,
             base,
             Align::Right,
