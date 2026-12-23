@@ -363,3 +363,64 @@ test "ride modes can be added and removed"
   tap "mode-0-remove"
   clock data
   expect tree has "modes-empty"
+
+test "a ride opens its story: the highlights and the shade along it"
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source today with {"planned": false, "name": "No workout today", "detail": ""}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "vana-2026-11-24-0712-ride17.fit"}]}
+  answer source story with {"summary": "48.3 km with 1 climb and the sunset", "highlights": [{"id": "h0", "kind": "climb", "title": "Climb of 124 m", "detail": "2.1 km at 5.9%", "when": "12.4 km · 07:41", "symbol": "symbol:sf/mountain.2.fill", "ink": "vana.amber", "placed": true, "latitude": 47.1, "longitude": 8.1}, {"id": "h1", "kind": "stop", "title": "Stop of 6 min", "detail": "", "when": "20.0 km · 08:02", "symbol": "symbol:sf/pause.circle.fill", "ink": "vana.accent", "placed": false, "latitude": 0, "longitude": 0}], "light": {"note": "", "hasLight": true, "hasTemperature": true, "light": [{"key": "sun", "label": "Sun", "ink": "vana.amber", "dashed": false, "path": "M10 10L200 100", "distance": "30.0 km", "share": "62%"}], "temperature": [{"key": "even", "label": "Near average", "ink": "vana.even", "dashed": false, "path": "M10 10L200 100", "distance": "48.3 km", "share": "100%"}], "average": "17.5 °C", "coolest": "14.0 °C at 12 km", "warmest": "21.0 °C at 40 km"}, "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 11}
+  tap "tab-activities"
+  clock data
+  tap "ride-f12-17"
+  clock settle
+  tap "open-story"
+  clock settle
+  expect text "story-summary" == "48.3 km with 1 climb and the sunset"
+  expect tree has "story-map"
+  expect text "highlight-h0-title" == "Climb of 124 m"
+  tap "highlight-h0"
+  expect state storyPick == "h0"
+  tap "highlight-h0"
+  expect state storyPick == ""
+  expect text "line-sun-share" == "62%"
+  expect tree missing "light-average"
+  tap "light-kind-temperature"
+  expect text "light-average" == "17.5 °C"
+  expect text "light-coolest" == "14.0 °C at 12 km"
+  expect tree missing "line-sun-share"
+
+test "a ride from before the readings says so in its story"
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source today with {"planned": false, "name": "No workout today", "detail": ""}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "15:05", "power": false, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "vana-ride17.fit"}]}
+  answer source story with {"summary": "A quiet ride", "highlights": [], "light": {"note": "No readings on this ride.", "hasLight": false, "hasTemperature": false, "light": [], "temperature": [], "average": "", "coolest": "", "warmest": ""}, "route": [], "mapLatitude": 0, "mapLongitude": 0, "mapZoom": 1}
+  tap "tab-activities"
+  clock data
+  tap "ride-f12-17"
+  clock settle
+  tap "open-story"
+  clock settle
+  expect text "story-summary" == "A quiet ride"
+  expect tree has "light-none"
+  expect tree missing "story-map"
+  expect tree missing "ride-light"
+
+test "analysis opens the dark and shaded roads, and a ride's story from them"
+  answer source exposure with {"hasData": true, "note": "From 3 rides after dark.", "lines": [{"key": "dark", "label": "Dark", "ink": "vana.accent", "dashed": true, "path": "M10 10L200 100", "distance": "12.0 km", "share": "40%"}], "stretches": [{"id": "stretch-0", "title": "2.4 km dark", "detail": "Ridden 3 times", "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 13}], "rides": [{"id": "f12-17", "title": "Tue 24 Nov", "distance": "18.2 km", "share": 71}]}
+  answer source story with {"summary": "A quiet ride", "highlights": [], "light": {"note": "No readings on this ride.", "hasLight": false, "hasTemperature": false, "light": [], "temperature": [], "average": "", "coolest": "", "warmest": ""}, "route": [], "mapLatitude": 0, "mapLongitude": 0, "mapZoom": 1}
+  tap "tab-analysis"
+  clock data
+  tap "open-exposure"
+  clock settle
+  expect text "exposure-note" == "From 3 rides after dark."
+  expect text "line-dark-share" == "40%"
+  tap "stretch-0"
+  expect tree has "stretch-0-map"
+  tap "exposure-shade"
+  clock data
+  expect state exposureKind == "shade"
+  expect state stretchPick == ""
+  tap "exposure-ride-f12-17"
+  clock settle
+  expect state nav.tab == "activities"
+  expect text "story-summary" == "A quiet ride"

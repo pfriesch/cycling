@@ -4,11 +4,14 @@
 use crate::analytics;
 use crate::course;
 use crate::device;
+use crate::exposure;
 use crate::fit::{self, Fit};
 use crate::pass;
 use crate::profile;
 use crate::shapes::{ContractValue, MapCatalogue, MapRegion, Outcome as Done};
+use crate::story;
 use crate::sync::{ride_file, RideEntry, MANIFEST};
+use crate::track::Track;
 use crate::{arg, Record, Vana};
 use exact_runner::{Answer, DataError, Outcome, Value};
 use serde_json::{json, Value as Json};
@@ -96,6 +99,8 @@ pub(crate) enum AnalysisKind {
     Stats(String, f64),
     Pmc(f64),
     Activity(String),
+    Story(String),
+    Exposure(exposure::Search),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,6 +116,8 @@ pub(crate) struct AnalysisJob {
     names: Vec<String>,
     next: usize,
     prepared: bool,
+    /// Why there is no answer, told once the page is open.
+    refused: Option<String>,
 }
 
 impl AnalysisJob {
@@ -121,6 +128,7 @@ impl AnalysisJob {
             names: Vec::new(),
             next: 0,
             prepared: false,
+            refused: None,
         }
     }
 }
@@ -128,7 +136,7 @@ impl AnalysisJob {
 pub(crate) fn analysis_source(source: &str) -> bool {
     matches!(
         source,
-        "history" | "calendar" | "stats" | "pmc" | "analysis"
+        "history" | "calendar" | "stats" | "pmc" | "analysis" | "story" | "exposure"
     )
 }
 
@@ -690,11 +698,23 @@ impl Vana {
             "stats" => AnalysisKind::Stats(arg(args, 0), number(args.get(1))),
             "pmc" => AnalysisKind::Pmc(number(args.first())),
             "analysis" => AnalysisKind::Activity(arg(args, 0)),
+            "story" => AnalysisKind::Story(arg(args, 0)),
+            "exposure" => AnalysisKind::Exposure(exposure::Search::parse(&arg(args, 0))),
             _ => return Err(DataError::UnknownSource(source.into())),
         };
         self.analysis_jobs
-            .insert(source.to_string(), AnalysisJob::new(kind));
-        self.analysis_continue(source)
+            .insert(source.to_string(), AnalysisJob::new(kind.clone()));
+        match self.analysis_continue(source) {
+            // An error in the first answer refuses the tap that asked, so
+            // the page that would tell it never opens. Any reply will do.
+            Err(DataError::Unavailable(why)) => {
+                let mut job = AnalysisJob::new(kind);
+                job.refused = Some(why);
+                self.analysis_jobs.insert(source.to_string(), job);
+                Ok(pass::storage("fs.readFile", json!({ "path": MANIFEST })))
+            }
+            answer => answer,
+        }
     }
 
     fn analysis_continue(&mut self, source: &str) -> Result<Answer, DataError> {
@@ -773,6 +793,10 @@ impl Vana {
         source: &str,
         outcome: Outcome,
     ) -> Result<Answer, DataError> {
+        if let Some(why) = self.analysis_jobs.get_mut(source).and_then(|j| j.refused.take()) {
+            self.analysis_jobs.remove(source);
+            return Err(DataError::Unavailable(why));
+        }
         let Some(stage) = self.analysis_jobs.get(source).map(|j| j.stage) else {
             return Err(DataError::Unavailable(
                 "The analysis request was lost.".into(),
@@ -827,6 +851,7 @@ impl Vana {
             }
         };
         let mut list = Vec::new();
+        let mut kept = Vec::new();
         for name in &job.names {
             let Some(Ok(fit)) = self.fits.get(name) else {
                 continue;
@@ -834,6 +859,7 @@ impl Vana {
             let Some(RideEntry::Kept { id, .. }) = manifest.rides.get(name) else {
                 continue;
             };
+            kept.push((name, fit));
             list.push(analytics::history_ride(
                 id.clone(),
                 name.clone(),
@@ -850,26 +876,36 @@ impl Vana {
             AnalysisKind::Stats(range, now) => analytics::stats(&range, &list, now, tz).to_value(),
             AnalysisKind::Pmc(now) => analytics::pmc(&list, now, tz).to_value(),
             AnalysisKind::Activity(id) => {
-                let name = job.names.first().ok_or_else(|| {
-                    DataError::Unavailable("This ride is not on this iPhone yet.".into())
-                })?;
-                let fit = match self.fits.get(name) {
-                    Some(Ok(fit)) => fit,
-                    Some(Err(why)) => {
-                        return Err(DataError::Unavailable(format!(
-                            "This ride's FIT file did not read ({why})."
-                        )))
-                    }
-                    None => {
-                        return Err(DataError::Unavailable(
-                            "This ride's FIT file is not on this iPhone yet.".into(),
-                        ))
-                    }
-                };
+                let (name, fit) = self.one_ride(&job.names)?;
                 analytics::activity(&id, name, fit, rider, tz).to_value()
+            }
+            AnalysisKind::Story(_) => {
+                let (name, fit) = self.one_ride(&job.names)?;
+                story::story(&Track::new(fit, analytics::start_of(fit, name)), rider, tz).to_value()
+            }
+            AnalysisKind::Exposure(search) => {
+                let rides: Vec<(&str, Track)> = list
+                    .iter()
+                    .zip(kept)
+                    .map(|(ride, (name, fit))| (ride.id.as_str(), Track::new(fit, analytics::start_of(fit, name))))
+                    .collect();
+                exposure::exposure(&rides, search, tz).to_value()
             }
         };
         Ok(Answer::Now(value))
+    }
+
+    /// The file of the one ride an analysis is about.
+    fn one_ride<'a>(&'a self, names: &'a [String]) -> Result<(&'a str, &'a Fit), DataError> {
+        let unavailable = |why: String| Err(DataError::Unavailable(why));
+        let Some(name) = names.first() else {
+            return unavailable("This ride is not on this iPhone yet.".into());
+        };
+        match self.fits.get(name) {
+            Some(Ok(fit)) => Ok((name, fit)),
+            Some(Err(why)) => unavailable(format!("This ride's FIT file did not read ({why}).")),
+            None => unavailable("This ride's FIT file is not on this iPhone yet.".into()),
+        }
     }
 }
 
@@ -927,7 +963,8 @@ fn empty_analysis(kind: AnalysisKind, tz: i64) -> Result<Value, DataError> {
             end_label: String::new(),
         }
         .to_value(),
-        AnalysisKind::Activity(_) => {
+        AnalysisKind::Exposure(search) => exposure::exposure(&[], search, tz).to_value(),
+        AnalysisKind::Activity(_) | AnalysisKind::Story(_) => {
             return Err(DataError::Unavailable(
                 "This iPhone could not read its sync record.".into(),
             ))
@@ -940,7 +977,7 @@ fn ride_names(record: &Record, kind: &AnalysisKind) -> Result<Vec<String>, Strin
         return Err("This iPhone has no sync record.".into());
     };
     match kind {
-        AnalysisKind::Activity(id) => m
+        AnalysisKind::Activity(id) | AnalysisKind::Story(id) => m
             .rides
             .iter()
             .find_map(|(name, entry)| match entry {

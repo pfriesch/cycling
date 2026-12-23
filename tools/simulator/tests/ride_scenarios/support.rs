@@ -203,8 +203,11 @@ pub fn saved_session(sim: &mut Sim) -> std::collections::BTreeMap<u8, u64> {
 /// compressed timestamps).
 pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap<u8, u64>> {
     use std::collections::BTreeMap;
-    /// Global number and (field, size, base type) of each defined field.
+    /// Global number and (field, size, base type) of each defined field. A
+    /// developer field only takes its room.
     type Definition = (u16, Vec<(u8, usize, u8)>);
+    /// FIT's base type of raw bytes, as an application id is.
+    const BYTES: u8 = 0x0d;
     let end = 14 + u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let mut definitions: BTreeMap<u8, Definition> = BTreeMap::new();
     let (mut at, mut found) = (14, Vec::new());

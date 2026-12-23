@@ -2,7 +2,7 @@ use EmptyState from "exact:content"
 use sync, periodicsync, registerPeriodicSync, SyncEvent from "@exact/background"
 use backgroundfetchsuccess, backgroundfetchfail, BackgroundFetchRegistration from "@exact/background-transfer"
 use Today, DayDetail, WorkoutDetail, FuelDetail, WhyDetail from "./today.contract"
-use MapPoint from "@exact/maps"
+use MapPoint, MapMarker from "@exact/maps"
 
 routes nav
   tab today "/"
@@ -12,9 +12,11 @@ routes nav
     why "/today/why"
   tab activities "/activities"
     ride "/activities/ride/:id"
+    story "/activities/story/:id"
   tab analysis "/analysis"
     calendar "/analysis/calendar"
     glossary "/analysis/glossary"
+    exposure "/analysis/light"
   tab device "/device"
     cloud "/cloud"
     wifi "/device/wifi"
@@ -216,6 +218,68 @@ shape ActivityDetail
   mapLatitude: number
   mapLongitude: number
   mapZoom: number
+
+shape LightLine
+  key: string
+  label: string
+  ink: string
+  dashed: bool
+  path: string
+  distance: string
+  share: string
+
+shape RideLight
+  note: string
+  hasLight: bool
+  hasTemperature: bool
+  light: LightLine[]
+  temperature: LightLine[]
+  average: string
+  coolest: string
+  warmest: string
+
+shape Highlight
+  id: string
+  kind: string
+  title: string
+  detail: string
+  when: string
+  symbol: string
+  ink: string
+  placed: bool
+  latitude: number
+  longitude: number
+
+shape Story
+  summary: string
+  highlights: Highlight[]
+  light: RideLight
+  route: RoutePoint[]
+  mapLatitude: number
+  mapLongitude: number
+  mapZoom: number
+
+shape ExposureStretch
+  id: string
+  title: string
+  detail: string
+  route: RoutePoint[]
+  mapLatitude: number
+  mapLongitude: number
+  mapZoom: number
+
+shape ExposureRide
+  id: string
+  title: string
+  distance: string
+  share: number
+
+shape Exposure
+  hasData: bool
+  note: string
+  lines: LightLine[]
+  stretches: ExposureStretch[]
+  rides: ExposureRide[]
 
 shape HistoryRide
   id: string
@@ -423,6 +487,8 @@ component Companion
   resource calendar = calendar(month) with time.epochAtZero when (nav.tab == "analysis" and top(nav).name == "calendar") as shape Calendar
   resource pmc = pmc() with time.epochAtZero when nav.tab == "analysis" as shape Pmc
   resource analysis = analysis(openedRide) when openedRide != "" as shape ActivityDetail
+  resource story = story(openedRide) when (openedRide != "" and top(nav).name == "story") as shape Story
+  resource exposure = exposure(exposureKind) when (nav.tab == "analysis" and top(nav).name == "exposure") as shape Exposure
   resource screen = screen(pageName) when (deviceReady and top(nav).name == "page") as shape Screen
   resource mapCatalogue = mapCatalogue(mapCatalogueUrl) when (deviceReady and top(nav).name == "settings" and mapCatalogueUrl != "") as shape MapCatalogue
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
@@ -471,6 +537,10 @@ component Companion
   state replays = 0
   state replaying = false
   state openedRide = ""
+  state storyPick = ""
+  state lightKind = "light"
+  state exposureKind = "dark"
+  state stretchPick = ""
   state range = "4w"
   state month = 0
   state pickedGpx = ""
@@ -650,9 +720,25 @@ component Companion
   action openRide(id: string)
     openedRide = id
     nav = push(nav, path("ride", id))
+  action openStory(id: string)
+    openedRide = id
+    storyPick = ""
+    nav = open(nav, "/activities/story/" + id)
+  action pickHighlight(id: string)
+    storyPick = storyPick == id ? "" : id
+  action setLightKind(kind: string)
+    lightKind = kind
+  action openExposure
+    stretchPick = ""
+    nav = push(nav, "/analysis/light")
+  action setExposure(kind: string)
+    exposureKind = kind
+    stretchPick = ""
+  action pickStretch(id: string)
+    stretchPick = stretchPick == id ? "" : id
   action openHistoryRide(id: string)
     openedRide = id
-    nav = go(nav, "/activities/ride/" + id)
+    nav = open(nav, "/activities/ride/" + id)
   action reloadStatus
     refresh status
   action setRange(r: string)
@@ -1758,6 +1844,8 @@ component Companion
                     text "Analysis" role="heading" aria-level=1 flex=1
                     button press=openCalendar testId="open-calendar"
                       text "Calendar"
+                    button press=openExposure testId="open-exposure"
+                      text "Light"
                     button press=openGlossary testId="open-glossary"
                       text "Glossary"
                   scroll id=`content-${e.id}` flex=1 min-height=0
@@ -1890,6 +1978,96 @@ component Companion
                         else
                           row
                             progress aria-label="Reading rides"
+                else if e.name == "exposure"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Light on Your Roads" role="heading" aria-level=2
+                  scroll id=`content-${e.id}` flex=1 min-height=0
+                    column gap=16 padding="8px 16px 40px" testId="exposure-page"
+                      row gap=8
+                        button press=setExposure("dark") buttonStyle=(exposureKind == "dark" ? "filled" : "plain") testId="exposure-dark"
+                          text "Dark at night"
+                        button press=setExposure("shade") buttonStyle=(exposureKind == "shade" ? "filled" : "plain") testId="exposure-shade"
+                          text "Summer shade"
+                      if current(exposure)
+                        column background-color="vana.card" border-radius=20 padding=16 gap=12
+                          if exposure.hasData
+                            LightMap(lines=exposure.lines, label=(exposureKind == "dark" ? "Your roads after dark, dark and lit" : "Your roads in summer, shaded and open to the sun"))
+                          text exposure.note font="-exact-footnote" color="vana.secondary" testId="exposure-note"
+                        if exposure.stretches.length > 0
+                          column gap=8
+                            text (exposureKind == "dark" ? "Longest Dark Stretches" : "Longest Shaded Stretches") font="-exact-title-3" font-weight=700 color="vana.white"
+                            for s in exposure.stretches key=s.id
+                              column background-color="vana.card" border-radius=16 padding=12 gap=10
+                                button press=pickStretch(s.id) display="flex" width="100%" gap=8 align-items="center" aria-expanded=(stretchPick == s.id) testId=s.id
+                                  column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
+                                    text s.title color="vana.white"
+                                    text s.detail font="-exact-subheadline" color="vana.secondary"
+                                  image "symbol:sf/map" color="vana.accent"
+                                if stretchPick == s.id
+                                  exact-map testId=`${s.id}-map` height=200 width="100%" latitude=s.mapLatitude longitude=s.mapLongitude zoomLevel=s.mapZoom path=(s.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) aria-label=`Map of ${s.title}`
+                        if exposure.rides.length > 0
+                          column gap=8
+                            text (exposureKind == "dark" ? "Darkest Rides" : "Shadiest Rides") font="-exact-title-3" font-weight=700 color="vana.white"
+                            for r in exposure.rides key=r.id
+                              button press=openStory(r.id) display="flex" width="100%" gap=8 align-items="center" testId=`exposure-ride-${r.id}`
+                                text r.title flex=1 color="vana.white" text-align="start"
+                                text `${r.share}% of ${r.distance}` font="-exact-subheadline" color="vana.secondary" font-variant-numeric="tabular-nums"
+                                image "symbol:forward-chevron"
+                      else if failed(exposure)
+                        text match failure(exposure) { case some(f) => f.message, case none => "Could not read your rides." } color="vana.red" testId="exposure-error"
+                      else
+                        row
+                          progress aria-label="Reading light from your rides"
+                else if e.name == "story"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Ride Story" role="heading" aria-level=2
+                  scroll id=`content-${e.id}` flex=1 min-height=0
+                    column gap=16 padding="8px 16px 40px" testId="story-page"
+                      if current(story)
+                        text story.summary font="-exact-title-3" font-weight=700 color="vana.white" testId="story-summary"
+                        if story.route.length > 1
+                          exact-map testId="story-map" height=240 width="100%" latitude=story.mapLatitude longitude=story.mapLongitude zoomLevel=story.mapZoom path=(story.route.map(p => MapPoint(latitude=p.latitude, longitude=p.longitude))) markers=(story.highlights.filter(h => h.placed).map(h => MapMarker(id=h.id, latitude=h.latitude, longitude=h.longitude, title=some(h.title)))) selected=storyPick aria-label="Map of the ride and its highlights"
+                        if story.highlights.length > 0
+                          column background-color="vana.card" border-radius=20 padding="4px 16px"
+                            for h in story.highlights key=h.id
+                              button press=pickHighlight(h.id) display="flex" width="100%" gap=12 align-items="center" padding="10px 0px" aria-pressed=(storyPick == h.id) testId=`highlight-${h.id}`
+                                image h.symbol color=h.ink width=28
+                                column flex=1 min-width=0 gap=2 align-items="flex-start" text-align="start"
+                                  text h.title color=(storyPick == h.id ? "vana.accent" : "vana.white") testId=`highlight-${h.id}-title`
+                                  text h.detail font="-exact-subheadline" color="vana.secondary"
+                                  text h.when font="-exact-caption1" color="vana.secondary" font-variant-numeric="tabular-nums"
+                        if story.light.hasLight or story.light.hasTemperature
+                          column background-color="vana.card" border-radius=20 padding=16 gap=12 testId="ride-light"
+                            text "Shade & Temperature" font="-exact-headline" color="vana.white"
+                            if story.light.hasLight and story.light.hasTemperature
+                              row gap=8
+                                button press=setLightKind("light") buttonStyle=(lightKind == "light" ? "filled" : "plain") testId="light-kind-light"
+                                  text "Light"
+                                button press=setLightKind("temperature") buttonStyle=(lightKind == "temperature" ? "filled" : "plain") testId="light-kind-temperature"
+                                  text "Temperature"
+                            if story.light.hasLight and (lightKind == "light" or not story.light.hasTemperature)
+                              LightMap(lines=story.light.light, label="The ride by sun, shade and darkness")
+                              text "Shade is judged against the brightest parts of this ride. Clouds count as shade, and stretches with the sun too low to tell are left out." font="-exact-footnote" color="vana.secondary"
+                            else
+                              LightMap(lines=story.light.temperature, label="The ride by temperature against its average")
+                              row gap=8
+                                text "Average" flex=1 color="vana.secondary"
+                                text story.light.average color="vana.white" testId="light-average"
+                              if story.light.coolest != ""
+                                row gap=8
+                                  text "Coolest km" flex=1 color="vana.secondary"
+                                  text story.light.coolest color="vana.white" testId="light-coolest"
+                                row gap=8
+                                  text "Warmest km" flex=1 color="vana.secondary"
+                                  text story.light.warmest color="vana.white" testId="light-warmest"
+                              text "Measured inside the bike computer, so sun on it reads warmer than the air." font="-exact-footnote" color="vana.secondary"
+                        else
+                          text story.light.note font="-exact-footnote" color="vana.secondary" testId="light-none"
+                      else if failed(story)
+                        text match failure(story) { case some(f) => f.message, case none => "Could not read this ride." } color="vana.red" testId="story-error"
+                      else
+                        row
+                          progress aria-label="Reading the ride"
                 else if e.name == "glossary"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Glossary" role="heading" aria-level=2
@@ -2008,6 +2186,17 @@ component Companion
                     button commandfor="forget" command="close" testId="forget-cancel"
                       text "Cancel"
                 else if e.name == "ride"
+                  if rides.rides.filter(x => x.id == e.params.id).length == 0
+                    header display="flex" align-items="center" padding="8px 16px"
+                      text "Ride" role="heading" aria-level=2
+                    list appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                      section
+                        button press=openStory(e.params.id) gap=8 align-items="center" testId="open-story"
+                          image "symbol:sparkles" color="vana.accent"
+                          text "Ride Story" flex=1
+                          image "symbol:forward-chevron"
+                        footer
+                          text "Connect the bike computer to see this ride's details and share its FIT file."
                   for r in rides.rides.filter(x => x.id == e.params.id) key=r.id
                     header display="flex" align-items="center" padding="8px 16px"
                       text r.title role="heading" aria-level=2
@@ -2036,6 +2225,11 @@ component Companion
                         row
                           text "Recorded" flex=1
                           text r.recorded color="-exact-secondary-label" testId="ride-recorded"
+                      section
+                        button press=openStory(r.id) gap=8 align-items="center" testId="open-story"
+                          image "symbol:sparkles" color="vana.accent"
+                          text "Ride Story" flex=1
+                          image "symbol:forward-chevron"
                       section
                         if pending(fit) and sharing == r.id
                           button disabled=true testId="share-fit"
@@ -2135,7 +2329,7 @@ component Companion
                                 view width=8 height=8 border-radius=4 background-color=z.ink
                                 text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
                                 text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
-                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width=44 text-align="end"
+                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width="2.75rem" text-align="end"
                         if analysis.heartCurve.length > 0
                           section
                             header
@@ -2155,7 +2349,7 @@ component Companion
                                 view width=8 height=8 border-radius=4 background-color=z.ink
                                 text z.label font="-exact-subheadline" color="-exact-secondary-label" flex=1
                                 text z.time font="-exact-subheadline" color="vana.white" font-variant-numeric="tabular-nums"
-                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width=44 text-align="end"
+                                text `${round(z.share)}%` font="-exact-subheadline" color="-exact-secondary-label" width="2.75rem" text-align="end"
                 else
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Activities" role="heading" aria-level=1 flex=1
@@ -2225,3 +2419,22 @@ component Companion
           text "Erase Everything"
         button commandfor="reset-confirm" command="close" testId="cancel-reset"
           text "Cancel"
+
+// A road drawn by class, north up, with its legend. Night is dashed.
+component LightMap
+  props
+    lines: LightLine[]
+    label: string
+  view
+    column gap=10 width="100%"
+      svg width="100%" height=220 viewBox="0 0 300 220" preserveAspectRatio="xMidYMid meet" aria-label=label
+        for l in lines key=l.key
+          path d=l.path fill="none" stroke=l.ink stroke-width=3 stroke-linejoin="round" stroke-dasharray=(l.dashed ? "4 3" : "none") vector-effect="non-scaling-stroke"
+      column gap=6
+        for l in lines key=l.key
+          row gap=8 align-items="center" testId=`line-${l.key}`
+            svg width=22 height=8 viewBox="0 0 22 8" aria-hidden=true
+              line x1=1 y1=4 x2=21 y2=4 stroke=l.ink stroke-width=3 stroke-dasharray=(l.dashed ? "4 3" : "none")
+            text l.label font="-exact-subheadline" color="vana.white" flex=1
+            text l.distance font="-exact-subheadline" color="vana.secondary" font-variant-numeric="tabular-nums"
+            text l.share font="-exact-subheadline" color="vana.white" width="2.75rem" text-align="end" font-variant-numeric="tabular-nums" testId=`line-${l.key}-share`

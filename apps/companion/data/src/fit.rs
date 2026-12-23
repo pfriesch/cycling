@@ -25,6 +25,40 @@ pub struct RecordValues {
     pub balance: f64,
     pub altitude_low: f64,
     pub altitude_high: f64,
+    /// Whole degrees Celsius, record field 13.
+    pub temperature: f64,
+    pub developed: Developed,
+}
+
+/// The developer fields VANA's firmware writes in each record, matched by
+/// name in the file's own field descriptions. NaN without a reading.
+#[derive(Clone, Copy, Debug)]
+pub struct Developed {
+    pub light: f64,
+    /// Tenths of a degree Celsius.
+    pub temperature: f64,
+    pub vehicles: f64,
+    pub road: f64,
+    pub pothole: f64,
+}
+
+impl Default for Developed {
+    fn default() -> Self {
+        Self { light: f64::NAN, temperature: f64::NAN, vehicles: f64::NAN, road: f64::NAN, pothole: f64::NAN }
+    }
+}
+
+impl Developed {
+    fn named(&mut self, name: &str) -> Option<&mut f64> {
+        Some(match name {
+            "light" => &mut self.light,
+            "temperature" => &mut self.temperature,
+            "vehicles" => &mut self.vehicles,
+            "road" => &mut self.road,
+            "pothole" => &mut self.pothole,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -46,6 +80,16 @@ pub struct Fit {
     pub grade: Vec<f64>,
     /// Metres above sea level.
     pub altitude: Vec<f64>,
+    /// Ambient light in the bike computer's own unit; larger is brighter.
+    pub light: Vec<f64>,
+    /// Degrees Celsius inside the bike computer's case.
+    pub temperature: Vec<f64>,
+    /// Vehicles the radar tracked.
+    pub vehicles: Vec<f64>,
+    /// Road surface: 0 smooth, 1 rough, 2 cobbles, 3 gravel.
+    pub road: Vec<f64>,
+    /// A pothole's jolt in quarters of g, only where one was hit.
+    pub pothole: Vec<f64>,
     pub session_timer_s: Option<f64>,
     pub session_distance_km: Option<f64>,
     pub session_ascent_m: Option<f64>,
@@ -100,6 +144,7 @@ impl Fit {
 
         let mut fit = Fit::default();
         let mut defs: Vec<Option<Definition>> = (0..16).map(|_| None).collect();
+        let mut described = Vec::new();
         let mut session = [f64::NAN; 64];
         let mut raw: Vec<RecordValues> = Vec::new();
         let mut stamp = f64::NAN;
@@ -128,6 +173,7 @@ impl Fit {
                     bytes,
                     &def,
                     start,
+                    &mut described,
                     &mut raw,
                     &mut session,
                     &mut stamp,
@@ -166,6 +212,7 @@ impl Fit {
                     size += len as usize;
                     pos += 3;
                 }
+                let mut developed = Vec::new();
                 if header & 0x20 != 0 {
                     if pos >= end {
                         truncated = true;
@@ -178,13 +225,21 @@ impl Fit {
                         break;
                     }
                     for i in 0..dn {
-                        size += bytes[pos + i * 3 + 1] as usize;
+                        let len = bytes[pos + i * 3 + 1];
+                        developed.push(DeveloperField {
+                            number: bytes[pos + i * 3],
+                            index: bytes[pos + i * 3 + 2],
+                            len,
+                            offset: size,
+                        });
+                        size += len as usize;
                     }
                     pos += dn * 3;
                 }
                 defs[(header & 15) as usize] = Some(Definition {
                     global,
                     fields,
+                    developed,
                     size,
                     le: little,
                 });
@@ -199,7 +254,7 @@ impl Fit {
             }
             let start = pos;
             pos += def.size;
-            read_values(bytes, &def, start, &mut raw, &mut session, &mut stamp, None);
+            read_values(bytes, &def, start, &mut described, &mut raw, &mut session, &mut stamp, None);
         }
 
         fit.truncated = truncated;
@@ -229,6 +284,16 @@ impl Fit {
                 r.altitude_low / 5.0 - 500.0
             };
             fit.altitude.push(alt);
+            let around = r.developed;
+            fit.light.push(around.light);
+            fit.temperature.push(if around.temperature.is_finite() {
+                around.temperature / 10.0
+            } else {
+                r.temperature
+            });
+            fit.vehicles.push(around.vehicles);
+            fit.road.push(around.road);
+            fit.pothole.push(around.pothole);
         }
         if any_timestamp {
             if let Some(first) = raw
@@ -284,14 +349,33 @@ struct Field {
 struct Definition {
     global: u16,
     fields: Vec<Field>,
+    developed: Vec<DeveloperField>,
     size: usize,
     le: bool,
+}
+
+#[derive(Clone, Debug)]
+struct DeveloperField {
+    number: u8,
+    index: u8,
+    len: u8,
+    offset: usize,
+}
+
+/// What a `field_description` message says of one developer field.
+#[derive(Debug)]
+struct Description {
+    index: u8,
+    number: u8,
+    base: u8,
+    name: String,
 }
 
 fn read_values(
     bytes: &[u8],
     def: &Definition,
     start: usize,
+    described: &mut Vec<Description>,
     raw: &mut Vec<RecordValues>,
     session: &mut [f64; 64],
     stamp: &mut f64,
@@ -312,6 +396,8 @@ fn read_values(
                 grade: f64::NAN,
                 altitude_low: f64::NAN,
                 altitude_high: f64::NAN,
+                temperature: f64::NAN,
+                developed: Developed::default(),
             };
             if compressed.is_some() {
                 values.stamp = *stamp;
@@ -342,10 +428,29 @@ fn read_values(
                     9 => values.grade = value,
                     2 => values.altitude_low = value,
                     78 => values.altitude_high = value,
+                    13 => values.temperature = value,
                     _ => {}
                 }
             }
+            for field in &def.developed {
+                // A later description of the same field replaces the earlier.
+                let description = described.iter().rev().find(|d| d.index == field.index && d.number == field.number);
+                let Some(description) = description else { continue };
+                if let Some(slot) = values.developed.named(&description.name) {
+                    *slot = read_number(bytes, start + field.offset, field.len, description.base, def.le);
+                }
+            }
             raw.push(values);
+        }
+        206 => {
+            let text = |number: u8| def.fields.iter().find(|f| f.number == number).and_then(|f| {
+                let raw = bytes.get(start + f.offset..start + f.offset + f.len as usize)?;
+                Some(String::from_utf8_lossy(raw.split(|b| *b == 0).next()?).into_owned())
+            });
+            let byte = |number: u8| def.fields.iter().find(|f| f.number == number).and_then(|f| bytes.get(start + f.offset).copied());
+            if let (Some(index), Some(number), Some(base), Some(name)) = (byte(0), byte(1), byte(2), text(3)) {
+                described.push(Description { index, number, base: base & 31, name });
+            }
         }
         18 => {
             for field in &def.fields {
@@ -758,6 +863,7 @@ mod tests {
                 balance: 48.0,
                 altitude_low: 500.0,
                 altitude_high: f64::NAN,
+                ..RecordValues::default()
             });
         }
         let bytes = fit_file(
@@ -800,6 +906,35 @@ mod tests {
         let bytes = fit_file(&[], &[(8, 60_000.0)]);
         let fit = Fit::parse(&bytes).unwrap();
         assert_eq!(fit.session_timer_s, Some(60.0));
+    }
+
+    #[test]
+    fn developer_fields_are_read_by_the_name_the_file_gives_them() {
+        let mut body = vec![0x40, 0, 0, 206, 0, 4];
+        for f in [field(0, 1, 2), field(1, 1, 2), field(2, 1, 2), field(3, 12, 7)] {
+            body.extend_from_slice(&f);
+        }
+        for (number, base, name) in [(4u8, 0x84u8, "light"), (0, 0x83, "temperature"), (1, 2, "someone's")] {
+            body.extend_from_slice(&[0, 0, number, base]);
+            let mut text = name.as_bytes().to_vec();
+            text.resize(12, 0);
+            body.extend_from_slice(&text);
+        }
+        body.extend_from_slice(&[0x61, 0, 0, 20, 0, 1]);
+        body.extend_from_slice(&field(13, 1, 1));
+        body.extend_from_slice(&[4, 4, 2, 0, 0, 2, 0, 1, 1, 0, 9, 1, 0]);
+        // Read; then only FIT's own temperature; the last field has no description.
+        body.extend_from_slice(&[1, 21, 0x15, 0x06, 213, 0, 9, 9]);
+        body.extend_from_slice(&[1, 0xfe, 0xff, 0xff, 0xff, 0x7f, 9, 9]);
+        let mut file = vec![14, 0x20, 0, 0];
+        file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        file.extend_from_slice(b".FIT\0\0");
+        file.extend_from_slice(&body);
+        let fit = Fit::parse(&file).unwrap();
+        assert_eq!(fit.light[0], 1557.0);
+        assert_eq!(fit.temperature, [21.3, -2.0]);
+        assert!(fit.light[1].is_nan());
+        assert!(fit.vehicles.iter().all(|v| v.is_nan()));
     }
 
     #[test]

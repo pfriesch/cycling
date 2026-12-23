@@ -16,6 +16,11 @@ theme
   vana.power = #ffd60a  scheme=fixed
   vana.heart = #ff375f  scheme=fixed
   vana.z7 = #bf5af2  scheme=fixed
+  vana.coldest = #0a84ff  scheme=fixed
+  vana.cooler = #5b8fc0  scheme=fixed
+  vana.even = #7c7c80  scheme=fixed
+  vana.warmer = #c9776f  scheme=fixed
+  vana.hottest = #ff453a  scheme=fixed
   vana.zone1 = #636366  scheme=fixed
   vana.sleep = #9e9cff  scheme=fixed
   vana.deep = #5e5ce6  scheme=fixed
