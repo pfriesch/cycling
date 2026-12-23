@@ -3,6 +3,7 @@
 use crate::sensors::ant::{Battery, HeartRate as AntHeart, Power};
 use crate::sensors::ble::Client;
 use crate::sensors::ble_profile::{CrankCadence, CscMeasurement, HeartRate, Profile};
+use crate::sensors::pedals::Technique;
 use crate::sensors::radar::Radar;
 use crate::testing::Rng;
 use device_api::ble_transport::{Link, Packet, Snapshot};
@@ -11,7 +12,7 @@ fn page(rng: &mut Rng) -> [u8; 8] {
     let mut data = rng.next().to_le_bytes();
     // Mostly pages the decoders know, so their fields are what varies.
     if !rng.one_in(4) {
-        data[0] = rng.pick(&[0x01, 0x07, 0x10, 0x30, 0x31, 0x52, 0x57]);
+        data[0] = rng.pick(&[0x01, 0x07, 0x10, 0x13, 0x30, 0x31, 0x52, 0x57]);
     }
     data
 }
@@ -35,6 +36,14 @@ fn arbitrary_ant_pages_decode_without_panic() {
         if let Some(power) = Power::decode(data) {
             assert_eq!(data[0], 0x10);
             assert_ne!(power.cadence_rpm, Some(0xff));
+        }
+        if let Some(technique) = Technique::decode(data) {
+            assert!(
+                technique
+                    .smoothness_percent()
+                    .is_none_or(|share| share <= 100)
+            );
+            assert_eq!(Technique::decode(technique.page(data[1])), Some(technique));
         }
         // Time may stall or step back across a sensor reset.
         now = match rng.below(8) {

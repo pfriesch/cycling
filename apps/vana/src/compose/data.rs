@@ -303,10 +303,16 @@ pub enum Metric {
     PacerTime,
     /// Metres ahead of the pacer, negative behind.
     PacerGap,
+    /// The right leg's percent of the power, written as `48/52`.
+    Balance,
+    /// Percent.
+    Smoothness,
+    /// Percent.
+    Effectiveness,
 }
 
 impl Metric {
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 53] = [
         Self::Cadence,
         Self::Distance,
         Self::NormalizedPower,
@@ -357,6 +363,9 @@ impl Metric {
         Self::LastLightIn,
         Self::PacerTime,
         Self::PacerGap,
+        Self::Balance,
+        Self::Smoothness,
+        Self::Effectiveness,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -424,6 +433,9 @@ impl Metric {
             Self::LastLightIn => "DARK IN",
             Self::PacerTime => "PACER TIME",
             Self::PacerGap => "PACER GAP",
+            Self::Balance => "L/R BALANCE",
+            Self::Smoothness => "SMOOTHNESS",
+            Self::Effectiveness => "TORQUE EFF",
         }
     }
 
@@ -466,7 +478,7 @@ impl Metric {
             Self::Heart => "BPM",
             Self::MaxSpeed => "KM/H",
             Self::Stress => "TSS",
-            Self::ShiftBattery => "%",
+            Self::ShiftBattery | Self::Balance | Self::Smoothness | Self::Effectiveness => "%",
             Self::VirtualPower | Self::LapPower | Self::LapDelta => "W",
             Self::Elapsed
             | Self::Grade
@@ -538,7 +550,10 @@ impl Metric {
             | Self::Intensity
             | Self::Stress
             | Self::LapPower
-            | Self::LapDelta => POWER,
+            | Self::LapDelta
+            | Self::Balance
+            | Self::Smoothness
+            | Self::Effectiveness => POWER,
             Self::AvgHeart | Self::Heart => HEART,
             Self::AvgSpeed | Self::Speed | Self::MaxSpeed => SPEED,
             Self::Ascent
@@ -586,7 +601,7 @@ impl Metric {
             Self::Kcal => (0, 999_499),
             Self::Work | Self::Ascent => (0, 99_999),
             Self::FrontGear | Self::RearGear => (1, 13),
-            Self::ShiftBattery => (0, 100),
+            Self::ShiftBattery | Self::Balance | Self::Smoothness | Self::Effectiveness => (0, 100),
             Self::Sunrise | Self::Sunset | Self::SunsetIn => (0, 1439),
             Self::VirtualPower => (0, 9999),
             Self::GearRatio => (0, 999),
@@ -670,6 +685,7 @@ impl Metric {
             Self::Sunrise | Self::Sunset | Self::LastLight => minutes_of_day(out, unsigned),
             Self::SunsetIn | Self::LastLightIn => remaining_minutes(out, unsigned),
             Self::GearRatio => gear_ratio(out, unsigned),
+            Self::Balance => sides(out, unsigned),
             Self::Cadence
             | Self::NormalizedPower
             | Self::AvgPower
@@ -689,7 +705,9 @@ impl Metric {
             | Self::LapPower
             | Self::ClimbRate
             | Self::Descent
-            | Self::ClimbHeight => whole(out),
+            | Self::ClimbHeight
+            | Self::Smoothness
+            | Self::Effectiveness => whole(out),
         }
     }
 }
@@ -767,6 +785,14 @@ fn remaining_minutes(out: &mut Text<12>, minutes: Option<u32>) {
             let _ = out.push_str("--");
         }
     }
+}
+
+/// The left and the right leg's percent, as `48/52`.
+fn sides(out: &mut Text<12>, right: Option<u32>) {
+    let _ = match right {
+        Some(right) => write!(out, "{}/{right}", 100u32.saturating_sub(right)),
+        None => out.push_str("--"),
+    };
 }
 
 /// A gear ratio with two decimals, as `2.50`.

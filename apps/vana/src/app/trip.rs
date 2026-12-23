@@ -417,8 +417,9 @@ impl Runtime {
         u32::try_from(u64::from(left_m) * 1_000 / u64::from(speed) / 60).ok()
     }
 
-    pub(super) fn trip_shown(&self) -> Shown {
+    pub(super) fn trip_shown(&self, now: u64) -> Shown {
         let ride = &self.ride;
+        let technique = self.readings.technique(now);
         Shown {
             vertical_m_h: ride.vertical().speed_m_h(),
             climb_rate_m_h: (ride.climbs().vam_m_h())
@@ -426,6 +427,10 @@ impl Runtime {
             gap: self.trip.pacer.gap(),
             altitude_shift_dm: self.trip.altimeter.correction_dm() - ride.totals().correction_dm(),
             sun: self.trip.sun,
+            right_percent: (self.readings.live.pedals.balance)
+                .and_then(|balance| balance.right_percent()),
+            effectiveness_percent: technique.effectiveness_percent(),
+            smoothness_percent: technique.smoothness_percent(),
         }
     }
 

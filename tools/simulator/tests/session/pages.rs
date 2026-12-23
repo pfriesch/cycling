@@ -9,6 +9,7 @@ use shell_simulator::bulk::Presence;
 use shell_simulator::route::{Point, Route};
 use shell_simulator::sim::{Sim, minutes, seconds};
 use shell_simulator::world::{Side, Vehicle};
+use vana_domain::sensors::pedals::{Balance, Smoothness, Technique};
 
 const HEART: u16 = 4242;
 const POWER: u16 = 1234;
@@ -220,6 +221,65 @@ fn the_rider_turns_a_page_off_and_changes_a_field_on_the_device() {
     assert!(first.is_some());
 }
 
+/// From the page settings: puts each reading in a field of its own, then
+/// goes home.
+fn put_in_fields(sim: &mut Sim, choices: &[&str]) {
+    // The page keeps its focused field, so each choice is one field on.
+    for choice in choices {
+        for _ in 0..8 {
+            if sim.screen().contains("Ride") {
+                break;
+            }
+            sim.press(Role::Move);
+        }
+        tap(sim, "Ride");
+        sim.press(Role::Move);
+        sim.press(Role::Act);
+        for _ in 0..30 {
+            if sim.screen().contains(choice) {
+                break;
+            }
+            sim.press(Role::Move);
+        }
+        tap(sim, choice);
+        sim.advance(seconds(1));
+        sim.press(Role::Back);
+    }
+    for _ in 0..3 {
+        if !sim.on_home() {
+            sim.press(Role::Back);
+        }
+    }
+}
+
+#[test]
+fn a_spider_power_meter_fills_the_pedalling_fields() {
+    let mut sim = rider();
+    let meter = sim.ant_sensor(device_type::POWER, POWER);
+    meter.balance = Balance::from_code(0x80 | 52);
+    meter.technique = Some(Technique {
+        effectiveness: None,
+        smoothness: Some(Smoothness::Combined(45)),
+    });
+    sim.swipe((120, 4), (120, 160));
+    sim.advance(seconds(1));
+    tap(&mut sim, "Pages");
+    put_in_fields(
+        &mut sim,
+        &["L/R balance", "Pedal smoothness", "Torque effect."],
+    );
+    sim.start_ride();
+    sim.ride_at(29.0, 212.0, 141.0, 88.0);
+    sim.advance(minutes(1));
+    page(&mut sim, "ride/main");
+    shows(&sim, &["L/R %", "48/52", "SMOOTH %", "23", "TORQ EFF %"]);
+    sim.checkpoint("ride with the pedalling fields");
+    // Out of range, its numbers go rather than stand still.
+    sim.ant_sensor(device_type::POWER, POWER).present = false;
+    sim.advance(seconds(8));
+    assert!(!sim.screen().contains("48/52"));
+}
+
 #[test]
 fn the_rider_sets_the_helpers_and_rides_with_their_fields() {
     let mut sim = rider();
@@ -248,32 +308,7 @@ fn the_rider_sets_the_helpers_and_rides_with_their_fields() {
     shows(&sim, &["Helpers", "18 km/h"]);
     sim.checkpoint("settings helpers set");
     sim.press(Role::Back);
-    // The page keeps its focused field, so each choice is one field on.
-    for choice in ["Pacer time", "Vertical speed", "Time to dark"] {
-        for _ in 0..8 {
-            if sim.screen().contains("Ride") {
-                break;
-            }
-            sim.press(Role::Move);
-        }
-        tap(&mut sim, "Ride");
-        sim.press(Role::Move);
-        sim.press(Role::Act);
-        for _ in 0..30 {
-            if sim.screen().contains(choice) {
-                break;
-            }
-            sim.press(Role::Move);
-        }
-        tap(&mut sim, choice);
-        sim.advance(seconds(1));
-        sim.press(Role::Back);
-    }
-    for _ in 0..3 {
-        if !sim.on_home() {
-            sim.press(Role::Back);
-        }
-    }
+    put_in_fields(&mut sim, &["Pacer time", "Vertical speed", "Time to dark"]);
     sim.start_ride();
     sim.ride_at(21.0, 212.0, 141.0, 88.0);
     sim.advance(minutes(2));

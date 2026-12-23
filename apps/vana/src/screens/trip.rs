@@ -1,5 +1,6 @@
 //! What the ride helpers show in fields: vertical speed, the climb rate off
-//! the climb pages, the pacer's gap and the altimeter setting.
+//! the climb pages, the pacer's gap and the altimeter setting. How the
+//! rider pedals rides along: it is lent to the view for the same reason.
 use vana_domain::ride::pacer::Gap;
 use vana_domain::ride::sun::Sun;
 
@@ -14,6 +15,10 @@ pub struct Trip {
     pub altitude_shift_dm: i32,
     /// Today's sunrise, sunset and last light at the last position.
     pub sun: Sun,
+    /// The right leg's share of the power.
+    pub right_percent: Option<u8>,
+    pub effectiveness_percent: Option<u8>,
+    pub smoothness_percent: Option<u8>,
 }
 
 impl Trip {
@@ -23,5 +28,8 @@ impl Trip {
         gap: None,
         altitude_shift_dm: 0,
         sun: Sun::NONE,
+        right_percent: None,
+        effectiveness_percent: None,
+        smoothness_percent: None,
     };
 }

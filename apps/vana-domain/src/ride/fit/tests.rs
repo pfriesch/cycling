@@ -945,6 +945,64 @@ fn each_gear_that_moves_or_becomes_known_is_a_gear_change_event() {
 }
 
 #[test]
+fn the_balance_and_the_stroke_reach_records_laps_and_the_session() {
+    use crate::sensors::pedals::{Legs, Pedals, Smoothness, Stroke};
+    let ridden = |i: u64, right: u8, stroke, lap| Sample {
+        power_watts: Some(200),
+        pedals: Pedals {
+            balance: Balance::from_code(0x80 | right),
+            stroke,
+        },
+        lap,
+        ..sample(i * 1000, true)
+    };
+    let effective = Legs::new(Some(170), Some(160)).map(Stroke::Effectiveness);
+    let combined = Some(Stroke::Smoothness(Smoothness::Combined(45)));
+    let samples = [
+        ridden(0, 50, combined, Some(LapStart::Ride)),
+        ridden(1, 51, combined, None),
+        ridden(2, 53, effective, Some(LapStart::Manual)),
+        sample(3_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let of = |global: u16| messages.iter().filter(move |m| m.global == global);
+    let records: Vec<_> = of(20)
+        .map(|m| [30, 43, 44, 45, 46, 47].map(|field| m.get(field)))
+        .collect();
+    assert_eq!(
+        records,
+        [
+            [Some(0x80 | 50), None, None, None, None, Some(45)],
+            [Some(0x80 | 51), None, None, None, None, Some(45)],
+            [Some(0x80 | 53), Some(170), Some(160), None, None, None],
+            [None; 6],
+        ]
+    );
+    let laps: Vec<_> = of(19)
+        .map(|m| [34, 91, 92, 93, 94, 95].map(|field| m.get(field)))
+        .collect();
+    assert_eq!(
+        laps,
+        [
+            [Some(0x8000 | 5_050), None, None, None, None, Some(45)],
+            [Some(0x8000 | 5_300), Some(170), Some(160), None, None, None],
+        ]
+    );
+    let session = message(&messages, 18);
+    assert_eq!(
+        [37, 101, 102, 103, 104, 105].map(|field| session.get(field)),
+        [
+            Some(0x8000 | 5_133),
+            Some(170),
+            Some(160),
+            None,
+            None,
+            Some(45)
+        ]
+    );
+}
+
+#[test]
 fn gear_counts_learned_mid_ride_reach_the_bike_profile() {
     let counts = crate::sensors::shifting::Counts::new(2, 12);
     let samples: Vec<Sample> = (0..8u64)
@@ -1000,6 +1058,7 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
     export.slot(&slots[3], &mut out);
     export.slot(&slot(&Entry::batch(3, 4, &marked).unwrap()), &mut out);
     assert_eq!(LAP.record_size(), LAP_RECORD);
+    assert_eq!(RECORD.record_size(), RECORD_RECORD);
     assert_eq!(GEAR_CHANGE.record_size(), GEAR_CHANGE_RECORD);
     assert_eq!(out.0 - before, MAX_SLOT_OUTPUT - 7, "all but a pause");
 }

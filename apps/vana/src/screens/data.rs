@@ -68,6 +68,9 @@ impl Data for View<'_> {
             }
             Metric::PacerTime => self.trip.gap.map(|gap| gap.seconds),
             Metric::PacerGap => self.trip.gap.map(|gap| gap.metres),
+            Metric::Balance => self.trip.right_percent.map(i32::from),
+            Metric::Smoothness => self.trip.smoothness_percent.map(i32::from),
+            Metric::Effectiveness => self.trip.effectiveness_percent.map(i32::from),
             Metric::NextGrade
             | Metric::TopIn
             | Metric::ClimbLength
@@ -211,7 +214,7 @@ impl Data for View<'_> {
     }
 
     fn zone_time(&self, effort: Effort) -> Option<Shares> {
-        let time = &self.zone_time;
+        let time = self.zone_time;
         match effort {
             Effort::Power => shares(&time.power_ms),
             Effort::Heart => shares(&time.heart_ms),

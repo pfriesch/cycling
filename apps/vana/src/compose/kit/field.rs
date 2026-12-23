@@ -108,7 +108,7 @@ impl Digits {
 }
 
 specs! {
-    /// A ride-grid field. Ids: Ride 0–31, Climb 32–63, Workout 64–95.
+    /// A ride-grid field. Ids: Ride 0–31 and 44–46, Climb 32–43, Workout 64–95.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -551,6 +551,37 @@ specs! {
             fill: Fill::Tag(Effort::Heart),
             slot: "188",
             ladder: Ladder::Small,
+        },
+        // The ride's own ids are used up.
+        Balance = 44 => Spec {
+            title: "L/R %",
+            symbol: None,
+            metric: Metric::Balance,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88/88",
+            ladder: Ladder::Large,
+        },
+        Smoothness = 45 => Spec {
+            title: "SMOOTH %",
+            symbol: None,
+            metric: Metric::Smoothness,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        Effectiveness = 46 => Spec {
+            title: "TORQ EFF %",
+            symbol: None,
+            metric: Metric::Effectiveness,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "188",
+            ladder: Ladder::Large,
         },
     }
 }

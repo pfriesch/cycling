@@ -304,8 +304,8 @@ impl Runtime {
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
         let outlook = readout.outlook;
         view.totals = readout.totals;
-        view.trip = &readout.trip;
-        view.zone_time = readout.zone_time;
+        view.trip = &self.shown.trip;
+        view.zone_time = &readout.zone_time;
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
         view.style = style;
@@ -637,7 +637,6 @@ impl Runtime {
                 live: self.readings.live,
                 power_3s_watts: self.readings.power_3s_watts,
                 totals: *ride.totals(),
-                trip: self.trip_shown(),
                 zone_time: *ride.zone_time(),
                 climbing: ride.climbs().climbing(),
                 outlook: Outlook {
@@ -652,7 +651,7 @@ impl Runtime {
                     (now.saturating_sub(since) / 1000).min(u64::from(u32::MAX)) as u32
                 }),
             };
-            self.shown.set(readout, moment);
+            self.shown.set(readout, self.trip_shown(now), moment);
         }
     }
 
@@ -691,7 +690,6 @@ pub(super) struct Readout {
     live: vana_domain::ride::log::Sample,
     power_3s_watts: Option<u16>,
     totals: vana_domain::ride::totals::Totals,
-    trip: crate::screens::trip::Trip,
     zone_time: vana_domain::ride::zones::ZoneTime,
     climbing: Option<vana_domain::ride::climb::Summary>,
     outlook: Outlook,
@@ -706,7 +704,6 @@ impl Readout {
             live: vana_domain::ride::log::Sample::new(),
             power_3s_watts: None,
             totals: vana_domain::ride::totals::Totals::new(),
-            trip: crate::screens::trip::Trip::NONE,
             zone_time: vana_domain::ride::zones::ZoneTime::new(),
             climbing: None,
             outlook: Outlook::NONE,
@@ -737,6 +734,7 @@ struct Moment {
 pub(super) struct Shown {
     taken: Option<Moment>,
     readout: Readout,
+    trip: crate::screens::trip::Trip,
 }
 
 impl Default for Shown {
@@ -745,13 +743,18 @@ impl Default for Shown {
     }
 }
 
-state!(Shown { taken, readout });
+state!(Shown {
+    taken,
+    readout,
+    trip
+});
 
 impl Shown {
     pub(super) const fn new() -> Self {
         Self {
             taken: None,
             readout: Readout::new(),
+            trip: crate::screens::trip::Trip::NONE,
         }
     }
 
@@ -759,8 +762,9 @@ impl Shown {
         numbers == super::mode::Numbers::OnArrival || self.taken != Some(moment)
     }
 
-    fn set(&mut self, readout: Readout, moment: Moment) {
+    fn set(&mut self, readout: Readout, trip: crate::screens::trip::Trip, moment: Moment) {
         self.readout = readout;
+        self.trip = trip;
         self.taken = Some(moment);
     }
 
@@ -852,7 +856,7 @@ mod tests {
         readout: Readout,
     ) {
         if shown.stale(numbers, moment) {
-            shown.set(readout, moment);
+            shown.set(readout, crate::screens::trip::Trip::NONE, moment);
         }
     }
 
