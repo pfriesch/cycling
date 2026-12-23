@@ -23,14 +23,14 @@
     }
   },
   "$schema": ".exact/checkout/scripts/app.schema.json",
-  "name": "VANA",
-  "short_name": "VANA",
-  "id": "computer.cycling.vana",
+  "name": "Tornante",
+  "short_name": "Tornante",
+  "id": "com.pfriesch.tornante",
   "start_url": "/",
   "display": "standalone",
   "app": {
-    "id": "computer.cycling.vana",
-    "name": "VANA"
+    "id": "com.pfriesch.tornante",
+    "name": "Tornante"
   },
   "packages": {
     "@exact/maps": {

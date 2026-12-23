@@ -44,7 +44,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     static let guideCharacteristic = CBUUID(string: "56414E41-0006-4C69-6E6B-C606C606C606")
     static let notificationCharacteristic = CBUUID(string: "56414E41-0005-4C69-6E6B-C606C606C606")
     static let readUnderBond: Set<CBUUID> = [psmCharacteristic, revisionCharacteristic]
-    static let restore = "computer.cycling.vana.link"
+    static let restore = "com.pfriesch.tornante.link"
     /// The bonded peripheral's identifier, which CoreBluetooth's restore needs.
     private static let peripheralKey = "vana.link.bonded"
     private static let topic = "vana.link"
