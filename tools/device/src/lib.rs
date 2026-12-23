@@ -111,6 +111,7 @@ device ops (cargo dev <op> [--port TTY] [--device NAME]):
   flash              build the firmware, write the slot not running, check every owned
                      range is unchanged, boot it and return once it admits work;
                      --release flashes the release image riders ride, not the dev build
+                     --keep-stock selects verified stock in slot A first, so slot B is written
   flash-image        flash .local/cycling.bin (or --image PATH) without building
   rollback           boot the validated cycling image in the other slot
   stock              restore the complete verified backup (--confirm-restore skips the prompt);
@@ -343,6 +344,7 @@ fn local(paths: &Paths, op: &str, args: &[String]) -> Result<ExitCode> {
     match op {
         "flash" => {
             let release = args.take_flag("release");
+            let keep_stock = args.take_flag("keep-stock");
             args.done()?;
             let mut build = cargo(&paths.root);
             build.args(["dev", "build"]);
@@ -355,16 +357,18 @@ fn local(paths: &Paths, op: &str, args: &[String]) -> Result<ExitCode> {
             if !built.success() {
                 return Err("the firmware build failed".into());
             }
-            firmware(firmware::Action::Flash(
-                paths.root.join(".local/cycling.bin"),
-            ))
+            firmware(firmware::Action::Flash {
+                image: paths.root.join(".local/cycling.bin"),
+                keep_stock,
+            })
         }
         "flash-image" => {
             let image = args
                 .take_value("image")?
                 .map_or(paths.root.join(".local/cycling.bin"), PathBuf::from);
+            let keep_stock = args.take_flag("keep-stock");
             args.done()?;
-            firmware(firmware::Action::Flash(image))
+            firmware(firmware::Action::Flash { image, keep_stock })
         }
         "backup" => {
             args.done()?;

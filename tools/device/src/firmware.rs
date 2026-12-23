@@ -20,9 +20,15 @@ const BOOT_CAPTURE: Duration = Duration::from_secs(3);
 
 pub enum Action {
     Backup,
-    Flash(PathBuf),
+    /// Write an image; `keep_stock` refuses to replace stock in slot A.
+    Flash {
+        image: PathBuf,
+        keep_stock: bool,
+    },
     Rollback,
-    Stock { confirmed: bool },
+    Stock {
+        confirmed: bool,
+    },
     StockSelect,
 }
 
@@ -55,13 +61,18 @@ pub fn run(
     };
     match action {
         Action::Backup => session.backup(),
-        Action::Flash(image) => {
+        Action::Flash { image, keep_stock } => {
             let bytes =
                 std::fs::read(&image).map_err(|error| format!("{}: {error}", image.display()))?;
             let image = CyclingImage::parse(bytes, layout)?;
-            session.flash(Some(image))
+            session
+                .flash(Some(image), keep_stock)
+                .map_err(|error| match keep_stock {
+                    true => format!("{error} (with --keep-stock, stock in slot A may be selected)"),
+                    false => error,
+                })
         }
-        Action::Rollback => session.flash(None),
+        Action::Rollback => session.flash(None, false),
         Action::Stock { confirmed } => {
             confirm_restore(confirmed)?;
             let backup = Backup::load(&session.local, layout)?;
@@ -284,9 +295,14 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn flash(&self, image: Option<CyclingImage>) -> Result<()> {
+    fn flash(&self, image: Option<CyclingImage>, keep_stock: bool) -> Result<()> {
         let started = Instant::now();
         let (rom, metadata, identity) = self.connect(true)?;
+        let (rom, metadata) = if keep_stock {
+            self.fall_back_to_stock(rom, metadata, &identity)?
+        } else {
+            (rom, metadata)
+        };
         let running = metadata.selected(self.layout)?;
         let target = InactiveSlot::of(&metadata, self.layout)?;
         let (rom, running_contents) = self.or_reset(rom, |rom| {
@@ -332,6 +348,37 @@ impl Session<'_> {
             started.elapsed().as_secs_f64()
         );
         Ok(())
+    }
+
+    /// Select verified stock in slot A without booting it, so slot B is the
+    /// one to write and a failed write leaves stock to boot.
+    fn fall_back_to_stock(
+        &self,
+        rom: Rom,
+        metadata: Metadata,
+        identity: &str,
+    ) -> Result<(Rom, Metadata)> {
+        let (rom, ()) = self.or_reset(rom, |rom| {
+            let backup = self.baseline(rom, identity, &metadata)?;
+            require(
+                rom.holds(self.layout.slots[0].offset, &backup.stock)?,
+                "Slot A no longer holds stock, so there is none to keep",
+            )
+        })?;
+        if metadata.selected(self.layout)? == Slot::A {
+            return Ok((rom, metadata));
+        }
+        self.or_reset(rom, |rom| {
+            let selection = metadata.selection(self.layout, Slot::A)?;
+            rom.write(&Write::Selection(&selection), self.layout)?;
+            let after = Metadata(rom.read(self.layout.metadata)?);
+            require(
+                after == selection.expected,
+                "Boot selection readback does not match the planned change",
+            )?;
+            println!("Slot A holds verified stock; it is selected until slot B is written.");
+            Ok(after)
+        })
     }
 
     fn owned_digests(&self, rom: &mut Rom) -> Result<Vec<u128>> {

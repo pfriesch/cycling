@@ -121,6 +121,13 @@ fn the_highest_valid_record_selects_and_a_selection_replaces_the_older_one() {
         selection.expected.0[..layout.otadata as usize],
         running_b.0[..layout.otadata as usize]
     );
+    assert_eq!(
+        InactiveSlot::of(&selection.expected, &layout)
+            .unwrap()
+            .slot(),
+        Slot::B,
+        "with stock selected, --keep-stock writes slot B"
+    );
     let back = selection.expected.selection(&layout, Slot::B).unwrap();
     assert_eq!(back.expected.selected(&layout).unwrap(), Slot::B);
     assert_eq!(

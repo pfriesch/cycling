@@ -15,7 +15,7 @@ through the [remote device skill](../remote-device/SKILL.md).
 | Task | Does |
 | --- | --- |
 | `cargo dev backup` | One-time full-flash backup into private `.local/device`. With a backup there, it verifies it against the device instead and never overwrites it. |
-| `cargo dev flash` | Builds the firmware, writes the slot that is not selected, verifies it, checks the stub's MD5 of every `[owned]` range is unchanged, selects and boots it, and returns once its console admits work. |
+| `cargo dev flash` | Builds the firmware, writes the slot that is not selected, verifies it, checks the stub's MD5 of every `[owned]` range is unchanged, selects and boots it, and returns once its console admits work. `--keep-stock` (also on `flash-image`) first checks that slot A holds the verified stock image and selects it, so slot B is written even when it was running; a failed write then leaves stock to boot. |
 | `cargo dev rollback` | Validates the cycling image in the other slot and boots it. No slot writes. |
 | `cargo dev stock` | Full restore of the verified 16 MiB backup. The eMMC is not in it. Asks for confirmation (`--confirm-restore` skips it). |
 | `cargo dev stock-select` (alias `boot-stock`) | Boots slot A without rewriting flash, only while it still holds the verified stock image. |
