@@ -10,7 +10,7 @@ use tornante_draw::text::Text;
 pub const ROW_WIDTH: usize = 24;
 /// The widest session line and detail a row holds, for their layout.
 pub const SESSION_WIDEST: &[u8] = b"31 Dec charge 100-100%";
-pub const DETAIL_WIDEST: &[u8] = b"1092:15 h, 1530% an hour";
+pub const DETAIL_WIDEST: &[u8] = b"1092:15 h, 600% an hour";
 
 #[derive(Clone)]
 pub struct Battery {
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(canvas.find("50").map(|run| run.color), Some(DARK.good));
         assert!(canvas.shapes.iter().any(|shape| matches!(
             shape,
-            Shape::Bar { color, .. } if *color == DARK.good
+            Shape::Split { colors: [color, _], .. } if *color == DARK.good
         )));
         battery.update(watch.log(), Some(12), None, false, Zone::utc(0));
         let canvas = page_canvas(&battery);
@@ -324,7 +324,7 @@ mod tests {
         );
         assert!(canvas.shapes.iter().any(|shape| matches!(
             shape,
-            Shape::Bar { color, .. } if *color == DARK.bad
+            Shape::Split { colors: [color, _], .. } if *color == DARK.bad
         )));
     }
 
@@ -351,10 +351,17 @@ mod tests {
         ] {
             assert!(canvas.shows(text), "{text}");
         }
-        assert!(!canvas.shapes.iter().any(|shape| matches!(
-        shape,
-        Shape::Bar { color, .. } if *color == DARK.good || *color == DARK.warn || *color == DARK.bad
-    )));
+        assert!(!canvas.shapes.iter().any(|shape| match shape {
+            Shape::Bar { color, .. } => {
+                *color == DARK.good || *color == DARK.warn || *color == DARK.bad
+            }
+            Shape::Split { colors, .. } => {
+                colors
+                    .iter()
+                    .any(|color| *color == DARK.good || *color == DARK.warn || *color == DARK.bad)
+            }
+            _ => false,
+        }));
     }
 
     #[test]
@@ -405,8 +412,39 @@ mod tests {
         ];
         for device in tornante_draw::panels::ALL {
             for (battery, want) in &cases {
-                let canvas = page_canvas_on(device, battery);
+                let mut view = {
+                    use crate::screens::workout::{Page, View};
+                    let mut view = View::new(Page::Battery, 0, None);
+                    view.device = device;
+                    view.show_battery(battery);
+                    view.compose_main();
+                    view
+                };
+                view.prepare();
                 let panel = device.scaled.screen();
+                let margin = device
+                    .scaled
+                    .unit(tornante_draw::theme::LAYOUT.space.gap as usize);
+                let radius = device
+                    .scaled
+                    .unit(tornante_draw::theme::LAYOUT.radius.card as usize);
+                let canvas = view.canvas();
+                let card = canvas
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match *shape {
+                        tornante_draw::canvas::Shape::Panel {
+                            rect,
+                            radius: r,
+                            color,
+                        } if r == radius && color == tornante_draw::theme::DARK.raised => {
+                            Some(rect)
+                        }
+                        _ => None,
+                    })
+                    .expect("the card");
+                assert_eq!(card.left, margin);
+                assert_eq!(panel.right - card.right, margin);
                 canvas.assert_laid_out_at(&device.scaled, panel, want, "battery page");
             }
         }

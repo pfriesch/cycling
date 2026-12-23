@@ -167,8 +167,11 @@ impl Menu {
         self.state.wheel_check = check;
     }
 
-    pub fn set_groupset(&mut self, groupset: Option<(Identity, Groupset)>) {
-        self.state.groupset = groupset;
+    pub fn set_groupset(&mut self, groupsets: &[(Identity, Groupset)]) {
+        self.state.groupsets.clear();
+        for &groupset in groupsets {
+            let _ = self.state.groupsets.push(groupset);
+        }
     }
 
     pub fn set_own(&mut self, own: Own) {
@@ -286,8 +289,8 @@ pub(super) struct State {
     pub(super) wheel_check: Option<(Identity, WheelNote)>,
     /// The bike computer's own battery.
     pub(super) own: Own,
-    /// The live groupset's battery and gears, and which sensor reported it.
-    pub(super) groupset: Option<(Identity, Groupset)>,
+    /// Saved groupsets' batteries and gears, by sensor.
+    pub(super) groupsets: heapless::Vec<(Identity, Groupset), SAVED_CAPACITY>,
 }
 
 /// ACT does nothing this long after a detail page or FORGET SENSOR? opens,
@@ -323,7 +326,7 @@ impl State {
                 charging: false,
                 minutes_left: None,
             },
-            groupset: None,
+            groupsets: heapless::Vec::new(),
         }
     }
 

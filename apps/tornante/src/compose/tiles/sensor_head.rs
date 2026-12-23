@@ -62,9 +62,16 @@ fn widest_detail_line(at: &Scaled) -> usize {
         detail_line(
             Charge::Percent(100),
             false,
+            Some(groupset(Some(u32::MAX), Some((31, "Dec")))),
+        ),
+        detail_line(
+            Charge::Percent(100),
+            false,
             Some(groupset(None, Some((31, "Dec")))),
         ),
+        detail_line(Charge::Percent(100), false, Some(groupset(None, None))),
         detail_line(Charge::Level(BatteryStatus::Critical), false, None),
+        detail_line(Charge::Unknown, false, Some(groupset(None, None))),
     ];
     cases
         .into_iter()
@@ -229,11 +236,11 @@ impl Tile for SensorHead {
                 let longest = NAMES.iter().map(|names| label.width(names.long.as_bytes()));
                 let title = label.fit_width(b"Forget ?") + longest.max().unwrap_or(0);
                 let note = at.face(LAYOUT.face.note).fit_width(FORGET_NOTE.as_bytes());
-                (title.max(note), forget_baselines(at).2, 2, 2)
+                (gutters + title.max(note), forget_baselines(at).2, 2, 2)
             }
         };
         forms(&[Form {
-            width: (gutters + width) as u16,
+            width: width as u16,
             height: height as u16,
             shapes,
             runs,

@@ -294,10 +294,13 @@ impl Menu {
         self.state.own
     }
 
-    /// The live groupset's battery and gears, when `identity` is it.
+    /// A saved groupset's battery and gears.
     pub fn groupset(&self, identity: Identity) -> Option<Groupset> {
-        let (sensor, groupset) = self.state.groupset?;
-        (sensor == identity).then_some(groupset)
+        self.state
+            .groupsets
+            .iter()
+            .find(|(sensor, _)| *sensor == identity)
+            .map(|(_, groupset)| *groupset)
     }
 
     /// What a saved sensor's battery shows on its row and page.

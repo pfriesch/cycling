@@ -86,7 +86,17 @@ fn id_row(menu: &Menu, sensor: Selected) -> Text<24> {
     line
 }
 
+fn inset(at: &Scaled, rect: Rect) -> Rect {
+    let margin = px(at, LAYOUT.space.gap);
+    Rect {
+        left: rect.left + margin,
+        right: rect.right.saturating_sub(margin),
+        ..rect
+    }
+}
+
 fn detail(out: &mut Canvas, at: &Scaled, theme: &Theme, rect: Rect, menu: &Menu, sensor: Selected) {
+    let rect = inset(at, rect);
     let (status, status_tone) = state(menu, sensor);
     let (value_label, value, value_tone) = value_row(menu, sensor);
     let id = id_row(menu, sensor);
@@ -127,7 +137,7 @@ fn forget(out: &mut Canvas, at: &Scaled, theme: &Theme, rect: Rect, menu: &Menu,
         value: value.as_bytes(),
         color: theme.text,
     });
-    draw_card(out, at, theme, rect, LAYOUT.space.row, lines);
+    draw_card(out, at, theme, inset(at, rect), LAYOUT.space.row, lines);
 }
 
 fn widest_state(at: &Scaled) -> usize {
@@ -140,31 +150,17 @@ fn widest_state(at: &Scaled) -> usize {
         .max(widest::of(note, notes.iter().map(|note| note.as_bytes())))
 }
 
-fn widest_value(at: &Scaled) -> usize {
+fn reading_width(at: &Scaled, kind: u8) -> Option<usize> {
     let note = at.face(LAYOUT.face.note);
-    let kinds = [
-        device_type::POWER,
-        device_type::HEART_RATE,
-        device_type::SPEED_CADENCE,
-        device_type::CADENCE,
-        device_type::SPEED,
-    ];
-    let readings = kinds.into_iter().filter_map(reading);
-    let numbers = readings.map(|reading| {
-        let number = reading
-            .metric
-            .extremes()
-            .iter()
-            .map(|text| note.fit_width(text.as_bytes()))
-            .max()
-            .unwrap_or(0);
-        number + note.fit_width(reading.unit.as_bytes())
-    });
-    let gears = note.fit_width(b"-- - --").max(note.fit_width(b"8 - 8"));
-    let makers = note
-        .fit_width(UNKNOWN_MAKER.as_bytes())
-        .max(note.fit_width(WIDEST_MAKER.as_bytes()));
-    numbers.max().unwrap_or(0).max(gears.max(makers))
+    let reading = reading(kind)?;
+    let number = reading
+        .metric
+        .extremes()
+        .iter()
+        .map(|text| note.fit_width(text.as_bytes()))
+        .max()
+        .unwrap_or(0);
+    Some(number + note.fit_width(reading.unit.as_bytes()))
 }
 
 fn widest_id(at: &Scaled) -> usize {
@@ -177,19 +173,30 @@ fn widest_id(at: &Scaled) -> usize {
 
 fn detail_width(at: &Scaled) -> usize {
     let note = at.face(LAYOUT.face.note);
-    let kinds = [
-        b"Power".as_slice(),
-        b"Heart rate".as_slice(),
-        b"Cadence".as_slice(),
-        b"Speed".as_slice(),
-        b"Gear".as_slice(),
-        b"Maker".as_slice(),
+    let width = |label: &[u8], value: usize| note.fit_width(label) + value;
+    let cadence = reading_width(at, device_type::SPEED_CADENCE)
+        .into_iter()
+        .chain(reading_width(at, device_type::CADENCE))
+        .max()
+        .unwrap_or(0);
+    let gears = note.fit_width(b"-- - --").max(note.fit_width(b"8 - 8"));
+    let makers = note
+        .fit_width(UNKNOWN_MAKER.as_bytes())
+        .max(note.fit_width(WIDEST_MAKER.as_bytes()));
+    let rows = [
+        width(b"Status", widest_state(at)),
+        width(b"Power", reading_width(at, device_type::POWER).unwrap_or(0)),
+        width(
+            b"Heart rate",
+            reading_width(at, device_type::HEART_RATE).unwrap_or(0),
+        ),
+        width(b"Cadence", cadence),
+        width(b"Speed", reading_width(at, device_type::SPEED).unwrap_or(0)),
+        width(b"Gear", gears),
+        width(b"Maker", makers),
+        width(b"ID", widest_id(at)),
     ];
-    let kind_label = widest::of(note, kinds);
-    let status = note.fit_width(b"Status") + widest_state(at);
-    let value = kind_label + widest_value(at);
-    let id = note.fit_width(b"ID") + widest_id(at);
-    card_width(at, 0, status.max(value).max(id))
+    card_width(at, 0, rows.into_iter().max().unwrap_or(0))
 }
 
 impl Tile for SensorFacts {
@@ -200,7 +207,7 @@ impl Tile for SensorFacts {
         let note = at.face(LAYOUT.face.note);
         let form = match part {
             Part::Detail => Form {
-                width: detail_width(at) as u16,
+                width: (detail_width(at) + 2 * px(at, LAYOUT.space.gap)) as u16,
                 height: (3 * px(at, LAYOUT.space.dense_row)) as u16,
                 shapes: 3,
                 runs: 6,
@@ -211,7 +218,7 @@ impl Tile for SensorFacts {
                 let id = widest::identity(face) + face.width(b" \xc2\xb7 ANT+");
                 let value = face.fit_width(UNKNOWN_MAKER.as_bytes()).max(id);
                 Form {
-                    width: card_width(at, label, value) as u16,
+                    width: (card_width(at, label, value) + 2 * px(at, LAYOUT.space.gap)) as u16,
                     height: (FORGET.len() * px(at, LAYOUT.space.row)) as u16,
                     shapes: FORGET.len() as u8,
                     runs: 2 * FORGET.len() as u8,

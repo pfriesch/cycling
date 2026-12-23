@@ -1068,7 +1068,7 @@ pub(in crate::screens) fn crowded() -> std::vec::Vec<(std::string::String, Menu)
         minutes_left: Some(550),
     });
     let shifting = tiles[5].unwrap().identity;
-    menu.set_groupset(Some((
+    menu.set_groupset(&[(
         shifting,
         Groupset {
             percent: Some(84),
@@ -1076,7 +1076,7 @@ pub(in crate::screens) fn crowded() -> std::vec::Vec<(std::string::String, Menu)
             seen: None,
             gears: Some((Some(2), Some(7))),
         },
-    )));
+    )]);
     menu.set_message(MenuMessage::Scanning);
     for step in 0..11 {
         states.push((std::format!("sensors {step}"), menu_copy(&menu)));
@@ -1135,7 +1135,7 @@ fn menu_copy(menu: &Menu) -> Menu {
     copy.state.calibration = menu.state.calibration;
     copy.state.added = menu.state.added.clone();
     copy.state.own = menu.state.own;
-    copy.state.groupset = menu.state.groupset;
+    copy.state.groupsets = menu.state.groupsets.clone();
     copy
 }
 
@@ -1149,7 +1149,8 @@ fn detail_menu_for(
     tiles[0].as_mut().unwrap().battery = battery;
     let mut menu = Menu::new();
     menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
-    menu.set_groupset(groupset.map(|groupset| (identity, groupset)));
+    let groupset = groupset.map(|groupset| (identity, groupset));
+    menu.set_groupset(groupset.as_slice());
     menu.open();
     Rider::new().press(&mut menu, Role::Act);
     assert_eq!(page(&menu), Page::Detail);
@@ -1247,8 +1248,8 @@ fn a_level_fills_its_row_glyph_by_its_word_and_a_stale_charge_is_sub() {
     assert_eq!(colors, [DARK.text, DARK.off]);
     assert_eq!(
         split_at - body.left,
-        (75 * body.width()).div_ceil(100),
-        "Good fills three quarters"
+        (80 * body.width()).div_ceil(100),
+        "Good fills four of five segments"
     );
     assert_eq!(run(&menu, "Good").map(|r| r.color), Some(DARK.text));
     let mut tiles = saved(&[(strap(1), Connection::NotInRange)]);
@@ -1266,8 +1267,8 @@ fn a_level_fills_its_row_glyph_by_its_word_and_a_stale_charge_is_sub() {
     assert_eq!(colors, [DARK.sub, DARK.off], "last known is drawn in sub");
     assert_eq!(
         split_at - body.left,
-        (25 * body.width()).div_ceil(100),
-        "Low fills one quarter"
+        (40 * body.width()).div_ceil(100),
+        "Low fills two of five segments"
     );
     assert_eq!(run(&menu, "Low").map(|r| r.color), Some(DARK.sub));
 }
@@ -1278,7 +1279,7 @@ fn crowded_rows_drop_new_then_time_left_then_reading_never_state_or_charge() {
     let tiles = saved(&[(di2, Connection::Live)]);
     let mut menu = Menu::new();
     menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
-    menu.set_groupset(Some((
+    menu.set_groupset(&[(
         di2,
         Groupset {
             percent: Some(84),
@@ -1286,7 +1287,7 @@ fn crowded_rows_drop_new_then_time_left_then_reading_never_state_or_charge() {
             seen: None,
             gears: Some((Some(2), Some(7))),
         },
-    )));
+    )]);
     menu.added(di2);
     menu.open();
     let canvas = self::canvas(&menu);
@@ -1303,7 +1304,7 @@ fn crowded_rows_drop_new_then_time_left_then_reading_never_state_or_charge() {
     tiles[0].as_mut().unwrap().reading = Some(i32::MAX);
     let mut menu = Menu::new();
     menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
-    menu.set_groupset(Some((
+    menu.set_groupset(&[(
         meter,
         Groupset {
             percent: Some(84),
@@ -1311,7 +1312,7 @@ fn crowded_rows_drop_new_then_time_left_then_reading_never_state_or_charge() {
             seen: None,
             gears: None,
         },
-    )));
+    )]);
     menu.open();
     let canvas = self::canvas(&menu);
     assert!(
@@ -1508,6 +1509,104 @@ fn a_sensors_facts_name_its_kind_value_gear_or_maker_and_link_or_voltage() {
     let canvas = self::canvas(&menu);
     assert!(canvas.shows("Maker"));
     assert!(canvas.shows("Favero"));
+}
+
+fn card_rect(canvas: &Canvas, device: &'static Device) -> Option<Rect> {
+    let radius = device
+        .scaled
+        .unit(tornante_draw::theme::LAYOUT.radius.card as usize);
+    canvas.shapes.iter().find_map(|shape| match *shape {
+        Shape::Panel {
+            rect,
+            radius: r,
+            color,
+        } if r == radius && color == DARK.raised => Some(rect),
+        _ => None,
+    })
+}
+
+fn buttons_outer(laid: &Laid) -> (usize, usize, usize) {
+    use crate::compose::registry::ITEM;
+    let rects: std::vec::Vec<Rect> = laid
+        .tiles()
+        .filter(|(id, _, _)| *id == ITEM)
+        .map(|(_, _, placed)| placed.rect.rect())
+        .collect();
+    let left = rects.iter().map(|rect| rect.left).min().expect("a button");
+    let right = rects.iter().map(|rect| rect.right).max().expect("a button");
+    let top = rects.iter().map(|rect| rect.top).min().expect("a button");
+    (left, right, top)
+}
+
+#[test]
+fn detail_cards_match_the_button_margin_and_the_gaps_are_balanced() {
+    use crate::compose::registry::SENSOR_HEAD;
+    let meter = identity(device_type::POWER, 5512);
+    for device in panels::ALL {
+        let mut menu = opened(&[], &[(meter, Connection::Live)]);
+        Rider::new().press(&mut menu, Role::Act);
+        let canvas = canvas_on(&menu, device);
+        let facts = card_rect(&canvas, device).expect("the facts card");
+        let (button_left, button_right, button_top) = buttons_outer(&laid(&menu, device));
+        assert_eq!(facts.left, button_left, "left margin");
+        assert_eq!(facts.right, button_right, "right margin");
+        let laid = laid(&menu, device);
+        let header = laid.box_of(NAV_HEADER).expect("the header");
+        let head = laid.box_of(SENSOR_HEAD).expect("the hero");
+        let over = head.top - header.bottom;
+        let middle = facts.top - head.bottom;
+        let under = button_top - facts.bottom;
+        let (a, b, c) = (over as i32, middle as i32, under as i32);
+        assert!(
+            (a - b).abs() <= 1 && (b - c).abs() <= 1 && (a - c).abs() <= 1,
+            "even gaps: {over}, {middle}, {under}"
+        );
+    }
+}
+
+#[test]
+fn forgetting_keeps_its_card_inside_the_button_margin() {
+    let meter = identity(device_type::POWER, 5512);
+    for device in panels::ALL {
+        let mut menu = opened(&[], &[(meter, Connection::Live)]);
+        let mut rider = Rider::new();
+        rider.press(&mut menu, Role::Act);
+        rider.press(&mut menu, Role::Move);
+        assert_eq!(page(&menu), Page::Forget);
+        let canvas = canvas_on(&menu, device);
+        let facts = card_rect(&canvas, device).expect("the forget card");
+        let (button_left, button_right, _) = buttons_outer(&laid(&menu, device));
+        assert_eq!(facts.left, button_left, "left margin");
+        assert_eq!(facts.right, button_right, "right margin");
+    }
+}
+
+#[test]
+fn a_level_word_never_shows_as_a_percentage() {
+    let mut tiles = saved(&[(strap(1), Connection::Live)]);
+    tiles[0].as_mut().unwrap().battery = Some(Battery {
+        status: BatteryStatus::Good,
+        millivolts: None,
+        identifier: 0,
+    });
+    let mut menu = Menu::new();
+    menu.refresh([None; DISCOVERY_CAPACITY], tiles, false);
+    menu.open();
+    let list = self::canvas(&menu);
+    assert!(list.shows("Good"));
+    assert!(
+        !list.runs.iter().any(|run| run.line.text().contains(&b'%')),
+        "no percentage for a level"
+    );
+    Rider::new().press(&mut menu, Role::Act);
+    let detail = self::canvas(&menu);
+    assert!(
+        !detail
+            .runs
+            .iter()
+            .any(|run| run.line.text().contains(&b'%')),
+        "no percentage on a level's page"
+    );
 }
 
 #[test]

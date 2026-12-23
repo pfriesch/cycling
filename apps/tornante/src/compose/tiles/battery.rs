@@ -73,7 +73,6 @@ fn cycles_text(tenths: u32) -> Text<16> {
 
 fn card_width_needed(at: &Scaled) -> usize {
     let note = at.face(LAYOUT.face.note);
-    let label = at.face(LAYOUT.face.label);
     let full = full_text(Some(u16::MAX));
     let health = health_text(Some(100));
     let after = health_text(None);
@@ -84,11 +83,10 @@ fn card_width_needed(at: &Scaled) -> usize {
         note.fit_width(b"Full charges"),
     ];
     let values = [
-        label.fit_width(full.as_bytes()).max(label.fit_width(b"--")),
-        label
-            .fit_width(health.as_bytes())
-            .max(label.fit_width(after.as_bytes())),
-        label.fit_width(cycles.as_bytes()),
+        note.fit_width(full.as_bytes()).max(note.fit_width(b"--")),
+        note.fit_width(health.as_bytes())
+            .max(note.fit_width(after.as_bytes())),
+        note.fit_width(cycles.as_bytes()),
     ];
     let sum = labels
         .into_iter()
@@ -164,7 +162,8 @@ impl Tile for BatteryCard {
         let card = card_width_needed(at);
         let session = note.fit_width(SESSION_WIDEST);
         let detail = note.fit_width(DETAIL_WIDEST);
-        let width = card.max(2 * px(at, space.gutter) + session.max(detail));
+        let width =
+            card.max(2 * px(at, space.gutter) + session.max(detail)) + 2 * px(at, space.gap);
         let height = 3 * px(at, space.dense_row)
             + px(at, space.gutter)
             + note.fit_height()
@@ -184,6 +183,12 @@ impl Tile for BatteryCard {
         };
         let theme = data.theme();
         let rect = placed.rect.rect();
+        let margin = px(at, LAYOUT.space.gap);
+        let rect = Rect {
+            left: rect.left + margin,
+            right: rect.right.saturating_sub(margin),
+            ..rect
+        };
         let row = px(at, LAYOUT.space.dense_row);
         let card_rect = Rect {
             bottom: rect.top + 3 * row,

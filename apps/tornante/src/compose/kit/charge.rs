@@ -143,16 +143,13 @@ pub fn hero(out: &mut Canvas, at: &Scaled, theme: &Theme, rect: Rect, charge: Ch
             if percent > 0 {
                 let inside = body.inset(inset);
                 let columns = (usize::from(percent.min(100)) * inside.width()).div_ceil(100);
-                if columns > 0 {
-                    out.shape(Shape::Bar {
-                        rect: Rect {
-                            right: inside.left + columns.min(inside.width()),
-                            ..inside
-                        },
-                        radius: inner_radius,
-                        color,
-                    });
-                }
+                let split = inside.left + columns.min(inside.width());
+                out.shape(Shape::Split {
+                    rect: inside,
+                    radius: inner_radius,
+                    split,
+                    colors: [color, theme.off],
+                });
             }
         }
         Charge::Level(_) => {
@@ -242,6 +239,75 @@ pub fn hero(out: &mut Canvas, at: &Scaled, theme: &Theme, rect: Rect, charge: Ch
                 Align::Left,
                 color,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tornante_draw::chrome::{BLACK, Shown};
+    use tornante_draw::look::look;
+    use tornante_draw::scaled::BASE;
+    use tornante_draw::theme::{DARK, Style};
+
+    #[test]
+    fn a_percent_fills_from_one_column_to_full_without_artefacts() {
+        for percent in [0u8, 1, 5, 12, 50, 100] {
+            let mut canvas = Canvas::default();
+            let rect = Rect {
+                left: 0,
+                top: 0,
+                right: 240,
+                bottom: 40,
+            };
+            hero(
+                &mut canvas,
+                &BASE,
+                &DARK,
+                rect,
+                Charge::Percent(percent),
+                DARK.text,
+            );
+            let split = canvas.shapes.iter().find_map(|shape| match *shape {
+                Shape::Split {
+                    rect,
+                    split,
+                    colors,
+                    ..
+                } => Some((rect, split, colors)),
+                _ => None,
+            });
+            if percent == 0 {
+                assert!(split.is_none(), "0% leaves the graphic empty");
+                continue;
+            }
+            let (inside, split_at, colors) = split.expect("a fill");
+            assert_eq!(colors, [DARK.text, DARK.off], "{percent}%");
+            assert!(split_at > inside.left, "{percent}% stays visible");
+            assert!(split_at <= inside.right);
+            let body = canvas
+                .shapes
+                .iter()
+                .find_map(|shape| match *shape {
+                    Shape::Bar { rect, color, .. } if color == DARK.off => Some(rect),
+                    _ => None,
+                })
+                .expect("the track");
+            let look = look(Style::NIGHT);
+            let mut filled = 0;
+            for y in body.top..body.bottom {
+                for x in body.left..body.right {
+                    let color = canvas.pixel(look, x, y, Shown(BLACK)).0;
+                    if color == DARK.text {
+                        let in_inside = (inside.left..inside.right).contains(&x)
+                            && (inside.top..inside.bottom).contains(&y);
+                        assert!(in_inside, "{percent}% at {x},{y} leaves the fill");
+                        filled += 1;
+                    }
+                }
+            }
+            assert!(filled > 0, "{percent}% shows");
         }
     }
 }

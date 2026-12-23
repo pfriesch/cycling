@@ -461,7 +461,9 @@ One charge helper decides what every page shows: a percentage (under 20 in
 `Good` and `OK` in `text`, `Low` in `warn`, `Critical` in `bad`), or unknown
 (`--` in `sub`). A charge last reported by a sensor that is not live now is
 drawn in `sub`. Time left reads as hours (`42 h left`), hours and minutes
-under 10 h (`3:20 h left`), or minutes under 1 h (`45 min left`).
+under 10 h (`3:20 h left`), or minutes under 1 h (`45 min left`). A Di2's
+time left is an estimate from observed riding drain and is absent until
+enough was seen; its percentage and learned drain are kept in `shift.dat`.
 
 - SENSORS lists the bike computer first, then the saved sensors, then ADD
   SENSOR. The first row is This device, with a generic sensor icon, its charge
@@ -475,8 +477,8 @@ under 10 h (`3:20 h left`), or minutes under 1 h (`45 min left`).
   name's baseline, a small battery glyph (one `Split` body of fill over the
   `off` track and a nub `Bar`) and the charge in its tone; under it, on the
   state's baseline, the time left in `sub`. A percentage fills the glyph
-  continuously, a level fills it by its word (New 100%, Good 75%, OK 50%, Low
-  25%, Critical 10%), and a charging device's fill is `good`. Unknown charge
+  continuously, a level fills it by its word (New 100%, Good 80%, OK 60%, Low
+  40%, Critical 20%), and a charging device's fill is `good`. Unknown charge
   draws `--` in `sub` with no fill. Where the lines do not fit they give way
   in this order: `New · `, the time left, then the reading; the state and the
   charge never do. A Di2 is named `Di2` in a row and `Di2 groupset` at the
@@ -500,11 +502,13 @@ under 10 h (`3:20 h left`), or minutes under 1 h (`45 min left`).
   the `%` in a smaller face, filling the graphic continuously in its tone; a
   level word in `HEADING`, lighting whole segments of five (Critical 1, Low
   2, OK 3, Good 4, New 5); or an empty graphic and `--`. Below it one centred
-  line: `42 h of riding left` in `LABEL` for a groupset with an estimate;
-  otherwise in `NOTE` and `sub`, `Time left not known yet` (a groupset
-  without one), `Reports a level, not time left` (level only), `No battery
-  report yet` (unknown), or while not live and a charge is known, `Last
-  known 21 Dec` when a day was reported or `Last known level`. Under it a
+  line: `42 h of riding left` in `LABEL` for a groupset live with an
+  estimate; otherwise in `NOTE` and `sub`, `Time left not known yet` (a live
+  groupset without one), `Reports a level, not time left` (level only), `No
+  battery report yet` (unknown), or for a groupset not live, `42 h left,
+  seen 3 Dec` when both its estimate and report day are known, `Last known 3
+  Dec` with the day only, or `Last known level`; a level not live says `Last
+  known level`. Under it a
   card of three dense rows (`kit::facts::draw_card`): Status with the state
   in its tone (or the zeroing or wheel note, as now), the live value
   (`Power 212 W`, `Heart rate 142 bpm`, `Cadence`, `Speed`, `Gear 2 - 7`, or

@@ -78,6 +78,10 @@ const PAGES: &[(&str, &str, Fill)] = &[
         v.page = Page::Sensors;
         v.show_sensors(list_di2_low());
     }),
+    ("sensors", "list-di2-not-in-range", |v| {
+        v.page = Page::Sensors;
+        v.show_sensors(list_di2_not_in_range());
+    }),
     ("sensor-detail", "di2-healthy", |v| {
         v.page = Page::Sensors;
         v.show_sensors(di2_detail(Di2Case::Healthy));
@@ -582,7 +586,7 @@ fn menu_of(
     let mut menu = Menu::new();
     menu.refresh([None; DISCOVERY_CAPACITY], slots, false);
     menu.open();
-    menu.set_groupset(groupset);
+    menu.set_groupset(groupset.as_slice());
     menu.set_own(own);
     if detail {
         let press = |role| Input::Press { role, code: 1 };
@@ -639,8 +643,8 @@ fn di2_detail(case: Di2Case) -> &'static Menu {
         },
         Di2Case::NotInRange => Groupset {
             percent: Some(84),
-            minutes_left: None,
-            seen: Some((21, "Dec")),
+            minutes_left: Some(42 * 60),
+            seen: Some((3, "Dec")),
             gears: None,
         },
     };
@@ -708,9 +712,31 @@ fn list_di2_low() -> &'static Menu {
     );
     let groupset = Groupset {
         percent: Some(12),
-        minutes_left: None,
+        minutes_left: Some(45),
         seen: None,
         gears: Some((Some(1), Some(3))),
+    };
+    let own = Own {
+        percent: Some(72),
+        charging: false,
+        minutes_left: Some(9 * 60 + 10),
+    };
+    menu_of(&[di2], Some((di2.identity, groupset)), own, false, false)
+}
+
+fn list_di2_not_in_range() -> &'static Menu {
+    let di2 = sensor(
+        device_type::SHIFTING_DI2,
+        1234,
+        Connection::NotInRange,
+        None,
+        None,
+    );
+    let groupset = Groupset {
+        percent: Some(84),
+        minutes_left: Some(42 * 60),
+        seen: Some((3, "Dec")),
+        gears: None,
     };
     menu_of(
         &[di2],

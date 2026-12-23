@@ -64,13 +64,7 @@ impl Charge {
                     percent
                 }
             }
-            Self::Level(status) => match status {
-                BatteryStatus::New => 100,
-                BatteryStatus::Good => 75,
-                BatteryStatus::Ok => 50,
-                BatteryStatus::Low => 25,
-                BatteryStatus::Critical => 10,
-            },
+            Self::Level(status) => level_segments(status) * 20,
             Self::Unknown => 0,
         }
     }
@@ -78,13 +72,7 @@ impl Charge {
     /// The whole segments of five a level lights.
     pub const fn segments(self) -> u8 {
         match self {
-            Self::Level(status) => match status {
-                BatteryStatus::Critical => 1,
-                BatteryStatus::Low => 2,
-                BatteryStatus::Ok => 3,
-                BatteryStatus::Good => 4,
-                BatteryStatus::New => 5,
-            },
+            Self::Level(status) => level_segments(status),
             Self::Percent(_) | Self::Unknown => 0,
         }
     }
@@ -115,6 +103,16 @@ impl Charge {
     }
 }
 
+const fn level_segments(status: BatteryStatus) -> u8 {
+    match status {
+        BatteryStatus::Critical => 1,
+        BatteryStatus::Low => 2,
+        BatteryStatus::Ok => 3,
+        BatteryStatus::Good => 4,
+        BatteryStatus::New => 5,
+    }
+}
+
 const fn level_word(status: BatteryStatus) -> &'static str {
     match status {
         BatteryStatus::New => "New",
@@ -142,7 +140,7 @@ pub enum LineFace {
 }
 
 /// One centred sentence under a battery graphic.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DetailLine {
     pub text: Text<32>,
     pub face: LineFace,
@@ -189,22 +187,37 @@ pub fn riding_time_left(minutes: u32) -> Text<32> {
 /// The sentence under a sensor's battery graphic.
 pub fn detail_line(charge: Charge, live: bool, groupset: Option<Groupset>) -> DetailLine {
     let mut text = Text::new();
-    if !live && charge != Charge::Unknown {
-        let _ = match groupset.and_then(|groupset| groupset.seen) {
-            Some((day, month)) => write!(text, "Last known {day} {month}"),
-            None => text.push_str("Last known level"),
+    if live {
+        if let Some(minutes) = groupset.and_then(|groupset| groupset.minutes_left) {
+            return line(riding_time_left(minutes), LineFace::Label, Tone::Text);
+        }
+        let words = match charge {
+            Charge::Level(_) => "Reports a level, not time left",
+            Charge::Unknown => "No battery report yet",
+            Charge::Percent(_) => "Time left not known yet",
         };
+        let _ = text.push_str(words);
         return line(text, LineFace::Note, Tone::Sub);
     }
-    if let Some(minutes) = groupset.and_then(|groupset| groupset.minutes_left) {
-        return line(riding_time_left(minutes), LineFace::Label, Tone::Text);
+    if let Some(groupset) = groupset {
+        if let Some(minutes) = groupset.minutes_left {
+            let _ = write!(text, "{}", list_time_left(minutes).as_str());
+            if let Some((day, month)) = groupset.seen {
+                let _ = write!(text, ", seen {day} {month}");
+            }
+        } else if let Some((day, month)) = groupset.seen {
+            let _ = write!(text, "Last known {day} {month}");
+        } else if charge == Charge::Unknown {
+            let _ = text.push_str("No battery report yet");
+        } else {
+            let _ = text.push_str("Last known level");
+        }
+        return line(text, LineFace::Note, Tone::Sub);
     }
-    let words = match charge {
-        Charge::Level(_) => "Reports a level, not time left",
+    let _ = text.push_str(match charge {
         Charge::Unknown => "No battery report yet",
-        Charge::Percent(_) => "Time left not known yet",
-    };
-    let _ = text.push_str(words);
+        Charge::Level(_) | Charge::Percent(_) => "Last known level",
+    });
     line(text, LineFace::Note, Tone::Sub)
 }
 
@@ -275,10 +288,10 @@ mod tests {
         assert_eq!(Charge::Unknown.segments(), 0);
         for (status, fill, segments) in [
             (BatteryStatus::New, 100, 5),
-            (BatteryStatus::Good, 75, 4),
-            (BatteryStatus::Ok, 50, 3),
-            (BatteryStatus::Low, 25, 2),
-            (BatteryStatus::Critical, 10, 1),
+            (BatteryStatus::Good, 80, 4),
+            (BatteryStatus::Ok, 60, 3),
+            (BatteryStatus::Low, 40, 2),
+            (BatteryStatus::Critical, 20, 1),
         ] {
             assert_eq!(level(status).fill(), fill);
             assert_eq!(level(status).segments(), segments);
@@ -392,6 +405,34 @@ mod tests {
         assert_eq!(line.text.as_str(), "Last known 21 Dec");
         assert_eq!(line.face, LineFace::Note);
         assert_eq!(line.tone, Tone::Sub);
+
+        let both = Groupset {
+            percent: Some(84),
+            minutes_left: Some(2520),
+            seen: Some((3, "Dec")),
+            gears: None,
+        };
+        let line = detail_line(Charge::Percent(84), false, Some(both));
+        assert_eq!(line.text.as_str(), "42 h left, seen 3 Dec");
+        assert_eq!(line.face, LineFace::Note);
+        assert_eq!(line.tone, Tone::Sub);
+
+        let timed = Groupset {
+            percent: Some(84),
+            minutes_left: Some(45),
+            ..Groupset::default()
+        };
+        let line = detail_line(Charge::Percent(84), false, Some(timed));
+        assert_eq!(line.text.as_str(), "45 min left");
+
+        let neither = Groupset {
+            percent: Some(84),
+            ..Groupset::default()
+        };
+        let line = detail_line(Charge::Percent(84), false, Some(neither));
+        assert_eq!(line.text.as_str(), "Last known level");
+        let line = detail_line(Charge::Unknown, false, Some(Groupset::default()));
+        assert_eq!(line.text.as_str(), "No battery report yet");
 
         let line = detail_line(level(BatteryStatus::Low), false, None);
         assert_eq!(line.text.as_str(), "Last known level");

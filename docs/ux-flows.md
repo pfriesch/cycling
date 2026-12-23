@@ -46,13 +46,16 @@ would delay the start at a light. Only storage stops a ride: when it cannot
 record, RIDE shows STORAGE NOT READY and Home stays.
 
 A live saved ANT+ sensor that reports a low or critical battery turns
-Home's count and that sensor's dot amber, and Home's status line names it, such as HR LOW BATTERY. A sensor that
-is not live is named first: a dead strap is missing, not low. Its row on
-SENSORS says BATTERY LOW, and its page shows the voltage, such as 2.4 V, in
-amber (red when critical). A
-sensor with several batteries counts as its weakest. Levels are read from the
-sensor's battery page as it sends it, kept only while Tornante runs, and never
-stored.
+Home's count and that sensor's dot amber, and Home's status line names it,
+such as HR LOW BATTERY. A sensor that is not live is named first: a dead
+strap is missing, not low. Its row on SENSORS shows its level word, `Low` or
+`Critical`, in that tone while live and in grey once it is not current, and
+its page shows the same level word over the time line, with a reported
+voltage, such as 2.4 V, beside the sensor's number in its facts card. A
+sensor with several batteries counts as its weakest. ANT+ levels are read
+from the sensor's battery page as it sends it, kept only while Tornante runs,
+and never stored. The Di2's percentage is stored in `shift.dat` (see [Battery
+log](#battery-log)).
 
 The selected BLE heart-rate or cadence sensor joins the same line, count and
 status once it is selected (live while connected, left out when the radio
@@ -586,6 +589,12 @@ the charge at both ends. A charge taken while the device was off is logged at
 the next start, without a length. The newest 24 are kept in `battery.dat` on
 FILES. The log is written when a session changes, every 5 points and before
 the device turns off, never while the recorder writes a ride. Without a card nothing is logged.
+
+Each Di2 groupset's percentage and learned drain are kept in `shift.dat` on
+FILES, up to four groupsets, least recently seen dropped; an ANT+ shifting
+sensor (type 34) never makes a record. The time left is an estimate from the
+drain observed while riding and is absent until enough was seen. Forgetting
+the groupset removes its record too.
 
 Health compares the runtime of the newest three long drains (20 points and an
 hour or more, the middle one of the three) with the best this device has had.
