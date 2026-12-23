@@ -247,6 +247,15 @@ the tiles under a GPX route + buffer or a drawn area.
 - Feature classes appear from their minimum zoom (e.g. buildings from 15,
   minor paths/services from 15, primary roads from 10, water/sea/coastline
   from 9) and geometry is simplified to about a quarter pixel at each zoom.
+- The device keeps 8,192 points for all the tiles of a view, so the builder
+  brings each tile towards 2,048: it leaves out areas under 4 px, joins the
+  blocks of a street into one line, coarsens areas up to a pixel, and then
+  drops buildings, land use and green, the smallest of each class first. It
+  never drops a line. An area keeps the 16 largest of its rings, which is
+  what the device fills.
+- The map holds the tiles nearest the rider whole and cuts farther ones,
+  buildings before roads. A cut tile is copied again once it is nearer or
+  another has left the view.
 - The reader is `terrain::basemap`: `Header::map_level`, `Header::map_tile_entry`,
   `MapTile::parse` with `MapArea`/`MapRing`/`MapLine` iterators, and
   `MapCache` for a bounded PSRAM tile cache. The app's look-ahead drives it
@@ -571,6 +580,17 @@ latency with `cargo dev latency` ([testing harness](testing-harness.md)).
   Cache paging has its own unit test. The road API has tests for a road's
   points, the class bytes, a map's tiles waiting for the forecast, and the
   tiles under a turned view.
+- `report_the_map_of_a_real_place`
+  (`tools/simulator/tests/ride_scenarios/base_map.rs`, ignored) rides a GPX
+  through a pack you built, then writes a screenshot of every map scale and
+  prints the pixels of each layer, how long the map took to settle and the
+  host's fill time. It fails when the map has no roads at a riding scale:
+
+  ```sh
+  CYCLING_MAP_PACK=$PWD/area.terrain CYCLING_MAP_GPX=$PWD/ride.gpx CYCLING_MAP_AT=900 \
+    CYCLING_MAP_OUT=/tmp/map cargo test --release -p shell-simulator --test ride_scenarios \
+    report_the_map -- --ignored --nocapture
+  ```
 - `packages/terrain/tests/santiago.rs` reads every road of the central
   Santiago pack and checks each stays inside its tile. Its ignored
   `extraction_cost_per_tile` prints the host cost per tile; run it with

@@ -22,6 +22,7 @@ use vana_draw::chrome::{AMBER, GREEN, RED, SECONDARY, WHITE, ZONES};
 mod arrival_chime;
 mod auto_pause;
 mod bell_and_find;
+mod base_map;
 mod bulk_media;
 mod by_ear;
 mod climb;
