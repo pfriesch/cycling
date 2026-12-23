@@ -1,5 +1,6 @@
 //! Day: words and numbers in black on white, to read in direct sun; colour
 //! stays on bars, charts, fills and state marks.
+use super::themes::{STRONG_ZONES, zones};
 use super::{DARK, Theme, rgb};
 
 const BLACK: u16 = rgb(0x00, 0x00, 0x00);
@@ -36,4 +37,5 @@ pub const LIGHT: Theme = Theme {
         rgb(0x89, 0x44, 0xab),
     ],
     zone_fill: DARK.zone_fill,
+    zone_ink: zones(STRONG_ZONES),
 };

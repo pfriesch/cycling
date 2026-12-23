@@ -23,7 +23,7 @@ const fn hex(color: u32) -> u16 {
     rgb((color >> 16) as u8, (color >> 8) as u8, color as u8)
 }
 
-const fn zones(colors: [u32; 7]) -> [u16; 7] {
+pub(super) const fn zones(colors: [u32; 7]) -> [u16; 7] {
     let mut zones = [0; 7];
     let mut i = 0;
     while i < zones.len() {
@@ -127,6 +127,7 @@ const fn night(contrast: bool, palette: Palette) -> Theme {
         info: hex(hues.info),
         zone,
         zone_fill: zone,
+        zone_ink: zone,
         ..ground
     }
 }
@@ -141,6 +142,11 @@ const NIGHT_CONTRAST: Theme = Theme {
     heart: rgb(0xff, 0x8c, 0xa4),
     ..DARK
 };
+
+/// The day's zones with more contrast, and the ink of its large numbers.
+pub(super) const STRONG_ZONES: [u32; 7] = [
+    0x5a5a5e, 0x0043a0, 0x00590f, 0x7a5c00, 0x8f4200, 0xa00010, 0x6a2a8c,
+];
 
 const fn day(contrast: bool, palette: Palette) -> Theme {
     let hues = match (contrast, palette) {
@@ -168,9 +174,7 @@ const fn day(contrast: bool, palette: Palette) -> Theme {
             warn: 0x7a3a00,
             bad: 0xa00010,
             info: 0x0043a0,
-            zone: [
-                0x5a5a5e, 0x0043a0, 0x00590f, 0x7a5c00, 0x8f4200, 0xa00010, 0x6a2a8c,
-            ],
+            zone: STRONG_ZONES,
         },
         (true, Palette::RedGreen) => Hues {
             good: 0x00418c,
@@ -191,16 +195,22 @@ const fn day(contrast: bool, palette: Palette) -> Theme {
             ],
         },
     };
-    let ground = if contrast { DAY_CONTRAST } else { LIGHT };
+    let zone = zones(hues.zone);
+    let (ground, zone_ink) = if contrast {
+        (DAY_CONTRAST, zone)
+    } else {
+        (LIGHT, day(true, palette).zone)
+    };
     Theme {
         focus: hex(hues.info),
         good: hex(hues.good),
         warn: hex(hues.warn),
         bad: hex(hues.bad),
         info: hex(hues.info),
-        zone: zones(hues.zone),
+        zone,
         // Black ink on a fill reads best on the night palette's bright ones.
         zone_fill: night(contrast, palette).zone_fill,
+        zone_ink,
         ..ground
     }
 }
@@ -242,6 +252,7 @@ const RED: Theme = Theme {
     ]),
     // Black words need the brightest fill; the zone's number tells which.
     zone_fill: [hex(0xff0000); 7],
+    zone_ink: [hex(0xff0000); 7],
 };
 
 const RED_CONTRAST: Theme = Theme {

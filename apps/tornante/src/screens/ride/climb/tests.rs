@@ -241,7 +241,14 @@ fn grade_fills_its_band_and_power_and_heart_carry_their_zones_as_tags() {
         );
         assert!(fills[0].1 > 3 * fills[1].1, "{fills:?}");
         assert_eq!(canvas.find("8.4").map(|run| run.color), Some(theme.on_fill));
-        assert_eq!(canvas.find("285").map(|run| run.color), Some(theme.power));
+        assert_eq!(
+            canvas.find("285").map(|run| run.color),
+            Some(theme.ink(Some(power)))
+        );
+        assert_eq!(
+            canvas.find("161").map(|run| run.color),
+            Some(theme.ink(Some(heart)))
+        );
         assert!(canvas.shows(&std::format!("Z{power}")));
     }
 }

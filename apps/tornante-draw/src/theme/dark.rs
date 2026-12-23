@@ -32,4 +32,5 @@ pub const DARK: Theme = Theme {
     info: BLUE,
     zone: ZONES,
     zone_fill: ZONES,
+    zone_ink: ZONES,
 };

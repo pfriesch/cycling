@@ -20,6 +20,7 @@ struct Laid {
     free: Ground,
     beside_radar: Ground,
     foot: Rect,
+    foot_beside_radar: Rect,
 }
 
 impl Laid {
@@ -47,14 +48,15 @@ fn laid(device: &'static tornante_draw::Device) -> Laid {
 fn laid_out(device: &'static tornante_draw::Device) -> Laid {
     use crate::compose::Flags;
     use crate::compose::builtin::{Laid as Solved, ScreenId};
-    use crate::compose::registry::{MAP, STRIP};
+    use crate::compose::registry::{FIELD, MAP};
     let solved = |flags| Solved::new(ScreenId::RideMap, device, flags, None).unwrap();
     let at = &device.scaled;
     let (free, beside_radar) = (solved(Flags::NONE), solved(Flags::RADAR));
     Laid {
         free: ground(at, free.box_of(MAP).unwrap()),
         beside_radar: ground(at, beside_radar.box_of(MAP).unwrap()),
-        foot: free.box_of(STRIP).unwrap(),
+        foot: free.box_of(FIELD).unwrap(),
+        foot_beside_radar: beside_radar.box_of(FIELD).unwrap(),
     }
 }
 
@@ -69,8 +71,9 @@ fn the_built_in_places_the_ground_between_the_bar_and_the_foot() {
     for device in tornante_draw::panels::ALL {
         let laid = laid(device);
         assert_eq!(
-            laid.free.drawn.bottom, laid.foot.top,
-            "{:?}",
+            laid.free.drawn.bottom + device.scaled.unit(1),
+            laid.foot.top,
+            "{:?}: a rule between them",
             device.scaled.panel
         );
         assert_eq!(laid.free.shown, laid.free.drawn);
@@ -79,7 +82,6 @@ fn the_built_in_places_the_ground_between_the_bar_and_the_foot() {
             laid.beside_radar.shown.left,
             crate::screens::ride::radar_columns(&device.scaled).right
         );
-        assert_eq!(laid.foot.top, laid.free.drawn.bottom);
         assert!(laid.free.drawn.height() <= GROUND_ROWS);
     }
 }
@@ -182,7 +184,7 @@ fn off_course(course: &[Crumb]) -> Track<'_> {
         along_mm: TURN_MM,
         at: (0.0, 250.0),
     };
-    following(course, (-100.0, 150.0), 500.0, Some(junction))
+    following(course, (-150.0, 100.0), 500.0, Some(junction))
 }
 
 fn joining(course: &[Crumb], here: Point) -> Track<'_> {
@@ -214,7 +216,7 @@ fn route_in(frame: &Frame, rows: core::ops::Range<usize>) -> Option<(usize, usiz
         .find(|&(x, y)| matches!(pixel(frame, Look::PLAIN, x, y, BLACK), ACCENT | CASING))
 }
 
-const BEHIND_THE_PUCK: core::ops::Range<usize> = 240..GROUND.end;
+const BEHIND_THE_PUCK: core::ops::Range<usize> = 196..GROUND.end;
 
 fn settled_at(speed_mm_s: u32) -> Reach {
     let mut zoom = Zoom::default();
@@ -274,21 +276,21 @@ fn filled(track: &Track) -> Frame {
 fn the_course_ahead_is_blue_on_its_casing_and_nothing_is_drawn_behind_the_puck() {
     let c = follower_course(&MOCKUP_COURSE);
     let frame = filled(&approach(&c));
-    assert_eq!(frame.last_pose.rider, (120, 209));
+    assert_eq!(frame.last_pose.rider, (120, 165));
     let at = |x, y| pixel(&frame, Look::PLAIN, x, y, BLACK);
-    assert_eq!(at(120, 150), ACCENT, "the route ahead");
-    assert_eq!(at(127, 150), CASING, "its casing");
-    assert_eq!(at(131, 150), GROUND_COLOR, "the ground beside it");
+    assert_eq!(at(120, 120), ACCENT, "the route ahead");
+    assert_eq!(at(127, 120), CASING, "its casing");
+    assert_eq!(at(131, 120), GROUND_COLOR, "the ground beside it");
     assert_eq!(
-        at(120, 270),
+        at(120, 197),
         GROUND_COLOR,
         "nothing of the course behind the puck"
     );
-    assert_eq!(at(120, 60), WHITE, "the turn arrow's shaft, 250 m up");
-    assert_eq!(at(141, 57), WHITE, "its head, on the route after the turn");
-    assert_eq!(at(120, 198), WHITE, "the puck's disc");
-    assert_eq!(at(120, 209), ACCENT, "its arrow");
-    assert_eq!(at(120, 222), BLACK, "its ring");
+    assert_eq!(at(120, 52), WHITE, "the turn arrow's shaft, 250 m up");
+    assert_eq!(at(141, 49), WHITE, "its head, on the route after the turn");
+    assert_eq!(at(120, 154), WHITE, "the puck's disc");
+    assert_eq!(at(120, 165), ACCENT, "its arrow");
+    assert_eq!(at(120, 178), BLACK, "its ring");
     assert_eq!(
         at(30, 30),
         GROUND_COLOR,
@@ -302,15 +304,15 @@ fn off_course_chevrons_lead_back_to_the_junction_and_the_puck_turns_amber() {
     let c = follower_course(&MOCKUP_COURSE);
     let track = off_course(&c);
     let frame = filled(&track);
-    assert_eq!(frame.last_pose.rider, (120, 209));
+    assert_eq!(frame.last_pose.rider, (120, 165));
     let at = |(x, y): Point| pixel(&frame, Look::PLAIN, x as usize, y as usize, BLACK);
     let ring = frame
         .last_pose
         .projection(track.here.unwrap())
         .at((0.0, 250.0));
-    let (dx, dy) = (ring.0 - 120.0, ring.1 - 209.0);
+    let (dx, dy) = (ring.0 - 120.0, ring.1 - 165.0);
     let length = libm::sqrtf(dx * dx + dy * dy);
-    let towards = |along: f32| (120.5 + dx * along / length, 209.5 + dy * along / length);
+    let towards = |along: f32| (120.5 + dx * along / length, 165.5 + dy * along / length);
     assert_eq!(at(ring), WHITE, "the junction's centre");
     assert_eq!(at((ring.0 + 8.0, ring.1)), AMBER, "its amber ring");
     // Three chevrons around the middle of the way back.
@@ -318,7 +320,7 @@ fn off_course_chevrons_lead_back_to_the_junction_and_the_puck_turns_amber() {
         let along = length / 2.0 + step * CHEVRON_PITCH;
         assert_eq!(at(towards(along)), AMBER, "a chevron's tip {along} px out");
     }
-    assert_eq!(at((120.0, 211.0)), AMBER, "the puck's arrow");
+    assert_eq!(at((120.0, 167.0)), AMBER, "the puck's arrow");
     assert_eq!(
         at((ring.0 + 25.0, ring.1)),
         ACCENT,
@@ -328,14 +330,14 @@ fn off_course_chevrons_lead_back_to_the_junction_and_the_puck_turns_amber() {
 }
 
 #[test]
-fn far_off_course_in_every_direction_three_chevrons_lead_back_clear_of_the_badge_and_radar() {
+fn far_off_course_in_every_direction_chevrons_lead_back_clear_of_the_badge_and_radar() {
     let c = follower_course(&MOCKUP_COURSE);
     let junction = Spot {
         along_mm: TURN_MM,
         at: (0.0, 250.0),
     };
     for radar in [false, true] {
-        for back_m in [400.0, 2_000.0, 150_000.0] {
+        for back_m in [600.0, 2_000.0, 150_000.0] {
             for k in 0..16 {
                 let bearing = k as f32 * core::f32::consts::TAU / 16.0;
                 let here = (
@@ -383,8 +385,8 @@ fn far_off_course_in_every_direction_three_chevrons_lead_back_clear_of_the_badge
                 let span = along.iter().fold(0.0f32, |a, &b| a.max(b))
                     - along.iter().fold(f32::INFINITY, |a, &b| a.min(b));
                 assert!(
-                    span > 2.0 * CHEVRON_PITCH,
-                    "{what}: three chevrons span over two pitches, these {span} px"
+                    span > CHEVRON_PITCH,
+                    "{what}: two chevrons or more span over a pitch, these {span} px"
                 );
                 let hidden: std::vec::Vec<&(usize, usize)> = chevrons
                     .iter()
@@ -437,8 +439,8 @@ fn marks(frame: &Frame) -> std::vec::Vec<Mark> {
 #[test]
 fn before_joining_marks_on_the_course_ahead_point_the_way_it_runs() {
     let c = follower_course(&MOCKUP_COURSE);
-    for (heading, up, least) in [(0, true, 3), (TURN / 2, false, 1)] {
-        let frame = filled(&waiting_to_join(&c, (0.0, -100.0), heading));
+    for (heading, up, least) in [(0, true, 2), (TURN / 2, false, 1)] {
+        let frame = filled(&waiting_to_join(&c, (0.0, -120.0), heading));
         let rider = frame.last_pose.rider;
         let shown = marks(&frame);
         assert!(shown.len() >= least, "heading {heading}: {shown:?}");
@@ -522,9 +524,9 @@ fn marks_stay_on_the_ground_as_the_scale_eases() {
         zoom.observe_riding_at(6_500);
     }
     let (first, before) = &seen[0];
-    assert!(before.len() >= 3, "{first:?}: {before:?}");
+    assert!(before.len() >= 2, "{first:?}: {before:?}");
     for (reach, marks) in &seen[1..] {
-        assert!(marks.len() >= 3, "{reach:?}: {marks:?}");
+        assert!(marks.len() >= 2, "{reach:?}: {marks:?}");
         for north in marks {
             let moved = before
                 .iter()
@@ -542,7 +544,7 @@ fn marks_stay_on_the_ground_as_the_scale_eases() {
 fn following_or_done_with_the_course_shows_no_marks() {
     let c = follower_course(&MOCKUP_COURSE);
     let waiting = waiting_to_join(&c, (0.0, -100.0), 0);
-    assert!(marks_north(&filled(&waiting)).len() >= 3);
+    assert!(marks_north(&filled(&waiting)).len() >= 2);
     let following = Track {
         ahead: Some((c.len() - 1, Some((0.0, -100.0)))),
         joinable: false,
@@ -560,14 +562,14 @@ fn following_or_done_with_the_course_shows_no_marks() {
 fn without_a_course_the_ride_is_drawn_ridden_behind_the_rider() {
     let c = track_crumbs(&[(0.0, 0.0), (0.0, 300.0), (0.0, 500.0)]);
     let frame = filled(&free(&c));
-    assert_eq!(frame.last_pose.rider, (120, 209));
+    assert_eq!(frame.last_pose.rider, (120, 165));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 270, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 197, BLACK),
         RIDDEN,
         "70 m behind"
     );
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 209, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 165, BLACK),
         ACCENT,
         "the puck"
     );
@@ -722,6 +724,49 @@ fn page<'a>(map: Option<Filled<'a>>) -> View<'a> {
     view
 }
 
+#[test]
+fn power_and_heart_rate_lead_the_foot_in_their_zones_colours() {
+    let mut view = page(None);
+    let readings = |view: &View, number: &str| {
+        let run = view.canvas().find(number).unwrap();
+        (run.color, run.line.face().cap)
+    };
+    for (watts, bpm) in [(95, 100), (180, 152), (318, 171)] {
+        view.power_3s = Some(watts);
+        view.sample.heart_bpm = Some(bpm);
+        view.sample.speed_mm_s = Some(12_000);
+        view.compose_main();
+        view.prepare();
+        let theme = &tornante_draw::theme::DARK;
+        let zones = (view.profile.power_zone(watts), view.profile.heart_zone(bpm));
+        let (_, small) = readings(&view, "43.2");
+        for (value, zone) in [(watts, zones.0), (bpm, zones.1)] {
+            let (ink, cap) = readings(&view, &std::format!("{value}"));
+            assert_eq!(
+                ink,
+                theme.zone_ink[usize::from(zone) - 1],
+                "{value} in Z{zone}"
+            );
+            assert!(2 * cap > 3 * small, "{value}: {cap} px over {small} px");
+        }
+    }
+}
+
+#[test]
+fn the_foot_keeps_one_system_of_units() {
+    let c = follower_course(&MOCKUP_COURSE);
+    let mut frame = Frame::default();
+    let mut cache = Cache::new(&mut frame);
+    cache.update_on(&approach(&c), &C606);
+    let mut view = page(cache.filled());
+    view.sample.speed_mm_s = Some(12_000);
+    view.units = crate::app::Units::Imperial;
+    view.compose_main();
+    view.prepare();
+    // 12 m/s, and 12.4 km left.
+    assert_shows(view.canvas(), &["26.8", "MPH", "7.7", "TO GO"], "imperial");
+}
+
 /// The bar is the longest round length that fits, and its label stands
 /// over it, both whole inside the map.
 #[test]
@@ -780,15 +825,14 @@ fn every_reach_draws_its_scale_whole_over_the_map() {
 }
 
 #[test]
-fn beside_a_radar_the_strip_ends_above_the_foot() {
+fn beside_a_radar_the_foot_starts_right_of_the_strip() {
     for device in tornante_draw::panels::ALL {
-        let strip = crate::screens::ride::strip(&device.scaled, 0);
-        let last = strip.track_bottom + strip.radius;
+        let laid = laid(device);
         assert!(
-            last < laid(device).foot.top,
-            "{:?}: the strip's last row {last}, the foot from {}",
+            laid.foot_beside_radar.left >= laid.beside_radar.shown.left,
+            "{:?}: {:?}",
             device.scaled,
-            laid(device).foot.top
+            laid.foot_beside_radar
         );
     }
 }
@@ -816,7 +860,7 @@ fn every_state_lays_out_its_text() {
     let ride = track_crumbs(&[(0.0, 0.0), (0.0, 800.0)]);
     let mut fast = free(&ride);
     fast.reach = settled_at(30_000);
-    check(&fast, &["250 M", "KM/H"], "riding fast");
+    check(&fast, &["500 M", "KM/H"], "riding fast");
     let start = track_crumbs(&[(0.0, 0.0)]);
     check(
         &free(&start),
@@ -852,16 +896,16 @@ fn on_an_out_and_back_only_the_way_out_is_blue_and_nothing_behind_the_puck() {
         (30.0, -400.0),
     ]);
     let frame = filled(&on_course(&c, (0.0, 0.0), 400.0));
-    for y in [40, 100, 150, 185] {
+    for y in [40, 80, 110, 140] {
         assert_eq!(blue_runs(&frame, y), 1, "one blue line at row {y}");
     }
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "the way out"
     );
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 140, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 134, 120, BLACK),
         GROUND_COLOR,
         "not the way back"
     );
@@ -879,13 +923,13 @@ fn a_loop_finishing_across_the_rider_draws_no_second_line() {
     ]);
     let frame = filled(&on_course(&c, (0.0, 0.0), 200.0));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "the course ahead"
     );
     for x in [40, 70, 170, 200] {
         assert_eq!(
-            pixel(&frame, Look::PLAIN, x, 209, BLACK),
+            pixel(&frame, Look::PLAIN, x, 165, BLACK),
             GROUND_COLOR,
             "the finish across the puck's row at x {x}"
         );
@@ -898,7 +942,7 @@ fn before_joining_the_course_runs_only_its_own_way_from_the_nearest_point() {
     let north = follower_course(&[(0.0, -1_000.0), (0.0, 1_000.0)]);
     let frame = filled(&joining(&north, (0.0, 0.0)));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "ahead, the course's way"
     );
@@ -906,12 +950,12 @@ fn before_joining_the_course_runs_only_its_own_way_from_the_nearest_point() {
     let south = follower_course(&[(0.0, 1_000.0), (0.0, -1_000.0)]);
     let frame = filled(&joining(&south, (0.0, 0.0)));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 270, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 197, BLACK),
         ACCENT,
         "behind, the course's way"
     );
     assert_eq!(
-        route_in(&frame, GROUND.start..191),
+        route_in(&frame, GROUND.start..147),
         None,
         "not ahead against it"
     );
@@ -957,7 +1001,7 @@ fn the_ridden_track_is_drawn_only_without_a_course() {
     assert!(ridden_px(&free(&ridden)) > 0, "a free ride");
 }
 
-const AHEAD_OF_THE_PUCK: core::ops::Range<usize> = GROUND.start..191;
+const AHEAD_OF_THE_PUCK: core::ops::Range<usize> = GROUND.start..147;
 const SOUTH: u16 = TURN / 2;
 
 fn blue_columns(frame: &Frame, y: usize) -> std::vec::Vec<usize> {
@@ -1092,7 +1136,7 @@ fn a_turn_back_beyond_the_top_of_the_map_draws_none_of_its_way_back() {
     let c = follower_course(&[(0.0, -100.0), (0.0, 400.0), (20.0, -100.0)]);
     let frame = filled(&on_course(&c, (0.0, 0.0), 100.0));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "the way to it"
     );
@@ -1104,7 +1148,7 @@ fn a_turn_back_on_the_map_draws_its_way_back() {
     let c = follower_course(&[(0.0, -100.0), (0.0, 150.0), (20.0, -100.0)]);
     let frame = filled(&on_course(&c, (0.0, 0.0), 100.0));
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "the way to it"
     );
@@ -1127,7 +1171,7 @@ fn off_course_from_a_junction_below_the_map_the_route_runs_up_past_the_rider() {
         "the junction is off the map"
     );
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 150, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 120, BLACK),
         ACCENT,
         "the course ahead"
     );

@@ -1,5 +1,5 @@
 //! Three small readings in a row, each under its title: a climb's distance,
-//! height and time to the top, or the map's foot. A strip that follows the
+//! height and time to the top, or speed, power and the way left. A strip that follows the
 //! road reads what the road there has: the climb ahead, the climb under way
 //! or the ride's own height.
 use super::field::Digits;

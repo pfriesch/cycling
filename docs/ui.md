@@ -79,7 +79,7 @@ line. Beside a paired radar the body moves right of the strip.
 | Lap | `ride_lap.rs` | The lead: this lap's average with the difference to the last lap. Lap time and distance, then the laps before it. |
 | Climb | `ride_climb.rs` | The lead: the grade in its steepness colour with the grade over the next 500 m. Power and heart rate, a strip about the climb, the profile. |
 | Climb map | `ride_climb_map.rs` | The map over the climb's profile, a strip in the steepness colour, then power and heart rate. |
-| Map | `ride_map.rs` | The map, then speed, power and the distance to go. |
+| Map | `ride_map.rs` | The map, then power and heart rate, then speed and the distance to go on one line. |
 | Workout | `ride_workout.rs` | The step and its target, the 3 s reading, the target band, time left and heart rate, the next step, the whole workout. |
 
 Under a radar's track stands the nearest vehicle's distance in metres, red
@@ -663,10 +663,10 @@ a moment only.
 the scale, how far the course is drawn, and the rider's place on it. It
 draws them with this geometry:
 
-- **Ground.** From the top line to the readings at the foot, rows 25 to 271,
+- **Ground.** From the top line to the readings at the foot, rows 25 to 211,
   on ground `#101012`; on Climb map, down to the profile. With a radar paired the radar strip keeps columns 0 to 26 and
   the map's ground starts at x 28.
-- **Puck.** Row 209 on Map, three quarters of the way down the map, and centred
+- **Puck.** Row 165 on Map, three quarters of the way down the map, and centred
   across it when the map is not panned: x 120, or x 134 beside a radar. A
   vertical drag moves the map and the puck together up to 60 km from the
   rider. A 14.5 px black ring, a 12.5 px
@@ -685,8 +685,8 @@ draws them with this geometry:
 - **Off course.** Up to three 3.5 px `AMBER` chevrons 15 px apart, pointing
   to the junction and centred between the rider and the junction, or where
   the straight line to it leaves the map, pushed out along that line until
-  they clear the puck and stopping short of the junction's ring. The puck's
-  row keeps them below the badge, and the map's left edge keeps them off a
+  they clear the puck and stopping short of the junction's ring. The middle
+  one is at most 52 px from the rider, which keeps them below the badge, and the map's left edge keeps them off a
   radar strip, whichever way the junction lies. The junction ring
   (`#101012` 12 px, `AMBER` 10 px, black 5.5 px, white 3.5 px) shows while
   it is on the map.

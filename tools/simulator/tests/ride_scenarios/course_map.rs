@@ -8,10 +8,10 @@ const SANTIAGO: &[u8] =
 const PX_PER_M: f64 = 240.0 / 400.0;
 /// Where the mockup draws its rider.
 const MOCKUP_RIDER: (f64, f64) = (120.0, 223.0);
-const RIDER: (usize, usize) = (120, 209);
-const RIDER_BESIDE_RADAR: (usize, usize) = (134, 209);
+const RIDER: (usize, usize) = (120, 165);
+const RIDER_BESIDE_RADAR: (usize, usize) = (134, 165);
 const AHEAD_S: f64 = 40.0;
-const ROWS_AHEAD: f64 = 185.0;
+const ROWS_AHEAD: f64 = 141.0;
 const START_TO_MOCKUP_RIDER_M: f64 = 1_000.0;
 const FIX_CATCHES_UP_S: u64 = 2;
 const SPACING_PAST_COURSE_MIN_STEP_M: f64 = 5.5;
@@ -168,7 +168,7 @@ fn a_course_through_central_santiago_runs_over_its_streets_on_the_map() {
         "{minor} minor and {major} major road px"
     );
     assert!(
-        course_pixels(&sim) > 1_000,
+        course_pixels(&sim) > 700,
         "the route is drawn over the streets"
     );
     sim.checkpoint("map-santiago");
@@ -182,7 +182,7 @@ fn without_a_terrain_pack_the_map_draws_the_course_on_bare_ground() {
     // The edges of the writing over the map blend into a few such greys.
     let roads = map_pixels(&sim, MINOR_ROAD) + map_pixels(&sim, MAJOR_ROAD);
     assert!(roads < 20, "{roads} road px");
-    assert!(course_pixels(&sim) > 1_000);
+    assert!(course_pixels(&sim) > 700);
     sim.checkpoint("map-no-pack");
 }
 
@@ -282,7 +282,7 @@ fn beside_a_radar_the_rider_and_the_scale_stay_whole() {
     assert!(puck[0] >= 30, "its ring starts at x {}, cut", puck[0]);
     assert_eq!(
         scale(&screen),
-        (46, "100 M".into()),
+        (88, "250 M".into()),
         "400 m ahead at 36 km/h"
     );
     // About 90 m to the turn; the sign steps by ten metres.
@@ -306,7 +306,7 @@ fn far_off_course_the_chevrons_still_point_back_to_the_junction() {
             ride_to(&mut sim, ridden);
             assert_eq!(badge(&sim), [back, "KM", "TURN BACK"]);
             let screen = sim.screen();
-            let chevrons = (100..250)
+            let chevrons = (90..206)
                 .flat_map(|y| (0..screen.width).map(move |x| (x, y)))
                 .filter(|&(x, y)| at(&screen, x, y) == AMBER)
                 .count();
@@ -329,12 +329,12 @@ fn scale(screen: &Screen) -> (usize, String) {
             .take_while(|&x| at(screen, x, y) == SECONDARY)
             .count()
     };
-    let bar = (240..268).map(run).max().unwrap();
+    let bar = (181..209).map(run).max().unwrap();
     let label: Vec<String> = screen
         .frame()
         .read()
         .into_iter()
-        .filter(|run| (230..268).contains(&run.y) && run.x > 120)
+        .filter(|run| (171..209).contains(&run.y) && run.x > 120)
         .map(|run| run.text)
         .collect();
     (bar, label.join(" "))
@@ -351,9 +351,9 @@ fn the_map_shows_about_40_s_ahead_and_eases_from_speed_to_speed() {
     let course = [(0.0, 0.0), (0.0, 9_000.0)];
     let mut sim = on_the_map_with(&course, &course, &["HEART RATE", "POWER METER"]);
     for (kmh, bar) in [
-        (10.0, (61, "50 M")),
-        (25.0, (66, "100 M")),
-        (40.0, (41, "100 M")),
+        (10.0, (47, "50 M")),
+        (25.0, (50, "100 M")),
+        (40.0, (79, "250 M")),
     ] {
         sim.ride_at(kmh, 210.0, 150.0, 88.0);
         sim.advance(seconds(60));
@@ -469,7 +469,7 @@ fn tapping_the_map_cycles_zoom_levels_and_dragging_pans_it() {
     );
 
     let before: Vec<u16> = sim.screen().pixels.clone();
-    sim.drag((120, 160), (124, 230), 200, 50);
+    sim.drag((120, 100), (124, 170), 200, 50);
     sim.advance(seconds(1));
     let after = sim.screen().pixels.clone();
     assert_ne!(before, after, "dragging the map moved it");

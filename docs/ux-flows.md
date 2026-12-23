@@ -339,7 +339,7 @@ the held leg is forgotten, even for a course of the same size.
 The badge in the top-left corner shows the next turn and how far it is, at
 rest too. It may
 cover the route, never the puck: straight up from the puck it covers from
-0.66 to 0.96 of the distance the map shows ahead, 184 to 267 m at 25 km/h,
+0.55 to 0.95 of the distance the map shows ahead, 153 to 264 m at 25 km/h,
 so a turn there can be under the badge.
 
 In automatic mode the map never pans or zooms to fit a turn or the route:
@@ -370,8 +370,10 @@ rider in a thinner, dimmer blue. A loaded course not being followed, before
 joining it or after stopping, is drawn in the route's blue from its point
 nearest the rider, only the way the course runs.
 
-The foot shows speed, 3 s power and TO GO, the distance left on the course
-(`--` while none is followed). The scale bar, 50 M to 50 KM, stands at the
+The foot shows 3 s power and heart rate in large numbers, each in its zone's
+colour with the zone beside its title, as Climb and Climb map do. Under them
+are speed and TO GO, the distance left on the course (`--` while none is
+followed). The scale bar, 50 M to 50 KM, stands at the
 map's lower right. Without a fix
 the page says NO GPS YET and MAP STARTS WITH GPS; once a fix is lost the map
 stays where it was and the puck's arrow turns grey. A device with no memory

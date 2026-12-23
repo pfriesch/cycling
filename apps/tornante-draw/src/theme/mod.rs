@@ -62,6 +62,8 @@ pub struct Theme {
     pub zone: [u16; 7],
     /// A field filled with its zone or steepness, under `on_fill` ink.
     pub zone_fill: [u16; 7],
+    /// A large number in its zone's colour on the ground.
+    pub zone_ink: [u16; 7],
 }
 
 /// What a word, number or mark means, which picks its colour.
@@ -118,6 +120,17 @@ impl Theme {
             _ => 6,
         };
         (self.zone_fill[band], self.on_fill)
+    }
+
+    /// The ink of a large number in zone `zone`, from 1; a reading without
+    /// one is as quiet as a label.
+    pub const fn ink(&self, zone: Option<u8>) -> u16 {
+        match zone {
+            Some(zone) if zone > 0 && zone as usize <= self.zone_ink.len() => {
+                self.zone_ink[zone as usize - 1]
+            }
+            _ => self.sub,
+        }
     }
 
     /// The bar colour of zone `zone`, from 1, or the unlit colour.

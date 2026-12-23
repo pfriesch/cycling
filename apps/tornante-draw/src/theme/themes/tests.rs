@@ -143,6 +143,10 @@ fn every_style_s_words_read_on_its_ground() {
             };
             assert!(got >= least, "{style:?}: {got:.2} on fill {fill:04x}");
         }
+        for ink in theme.zone_ink {
+            let got = ratio(ink, theme.bg);
+            assert!(got >= 3.5, "{style:?}: {got:.2} in ink {ink:04x}");
+        }
     }
 }
 
@@ -166,7 +170,7 @@ fn the_safe_palettes_stay_apart_to_the_eyes_they_are_for() {
     for style in Style::ALL {
         for eye in eyes(style.palette()) {
             let theme = style.theme();
-            for zones in [theme.zone, theme.zone_fill] {
+            for zones in [theme.zone, theme.zone_fill, theme.zone_ink] {
                 for pair in zones.windows(2) {
                     let got = apart(eye, pair[0], pair[1]);
                     assert!(
@@ -207,6 +211,7 @@ fn red_lights_no_green_or_blue() {
             .chain(fixed)
             .chain(theme.zone)
             .chain(theme.zone_fill)
+            .chain(theme.zone_ink)
         {
             assert_eq!(color & 0x07ff, 0, "{color:04x}");
         }

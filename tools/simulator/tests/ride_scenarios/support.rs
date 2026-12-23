@@ -559,7 +559,7 @@ pub const COURSE_LOOP: [(f64, f64); 8] = [
 pub fn map_pixels(sim: &Sim, color: u16) -> usize {
     let screen = sim.screen();
     // Between the top line's rule and the readings at the foot.
-    (25..271)
+    (25..212)
         .flat_map(|y| screen.pixels[y * screen.width..][..screen.width].iter())
         .filter(|&&pixel| pixel == color)
         .count()
@@ -573,7 +573,7 @@ pub fn course_pixels(sim: &Sim) -> usize {
 pub fn expect_map(sim: &Sim) {
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/map"));
     let ground = map_pixels(sim, tornante_draw::chrome::rgb(0x10, 0x10, 0x12));
-    assert!(ground > 30_000, "{ground} px of the map's ground");
+    assert!(ground > 20_000, "{ground} px of the map's ground");
 }
 
 pub fn map_badge(sim: &Sim) -> Vec<String> {

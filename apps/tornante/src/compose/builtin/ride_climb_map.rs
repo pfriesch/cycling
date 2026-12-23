@@ -51,7 +51,7 @@ const BUTTONS: Buttons = Buttons {
 const RADAR_UNITS: u8 = crate::screens::ride::RADAR_WIDTH as u8;
 
 /// The map's height; the profile takes what the rest leaves.
-const MAP_UNITS: u8 = 127;
+const MAP_UNITS: u8 = 120;
 
 pub fn tree() -> Nodes {
     let grow = Size::grow(1);

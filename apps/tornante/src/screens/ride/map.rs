@@ -56,7 +56,7 @@ impl Ground {
 
 /// The top line's rows and its rule's, over the map page's ground.
 const BAR_UNITS: usize = 25;
-const FOOT_UNITS: usize = 49;
+const FOOT_UNITS: usize = 108;
 /// The most rows the map's ground has: the whole panel, which a tree may
 /// give it.
 const GROUND_ROWS: usize = super::largest!(limits::PANELS, |at| at.panel.height);
@@ -581,6 +581,9 @@ const ARROW_LAYERS: [ArrowLayer; 2] = [
 ];
 const CHEVRONS: usize = 3;
 const CHEVRON_PITCH: f32 = 15.0;
+/// The furthest the middle one is from the rider, short of the badge at the
+/// map's top.
+const CHEVRONS_WITHIN: f32 = 52.0;
 const CHEVRON_DEPTH: f32 = 6.0;
 const CHEVRON_HALF: f32 = 5.0;
 const CHEVRON_STROKE: f32 = 1.75;
@@ -1031,8 +1034,8 @@ fn chevron_wings(
         return wings;
     }
     let (ux, uy) = (dx / length, dy / length);
-    let nearest =
-        (length / 2.0 - CHEVRON_PITCH).max(ground.puck_clear() + CHEVRON_STROKE + CHEVRON_DEPTH);
+    let nearest = ((length / 2.0).min(CHEVRONS_WITHIN) - CHEVRON_PITCH)
+        .max(ground.puck_clear() + CHEVRON_STROKE + CHEVRON_DEPTH);
     let furthest = length - CHEVRON_STROKE - if ring { ground.junction_clear() } else { 0.0 };
     for k in 0..CHEVRONS {
         let along = nearest + k as f32 * CHEVRON_PITCH;
