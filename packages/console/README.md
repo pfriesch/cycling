@@ -5,7 +5,7 @@ Start with `src/session.rs` for `Terminal`, `protocol.rs` for request and respon
 types, and `commands/` for shell and peripheral operations. `log_record.rs` defines
 bounded log records.
 
-The console consumes device contracts and the shell. VANA owns application
+The console consumes device contracts and the shell. Tornante owns application
 command behavior, and composition joins the handlers. Do not import a concrete
 device or move ride policy into terminal parsing.
 

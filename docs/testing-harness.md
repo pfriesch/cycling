@@ -33,7 +33,7 @@ it. A physical press instead ends the console's rest through the input edge
 signal, which `cargo dev latency` does not exercise. The tool sends nothing from
 starting a press until it is due and drawn, because terminal traffic keeps the
 console at its busy pace. A physical input during the timed presses fails the
-run: VANA ignores a press within 350 ms of another, and the hidden press is
+run: Tornante ignores a press within 350 ms of another, and the hidden press is
 timed to an unrelated frame. The default button is bottom-left, which moves the
 focus on Home; top-left there opens Turn off.
 

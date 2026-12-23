@@ -53,7 +53,7 @@ fn the_brand_ring_closes_on_power_on_and_unwinds_on_power_off() {
     };
     let mut sim = Sim::new();
     let lit = wait_lit(&mut sim);
-    sim.expect_text("VANA");
+    sim.expect_text("TORNANTE");
     sim.checkpoint("reveal: the first lit frame");
     let first = accent(&sim);
     sim.advance(200);

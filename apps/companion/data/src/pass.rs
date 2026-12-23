@@ -443,7 +443,7 @@ impl Vana {
                     "url": upload.url(), "method": "PUT", "bodyFrom": upload.file(),
                     "headers": [{ "name": "Authorization", "value": format!("Bearer {token}") }],
                 });
-                let args = json!({ "id": upload.id(), "title": "VANA sync", "requests": [request] });
+                let args = json!({ "id": upload.id(), "title": "Tornante sync", "requests": [request] });
                 Answer::Later(Request::native(json!({ "extension": "background-transfer", "send": "backgroundFetch", "args": args }).to_string().into_bytes()))
             }
             Step::Put(upload) => {

@@ -4,7 +4,7 @@ The `c606-firmware` package owns the Magene C606 hardware implementation and the
 firmware assembled for it. Its executable retains the name `cycling-os` so build
 artifacts and flashing workflows keep a stable name.
 
-- `src/main.rs` composes device handles, the shell, console and VANA runtime.
+- `src/main.rs` composes device handles, the shell, console and Tornante runtime.
 - `src/board.rs` allocates hardware resources and starts device tasks.
 - `src/capabilities/` implements the shared device contracts.
 - `src/drivers/` owns component protocols, HAL access and hardware quirks.

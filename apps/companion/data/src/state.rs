@@ -292,7 +292,7 @@ pub fn view(c: &Companion, manifest: &Manifest, now_ms: f64, utc_offset_min: i64
     let waiting = manifest.waiting_ride().or(manifest.refused_upload()).map(|b| (wait_line(b, now_ms, utc_offset_min), b.fault != Fault::Cut));
     let (line, failed) = match (&c.link, &c.sync) {
         (Link::NoBluetooth(Radio::Off), _) => ("Turn on Bluetooth".into(), false),
-        (Link::NoBluetooth(Radio::Unauthorized), _) => ("Allow Bluetooth for VANA in Settings".into(), false),
+        (Link::NoBluetooth(Radio::Unauthorized), _) => ("Allow Bluetooth for Tornante in Settings".into(), false),
         (Link::NoBluetooth(Radio::Unsupported), _) => ("Bluetooth needs the iPhone app".into(), false),
         _ if !paired => c.pairing.line(),
         (Link::Connected(Peer { pass: Some(r), .. }), _) => (syncing(r), false),
@@ -326,7 +326,7 @@ fn wait_line(b: &Backoff, now_ms: f64, utc_offset_min: i64) -> String {
         Fault::Download => format!("A ride did not download in full ({why})."),
         Fault::Device => format!("The bike computer could not send a ride ({why})."),
         Fault::Receipt => format!("The bike computer did not confirm a ride ({why})."),
-        Fault::Cut => return "A long ride waits for you to open VANA.".into(),
+        Fault::Cut => return "A long ride waits for you to open Tornante.".into(),
         Fault::Cloud => format!("The cloud refused a file ({why})."),
     };
     match b.due(now_ms) {

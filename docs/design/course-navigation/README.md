@@ -1,6 +1,6 @@
 # Course navigation design
 
-These are the approved mockups for following a course on VANA. The SVGs are the
+These are the approved mockups for following a course on Tornante. The SVGs are the
 source of truth for geometry, sizes and colours, drawn in device pixels on the
 240×320 screen at scale 1; [UI](../../ui.md#how-screens-scale) says how other
 panels scale. `png/` holds them rendered at 2x, plus `sheet.png` (all
@@ -37,7 +37,7 @@ The mockups use these values on top of the palette in
 | Ridden | `#1f4a78`, 5 px | The ride's own track, on a ride without a course |
 | Off-course marks | `AMBER` `#ff9f0a` | Rider puck, chevrons back, missed-junction ring |
 
-The typeface is Nunito at weights 800 and 900, as everywhere else in VANA.
+The typeface is Nunito at weights 800 and 900, as everywhere else in Tornante.
 
 ## Checking a screen against its mockup
 

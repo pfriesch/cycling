@@ -57,7 +57,7 @@ impl Ride {
                 Some((point, s.utc_ms.map(|ms| ms / 1000)))
             })
             .collect();
-        to_gpx(&format!("VANA ride {}", self.id), &points)
+        to_gpx(&format!("Tornante ride {}", self.id), &points)
     }
 
     /// The ride as the FIT activity file the device exports, or why it has none;

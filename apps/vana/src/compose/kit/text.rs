@@ -233,11 +233,11 @@ specs! {
             tone: Tone::Sub,
             align: Align::Left,
         },
-        OpenVana = 192 => Spec {
-            name: "OPEN VANA",
+        OpenApp = 192 => Spec {
+            name: "OPEN APP",
             words: Words::Foreign(
                 &Words::Fixed("Can't pair now"),
-                &Words::Fixed("Open VANA on iPhone"),
+                &Words::Fixed("Open Tornante app"),
             ),
             style: Style::Heading,
             tone: Tone::Text,
@@ -281,9 +281,9 @@ specs! {
             tone: Tone::Sub,
             align: Align::Center,
         },
-        AlsoForgetVana = 198 => Spec {
-            name: "ALSO FORGET VANA",
-            words: Words::Fixed("Also forget VANA"),
+        AlsoForgetDevice = 198 => Spec {
+            name: "ALSO FORGET DEVICE",
+            words: Words::Fixed("Also forget Tornante"),
             style: Style::Note,
             tone: Tone::Sub,
             align: Align::Center,

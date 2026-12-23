@@ -307,7 +307,7 @@ Where the code differs from the sketch, and why.
   picked when it reappears, else the first unopened match. The monitor ring is 100 rows (150 overran
   Foldkit's patch budget). DevTools are off in production, because the Model
   holds the owner key.
-- **Look.** The page follows VANA's rules (docs/ui.md): black is the layout,
+- **Look.** The page follows Tornante's rules (docs/ui.md): black is the layout,
   the session code is the hero, words are small capitals, and colour marks
   state only (green live, amber in between, red lost). Tokens are chrome.rs
   values; light mode runs them through `screens::look::light`'s formula.

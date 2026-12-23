@@ -37,7 +37,7 @@ Proven 2026-11-25: a Contract edit appears on the phone in about two seconds.
 1. The dev server is `bun exact.mjs web --lan --wasm` (the user service
    `vana-companion-dev` on fleet-hub). `--wasm` matters: a native client follows the wasm
    loop, and the default JS loop plus its resident wasm loop rebuild each other forever.
-2. `bun exact.mjs dev-client` builds the development IPA and publishes it to VANA's
+2. `bun exact.mjs dev-client` builds the development IPA and publishes it to Tornante's
    AppDrop link, https://appdrop.app/d/2aezfdx5bb, then `systemctl --user restart
    vana-companion-dev` so the server admits the new binary. Needed after a change to
    `modules/apple/*.swift`, `data/`, grants or `app.json`. Contract edits reload live.

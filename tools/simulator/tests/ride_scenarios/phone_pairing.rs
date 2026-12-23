@@ -3,7 +3,7 @@ use super::*;
 fn paired_from_the_page(sim: &mut Sim) {
     sim.wait_usable();
     sim.open_phone_page();
-    sim.expect_text("Open VANA on iPhone");
+    sim.expect_text("Open Tornante app");
     let (status, phone) = sim.command("PHONE");
     assert_eq!(status, "OK", "{phone}");
     assert_eq!(status_field(&phone, "paired"), "none", "nothing bonded yet");
@@ -53,7 +53,7 @@ fn back_on_the_window_keeps_the_device_unpaired() {
     let mut sim = rider();
     sim.wait_usable();
     sim.open_phone_page();
-    sim.expect_text("Open VANA on iPhone");
+    sim.expect_text("Open Tornante app");
     sim.press(Role::Back);
     sim.advance(seconds(1));
     assert!(sim.on_home(), "{}", sim.screen().text());

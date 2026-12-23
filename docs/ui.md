@@ -1,6 +1,6 @@
-# VANA UI
+# Tornante UI
 
-VANA has one visual language. A rider glances at a small screen for under a
+Tornante has one visual language. A rider glances at a small screen for under a
 second, often in sunlight, while moving. So every screen follows the same rules:
 black space instead of boxes, a few large numbers, and colour that always means
 something. This document defines how screens look: type, colour, shapes,
@@ -202,7 +202,7 @@ rules at a scale step:
 ## Type scale
 
 The typeface is Nunito (SIL Open Font License, `packages/shell/fonts/OFL.txt`).
-Its rounded terminals are what makes the numerals read as VANA. Glyphs are
+Its rounded terminals are what makes the numerals read as Tornante. Glyphs are
 rasterized ahead of time into 4-bit coverage, with tabular digits so values do
 not jitter as they change.
 
@@ -266,7 +266,7 @@ as it is painted, so `BLACK` shows white; no screen paints a second palette.
 
 ### Night
 
-At night VANA keeps the same palette. A dimmer palette would make the panel
+At night Tornante keeps the same palette. A dimmer palette would make the panel
 darker still but would also shrink the gap between `WHITE` readings and `SECONDARY` labels, and
 between `AMBER` and `RED` alerts and everything else, so it is not used:
 alerts keep their full contrast at night.
@@ -368,7 +368,7 @@ boundary keeps one colour.
 | Gauge segment | 5 px tall, 3 px gaps, radius 2 |
 | Dot | 6 px page dots; an 8 px tone dot in toasts |
 | Icons | Anti-aliased, in one colour, blended over what lies behind like text. A sensor's icon takes its metric's colour where it names a saved sensor (`HEART`, `POWER`, `SPEED` for speed and speed/cadence, `CADENCE`) and `WHITE` for any other; Home's widget and the sheet draw a live one in its metric colour and one not yet live in `SECONDARY`, each with a status dot at the top-right, and NEARBY draws the sensors it lists in `SECONDARY`. The SVGs in `apps/vana-draw/icons` are the source; see Icons below. |
-| Ring | An arc of a ring with round ends, running clockwise from 12 o'clock. VANA's one shape for progress, charge and time left: the brand mark, the turn-off countdown, the charge and the power symbol. A ring that shows a share stands on a 25% track of its own colour. |
+| Ring | An arc of a ring with round ends, running clockwise from 12 o'clock. Tornante's one shape for progress, charge and time left: the brand mark, the turn-off countdown, the charge and the power symbol. A ring that shows a share stands on a 25% track of its own colour. |
 
 Shapes are anti-aliased coverage, blended over what lies behind them and
 painted one display row at a time. Never draw a 1 px outline as decoration.
@@ -500,7 +500,7 @@ The screen margin is 10 px. Text inside a card is inset 16 px. Cards are 8 px
 apart.
 
 Nothing is placed at a fixed x without a width budget. Text that can grow
-(readings, clocks, summaries) is fitted to its box: VANA measures it, takes
+(readings, clocks, summaries) is fitted to its box: Tornante measures it, takes
 the largest face from a short list that fits, and keeps its baseline.
 If the smallest face still does not fit, drop the least important neighbour,
 such as a caption, before cutting text. Each restyled screen has a sweep test
@@ -623,7 +623,7 @@ contents move 14 px right, as a data page's body does.
 
 ## Charts
 
-Charts follow the same rules as the rest of the screen. VANA charts have no
+Charts follow the same rules as the rest of the screen. Tornante charts have no
 axes, ticks, gridlines, legends or frames.
 
 - **Baseline.** At most one 1 px `TERTIARY` baseline, and only when the zero
@@ -762,8 +762,8 @@ ride records): speed, power, heart rate, cadence, the distance and totals on
 the lower line and the climb and workout figures. Gauges and markers still show every reading as it arrives, so
 SAVER draws a frame for each report, about four a second, and one for the
 numbers. `apps/vana/src/app/mode.rs` holds one table row per mode; the rest
-of VANA reads its fields and never asks which mode is on. The choice is
-stored in VANA's record, so it survives a restart.
+of Tornante reads its fields and never asks which mode is on. The choice is
+stored in Tornante's record, so it survives a restart.
 
 Numbers never glide. A rider glancing down mid-glide could not read one, so
 every number and word on the ride screen jumps to each reading as it
@@ -776,15 +776,15 @@ at their reported speed for at most 300 ms, then glide to the next report.
 A glide draws a frame only when it moves a gauge or marker onto another
 pixel, at most every 40 ms. Only drawing glides: recording, totals and
 alerts use readings as they arrive. The mechanism is
-`packages/shell/src/rendering/glide.rs`; VANA's use of it is in
+`packages/shell/src/rendering/glide.rs`; Tornante's use of it is in
 `apps/vana/src/app/motion.rs`.
 
 | Moment | Motion | Duration |
 | --- | --- | --- |
-| Power on | VANA shows on the first lit frame; an `ACCENT` ring closes clockwise round it from 12 o'clock and LABS fades in. Home opens when it ends. | 400 ms, the brand's own time, so Home opens no later |
-| Turn off | The ring's tail chases its head round until it is gone, while the wordmark and TURNING OFF fade to black. VANA asks the device to turn off once the black frame is on the panel. | 480 ms |
+| Power on | Tornante shows on the first lit frame; an `ACCENT` ring closes clockwise round it from 12 o'clock and LABS fades in. Home opens when it ends. | 400 ms, the brand's own time, so Home opens no later |
+| Turn off | The ring's tail chases its head round until it is gone, while the wordmark and TURNING OFF fade to black. Tornante asks the device to turn off once the black frame is on the panel. | 480 ms |
 | Idle warning | An `AMBER` ring round the seconds empties with them. | 30 s |
-| Charging while off | A `GREEN` ring shows the charge with its percentage inside, and a 50% green arc climbs from the charge to full as the status bar's icon does. CHARGED at 100%. The screen goes dark after 20 s; holding top left starts VANA as always. | 20 s |
+| Charging while off | A `GREEN` ring shows the charge with its percentage inside, and a 50% green arc climbs from the charge to full as the status bar's icon does. CHARGED at 100%. The screen goes dark after 20 s; holding top left starts Tornante as always. | 20 s |
 
 ## Sounds
 

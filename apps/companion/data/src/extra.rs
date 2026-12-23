@@ -518,7 +518,7 @@ impl Vana {
     }
 
     pub(crate) fn test_notification(&mut self) -> Answer {
-        crate::native(json!({ "op": "testNotification", "text": "VANA test notification" }))
+        crate::native(json!({ "op": "testNotification", "text": "Tornante test notification" }))
     }
 
     pub(crate) fn test_notification_resume(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
@@ -1030,11 +1030,11 @@ fn course_error(status: u16, body: &str) -> String {
         }
         "no_route" => "This file has no track or route to follow. Choose a GPX course.".into(),
         "unavailable" => {
-            "VANA keeps a course on its memory card, and it has no formatted card.".into()
+            "Tornante keeps a course on its memory card, and it has no formatted card.".into()
         }
         "full" => "The memory card has no room for the course.".into(),
         "storage" => "The memory card did not take the course. Try again.".into(),
-        "memory" => "This VANA has no memory set aside for a course.".into(),
+        "memory" => "This Tornante has no memory set aside for a course.".into(),
         "empty" => "This file is empty.".into(),
         "ride" | "busy" => "A ride is recording. Set the course before you start.".into(),
         _ if status > 0 => format!("The bike computer answered {status}."),
@@ -1157,7 +1157,7 @@ fn screen_error(status: u16, body: &str) -> String {
             format!("The bike computer refused this screen: {reason}.")
         }
         Some("storage") => "The bike computer could not store the screen.".into(),
-        Some("memory") => "This VANA has no memory set aside for screens.".into(),
+        Some("memory") => "This Tornante has no memory set aside for screens.".into(),
         Some(other) => format!("The bike computer refused the screen ({other})."),
         None => format!("The bike computer answered {status} for the screen."),
     }

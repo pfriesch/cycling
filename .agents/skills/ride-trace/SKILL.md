@@ -6,7 +6,7 @@ description: Turn a rider's account of a ride problem into the moment in the rid
 # Ride trace
 
 The C606 and the simulator record every power-on session as a
-trace: each input VANA read (buttons, ANT and BLE sensors, GPS, barometer,
+trace: each input Tornante read (buttons, ANT and BLE sensors, GPS, barometer,
 battery, commands, the phone server, the buzzer and power control) and a thin
 **seen** layer, what the rider saw and heard (page, toast, ride state, the
 main page's readings once a second on the ride pages, each cue note,
@@ -17,7 +17,7 @@ also holds the device's **health** (memory, slowest frame and pass, error
 counters, signal) and **activity** (where the CPU time went, per task, and
 what drew power); replays read past both. For a battery problem, go to
 [Battery drain or a background loop](#battery-drain-or-a-background-loop). The trace holds only
-what VANA read: a BLE sensor shows as VANA's link to it and the packets it took,
+what Tornante read: a BLE sensor shows as Tornante's link to it and the packets it took,
 never as advertisements or anything else on the air, so a sensor that never
 appears was never connected, not necessarily absent. Every command below prints
 text: start there, and open a PNG only to confirm what the text says. Add
@@ -36,9 +36,9 @@ not read or a tool that did not build, is `{"error": ...}` with exit status 2;
   over USB and run `cargo dev trace pull` for the newest trace, or
   `cargo dev trace pull <file>` for another; both copy it to
   `.local/traces/<file>`. The pull only reads the device, and `timing`
-  says how long its transfer session paused VANA and where the device
+  says how long its transfer session paused Tornante and where the device
   spent that time. A device trace needs nothing beside it: it is a world
-  log that holds every byte of media VANA read, each once, so a replay
+  log that holds every byte of media Tornante read, each once, so a replay
   takes its media from the trace. The pull then judges the trace on this
   machine, in any trace format, with the twin of the build that recorded
   it, rebuilt from the primary checkout's `.local/builds/<build>/`; through
@@ -76,7 +76,7 @@ not read or a tool that did not build, is `{"error": ...}` with exit status 2;
   pack. The replay's report lists the reads it served by digest.
 - What a device trace holds: the C606 redacts secrets as it records (each
   `WIFI CONFIG` password, the phone session's token and Wi-Fi password), and
-  a replay runs on placeholders. The file ends with the pass before VANA
+  a replay runs on placeholders. The file ends with the pass before Tornante
   asked to turn off, or at its last sync (5 s at most) when power was cut.
   A session the companion started for charging records its standby while
   the card stays closed; once the standby screen is dark, a pass is
@@ -85,7 +85,7 @@ not read or a tool that did not build, is `{"error": ...}` with exit status 2;
   replays ignore them.
 
 A replay starts from blank flash at the header's power-on number, with the
-card the trace's volume table describes; every byte VANA reads comes from the
+card the trace's volume table describes; every byte Tornante reads comes from the
 trace.
 
 Done when `cargo dev trace summary <trace>` prints a header line, not an error.
@@ -100,19 +100,19 @@ and paused stretches, page visits, toasts, sensor links
 (`ant power#1234 connected stale`) and silences, GPS fix, companion start-up,
 laps, warnings, storage, gaps and commands. A ride counts the warnings logged
 in it (`warnings=1`), and a warning names what changed in the same pass
-(`(same pass: ride ended saved, page summary began)`). VANA's warnings about
+(`(same pass: ride ended saved, page summary began)`). Tornante's warnings about
 saving or reading media are `storage` events. A page span says what brought
 the page up and which of the shown readings it draws:
 `page ride/lap ... cause="after button BottomLeft code 1" shows=none`. The
 cause is the input or command in the pass the page changed in, the ride state
 that changed with it (`with ride auto_paused`), a toast, `at power-on`, or
-`by itself`: VANA's own rule, such as the climb page coming up on a climb. A
+`by itself`: Tornante's own rule, such as the climb page coming up on a climb. A
 press a diagnostic harness made (`cargo dev screenshot --press`, harness
 recipes) reads `after synthetic button BottomLeft code 1`.
 
 Every line opens with two clocks: `03:10.000 ride 02:47` is session time
 (mm:ss.mmm since power-on) and ride time (mm:ss of recording; it stops while
-paused, `--:--` outside a ride). Ride time follows the ride time VANA
+paused, `--:--` outside a ride). Ride time follows the ride time Tornante
 showed, so it carries on when a card failure moves the ride to internal
 flash. A rider's "40 minutes in" is ride time:
 `r40:00`. Time options take `40:00`, `1:02:03`, `90s`, `40m`, `2500ms`, with a
@@ -133,7 +133,7 @@ explains it:
 | a page did or did not come up | `find <trace> page --where climb` |
 | a message flashed | `find <trace> toast` |
 | the screen changed, a page vanished | `find <trace> page`: each page with its cause; then `find <trace> input` |
-| a beep or an alarm | `find <trace> sound`: each note names the cue VANA played it for (`pattern 22: radar approach`) |
+| a beep or an alarm | `find <trace> sound`: each note names the cue Tornante played it for (`pattern 22: radar approach`) |
 | a sensor dropped | the summary's silences line; `find <trace> stale`, `find <trace> ant` |
 | something about saving | `find <trace> storage` |
 | it froze or stuttered | `find <trace> gap` |
@@ -153,7 +153,7 @@ its session token (`t=(not shown)`). ANT+ packets read as words (`power#1234 pow
 
 Two checks before you trust a reading or a page change:
 
-- **Could the rider see it?** VANA emits a `shown` line once a second on
+- **Could the rider see it?** Tornante emits a `shown` line once a second on
   every ride page (main, climb, map, custom, custom2, custom3, custom4,
   custom5, custom6, back, stats, lap and paused), and it
   always holds the main page's readings, whatever page was up. Its values are
@@ -164,22 +164,22 @@ Two checks before you trust a reading or a page change:
   `hr=--` while the rider was on `ride/lap` is a gap in the data the rider
   never saw. The main page's lower pair is the rider's choice; the tool
   assumes the default, cad and dist.
-- **A press or a rule?** A page change `by itself` is VANA's rule. A run of
+- **A press or a rule?** A page change `by itself` is Tornante's rule. A run of
   `after button ...` changes a second or two apart is the rider paging: two
   presses of BottomLeft step two pages (ride/lap, ride/climb, ride/map). The
   climb page comes up and goes back by itself only until the rider pages
   during the climb; then the page stays where they put it. "The page
   vanished" is often that.
 
-Each note names the cue VANA played it for and its place in that cue
+Each note names the cue Tornante played it for and its place in that cue
 (`pattern 0: still paused (2 of 3)`). A cue with fewer notes heard than its
 count was cut short by a later cue or the end of the trace. A pattern with no
-cue was not VANA's, such as a console `SOUND PLAY`.
+cue was not Tornante's, such as a console `SOUND PLAY`.
 
 Done when you can write one sentence of the form "at `<session> ride <ride>`
 the rider saw X, and the inputs then were Y". When Y explains X (the meter
-fell silent, so power showed dashes), VANA did what it should: say so, and
-write a test only for what VANA got wrong.
+fell silent, so power showed dashes), Tornante did what it should: say so, and
+write a test only for what Tornante got wrong.
 
 ## 4. Replay the window
 
@@ -195,9 +195,9 @@ any other `--out` is refused, so a mistyped path never loses files. Read them in
 - `divergence.txt`: where the replay parted from the recording inside the
   window, with one total for before it. Each count has a meaning:
   `rider-visible` (the rider would have seen something else), `broken`
-  (VANA panicked or broke an invariant), `replay fault` (the build left the
+  (Tornante panicked or broke an invariant), `replay fault` (the build left the
   recorded world, or the trace is damaged), `modelled` (`--model` answered
-  where the trace held nothing), `call-level` (VANA asked differently) or
+  where the trace held nothing), `call-level` (Tornante asked differently) or
   `redacted`. The `seen` line says what the rider saw; the `verdict` line
   says whether the mode's verdict holds, and a replay whose verdict fails
   exits 1.
@@ -215,9 +215,9 @@ simulator build hashes only `apps`, `packages`, `tools/simulator`, the
 vendored `trouble-host` manifest, `patches`, `.cargo` and the Cargo files, with its features and toolchain, so
 an edit anywhere else keeps its hash.
 
-Every replay runs the same twin: each call VANA makes is answered from the
+Every replay runs the same twin: each call Tornante makes is answered from the
 trace's world records, and media from the twin's model of them. A read is
-served from the bytes the trace holds, whenever VANA makes it, so a build
+served from the bytes the trace holds, whenever Tornante makes it, so a build
 that caches or reorders reads replays; a write is the twin's own, so a build
 that writes something else reads back what it wrote, never the device's
 bytes. The replay stops where the build leaves the recorded world: a request
@@ -228,7 +228,7 @@ media Bulk 4096+1`.
 
 The mode is only the verdict. The default, `--mode auto`, picks `faithful`
 when this build recorded the trace, or when the two archived builds name the
-same sources and VANA features, as a device build and a simulator build of
+same sources and Tornante features, as a device build and a simulator build of
 one tree do. Otherwise it picks `changed`. The `mode` line says which and
 why; `cargo dev build-hash relate <hash> <hash>` prints the same relation.
 
@@ -256,7 +256,7 @@ T:<kind>[#n]=drop|<hex>` replays the trace as recorded and as altered, both
 as `ant.request`; a method as a stop names it, such as `Ant::request`,
 also works. The set alters the n-th record of that kind in the first pass at
 or after T that holds it, and the output prints that pass. To ask what a
-change of VANA did, `cargo dev replay <trace> --against <rev>` replays under
+change of Tornante did, `cargo dev replay <trace> --against <rev>` replays under
 this checkout and under `<rev>`; a rev whose sources lack `changed` is
 refused before it builds. Both print where the two replays part, as
 `cargo dev trace diff <a.trace> <b.trace>` does for any two traces: the first
@@ -369,7 +369,7 @@ rider saw, and the field that changed it.
    `private`. A committed fixture is replayed by the `replays` test; paste
    the printed test into a `tools/simulator/tests/ride_scenarios/` file only
    for a fixture that must stay private.
-5. Fix VANA; the fixture and the scenario go green.
+5. Fix Tornante; the fixture and the scenario go green.
 
 Done when the fixture or scenario is red before the fix and green after it.
 
@@ -420,7 +420,7 @@ what that costs in each device state.
      associated. They show up as flags while the screen is dark until they
      wait on an event instead.
 5. Find the code. `main` and `console` are in `devices/c606/src/main.rs`;
-   VANA picks the `console` rest after each pass in
+   Tornante picks the `console` rest after each pass in
    `apps/vana/src/app/pace.rs`.
    `power`, `gps` and `io` are in `devices/c606/src/capabilities/` (`power.rs`,
    `positioning.rs`, `io.rs`). `ble` is in `drivers/bluetooth.rs`. `wifi`,
@@ -443,11 +443,11 @@ wakes it.
   checkout's commit, kept in the primary checkout's `.local/tools/trace/`
   for every worktree. The first query after a commit builds it, which takes
   a minute; later ones answer a two-hour trace in under a second. A checkout
-  with uncommitted changes to the files that build VANA builds its own tree
+  with uncommitted changes to the files that build Tornante builds its own tree
   each time, as `cargo run` would.
 - `cargo dev trace otlp <trace> --out <file>` writes OTLP/JSON (a traces and a
   metrics request, one per line) for an OpenTelemetry viewer; the collector's
   `otlpjsonfile` receiver reads it.
 - Simulator fixtures come from scenarios in `tools/simulator/tests/replays/trace_tools.rs`;
-  refresh them after VANA changes what it reads or shows:
+  refresh them after Tornante changes what it reads or shows:
   `cargo test -p shell-simulator --test replays trace_tools -- --ignored`.

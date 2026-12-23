@@ -129,8 +129,8 @@ fn ride(r: Activity, utc_offset_min: i64) -> Ride {
         speed: average_speed(r.distance_m, r.duration_s).unwrap_or_else(|| "Not recorded".into()),
         recorded: if recorded.is_empty() { "Time only".into() } else { recorded.join(", ") },
         file: match &local {
-            Some(c) => format!("vana-{:04}-{:02}-{:02}-{}-ride{}.fit", c.year, c.month, c.day, c.clock().replace(':', ""), r.ride),
-            None => format!("vana-ride{}.fit", r.ride),
+            Some(c) => format!("tornante-{:04}-{:02}-{:02}-{}-ride{}.fit", c.year, c.month, c.day, c.clock().replace(':', ""), r.ride),
+            None => format!("tornante-ride{}.fit", r.ride),
         },
         id: r.id,
         power: r.power,

@@ -52,7 +52,7 @@ fn window(live: &mut Live) -> Result<(), String> {
     let canvas = live.compose();
     let (width, height) = (canvas.width, canvas.height);
     let mut window = Window::new(
-        "VANA on simulated C606",
+        "Tornante on simulated C606",
         width,
         height,
         WindowOptions::default(),

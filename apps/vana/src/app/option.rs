@@ -98,6 +98,7 @@ impl Runtime {
         )?;
         match options.zone {
             Zone::Chile => write!(output, "chile")?,
+            Zone::Berlin => write!(output, "berlin")?,
             Zone::Fixed(quarters) => {
                 let sign = if quarters < 0 { '-' } else { '+' };
                 let quarters = quarters.unsigned_abs();
@@ -254,6 +255,7 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
         "ZONE" => {
             options.zone = match value {
                 "CHILE" => Zone::Chile,
+                "BERLIN" => Zone::Berlin,
                 offset => {
                     let hours: i8 = offset.strip_prefix("UTC")?.parse().ok()?;
                     Zone::decode(Zone::Fixed(hours.checked_mul(4)?).encode())?

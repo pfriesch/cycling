@@ -1,6 +1,6 @@
 # Terrain look-ahead
 
-VANA predicts the climbs on the road ahead without a planned route. An offline
+Tornante predicts the climbs on the road ahead without a planned route. An offline
 pack of Chile's rideable roads, each carrying its elevation, lives in the MMC
 `TERRAIN` volume. On the bike, GPS fixes are matched to a road and the road is
 followed ahead until it forks ambiguously. The elevation profile of that
@@ -399,7 +399,7 @@ scores every way on:
 On a roundabout it judges exits against the heading it entered with.
 
 A clear winner (by at least 1.0) continues, with confidence scaled down by
-the margin. A tie ends the prediction with **Fork**: VANA never guesses at
+the margin. A tie ends the prediction with **Fork**: Tornante never guesses at
 ambiguous junctions.
 
 Other endings are:
@@ -429,7 +429,7 @@ the match changes.
 With none of that due, a step loads one chunk of a tile a map has asked for
 (below).
 
-VANA calls `step` once per main-loop pass, after the ride tick, so the
+Tornante calls `step` once per main-loop pass, after the ride tick, so the
 look-ahead never blocks a frame. On the sample ride a fix needs at most about
 25 steps.
 
@@ -583,7 +583,7 @@ climb page (ux-flows, Climb).
 | | |
 | --- | --- |
 | PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) + 112 KiB route planner |
-| Internal RAM | engine state about 3 KB (match, fix history, 501-sample profile); VANA forecast about 1.1 KB, copied into the view |
+| Internal RAM | engine state about 3 KB (match, fix history, 501-sample profile); Tornante forecast about 1.1 KB, copied into the view |
 | MMC reads | at most one 2 KiB read per step; a ride across new country loads a tile every minute or two |
 | CPU | one step per main-loop pass: a match is tens of edges, a prediction at most 2,000 edges and 501 samples |
 

@@ -1,6 +1,6 @@
-# VANA UX flows
+# Tornante UX flows
 
-This is the source of truth for how a rider moves through VANA: what the
+This is the source of truth for how a rider moves through Tornante: what the
 rider sees and when, the order of screens and pages, timing, sounds and what
 each button does. [UI](ui.md) owns how each screen looks (type, colour,
 geometry and motion), and [ride recording](ride-recording.md) owns what is
@@ -51,7 +51,7 @@ is not live is named first: a dead strap is missing, not low. Its row on
 SENSORS says BATTERY LOW, and its page shows the voltage, such as 2.4 V, in
 amber (red when critical). A
 sensor with several batteries counts as its weakest. Levels are read from the
-sensor's battery page as it sends it, kept only while VANA runs, and never
+sensor's battery page as it sends it, kept only while Tornante runs, and never
 stored.
 
 The selected BLE heart-rate or cadence sensor joins the same line, count and
@@ -82,7 +82,7 @@ and refuses repeats until it restarts. The result stays for ten seconds and is
 never stored.
 
 Power meters that measure at the crank with torque frequency (SRM style) answer
-a zero request with calibration ID 0x10 and their own offset page. VANA does not
+a zero request with calibration ID 0x10 and their own offset page. Tornante does not
 decode that answer, so such a meter shows CALIBRATION FAILED after ten seconds
 even when it zeroed.
 
@@ -255,7 +255,7 @@ WeatherKit answers only an app signed with the
 membership with WeatherKit on for the app's id. Without it the fields show
 `--`, and the app's log says `no wind forecast`. The app credits
 [Apple Weather](https://weatherkit.apple.com/legal-attribution.html) on its
-VANA page.
+Tornante page.
 
 ### Climb
 
@@ -390,7 +390,7 @@ following the course.
 
 ### Course
 
-The phone page loads a course: a GPX track or route, up to 4 MB, which VANA
+The phone page loads a course: a GPX track or route, up to 4 MB, which Tornante
 keeps on its memory card until the next one replaces it or the page clears
 it. Riding along the course in its direction, within 25 m of it for a few
 fixes, follows it: FOLLOWING COURSE and the rising cue.
@@ -440,17 +440,17 @@ leaves, and straight over one sounds nothing.
 A course's turns are found once, as it loads from the phone, from every
 point of the file, so a long course thinned to fit names them as drawn.
 A spur is where the course goes into a dead end and comes straight back
-along it, as a waypoint just off the road draws it. VANA leaves a spur out
+along it, as a waypoint just off the road draws it. Tornante leaves a spur out
 only where it is sure the dead end is a planner's artifact: the way back
 retraces the way out to within 1 m, the dead end is 13 to 150 m deep, and the
 way in, the spur and the way on leave its base at least 30 degrees apart.
 There the course says what it would say with the spur's out-and-back taken
 out: no turn into it, no U-TURN at its end and no turn out of it, each turn
-after it as much further on as the spur is long. Wherever VANA is not sure,
+after it as much further on as the spur is long. Wherever Tornante is not sure,
 the course keeps the spur as drawn: the turn in, the U-TURN and the turn
 out. So at every spur the course says one or the other,
 never a turn that neither says, and never leaves out a turn that both say.
-VANA is not sure of a way back that drifts more than 1 m off the way out, a
+Tornante is not sure of a way back that drifts more than 1 m off the way out, a
 dead end under 13 m or over 150 m deep, a fork narrower than 30 degrees, or
 the far end of a longer out-and-back, where the way on runs back along the
 way in. Nor is it sure of spurs within 250 m of one another, sure of each or
@@ -509,13 +509,13 @@ columns.
 
 ### Today's workout
 
-VANA holds one workout, today's: `cargo dev workout-load` puts it there over
+Tornante holds one workout, today's: `cargo dev workout-load` puts it there over
 USB, or the phone page's Today's workout card does from the same JSON (or a
 `.vw` file made by it). Each replaces the one before. Home's WORKOUT starts a
 ride that plays it; with none loaded it shows NO WORKOUT LOADED and stays on
 Home. The phone card shows the workout with its length and steps and a
 Remove button, and says in words what it could not accept: not a workout,
-damaged, one VANA cannot ride, no card or no room. A refused or cut-off
+damaged, one Tornante cannot ride, no card or no room. A refused or cut-off
 upload leaves the workout as it was. The page opens only while no ride is
 recording, so the workout cannot change during a ride.
 
@@ -525,7 +525,7 @@ A pause, by ACT or by auto-pause, fills the screen: two amber bars, PAUSED or
 AUTO PAUSED, how long the pause has lasted, the ride time and the distance.
 The pause chime plays once. An automatic pause adds RIDE ON TO RESUME, and
 rolling on resumes it with AUTO RESUME. ACT resumes either pause (RESUMED
-toast and the start chime). Riding on after a pause by ACT never resumes the ride, but VANA
+toast and the start chime). Riding on after a pause by ACT never resumes the ride, but Tornante
 plays a rising three-note reminder once the bike has held riding speed (6 km/h
 on a wheel sensor, 10 km/h on GPS) for a few seconds, then at most once every 30 s
 of that pause while the rider keeps riding, however often they stop and go. It
@@ -554,7 +554,7 @@ instead.
 
 ## Turning itself off
 
-VANA turns off after 15 minutes without use, with a warning for the last 30 s
+Tornante turns off after 15 minutes without use, with a warning for the last 30 s
 that any button closes. A ride that is open, or being written, always keeps
 it on. Each of these also counts as use, so a full 15 minutes start when it
 ends:
@@ -562,7 +562,7 @@ ends:
 - USB power.
 - Movement: a speed from any sensor, or 30 m by GPS.
 - Data from a sensor.
-- A sensor search the rider asked for. VANA's own search for a saved sensor
+- A sensor search the rider asked for. Tornante's own search for a saved sensor
   goes on for ever and does not count.
 - Shaking, by the accelerometer. Alone it holds for an hour at most, so a
   device left in a car does not run flat; a button or a ride starts the hour
@@ -596,7 +596,7 @@ rides" until there are three.
 
 Some devices have no ride storage that survives power-off. Their internal
 journal is in memory, and every ride recorded to it is lost when the device
-turns off. Rides on a memory card are not affected. VANA protects each ride
+turns off. Rides on a memory card are not affected. Tornante protects each ride
 in memory from its start until the phone saves a whole copy (see
 [Connect phone](#connect-phone)), or until the rider clears it. While any
 ride is protected:
@@ -662,7 +662,7 @@ searches again; with sensors listed, BACK and ADD SENSOR again does.
 Several sensors of one type may be saved, such as two bikes' power meters.
 The radio has one channel per type, so it connects the one used last. When
 that one has sent nothing for a while (12 s, or 30 s while a ride records),
-VANA runs its own 3 s discovery, at most every 30 s and never while the
+Tornante runs its own 3 s discovery, at most every 30 s and never while the
 sensor pages are open. It moves the channel to the saved sensor heard after
 the active one fell silent, the strongest if several, and saves it as the one
 used last. The radio connects nothing during those 3 s. A recording ride
@@ -723,14 +723,14 @@ it stops as the bike moves off, so the screen never flashes under a rider. `FIND
 
 ## Connect phone
 
-The terminal's `PHONE START` opens a phone session on VANA's own Wi-Fi
+The terminal's `PHONE START` opens a phone session on Tornante's own Wi-Fi
 (`PHONE START HOME` on the home network), and `PHONE STOP` ends it. The
 phone's page lists the rides, downloads them as FIT files and loads a course
 or a workout (see Course and Today's workout). The session also ends
 after 10 minutes without a request from the phone, or when a ride starts. A
 device without Wi-Fi has no phone feature.
 
-The VANA iPhone app needs no session. It pairs by iOS Bluetooth pairing
+The Tornante iPhone app needs no session. It pairs by iOS Bluetooth pairing
 while the device's pairing window is open: while the device holds no bond
 and records no ride. To pair another phone, the rider first taps Forget on
 the device's Phone page, or forgets the device in the app. The phone and
@@ -749,23 +749,23 @@ On a device that keeps rides in memory
 unsaved ride with "Not saved yet: only this phone can keep it." Its
 **Download .fit** button then saves the ride in four steps:
 
-1. The page fetches the whole FIT file. VANA sends it with a receipt, a
+1. The page fetches the whole FIT file. Tornante sends it with a receipt, a
    number drawn for this download only.
 2. The page checks the file's FIT CRC against the CRC in its last two bytes.
    A short file, a wrong CRC or a missing receipt fails the save.
 3. The page hands the file to the phone's browser to keep.
-4. The page sends VANA the receipt and the CRC. VANA counts the ride as
+4. The page sends Tornante the receipt and the CRC. Tornante counts the ride as
    saved only when both match the newest download of that ride, so an older
    or cut download confirms nothing.
 
-The page then says "Saved to this phone. VANA no longer needs to keep it."
-Any failure says "Not confirmed:", the reason and "VANA keeps the ride. Try
+The page then says "Saved to this phone. Tornante no longer needs to keep it."
+Any failure says "Not confirmed:", the reason and "Tornante keeps the ride. Try
 again." A saved ride downloads as on any other device.
 
 On such a device the page also shows **Clear rides** under the list, once
 the list is read. It empties the journal in memory, so the next 16 rides can
 start. With unsaved rides the page says "Confirm on the device." while
-VANA asks LOSE n UNSAVED RIDES?, and "Rides kept." when the rider answers
+Tornante asks LOSE n UNSAVED RIDES?, and "Rides kept." when the rider answers
 BACK. A device whose rides survive power-off refuses a clear from the page,
 and the page shows no such button.
 
@@ -806,7 +806,7 @@ followed it stops following. Both put the page back as a mark does, and mark
 nothing.
 
 Holding TopLeft for 10 s reboots the device from any state, even one that
-draws nothing. The device firmware watches for it below VANA, so a stuck
+draws nothing. The device firmware watches for it below Tornante, so a stuck
 screen cannot swallow it. The hold's first report still acts as a press
 (LAP, or the TURN OFF sheet on Home); a ride in progress resumes as a
 recovered ride.
@@ -814,7 +814,7 @@ recovered ride.
 ### Di2 hood buttons
 
 E-Tube puts a hood button on a D-Fly channel. Each channel has one job in
-VANA, so the rider chooses which button does what in E-Tube:
+Tornante, so the rider chooses which button does what in E-Tube:
 
 | D-Fly channel | Short press | Double press | Long press, and while held |
 | --- | --- | --- | --- |
@@ -823,7 +823,7 @@ VANA, so the rider chooses which button does what in E-Tube:
 | 3 | Bell | Bell | Bell |
 | 4 | Previous ride page | Next ride page | Bell |
 
-When VANA asks something, a short press of channel 1, 2 or 4 answers that
+When Tornante asks something, a short press of channel 1, 2 or 4 answers that
 first, always the safe way: TURN OFF? stays on, END RIDE? keeps the ride,
 Ride saved goes Home, and a warning toast closes. A toast for a state that
 lasts, such as STORAGE ERROR, stays. A hood button never starts, pauses,
@@ -835,7 +835,7 @@ nothing.
 
 ## Sounds
 
-Cues are short runs of three notes. VANA takes the buzzer's patterns of
+Cues are short runs of three notes. Tornante takes the buzzer's patterns of
 150 ms or less as low, middle and high notes by pitch, and the longest
 pattern of 300 ms or less as the alarm. A buzzer with one short pattern plays
 it for every note. Rising runs mean go, falling ones stop.

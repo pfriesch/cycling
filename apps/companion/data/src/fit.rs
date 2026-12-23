@@ -30,7 +30,7 @@ pub struct RecordValues {
     pub developed: Developed,
 }
 
-/// The developer fields VANA's firmware writes in each record, matched by
+/// The developer fields Tornante's firmware writes in each record, matched by
 /// name in the file's own field descriptions. NaN without a reading.
 #[derive(Clone, Copy, Debug)]
 pub struct Developed {

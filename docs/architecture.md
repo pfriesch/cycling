@@ -15,8 +15,8 @@ details into this document.
 | Path | Owns |
 | --- | --- |
 | `apps/vana` (`vana`) | The cycling application: its `Runtime`, app preferences, tile composition and screens. |
-| `apps/vana-domain` (`vana-domain`) | VANA's domain: ride state, metrics, recording, recovery, export, courses, workouts, sensor selection and profiles, and the files VANA keeps. |
-| `apps/vana-draw` (`vana-draw`) | VANA's drawing primitives: canvas, chrome, themes, icons, key cues, panel scaling and the panels VANA lays out for. |
+| `apps/vana-domain` (`vana-domain`) | Tornante's domain: ride state, metrics, recording, recovery, export, courses, workouts, sensor selection and profiles, and the files Tornante keeps. |
+| `apps/vana-draw` (`vana-draw`) | Tornante's drawing primitives: canvas, chrome, themes, icons, key cues, panel scaling and the panels Tornante lays out for. |
 | `devices/c606` (`c606-firmware`) | C606 hardware and the firmware assembled for it. Drivers, wiring, HAL resources, interrupts, DMA, memory placement, startup and board quirks live here. Sanitized device research lives in `research/`. Its `device.toml` declares the model's build, flash layout, owned ranges, panel, buttons, product and fitted parts once; its build script generates the drivers' `fitted` constants from it ([tools/firmware-build](../tools/firmware-build/src/manifest.rs)), `cargo dev build` builds from it, and `cargo dev` reads it for flash. |
 | `packages/device-api` (`device-api`) | Hardware-independent capability contracts and the observations needed to use them. |
 | `packages/shell` (`firmware-shell`) | Foreground presentation, physical-input routing, shared rendering, preferences and inactivity policy. |
@@ -40,15 +40,15 @@ A package earns its boundary by owning behavior, resources or a contract that
 callers can use without learning its internals. File count and line count do not
 decide package boundaries.
 
-VANA is three crates along its layers: `vana-domain` and `vana-draw` at the
+Tornante is three crates along its layers: `vana-domain` and `vana-draw` at the
 bottom, `vana` above them. Each is checked on its own, so an edit rebuilds only
 the crate it touches and the ones above it. Keep simulated devices with
 the simulator until another consumer needs them. Component drivers can stay
 private to the device that uses them. Screens follow one visual language and
 input model, described in [ui](ui.md).
 
-VANA's domain is the `vana-domain` crate: `ride/`, `kept/`, `sensors/` and `workout/`.
-`kept/` holds what VANA keeps on FILES beside the ride journals, each file with
+Tornante's domain is the `vana-domain` crate: `ride/`, `kept/`, `sensors/` and `workout/`.
+`kept/` holds what Tornante keeps on FILES beside the ride journals, each file with
 its own record, codec and state machine. `ride/settle.rs` is the save protocol
 and the only code that writes FILES after a recorder result, so a ride's files
 are saved in one order. [`Ride`](../apps/vana-domain/src/ride/current.rs) is the
@@ -96,7 +96,7 @@ Shells and applications consume `device-api`. Device implementations provide tho
 contracts, using portable services, component drivers and an MCU HAL. The console
 is the shared command composition: `firmware_console::commands::execute` answers
 every ordinary command for the C606 and the simulator alike, so it depends on
-`vana::app::Runtime` and hands VANA's own commands to it. Each composition
+`vana::app::Runtime` and hands Tornante's own commands to it. Each composition
 implements `Board` for what only it answers: its card and trace, its terminal,
 its clock and its hardware diagnostics. Application-specific commands keep their
 policy in the application.
@@ -107,12 +107,12 @@ The constraints are deliberate:
 - Hardware implementations and portable services cannot import shell or app policy,
   including behind feature gates.
 - The shell cannot import a concrete device or branch on board names.
-- The shell provides input routing and presentation operations. VANA owns its
+- The shell provides input routing and presentation operations. Tornante owns its
   runtime; composition calls its lifecycle methods directly. A generic app trait
   is unnecessary until a real consumer needs it.
 - Only firmware or simulator composition connects concrete devices and applications.
 
-VANA writes its pass once. `app::pass` calls the shell and VANA in their fixed
+Tornante writes its pass once. `app::pass` calls the shell and Tornante in their fixed
 order, and the firmware and the simulator both call it with handles bound to
 the trace. Composition keeps what differs between them. Before the call it
 freezes the observations and handles standby; after it, it sends the trace on.
@@ -150,7 +150,7 @@ on.
 Missing hardware is explicit. The board puts `device_api::Absent` where the
 part would be, and the contract answers with its own word for absence:
 `Availability::Unsupported`, a sensor left out of `Sensors::fitted()`, no
-power operation. Absence never reports success or a temporary failure. VANA
+power operation. Absence never reports success or a temporary failure. Tornante
 hides a feature whose part is absent and shows a fitted part that fails as
 broken, so the rider never sees a fault that no restart can clear. The C606
 board asserts at compile time that each handle it builds agrees with its
@@ -168,7 +168,7 @@ Use typed results and observations; terminal code owns their text formatting.
 | Storage | Expose checked relative access to owned reservations, and each reservation's `Geometry`: its size and whether it survives power-off (`durable`). Callers never receive access to stock or vendor regions. Journal mechanics are reusable; the owner of the stored data chooses its schema and recovery rules. |
 | Positioning | Expose timestamped observations with freshness and loss information. Keep byte framing, decoding and acquisition state behind the contract. Consumers decide whether a fix is useful for their task. |
 | Network | `device_api::connectivity::Wifi` is the station contract the console uses; each request passes the shutdown admission guard. The Embassy stack stays inside the device: its resources can exist while the link is down, so device code bounds waits, checks readiness and rejects results from an obsolete connection generation. |
-| BLE and ANT | Expose profile-independent transport data with connection and loss information. Devices handle controller quirks, services manage transport state, and VANA interprets profiles and chooses sensors. |
+| BLE and ANT | Expose profile-independent transport data with connection and loss information. Devices handle controller quirks, services manage transport state, and Tornante interprets profiles and chooses sensors. |
 
 ## State machines are one step function over the existing owners
 
@@ -254,7 +254,7 @@ scan, gets one file named for the behavior beside its owner.
 
 ## The frame writes in tiers and draws read-only
 
-VANA's frame makes its writes in tiers, each at the moment it runs, and then
+Tornante's frame makes its writes in tiers, each at the moment it runs, and then
 draws from state it only reads. Drawing that writes would make what the rider
 sees depend on when the frame happened to run, and a write moved between tiers
 changes the trace. The view a frame draws lives only on the draw's stack, and
@@ -305,7 +305,7 @@ says what a rider sees at each scale step.
   own boxes. Firmware sees only the devices' panels, so its arrays stay the
   size its own panel needs; tests also see the simulator models' panels.
 - **Pixel numbers stay in `compose/`.** `tools/xtask/tests/boundaries.rs` refuses a
-  numeric `Rect` edge anywhere in VANA outside `apps/vana/src/compose/` (inline
+  numeric `Rect` edge anywhere in Tornante outside `apps/vana/src/compose/` (inline
   unit-test modules aside), so no placement bypasses the tree or the scale.
 - **Every frame is checked.** [`screens/check.rs`](../apps/vana/src/screens/check.rs)
   runs on every frame in tests and the simulator: boxes lie inside the
@@ -314,7 +314,7 @@ says what a rider sees at each scale step.
   on the `wide` and `small` test models beside a C606.
 
 The shell keeps `draw_canvas`, which fits a small canvas to the panel, for its
-own status and blank screens, so the shell still runs on panels VANA cannot
+own status and blank screens, so the shell still runs on panels Tornante cannot
 lay out.
 
 ## Ownership includes time and failure
@@ -344,8 +344,8 @@ validation.
 ## Persisted data belongs to its user
 
 Shell preferences belong to the shell; cycling preferences and rides belong to
-VANA; calibration belongs to the device. The shell settings envelope also stores
-the BLE profile selector that VANA interprets (see the
+Tornante; calibration belongs to the device. The shell settings envelope also stores
+the BLE profile selector that Tornante interprets (see the
 [shell README](../packages/shell/README.md)).
 
 Persisted formats have no compatibility readers and no migrations. Each format
@@ -359,7 +359,7 @@ existing tests, because relocation alone is not evidence that a device still
 behaves correctly.
 
 Unsupported or corrupt occupied journals stay available for diagnosis; they never
-silently become empty settings or free space. VANA owns ride recovery, export and
+silently become empty settings or free space. Tornante owns ride recovery, export and
 reclaim rules, described in [ride recording](ride-recording.md). Storage
 mechanisms enforce their bounds without interpreting those rules.
 

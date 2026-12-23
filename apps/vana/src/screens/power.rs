@@ -192,8 +192,11 @@ mod tests {
             ),
             (Sheet::Warning { seconds: 60 }, &["60"]),
             (Sheet::Warning { seconds: 1000 }, &["99"]),
-            (Sheet::TurningOff { progress: 0 }, &["TURNING OFF", "VANA"]),
-            (Sheet::TurningOff { progress: 500 }, &["VANA"]),
+            (
+                Sheet::TurningOff { progress: 0 },
+                &["TURNING OFF", "TORNANTE"],
+            ),
+            (Sheet::TurningOff { progress: 500 }, &["TORNANTE"]),
             (charge(64, true, 2), &["64%", "CHARGING"]),
             (charge(100, true, 0), &["100%", "CHARGED"]),
             (charge(3, false, 0), &["3%", "ON USB POWER"]),

@@ -55,7 +55,7 @@ pub fn parse(body: &str) -> Result<Status, String> {
     };
     Ok(Status {
         device: if raw.device.is_empty() {
-            "VANA".into()
+            "Tornante".into()
         } else {
             raw.device
         },
@@ -96,8 +96,8 @@ mod tests {
 
     #[test]
     fn reads_battery_identity_and_media() {
-        let status = parse(r#"{"device":"VANA C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#).unwrap();
-        assert_eq!(status.device, "VANA C606");
+        let status = parse(r#"{"device":"Tornante C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#).unwrap();
+        assert_eq!(status.device, "Tornante C606");
         assert_eq!(status.battery_text, "86%");
         assert_eq!(status.serial, "Not reported");
         assert_eq!(status.media.len(), 1);
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn missing_battery_is_not_reported() {
-        let status = parse(r#"{"device":"VANA","firmware":"1","battery":null,"ftp":0,"lthr":0,"mode":"bluetooth","volatile":false,"indexing":false,"clear":"cleared","media":[]}"#).unwrap();
+        let status = parse(r#"{"device":"Tornante","firmware":"1","battery":null,"ftp":0,"lthr":0,"mode":"bluetooth","volatile":false,"indexing":false,"clear":"cleared","media":[]}"#).unwrap();
         assert_eq!(status.battery_text, "Not reported");
         assert_eq!(status.clear, "cleared");
     }

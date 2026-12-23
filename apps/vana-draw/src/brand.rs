@@ -1,10 +1,10 @@
-//! The VANA mark: the wordmark inside one `ACCENT` ring. The Brand screen's
-//! tree (`tiles::mark`) draws the ring closing as VANA starts; the power
+//! The Tornante mark: the wordmark inside one `ACCENT` ring. The Brand screen's
+//! tree (`tiles::mark`) draws the ring closing as Tornante starts; the power
 //! sheet's ring tile (`tiles::power`) fades the mark with [`fade`] before the
 //! device turns off.
 //!
-//! Progress is in thousandths. Each frame is a canvas of one ring and two
-//! runs, so a frame costs about what a static sheet does.
+//! Progress is in thousandths. Each frame is a canvas of one ring and one
+//! run, so a frame costs about what a static sheet does.
 use super::canvas::{Canvas, Shape};
 use super::chrome::{ACCENT, Align, BLACK, Rect, Ring, TURN, WHITE, mix};
 use super::scaled::Scaled;
@@ -15,11 +15,12 @@ pub const DONE: u16 = 1000;
 /// The square the ring's centre line runs round, and the ring's width.
 pub const SQUARE_UNITS: usize = 148;
 pub const RING_UNITS: usize = 6;
-/// VANA's and LABS's baselines below the square's top, and the columns the
-/// words keep from its sides.
-const VANA_UNITS: usize = 87;
-const LABS_UNITS: usize = 110;
-const WORDS_INSET_UNITS: usize = 12;
+/// The name's baseline below the square's top, and the columns it keeps from
+/// the square's sides.
+const NAME_UNITS: usize = 82;
+const NAME_INSET_UNITS: usize = 12;
+/// The name as the mark writes it.
+pub const NAME: &str = "TORNANTE";
 
 pub(super) const fn ring(at: &Scaled, rect: Rect, width: usize, start: u16, sweep: u16) -> Ring {
     Ring {
@@ -50,40 +51,24 @@ pub fn fade(color: u16, progress: u16) -> u16 {
 
 /// The ring from `start` round `sweep`, both in turns, and the wordmark in
 /// `square`.
-fn mark(
-    canvas: &mut Canvas,
-    at: &Scaled,
-    square: Rect,
-    (start, sweep): (u16, u16),
-    [vana, labs]: [u16; 2],
-) {
+fn mark(canvas: &mut Canvas, at: &Scaled, square: Rect, (start, sweep): (u16, u16)) {
     canvas.shape(Shape::ring(
         ring(at, square, RING_UNITS, start, sweep),
         ACCENT,
     ));
-    let width = square.width() - 2 * at.unit(WORDS_INSET_UNITS);
-    let words: [(_, &[u8], _, _); 2] = [
-        (FaceRole::Title, b"VANA", VANA_UNITS, vana),
-        (FaceRole::Caption, b"LABS", LABS_UNITS, labs),
-    ];
-    for (role, text, base, color) in words {
-        let base = square.top + at.unit(base);
-        let faces = [at.face(role)];
-        canvas.fit(
-            &faces,
-            text,
-            width,
-            square.center_x(),
-            base,
-            Align::Center,
-            color,
-        );
-    }
+    canvas.fit(
+        &[at.face(FaceRole::Title), at.face(FaceRole::Body)],
+        NAME.as_bytes(),
+        square.width() - 2 * at.unit(NAME_INSET_UNITS),
+        square.center_x(),
+        square.top + at.unit(NAME_UNITS),
+        Align::Center,
+        WHITE,
+    );
 }
 
-/// The start: VANA shows at once, so the first lit frame is never empty;
-/// the ring then closes clockwise from 12 o'clock and LABS fades in.
+/// The start: the name shows at once, so the first lit frame is never empty;
+/// the ring then closes clockwise from 12 o'clock.
 pub fn reveal(canvas: &mut Canvas, at: &Scaled, square: Rect, progress: u16) {
-    let labs = fade(ACCENT, DONE - progress.min(DONE));
-    mark(canvas, at, square, (0, turns(progress)), [WHITE, labs]);
+    mark(canvas, at, square, (0, turns(progress)));
 }

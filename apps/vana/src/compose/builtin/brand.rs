@@ -1,4 +1,4 @@
-//! The brand reveal VANA starts with: the mark alone, its spare room even
+//! The brand reveal Tornante starts with: the mark alone, its spare room even
 //! above and below. Any press leaves for the first page.
 use super::{Builtin, Nodes};
 use crate::compose::input::{Action, Button, Buttons, OnPage};
@@ -87,14 +87,14 @@ mod tests {
             assert_eq!(lit(device, &first, ACCENT), 0, "no ring yet");
             assert!(
                 lit(device, &first, WHITE) > 50,
-                "VANA shows on the first frame"
+                "the name shows on the first frame"
             );
             let (half, whole) = (reveal(device, DONE / 2), reveal(device, DONE));
             let (halfway, closed) = (lit(device, &half, ACCENT), lit(device, &whole, ACCENT));
             assert!(halfway * 2 > closed * 9 / 10 && halfway * 2 < closed * 11 / 10);
             let what = std::format!("reveal on {:?}", device.scaled.panel);
             let screen = device.scaled.screen();
-            whole.assert_laid_out(screen, &["VANA", "LABS"], &what);
+            whole.assert_laid_out(screen, &[vana_draw::brand::NAME], &what);
             let ring = whole.shapes[0].bounds();
             let (above, below) = (ring.top - screen.top, screen.bottom - ring.bottom);
             assert!(

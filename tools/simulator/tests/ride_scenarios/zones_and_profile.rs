@@ -152,7 +152,7 @@ fn training_profile_survives_power_loss() {
 #[test]
 fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
     let mut sim = rider();
-    let defaults = "auto_pause=on sounds=on shift_coach=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=chile";
+    let defaults = "auto_pause=on sounds=on shift_coach=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=berlin";
     let (status, before) = sim.command("OPTION");
     assert_eq!(status, "OK");
     assert!(before.starts_with(defaults), "{before}");

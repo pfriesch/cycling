@@ -26,7 +26,7 @@ pub const WINDOW: &Builtin = &Builtin {
             Node::leaf(SPACE, 0, grow),
             Node::leaf(SYMBOL, Mark::Phone as u8, content),
             space(gap),
-            Node::leaf(TEXT, Say::OpenVana as u8, content),
+            Node::leaf(TEXT, Say::OpenApp as u8, content),
             space(gap),
             Node::leaf(TEXT, Say::HoldClose as u8, content),
             Node::leaf(SPACE, 0, grow),
@@ -123,7 +123,7 @@ pub const FORGET: &Builtin = &Builtin {
             self::space(space.gap),
             Node::leaf(TEXT, Say::StopsConnecting as u8, content),
             self::space(space.gap),
-            Node::leaf(TEXT, Say::AlsoForgetVana as u8, content),
+            Node::leaf(TEXT, Say::AlsoForgetDevice as u8, content),
             Node::leaf(TEXT, Say::InIosSettings as u8, content),
         ];
         stop_screen(&lines, 8, &[Item::Keep, Item::ForgetNow])

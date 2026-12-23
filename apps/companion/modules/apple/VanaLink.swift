@@ -273,7 +273,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         discovery.introduce()
         if let central, let powered = powered(central.state) { emit(["powered": powered]) }
         guard linked, let p = peripheral else { return }
-        emit(["connected": p.name ?? "VANA"])
+        emit(["connected": p.name ?? "Tornante"])
         if bonded { emit(["bonded": true]) }
         if let revision { emit(["revision": revision]) }
     }
@@ -367,7 +367,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     }
 
     private func connected(_ p: CBPeripheral) {
-        if !linked { linked = true; emit(["connected": p.name ?? "VANA"]) }
+        if !linked { linked = true; emit(["connected": p.name ?? "Tornante"]) }
         p.discoverServices([Self.service])
     }
 
@@ -546,7 +546,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private func testNotification(_ request: [String: Any], _ reply: ExactReply) {
         guard let p = peripheral, p.state == .connected else { return reply.fail("not connected") }
         guard let characteristic = notification else { return reply.fail("the bike computer has no notification characteristic") }
-        var bytes = Array((request["text"] as? String ?? "VANA test notification").utf8.prefix(32))
+        var bytes = Array((request["text"] as? String ?? "Tornante test notification").utf8.prefix(32))
         bytes += Array(repeating: 0, count: 32 - bytes.count)
         notifying.append(reply)
         p.writeValue(Data(bytes), for: characteristic, type: .withResponse)
@@ -593,7 +593,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         }
         channels += 1
         if background == .invalid {
-            background = UIApplication.shared.beginBackgroundTask(withName: "VANA channel") { [weak self] in self?.closeChannel("the app's background time ended") }
+            background = UIApplication.shared.beginBackgroundTask(withName: "Tornante channel") { [weak self] in self?.closeChannel("the app's background time ended") }
         }
         emit(["opened": psm ?? 0, "channel": channels])
         for reply in waiting { send(reply, [:]) }
@@ -796,7 +796,7 @@ final class SheetDiscovery: Discovery {
         descriptor.supportedOptions = .bluetoothPairingLE
         let picture = Bundle.main.url(forResource: "c606", withExtension: "png", subdirectory: "assets")
             .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0, scale: 2.4) } ?? UIImage()
-        session.showPicker(for: [ASPickerDisplayItem(name: "VANA C606", productImage: picture, descriptor: descriptor)]) { [weak self] error in
+        session.showPicker(for: [ASPickerDisplayItem(name: "Tornante C606", productImage: picture, descriptor: descriptor)]) { [weak self] error in
             guard let e = error as NSError? else { return }
             self?.link?.emit(["sheet": "failed", "domain": e.domain, "code": e.code])
         }

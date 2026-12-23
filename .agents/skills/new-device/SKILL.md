@@ -94,7 +94,7 @@ checkout's.
      - `[controls]` lists 3 to 8 buttons. Each has an integer `id` from 0 to
        255 that no other button has. `act`, `back` and `move` are each the
        `role` of exactly one button. Other buttons have no role, and their
-       presses never reach VANA.
+       presses never reach Tornante.
      - `[fitted]` says `true` or `false` for each of `gps`, `ant`, `ble`,
        `wifi`, `sound`, `shutdown`, `card`, `barometer` and `light`. A part
        the device lacks is `false`, and its board uses `device_api::Absent`

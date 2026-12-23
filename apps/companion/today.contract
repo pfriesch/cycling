@@ -114,12 +114,12 @@ component WorkoutGraph
         text "1:15" font="-exact-caption2" color="vana.secondary" font-variant-numeric="tabular-nums"
 
 // Tonight's session is already on the bike computer: the phone puts it there
-// whenever VANA is in reach, so there is nothing to press.
+// whenever Tornante is in reach, so there is nothing to press.
 component SyncChip
   view
-    row gap=5 align-items="center" padding="4px 9px" border-radius=999 background-color="vana.greenWash" aria-label="On your VANA" testId="sync"
+    row gap=5 align-items="center" padding="4px 9px" border-radius=999 background-color="vana.greenWash" aria-label="On your Tornante" testId="sync"
       image "symbol:select-fill" font="-exact-caption1" color="vana.green"
-      text "On your VANA" font="-exact-caption1" font-weight=600 color="vana.green" testId="sync-text"
+      text "On your Tornante" font="-exact-caption1" font-weight=600 color="vana.green" testId="sync-text"
 
 // A section's name above its card, as Health and Fitness do.
 component SectionTitle
@@ -415,7 +415,7 @@ component WorkoutDetail
       row gap=12 align-items="center" padding="14px 16px" border-radius=20 background-color="vana.card"
         column flex=1 min-width=0 gap=2
           text "Ready on the bike computer" font="-exact-subheadline" font-weight=600 color="vana.white"
-          text "Turn VANA on and press Start. Targets and fuel reminders come up on their own." font="-exact-footnote" color="vana.secondary"
+          text "Turn Tornante on and press Start. Targets and fuel reminders come up on their own." font="-exact-footnote" color="vana.secondary"
         SyncChip()
 
 component FuelDetail

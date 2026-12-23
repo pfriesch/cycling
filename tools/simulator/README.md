@@ -1,6 +1,6 @@
 # Shell simulator
 
-The `shell-simulator` package runs the shared shell and the VANA application
+The `shell-simulator` package runs the shared shell and the Tornante application
 on a host, composed like firmware, inside a simulated world. It owns its fake
 devices because they serve simulation and test control rather than physical hardware.
 
@@ -30,7 +30,7 @@ loop's order and serves the terminal backend. The world and its observers:
   logged (`record::take_glyphs`), each kept while the panel still shows it.
 - `devices.rs`, `storage.rs`: display, input, power, buzzer, battery, and file or
   memory media with injected torn writes; memory media survives a power loss.
-- `rides.rs`: reads recorded rides back with VANA's journal decoder.
+- `rides.rs`: reads recorded rides back with Tornante's journal decoder.
 
 Scenarios live in `tests/ride_scenarios/`, one module per subject; helpers that
 several modules use live in `support.rs`. With `SIM_ARTIFACTS=<dir>` set
@@ -68,7 +68,7 @@ errors only, at most 64 a pass. Each comparing scenario writes
 
 - `trace`: every event the recorder takes, before the spool can refuse its
   block, the BLE requests the trace passes through unrecorded, and every log
-  line as it is logged, VANA's `info` lines included, with its pass time. A
+  line as it is logged, Tornante's `info` lines included, with its pass time. A
   line belongs to the device whose code ran last on the thread, so one a test
   logs between passes counts after that device's last pass. A line logged
   before any comparing device exists on the thread is not hashed. Each
@@ -135,7 +135,7 @@ before and after. `--shrink-budget SECONDS` bounds each shrink (60 by default)
 and `--no-shrink` turns it off. `--seed S` prints the session step by step, `--minutes N`
 runs fresh seeds on several threads and prints coverage of pages by button and
 the skipped guards, and `--fixed` runs a fixed seed set.
-Every pass also checks VANA's `Runtime::broken()` (`apps/vana/src/app/invariants.rs`),
+Every pass also checks Tornante's `Runtime::broken()` (`apps/vana/src/app/invariants.rs`),
 so a rule broken in a session panics, and the panic is a finding.
 
 `cargo run -p shell-simulator --bin shell-simulator` runs the shell alone on

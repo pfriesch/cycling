@@ -159,6 +159,7 @@ fn falling_pressure_and_cooling_air_are_told_and_a_hill_is_not() {
 #[test]
 fn the_light_is_told_before_it_goes() {
     let mut sim = helped(level());
+    sim.option("ZONE", "CHILE");
     // Santiago, 14 October: the sun sets at about 22:58 UTC.
     sim.set_gps_clock(21 * 3600 + 50 * 60, (14, 10, 26));
     sim.advance(seconds(5));

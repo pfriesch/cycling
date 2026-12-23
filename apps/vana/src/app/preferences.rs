@@ -691,7 +691,7 @@ impl Options {
             audio_nav: false,
             auto_lap: AutoLap::Every(5),
             looks: Looks::new(),
-            zone: Zone::Chile,
+            zone: Zone::Berlin,
             wheel: Wheel::new(),
             rider: Rider::new(),
             alerts: ALERTS_DEFAULT,
@@ -1241,7 +1241,7 @@ mod tests {
         assert_eq!(
             encode(&defaults).as_slice(),
             [
-                21, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                21, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0,
                 0, 0, 0, 0, 0, 0, 0, 0, 0,
             ]
@@ -1741,7 +1741,7 @@ mod tests {
             ])
             .unwrap(),
             zone: if rng.one_in(3) {
-                Zone::Chile
+                rng.pick(&[Zone::Chile, Zone::Berlin])
             } else {
                 Zone::Fixed(rng.range(0, 104) as i8 - 48)
             },

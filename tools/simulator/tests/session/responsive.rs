@@ -366,7 +366,7 @@ fn the_boot_draws_on_both_test_panels() {
             twin.advance(1);
         }
         twin.advance(200);
-        shows(&twin.sim, &["VANA"]);
+        shows(&twin.sim, &["TORNANTE"]);
         twin.sim.checkpoint(&format!("boot on {name}"));
         twin.guide(|sim| {
             sim.wait_usable();
@@ -392,7 +392,7 @@ fn turning_off_and_the_charge_draw_on_both_test_panels() {
             sim.report(Role::Act);
             sim.advance(80);
         });
-        shows(&twin.sim, &["TURNING OFF", "VANA"]);
+        shows(&twin.sim, &["TURNING OFF", "TORNANTE"]);
         twin.sim.checkpoint(&format!("turning off on {name}"));
         twin.advance(seconds(2));
         assert!(twin.sim.is_off(), "{name} still on");

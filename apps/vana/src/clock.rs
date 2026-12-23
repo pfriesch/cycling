@@ -7,6 +7,10 @@
 //! 24:00. Magallanes (since 2016) and Aysén (since 2025) keep UTC-3 all year.
 //! Chile changed its dates often before 2023; VANA applies this rule to every
 //! year, so a ride from an older year may read an hour off.
+//!
+//! Central Europe follows the EU rule (Directive 2000/84/EC): UTC+1, and
+//! UTC+2 from the last Sunday of March to the last Sunday of October, both at
+//! 01:00 UTC.
 
 const DAY: i64 = 86_400;
 const HOUR: i64 = 3_600;
@@ -61,8 +65,10 @@ impl Day {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Zone {
     /// Mainland Chile, America/Santiago: summer time by `CHILE`.
-    #[default]
     Chile,
+    /// Central Europe, Europe/Berlin: summer time by `BERLIN`.
+    #[default]
+    Berlin,
     /// One offset all year, in quarter hours east of UTC.
     Fixed(i8),
 }
@@ -80,6 +86,7 @@ impl Zone {
     pub fn offset_s(self, utc_s: i64) -> i64 {
         match self {
             Self::Chile => CHILE.offset_s(utc_s),
+            Self::Berlin => BERLIN.offset_s(utc_s),
             Self::Fixed(quarters) => i64::from(quarters) * 900,
         }
     }
@@ -91,20 +98,23 @@ impl Zone {
     }
 
     /// What the clock reads at a UTC time of day without a date. Summer time
-    /// needs the date, so Chile takes summer time: it holds seven months of
-    /// twelve, and it is what the clock read before it knew the rule.
+    /// needs the date, so a zone with it takes summer time: it holds seven months
+    /// of twelve.
     pub fn local_of_day(self, utc_of_day_s: u64) -> Local {
         let offset = match self {
             Self::Chile => CHILE.summer_s,
+            Self::Berlin => BERLIN.summer_s,
             Self::Fixed(_) => self.offset_s(0),
         };
         Local((utc_of_day_s as i64 + offset).rem_euclid(DAY) as u64)
     }
 
-    /// The stored form: 0 for Chile, or 1 and the offset in quarter hours.
+    /// The stored form: 0 for Chile, 2 for Berlin, or 1 and the offset in
+    /// quarter hours.
     pub const fn encode(self) -> [u8; 2] {
         match self {
             Self::Chile => [0, 0],
+            Self::Berlin => [2, 0],
             Self::Fixed(quarters) => [1, quarters as u8],
         }
     }
@@ -112,6 +122,7 @@ impl Zone {
     pub fn decode(bytes: [u8; 2]) -> Option<Self> {
         match bytes {
             [0, 0] => Some(Self::Chile),
+            [2, 0] => Some(Self::Berlin),
             [1, quarters] if FIXED.contains(&(quarters as i8)) => Some(Self::Fixed(quarters as i8)),
             _ => None,
         }
@@ -160,6 +171,23 @@ const CHILE: Rule = Rule {
         month: 4,
         day: 2,
         utc_s: 3 * HOUR,
+    },
+};
+
+/// tz `EU`: summer from Mar lastSun 1:00u, standard from Oct lastSun 1:00u.
+/// Both months have 31 days, so their last Sunday is on or after the 25th.
+const BERLIN: Rule = Rule {
+    standard_s: HOUR,
+    summer_s: 2 * HOUR,
+    summer_starts: Change {
+        month: 3,
+        day: 25,
+        utc_s: HOUR,
+    },
+    summer_ends: Change {
+        month: 10,
+        day: 25,
+        utc_s: HOUR,
     },
 };
 
@@ -310,6 +338,22 @@ mod tests {
         assert_eq!(Zone::Chile.offset_s(utc(b"010127", b"030000")), -3 * HOUR);
     }
 
+    /// The changes of 2026 and 2027, to the second.
+    #[test]
+    fn berlin_changes_on_the_last_sundays_of_march_and_october() {
+        for (change, before, after) in [
+            (utc(b"290326", b"010000"), 1, 2),
+            (utc(b"251026", b"010000"), 2, 1),
+            (utc(b"280327", b"010000"), 1, 2),
+            (utc(b"311027", b"010000"), 2, 1),
+        ] {
+            assert_eq!(Zone::Berlin.offset_s(change - 1), before * HOUR);
+            assert_eq!(Zone::Berlin.offset_s(change), after * HOUR);
+        }
+        let december = utc(b"231226", b"133300");
+        assert_eq!(reads(Zone::Berlin, december), (23, "14:33".into()));
+    }
+
     #[test]
     fn a_fixed_zone_keeps_its_offset_all_year() {
         let utc_3 = Zone::utc(-3);
@@ -338,6 +382,7 @@ mod tests {
     fn zones_store_in_two_bytes_and_reject_what_they_cannot_be() {
         for zone in [
             Zone::Chile,
+            Zone::Berlin,
             Zone::utc(-3),
             Zone::utc(-4),
             Zone::Fixed(0),
@@ -347,7 +392,7 @@ mod tests {
         }
         assert_eq!(Zone::Chile.encode(), [0, 0]);
         assert_eq!(Zone::utc(-3).encode(), [1, 0xf4]);
-        for bad in [[0, 1], [2, 0], [1, 57], [1, (-49i8) as u8]] {
+        for bad in [[0, 1], [2, 1], [3, 0], [1, 57], [1, (-49i8) as u8]] {
             assert_eq!(Zone::decode(bad), None, "{bad:?}");
         }
     }

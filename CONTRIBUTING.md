@@ -47,7 +47,7 @@ Then:
 ```sh
 cargo t                             # the Rust tests your change can affect
 cargo ci                            # the PR gate: tests, lints and the firmware build
-cargo dev build                     # firmware with the VANA cycling app
+cargo dev build                     # firmware with the Tornante cycling app
 ```
 
 `cargo dev` alone lists the device operations. You don't need a bike computer to

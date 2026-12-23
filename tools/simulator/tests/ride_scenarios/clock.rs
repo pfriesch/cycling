@@ -103,6 +103,7 @@ fn a_receiver_date_outside_the_plausible_window_leaves_the_ride_undated() {
 
 fn clock_reads(date: (u8, u8, u8), local: &str, day: &str) -> Sim {
     let mut sim = rider();
+    sim.option("ZONE", "CHILE");
     sim.set_gps_clock(16 * 3600, date);
     sim.advance(seconds(5));
     sim.expect_text(local);
@@ -125,6 +126,17 @@ fn the_clock_reads_santiago_winter_time_in_june() {
     sim.checkpoint("time zone fixed at utc-3");
 }
 
+/// Berlin is the default: UTC+1 in winter and UTC+2 in summer.
+#[test]
+fn the_clock_reads_berlin_time_by_default() {
+    for (date, reads) in [((21, 12, 26), "5:00"), ((21, 6, 26), "6:00")] {
+        let mut sim = rider();
+        sim.set_gps_clock(16 * 3600, date);
+        sim.advance(seconds(5));
+        sim.expect_text(reads);
+    }
+}
+
 /// Santiago keeps UTC-3 in summer.
 #[test]
 fn the_clock_reads_santiago_summer_time_in_december() {
@@ -137,7 +149,7 @@ fn a_clock_set_from_the_host_shows_on_home_and_outlives_a_crash() {
     a_clock_set_from_the_host(&mut sim);
     sim.crash();
     sim.wait_usable();
-    sim.expect_text("5:30");
+    sim.expect_text("9:30");
     let (status, time) = sim.command("TIME");
     assert_eq!(status, "OK");
     assert!(
@@ -160,11 +172,11 @@ fn a_clock_set_from_the_host_shows_on_home_and_outlives_a_crash() {
 fn the_receiver_overrules_a_set_clock() {
     let mut sim = rider();
     sim.advance(seconds(5));
-    sim.expect_text("7:00");
+    sim.expect_text("12:00");
     sim.command(&format!("TIME SET {SET_UTC_S}"));
     sim.advance(seconds(2));
     let (_, time) = sim.command("TIME");
     assert!(time.contains("source=gnss"), "{time}");
-    sim.expect_text("7:00");
-    sim.expect_no_text("5:30");
+    sim.expect_text("12:00");
+    sim.expect_no_text("9:30");
 }

@@ -82,7 +82,7 @@ describe('Clear rides', () => {
     expect(refused.note).toEqual({ className: 'note alert', textContent: 'Device answered 409' })
     expect(refused.button).toEqual({ disabled: false })
     const failed = await clearRides({ clear: 'clearing' }, { clear: 'failed' })
-    expect(failed.note.textContent).toBe('VANA could not clear its rides.')
+    expect(failed.note.textContent).toBe('Tornante could not clear its rides.')
     expect(failed.reloaded).toBe(false)
   })
 })
@@ -253,6 +253,6 @@ describe('Ride list', () => {
       { href: 'blob:ride', download: 'i1-1.fit' },
       { href: '/api/activities/i1-1.fit', download: '' },
     ])
-    expect(run.notes).toEqual(Array(2).fill('Saved to this phone. VANA no longer needs to keep it.'))
+    expect(run.notes).toEqual(Array(2).fill('Saved to this phone. Tornante no longer needs to keep it.'))
   })
 })

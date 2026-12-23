@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
-<title>VANA</title>
+<title>Tornante</title>
 <style>
 :root {
   --black: #000; --white: #fff; --secondary: #8e8e93; --muted: #aeaeb2; --tertiary: #48484a;
@@ -70,7 +70,7 @@ svg { display: block; width: 100%; height: auto; max-height: 340px; }
 </style>
 </head>
 <body>
-<h1>VANA</h1>
+<h1>Tornante</h1>
 <div class="status caption" id="status">Connecting…</div>
 <div id="list"><div class="empty caption">Loading rides…</div></div>
 <footer>
@@ -158,14 +158,14 @@ async function keepRide(ride, url, note) {
     setTimeout(() => URL.revokeObjectURL(href), 60_000);
     await api(`/api/synced?activity=${encodeURIComponent(ride.id)}&receipt=${receipt}&crc=${trailer}`, { method: 'POST' });
     ride.unsaved = false;
-    note.textContent = 'Saved to this phone. VANA no longer needs to keep it.';
+    note.textContent = 'Saved to this phone. Tornante no longer needs to keep it.';
   } catch (error) {
     note.className = 'note alert';
-    note.textContent = `Not confirmed: ${error.message} VANA keeps the ride. Try again.`;
+    note.textContent = `Not confirmed: ${error.message} Tornante keeps the ride. Try again.`;
   }
 }
 
-// A ride VANA holds only until the phone confirms a whole copy; once
+// A ride Tornante holds only until the phone confirms a whole copy; once
 // confirmed, the button downloads it like any other ride.
 function keepButton(ride, href, cls, note) {
   return el('button', { type: 'button', class: cls, onclick: () => (ride.unsaved ? keepRide(ride, href(), note) : download(href())) }, 'Download .fit');
@@ -683,10 +683,10 @@ async function showRide(id) {
 const COURSE_ERRORS = {
   coordinates: 'A point in this file has no real position. Export the course again from your planner.',
   no_route: 'This file has no track or route to follow. Choose a GPX course.',
-  unavailable: 'VANA keeps a course on its memory card, and it has no formatted card.',
+  unavailable: 'Tornante keeps a course on its memory card, and it has no formatted card.',
   full: 'The memory card has no room for the course.',
   storage: 'The memory card did not take the course. Try again.',
-  memory: 'This VANA has no memory set aside for a course.',
+  memory: 'This Tornante has no memory set aside for a course.',
   empty: 'This file is empty.',
 };
 const COURSE_MAX = 4 * 1024 * 1024;
@@ -737,11 +737,11 @@ function showCourse(course) {
 }
 
 const WORKOUT_ERRORS = {
-  format: 'This is not a VANA workout. Choose a workout JSON file.',
+  format: 'This is not a Tornante workout. Choose a workout JSON file.',
   damaged: 'This workout file is cut short or damaged.',
-  invalid: 'VANA cannot ride this workout. Check its steps and targets.',
+  invalid: 'Tornante cannot ride this workout. Check its steps and targets.',
   nospace: 'The memory card has no room for the workout.',
-  unavailable: 'VANA keeps workouts on its memory card, and it has no formatted card.',
+  unavailable: 'Tornante keeps workouts on its memory card, and it has no formatted card.',
   storage: 'The memory card did not take the workout. Try again.',
   ride: 'A ride is recording. Set the workout before you start.',
   empty: 'This file is empty.',
@@ -922,7 +922,7 @@ async function clearRides(button, note) {
       button.disabled = false;
       return;
     }
-    if (clear === 'failed') throw new Error('VANA could not clear its rides.');
+    if (clear === 'failed') throw new Error('Tornante could not clear its rides.');
     load();
   } catch (error) {
     note.className = 'note alert';
@@ -974,7 +974,7 @@ addEventListener('hashchange', route);
 
 $('done').addEventListener('click', async () => {
   try { await api('/api/close', { method: 'POST' }); } catch {}
-  document.body.replaceChildren(el('h1', {}, 'VANA'), el('div', { class: 'note' }, 'Disconnected. You can leave this Wi-Fi now.'));
+  document.body.replaceChildren(el('h1', {}, 'Tornante'), el('div', { class: 'note' }, 'Disconnected. You can leave this Wi-Fi now.'));
 });
 
 load();

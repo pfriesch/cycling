@@ -1,6 +1,6 @@
 # Ride recording and export
 
-Rides belong to the VANA application and work through the ordinary USB
+Rides belong to the Tornante application and work through the ordinary USB
 terminal. Use device `HELP` for commands and the
 [C606 skill](../.agents/skills/c606/SKILL.md) for device access.
 
@@ -94,7 +94,7 @@ here as `--from` that export.
   gets a `front_gear_change` or `rear_gear_change` event after the record
   where a gear first becomes known or moves; a gear that goes unknown is no
   shift. The events carry gear numbers only: no sensor here reports tooth
-  counts. While a Di2 has not said how many gears it has, VANA asks it every
+  counts. While a Di2 has not said how many gears it has, Tornante asks it every
   10 s, as the vendor firmware does. Samples keep the gear counts too, and
   a ride that saw them gets a `bike_profile` with `front_gear_num` and
   `rear_gear_num`, written with the session since they can arrive late.
@@ -172,7 +172,7 @@ When the owned MMC partition is present and initialized, rides record
 there instead of internal flash. Each slot sits in its own 512-byte
 sector container, so the export format is the same as for internal flash. The
 mechanism is [`sector_log`](../packages/services/src/sector_log.rs) and the
-VANA format is [ride/bulk.rs](../apps/vana-domain/src/ride/bulk.rs).
+Tornante format is [ride/bulk.rs](../apps/vana-domain/src/ride/bulk.rs).
 
 ```sh
 cargo dev files get rides/                   # Bulk export; adds store_id, generation, capacity
@@ -275,7 +275,7 @@ Laps:
 
 Sensors:
 
-- VANA holds up to ten saved ANT+ sensors, one per device type: power,
+- Tornante holds up to ten saved ANT+ sensors, one per device type: power,
   fitness equipment, shifting, Di2 shifting, bike lights, radar, heart rate,
   speed and cadence, cadence, and speed. It selects one BLE HRS or CSC
   profile at a time.
@@ -284,7 +284,7 @@ Sensors:
 - Saved ANT+ sensors keep their full identity and reconnect by themselves:
   after power-on (without opening Sensors), when a sensor wakes late, after
   signal loss or a sensor power cycle, and after a radio restart or device
-  wake. VANA only ever reconnects the saved identity. Each failed search waits
+  wake. Tornante only ever reconnects the saved identity. Each failed search waits
   1, 2, 4, 8, 16, then 30 seconds before the next (on top of the radio's
   ten-second search), one radio request at a time, with saved sensors taken in
   turn. Discovery pauses reconnection briefly; an uncertain radio is not
@@ -437,8 +437,8 @@ Lap marks:
 
 Clock:
 
-- `OPTION ZONE` sets the displayed clock, Chile's summer time rule by
-  default (`clock::Zone`); recorded UTC is unmodified.
+- `OPTION ZONE` sets the displayed clock (`clock::Zone`): `BERLIN`, Central
+  Europe with its summer time and the default, `CHILE`, or `UTC` and an offset; recorded UTC is unmodified.
 - The clock comes from Wi-Fi SNTP since boot, else the GNSS receiver's dated
   fixes (carried on through a lost fix); GNSS time of day is a display
   fallback.
@@ -498,7 +498,7 @@ another version is never written over.
 
 ## Structured training
 
-VANA holds one workout, today's, and ships none of its own. Home's WORKOUT
+Tornante holds one workout, today's, and ships none of its own. Home's WORKOUT
 card starts a ride that plays it, as RIDE starts a free one; with none loaded
 it shows NO WORKOUT LOADED. A workout is a list
 of steps (warm up, work, recovery, cool down or test), each lasting a time, a
@@ -526,7 +526,7 @@ time on target.
 ### Course
 
 A course is a planned route the rider loads from the phone page (`PUT
-/api/course` with a GPX file). VANA keeps one, as `course.dat` on the FILES
+/api/course` with a GPX file). Tornante keeps one, as `course.dat` on the FILES
 volume (stored by [kept/course.rs](../apps/vana-domain/src/kept/course.rs), its bytes
 defined in [ride/course.rs](../apps/vana-domain/src/ride/course.rs)), and reads it back at boot and when the card becomes
 ready. In memory it is up to 2,048 points in PSRAM beside the breadcrumb. The
@@ -541,7 +541,7 @@ a course of any length fits and keeps its shape: a 200 km winding road stays
 within 26 m of the road. The upload replaces
 the file in one atomic commit only once the whole body has read as a course;
 an upload that fails, or that the phone cuts off, leaves the stored course,
-which VANA then reads back. Body bytes count as activity, so a slow upload
+which Tornante then reads back. Body bytes count as activity, so a slow upload
 does not end the phone session as idle. `DELETE /api/course` removes it. Without a card, a
 FILES volume or a formatted store, no course is kept.
 
@@ -626,7 +626,7 @@ STATUS` says it is not formatted.
 The phone page sets today's workout too (`PUT /api/workouts`, the same codec file as
 the body, at most `ENCODED_MAX` (475) bytes; the page builds it from the JSON
 in the browser, byte for byte as `workout-load` does). The file is gathered in
-the phone server's PSRAM, then VANA decodes and validates it before
+the phone server's PSRAM, then Tornante decodes and validates it before
 anything is written, so a damaged, cut-off or unridable file changes
 nothing. It is stored as `workouts/today.vw` in one atomic commit, so a cut
 leaves the old file. Answers: 200 with today's workout, 400 `empty`, 409
@@ -637,12 +637,12 @@ workout, read from FILES again, as `{"store":"ok","workout":{"name",
 file could not be read). `DELETE /api/workouts` removes it. The phone session
 ends when a ride starts and these routes also refuse while one records.
 
-VANA reads today's workout, steps and all, at boot, on `WORKOUT LOAD` and
+Tornante reads today's workout, steps and all, at boot, on `WORKOUT LOAD` and
 after the phone changes it. `WORKOUT LOAD` answers `workout=NAME minutes=M
 steps=S files=ok`, or `workout=none files=<why>`. `WORKOUT STATUS` reports
 the player during a ride and today's workout before one.
 
-When a ride with a workout is saved, VANA writes how the workout went beside
+When a ride with a workout is saved, Tornante writes how the workout went beside
 it as `rides/<i|b><ride id>.workout` on FILES and deletes
 `workouts/today.vw`, so a ridden workout stays off Home after a restart. A
 free ride leaves today's workout planned. The record holds the name,
@@ -658,13 +658,13 @@ ride recovered after a power cut has no record.
 
 The companion's motion sensor reports raw counts whose scale, axes and rate
 nobody has established
-([research](../devices/c606/research/foundation-research.md)), so VANA works
+([research](../devices/c606/research/foundation-research.md)), so Tornante works
 them out from the ride. Every second it closes one reading of each:
 
 - **Scale and up.** The average acceleration is gravity: its length is 1 g
   and its direction is up. A length that fits no sensor range counts as no
   sensor.
-- **Braking and pushing** are read along the way forward, which VANA learns
+- **Braking and pushing** are read along the way forward, which Tornante learns
   from the first changes of speed. Until then, and without the sensor, the
   change of the measured speed stands in.
 - **Lean** is computed, not felt: in a corner the bike's apparent weight

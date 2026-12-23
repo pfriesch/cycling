@@ -61,7 +61,7 @@ Three commands run everything, from the flake dev shell
   `nix develop .#python` ([dev-setup](docs/dev-setup.md#hand-run-generators)).
 - Verify, review and merge with the [verify skill](.agents/skills/verify/SKILL.md)
   before you open or update a PR. GitHub CI runs only on pushes to main.
-- `cargo dev build` after a VANA edit takes about 10 s on a quiet machine,
+- `cargo dev build` after a Tornante edit takes about 10 s on a quiet machine,
   and about 2 s after a commit that changes no firmware input. It builds the
   dev image; `--release` builds the one riders flash (35 to 75 s), and only
   the post-merge release check proves its stack budgets

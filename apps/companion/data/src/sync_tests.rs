@@ -281,7 +281,7 @@ impl Phone {
     fn near(&mut self) -> &mut Phone {
         self.linked = true;
         self.bike.acked = None;
-        self.events.push(json!({ "connected": "VANA" }));
+        self.events.push(json!({ "connected": "Tornante" }));
         self.events.push(json!({ "bonded": true }));
         self.events.push(json!({ "revision": self.bike.revision }));
         self
@@ -335,7 +335,7 @@ impl Phone {
         }
         events.push(json!({ "powered": "on" }));
         if self.linked {
-            events.push(json!({ "connected": "VANA" }));
+            events.push(json!({ "connected": "Tornante" }));
             events.push(json!({ "bonded": true }));
             events.push(json!({ "revision": self.bike.revision }));
         }
@@ -1120,7 +1120,7 @@ fn through_the_accessory_sheet_vana_offers_it_and_set_up_pairs_with_no_pair_agai
     let mut phone = Phone::with(two_rides(), vec![(CLOUD_TOKEN.to_string(), b"t0ken".to_vec())]);
     phone.sheet = true;
     let v = phone.device();
-    assert_eq!(phone.op("offer").len(), 1, "opened unpaired, VANA offers the sheet");
+    assert_eq!(phone.op("offer").len(), 1, "opened unpaired, Tornante offers the sheet");
     assert!(phone.op("look").is_empty(), "nothing is set up to look for");
     assert_eq!((v.paired, v.again, v.line.as_str()), (false, true, "Tap Set Up on the card iOS shows."));
     phone.set_up();
@@ -1163,9 +1163,9 @@ fn through_the_sheet_pair_again_removes_the_accessory_then_offers_it() {
 fn a_new_iphone_pairs_on_the_first_link_and_then_syncs() {
     let mut phone = Phone::with(two_rides(), vec![(CLOUD_TOKEN.to_string(), b"t0ken".to_vec())]);
     let v = phone.device();
-    assert_eq!((v.paired, v.line.as_str()), (false, "Bring the bike computer close and keep VANA open."));
+    assert_eq!((v.paired, v.line.as_str()), (false, "Bring the bike computer close and keep Tornante open."));
     phone.linked = true;
-    phone.events.push(json!({ "connected": "VANA" }));
+    phone.events.push(json!({ "connected": "Tornante" }));
     let v = phone.device();
     assert_eq!((v.paired, v.status.as_str()), (false, "Pairing"));
     phone.pass();
@@ -1211,7 +1211,7 @@ fn a_bonded_link_the_bike_computer_refuses_reads_as_forgotten_and_rests_from_a_w
     let refused = "CBErrorDomain 7: The specified device has disconnected from us. (not encrypted)";
     phone.close_channel();
     phone.events.push(json!({ "disconnected": refused }));
-    phone.events.push(json!({ "connected": "VANA" }));
+    phone.events.push(json!({ "connected": "Tornante" }));
     phone.events.push(json!({ "unbonded": "removed" }));
     phone.events.push(json!({ "disconnected": refused }));
     phone.linked = false;
@@ -1672,7 +1672,7 @@ fn a_ride_too_long_for_a_wake_goes_last_waits_out_a_backoff_and_comes_once_the_a
     let fits = phone.heard("GET /api/activities/i0-16.fit");
     let v = phone.later(BACKOFF_MS[0] / 2.0).remind().pass();
     assert_eq!(phone.heard("GET /api/activities/i0-16.fit"), fits, "cut short twice in a row, it waits out a backoff");
-    assert_eq!((v.line.as_str(), v.failed), ("A long ride waits for you to open VANA.", false));
+    assert_eq!((v.line.as_str(), v.failed), ("A long ride waits for you to open Tornante.", false));
 
     let v = phone.opened();
     assert_eq!(kept(&phone.manifest(), "ride16-1795400000"), (None, false), "on screen it comes, backoff or not");

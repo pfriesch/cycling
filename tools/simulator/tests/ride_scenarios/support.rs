@@ -823,7 +823,7 @@ pub fn a_clock_set_from_the_host(sim: &mut Sim) {
         ("OK", format!("unix_seconds={SET_UTC_S}"))
     );
     sim.advance(seconds(1));
-    sim.expect_text("5:30");
+    sim.expect_text("9:30");
     sim.checkpoint("home shows the set clock");
 }
 

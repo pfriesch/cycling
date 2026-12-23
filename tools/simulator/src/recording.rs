@@ -725,7 +725,7 @@ pub fn clock(ms: u64) -> String {
 }
 
 pub(crate) fn footer(device: &str) -> String {
-    format!("VANA ON SIMULATED {}", device.to_uppercase())
+    format!("TORNANTE ON SIMULATED {}", device.to_uppercase())
 }
 
 fn title(name: &str) -> String {

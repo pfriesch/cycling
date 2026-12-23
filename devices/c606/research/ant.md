@@ -20,7 +20,7 @@ The bridge forwards a device type and eight data bytes, without a device number
 or channel index. This implementation therefore selects up to four sensors of different device types.
 It cannot prove the sender of a data page independently of the matching connection
 report. Additional profile decoders can consume `ant::Packet` through the same
-queue. VANA is its sole consumer; `ANT READ` drains a separate diagnostic
+queue. Tornante is its sole consumer; `ANT READ` drains a separate diagnostic
 queue. Queue overflow drops the oldest packet and stamps
 loss on subsequent packets. Acquisition continues without a USB host.
 
@@ -111,7 +111,7 @@ acceptance gaps are recorded in the implementation PR for #73.
 
 Earlier SDK builds recorded raw ANT pages, link transitions and optional position
 and environment samples into unused tail slots of the owned ride journal. That
-on-device diagnostic recorder and its separate screen have been removed. VANA
+on-device diagnostic recorder and its separate screen have been removed. Tornante
 uses the normal workout recorder; raw radar packets are not stored in new rides.
 
 Historical capture slots remain occupied data. The ride scanner and full raw

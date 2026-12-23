@@ -1,7 +1,7 @@
 # Runtime connectivity
 
 Firmware starts Wi-Fi without credentials and BLE idle. Saved Wi-Fi
-configuration is restored after restart, and VANA restores the saved HRS/CSC peer.
+configuration is restored after restart, and Tornante restores the saved HRS/CSC peer.
 Firmware images contain no credentials or target identifiers.
 
 ## Commands
@@ -66,7 +66,7 @@ The Wi-Fi example encodes a test network `Test` with a test password.
   and `PEERS` replies contain private names and identifiers; keep them in ignored
   local evidence. Password hex is still a password.
 - The settings record has a bounded application area that the shell carries
-  through every save without interpreting. VANA stores its training profile and
+  through every save without interpreting. Tornante stores its training profile and
   saved ANT sensors there. A record with another settings version is refused as
   foreign and kept intact.
   Connectivity writes preserve saved brightness, idle and timezone values, even

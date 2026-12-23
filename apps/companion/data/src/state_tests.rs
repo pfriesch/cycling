@@ -123,7 +123,7 @@ fn every_link_and_sync_as_the_device_tab_says_it() {
             let ready = matches!(row, "ready" | "rides" | "workout");
             let line = match (row, *s) {
                 ("off", _) => "Turn on Bluetooth",
-                ("unauthorized", _) => "Allow Bluetooth for VANA in Settings",
+                ("unauthorized", _) => "Allow Bluetooth for Tornante in Settings",
                 ("unsupported", _) => "Bluetooth needs the iPhone app",
                 ("rides", _) => "Syncing rides · 2 of 5",
                 ("workout", _) => "Syncing the workout",
@@ -152,7 +152,7 @@ fn every_bonding_without_a_bond_as_the_device_tab_says_it() {
     let refused = "The bike computer did not pair. On it, open Phone and tap Forget, then tap Pair Again.";
     #[rustfmt::skip]
     let want = [
-        (Unpaired, SCAN, "Not Paired", "Bring the bike computer close and keep VANA open.", false, false),
+        (Unpaired, SCAN, "Not Paired", "Bring the bike computer close and keep Tornante open.", false, false),
         (Unpaired, SHEET, "Not Paired", "Bring the bike computer close and tap Pair Again.", false, true),
         (Offering, SHEET, "Not Paired", "Tap Set Up on the card iOS shows.", false, true),
         (Replacing, SHEET, "Not Paired", "iOS is removing the old pairing. The card to set it up comes next.", false, true),

@@ -224,7 +224,7 @@ fn forget_asks_the_bike_computer_to_drop_the_bond_then_the_module_forgets_it() {
     assert_eq!(bench.natives.last().unwrap(), &json!({ "op": "events", "do": ["rest"] }));
     let view = bench.vana.view();
     assert_eq!(v, view.to_value());
-    assert!(!view.paired && view.again && !view.failed, "the rider forgets VANA in Settings too");
+    assert!(!view.paired && view.again && !view.failed, "the rider forgets Tornante in Settings too");
     assert_eq!(bench.store.get(BOND), Some("forgot"));
 }
 
@@ -254,7 +254,7 @@ fn pair_again_looks_once_more_and_clears_the_refusal() {
 
 #[test]
 fn a_ride_downloads_to_a_file_for_the_share_sheet() {
-    let args = [Value::str("f12-17"), Value::str("vana-2026-11-24-0712-ride17.fit")];
+    let args = [Value::str("f12-17"), Value::str("tornante-2026-11-24-0712-ride17.fit")];
     let fit: Vec<u8> = (0..3000u32).map(|i| (i % 251) as u8).collect();
     let response =
         [format!("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.ant.fit\r\nContent-Length: {}\r\n\r\n", fit.len()).as_bytes(), &fit]
@@ -269,9 +269,9 @@ fn a_ride_downloads_to_a_file_for_the_share_sheet() {
     let Ok(Answer::Later(write)) = bench.vana.parse(&mut bench.store, "fit", &args, reply) else { panic!() };
     let write: Json = serde_json::from_slice(write.storage.as_ref().unwrap()).unwrap();
     assert_eq!(write["op"], "fs.writeFile");
-    assert_eq!(write["args"]["path"], "app:/cache/vana-2026-11-24-0712-ride17.fit");
+    assert_eq!(write["args"]["path"], "app:/cache/tornante-2026-11-24-0712-ride17.fit");
     assert_eq!(serde_json::from_value::<Vec<u8>>(write["args"]["bytes"].clone()).unwrap(), fit);
-    let want = Fit { path: "app:/cache/vana-2026-11-24-0712-ride17.fit".into() };
+    let want = Fit { path: "app:/cache/tornante-2026-11-24-0712-ride17.fit".into() };
     assert_eq!(bench.vana.parse(&mut bench.store, "fit", &args, Outcome::Storage(b"null".to_vec())), Ok(Answer::Now(want.to_value())));
 }
 
@@ -306,7 +306,7 @@ fn rides_are_dated_in_the_phones_zone_newest_first() {
                 distance: "48.3 km".into(),
                 speed: "28.4 km/h".into(),
                 recorded: "GPS, Power".into(),
-                file: "vana-2026-11-24-0712-ride17.fit".into(),
+                file: "tornante-2026-11-24-0712-ride17.fit".into(),
             },
             Ride {
                 id: "i0-16".into(),
@@ -320,7 +320,7 @@ fn rides_are_dated_in_the_phones_zone_newest_first() {
                 distance: "Not recorded".into(),
                 speed: "Not recorded".into(),
                 recorded: "Heart rate".into(),
-                file: "vana-ride16.fit".into(),
+                file: "tornante-ride16.fit".into(),
             },
         ],
     };
@@ -347,7 +347,7 @@ fn a_ride_across_midnight_in_utc_takes_the_local_day() {
         distance: "0.0 km".into(),
         speed: "0.0 km/h".into(),
         recorded: "Time only".into(),
-        file: "vana-2026-11-24-1720-ride2.fit".into(),
+        file: "tornante-2026-11-24-1720-ride2.fit".into(),
     };
     assert_eq!(v, Rides { indexing: true, rides: vec![ride] }.to_value());
 }
@@ -530,13 +530,13 @@ fn requests_leave_in_the_order_they_were_made() {
 #[test]
 fn status_reads_the_bike_computers_identity_battery_and_storage() {
     let raw = ok(
-        r#"{"device":"VANA C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#,
+        r#"{"device":"Tornante C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#,
     );
     let Ok(Answer::Now(v)) = ask("status", &[], &raw) else {
         panic!()
     };
     let want = crate::shapes::Status {
-        device: "VANA C606".into(),
+        device: "Tornante C606".into(),
         firmware: "0.1.0".into(),
         serial: "Not reported".into(),
         battery: 86.0,

@@ -1787,7 +1787,7 @@ mod tests {
         let mut view = View::new(Page::Boot, 0, None);
         view.compose_main();
         let scene = view.prepare();
-        assert!(scene.canvas().shows("VANA") && scene.canvas().shows("LABS"));
+        assert!(scene.canvas().shows("TORNANTE"));
         let lit = (0..320)
             .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
             .filter(|&(x, y)| scene.pixel(x, y) != BLACK)
@@ -1808,8 +1808,7 @@ mod tests {
         view.compose_main();
         view.prepare();
         let screen = Rect { top: 0, ..content };
-        view.canvas()
-            .assert_laid_out(screen, &["VANA", "LABS"], "boot");
+        view.canvas().assert_laid_out(screen, &["TORNANTE"], "boot");
     }
 
     #[test]

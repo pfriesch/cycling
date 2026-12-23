@@ -18,14 +18,14 @@ fn reads_home_and_a_ride_page_in_the_light_look() {
     let mut sim = reach("home light");
     assert_eq!(
         sim.screen().text(),
-        "Wednesday 14 Oct\n7:00\nGPS\nHR\nPWR\nRide"
+        "Wednesday 14 Oct\n12:00\nGPS\nHR\nPWR\nRide"
     );
     sim.start_ride();
     sim.ride_at(28.0, 230.0, 142.0, 88.0);
     sim.advance(seconds(20));
     assert_eq!(
         sim.screen().text(),
-        "0:00:20\n7:00\nPWR 3S W\nZ5\n230\nAVG\n230\nHEART\nZ1\nCAD RPM\n142\n88\nSPD KM/H\nDIST KM\n28.0\n0.1"
+        "0:00:20\n12:00\nPWR 3S W\nZ5\n230\nAVG\n230\nHEART\nZ1\nCAD RPM\n142\n88\nSPD KM/H\nDIST KM\n28.0\n0.1"
     );
 }
 

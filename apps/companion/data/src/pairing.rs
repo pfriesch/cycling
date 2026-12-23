@@ -34,7 +34,7 @@ pub enum Bonding {
     /// Connected without a bond: iOS asks the rider to confirm the code.
     Confirming,
     Bonded,
-    /// iOS keeps its copy until the rider forgets VANA in Settings.
+    /// iOS keeps its copy until the rider forgets Tornante in Settings.
     Lost,
     Refused,
     /// The rider forgot the bike computer on this iPhone.
@@ -123,7 +123,7 @@ impl Bonding {
             return (format!("iOS did not show the pairing card ({} {}). Tap Pair Again.", f.domain, f.code), true);
         }
         let (line, failure) = match (self, sheet) {
-            (Bonding::Unpaired, false) => ("Bring the bike computer close and keep VANA open.", false),
+            (Bonding::Unpaired, false) => ("Bring the bike computer close and keep Tornante open.", false),
             (Bonding::Unpaired, true) => ("Bring the bike computer close and tap Pair Again.", false),
             (Bonding::Offering, _) => ("Tap Set Up on the card iOS shows.", false),
             (Bonding::Replacing, _) => ("iOS is removing the old pairing. The card to set it up comes next.", false),
@@ -229,7 +229,7 @@ impl Pairing {
                     }
                 }
             }
-            // Unpaired, VANA offers the sheet each time it comes to the
+            // Unpaired, Tornante offers the sheet each time it comes to the
             // front, as AirPods offer theirs: the rider closes it to decline.
             Event::Foreground => {
                 if self.accessory() == Some(false) && matches!(self.bond, Unpaired | Lost | Refused | Forgotten(_)) {

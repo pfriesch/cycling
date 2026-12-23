@@ -16,7 +16,7 @@ pub use firmware_services::testing::Rng;
 use std::vec::Vec;
 
 pub const PRODUCT: crate::Product = crate::Product {
-    name: "VANA C606",
+    name: "Tornante C606",
     fit_id: 606,
 };
 

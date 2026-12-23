@@ -357,7 +357,7 @@ fn a_phone_on_home_wifi_lists_and_downloads_a_ride() {
     assert!(
         header(&head, "Content-Disposition")
             .unwrap()
-            .contains("vana-2026-10-17-1500")
+            .contains("tornante-2026-10-17-1500")
     );
     assert_eq!(&fit[8..12], b".FIT");
     let crc = firmware_services::fit::crc16(0, &fit[..fit.len() - 2]);
@@ -429,7 +429,7 @@ fn the_access_point_runs_for_the_session_and_stops_after_idle() {
     phone.step();
     let config = phone.radio.started.expect("access point started");
     let status = phone.runtime.phone_status().unwrap();
-    assert!(config.ssid.text().starts_with("VANA-"));
+    assert!(config.ssid.text().starts_with("Tornante-"));
     assert_eq!(config.password.text().len(), 12);
     assert_eq!(config.password, status.password);
     phone.step();

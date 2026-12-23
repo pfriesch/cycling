@@ -229,7 +229,7 @@ impl device_api::power::PowerControl for Switch {
 }
 
 const PRODUCT: vana_domain::Product = vana_domain::Product {
-    name: "VANA C606",
+    name: "Tornante C606",
     fit_id: 606,
 };
 

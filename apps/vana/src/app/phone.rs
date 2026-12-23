@@ -88,7 +88,7 @@ mod wind;
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const PASSWORD_GROUPS: usize = 3;
 const GROUP: usize = 4;
-const SSID_PREFIX: &str = "VANA-";
+const SSID_PREFIX: &str = "Tornante-";
 const SSID_ALPHABET: &[u8] = b"0123456789ABCDEF";
 const IDLE_LINK_MS: u64 = 500;
 /// A Wi-Fi session without requests ends after this long.
@@ -442,13 +442,13 @@ fn file_name(ride_id: u32, start_utc_ms: Option<u64>) -> heapless::String<48> {
             let minute = seconds.rem_euclid(86_400) / 60;
             let _ = write!(
                 name,
-                "vana-{year:04}-{month:02}-{day:02}-{:02}{:02}-ride{ride_id}.fit",
+                "tornante-{year:04}-{month:02}-{day:02}-{:02}{:02}-ride{ride_id}.fit",
                 minute / 60,
                 minute % 60
             );
         }
         None => {
-            let _ = write!(name, "vana-ride{ride_id}.fit");
+            let _ = write!(name, "tornante-ride{ride_id}.fit");
         }
     }
     name
@@ -1633,7 +1633,7 @@ impl Runtime {
                 let (status, json) = match error {
                     StoreError::Decode(DecodeError::Magic | DecodeError::Version) => (
                         422,
-                        r#"{"error":"format","detail":"not a VANA workout file"}"#,
+                        r#"{"error":"format","detail":"not a Tornante workout file"}"#,
                     ),
                     StoreError::Decode(DecodeError::Checksum | DecodeError::Length) => (
                         422,
@@ -1641,7 +1641,7 @@ impl Runtime {
                     ),
                     StoreError::Decode(_) | StoreError::Unnamed => (
                         422,
-                        r#"{"error":"invalid","detail":"the workout is not one VANA can ride"}"#,
+                        r#"{"error":"invalid","detail":"the workout is not one Tornante can ride"}"#,
                     ),
                     StoreError::Load(LoadError::Files(files::Error::Full)) => {
                         (507, r#"{"error":"nospace"}"#)
@@ -1971,9 +1971,9 @@ mod tests {
         assert_eq!(parse_id("i12"), None);
         assert_eq!(
             file_name(7, Some(1_792_249_200_000)).as_str(),
-            "vana-2026-10-17-1500-ride7.fit"
+            "tornante-2026-10-17-1500-ride7.fit"
         );
-        assert_eq!(file_name(7, None).as_str(), "vana-ride7.fit");
+        assert_eq!(file_name(7, None).as_str(), "tornante-ride7.fit");
     }
 
     #[test]

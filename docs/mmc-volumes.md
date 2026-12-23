@@ -11,7 +11,7 @@ it, volumes included (never run on hardware).
 
 | Volume | Default size | Owner | Holds |
 | --- | --- | --- | --- |
-| `RIDES` | 1 GiB, about 2,330 h | VANA (`apps/vana-domain/src/ride/bulk.rs`) | The sector log of bulk rides ([ride recording](ride-recording.md)) |
+| `RIDES` | 1 GiB, about 2,330 h | Tornante (`apps/vana-domain/src/ride/bulk.rs`) | The sector log of bulk rides ([ride recording](ride-recording.md)) |
 | `FILES` | 256 MiB | `firmware_services::files` | Up to 128 named files of at most 1 MiB: workouts, workout records, the course, companion settings |
 | `TERRAIN` | 1.25 GiB | `firmware_services::pack` | One opaque pack written by the host and read by the firmware |
 | `STORE` | the rest, about 1.19 GiB | `firmware_services::store` | Growable append-only files in directories, such as ride traces in `traces/` |
@@ -47,7 +47,7 @@ Every persisted format has one version byte, and data with another one is
 `foreign`: no reader accepts it and no format, create or initialize writes
 over it ([AGENTS.md](../AGENTS.md) states the rule). Here
 that covers the settings journal and the records in it, the ride slots, the
-volume table, the sector log, FILES, STORE, the pack, and each table VANA
+volume table, the sector log, FILES, STORE, the pack, and each table Tornante
 writes into FILES.
 
 A boot that finds a foreign store asks `FORMAT STORAGE?` once, from the brand,
@@ -78,7 +78,7 @@ store, foreign or not; with no card, only the internal journal and the
 settings. `FORMAT`, or `cargo dev format`, reports
 each store as `current`, `blank`, `foreign` or `unusable`, in the order the
 wipe takes them: `table`, `rides`, `files`, `records` (the workout
-outcomes VANA writes into FILES), `traces` (STORE), `internal` and
+outcomes Tornante writes into FILES), `traces` (STORE), `internal` and
 `settings`. Their owner, `workout/history.rs`, decides what its files hold,
 and a file that names the owner but carries another version byte is
 foreign.
@@ -220,11 +220,11 @@ The C606 records each power-on session into
 owner closes the card from the moment it accepts a power request until
 the device is ready again, and in charging standby, so the trace touches
 the card only while it is open: it stages at the first such pass, before
-VANA reads the card, and the file opens in that pass. The header is synced
+Tornante reads the card, and the file opens in that pass. The header is synced
 as the file is made, so a file cut off at once still decodes. A pass drains one record into it while a ride records, and up
 to 16 otherwise, to keep up with a phone upload; the file syncs every
 5 s, before a transfer session, a restart and a terminal power request,
-and in the pass before VANA asks to turn off: the file ends with the pass
+and in the pass before Tornante asks to turn off: the file ends with the pass
 before that request. The mechanism is `firmware_services::trace::spool`;
 the simulator records through it too.
 
@@ -295,7 +295,7 @@ beside the rides.
 cargo dev files                                # the table, each volume and the top level
 cargo dev files ls traces/                     # what a directory holds
 cargo dev files get workouts/today.vw [LOCAL]  # default LOCAL: .local/files/<path>
-cargo dev files put workouts/today.vw LOCAL    # read back, then VANA reloads today's workout
+cargo dev files put workouts/today.vw LOCAL    # read back, then Tornante reloads today's workout
 cargo dev files rm traces/000071-0964a973.trace
 cargo dev files put terrain pack.bin --tag CHILE-V1  # writes the pack; resumes a matching writing pack
 cargo dev files put terrain pack.bin --verify  # read only: compare the ready pack chunk by chunk
@@ -313,7 +313,7 @@ device appends to those files. Formatting a single volume is a line command:
 `VOLUME INIT`.
 
 `cargo dev trace pull` copies a ride trace into `.local/traces/`. The trace is
-a world log: it holds every byte of media VANA read, so a replay needs
+a world log: it holds every byte of media Tornante read, so a replay needs
 nothing else from the device. The pull only reads. It prints its result as
 one JSON document, then on stderr the moments the rider marked by holding
 MOVE (`marks:` with one line each, or `marks: none`), listed by the trace

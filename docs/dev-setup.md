@@ -121,7 +121,7 @@ pin at once and belongs in its own PR with `cargo ci` results.
 | --- | --- | --- |
 | Cargo profile | `firmware-dev`: thin LTO, 16 codegen units, incremental, line tables only, linked without relaxation | `firmware`: fat LTO, one codegen unit, full debug info |
 | Built by | `cargo dev build`, `cargo dev flash`, `cargo ci` | `cargo dev build --release`, `cargo dev flash --release`, the post-merge release check |
-| Relink after a VANA edit | about 10 s at load 8, 11 to 16 s at load 20 | 35 to 75 s, on one core |
+| Relink after a Tornante edit | about 10 s at load 8, 11 to 16 s at load 20 | 35 to 75 s, on one core |
 | Archived ELF | `.local/elf/<commit>[-dirty]-dev.elf` | `.local/elf/<commit>[-dirty].elf` |
 
 - Ride on a release image: `cargo dev flash --release`. A dev image works on
@@ -182,7 +182,7 @@ The [verify skill](../.agents/skills/verify/SKILL.md) says when to run
   ([tools/xtask/tests/boundaries.rs](../tools/xtask/tests/boundaries.rs)):
   dependency directions between packages, no `#[path]` or `include!` but the
   three generated modules' one `OUT_DIR` file each, no
-  board name in portable code, the C606 composition's reach, VANA's domain
+  board name in portable code, the C606 composition's reach, Tornante's domain
   layers, the network stack's one waiter, the device-api capability marks,
   the console, laid-out screens, a 2,000-line limit per Rust file, and
   document links and paths that exist. Each file is parsed once with syn.
@@ -215,7 +215,7 @@ it does not reach. Run any of them at any time; none of them posts anything.
   ```
 
 - The invariants are rules that must hold after every pass, such as "both
-  journals riding" or "ride done shown while riding". VANA states them in
+  journals riding" or "ride done shown while riding". Tornante states them in
   `apps/vana/src/app/invariants.rs` and
   `apps/vana-domain/src/ride/recorder/invariants.rs`, compiled for tests and for the
   `invariants` feature and never for a device. The simulator checks them

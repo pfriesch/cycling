@@ -6,7 +6,7 @@ use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use core::fmt::Write;
 use firmware_shell::rendering::font::FaceRole::{self, Body, Caption, Hero, Large, Title};
-use vana_draw::brand::{DONE, fade};
+use vana_draw::brand::{DONE, NAME, fade};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::{
     ACCENT, AMBER, Align, BLACK, GREEN, Rect, Ring as Arc, SECONDARY, TURN, WHITE, mix,
@@ -258,10 +258,9 @@ impl Tile for PowerRing {
                     ACCENT,
                 ));
                 let progress = progress as u16;
-                let vana = band(at, square, 0, 87, 12);
-                centred(out, &[face(Title)], b"VANA", vana, fade(WHITE, progress));
-                let labs = band(at, square, 87, 23, 12);
-                centred(out, &[face(Caption)], b"LABS", labs, fade(ACCENT, progress));
+                let name = band(at, square, 0, 104, 12);
+                let faces = [face(Title), face(Body)];
+                centred(out, &faces, NAME.as_bytes(), name, fade(WHITE, progress));
                 let below = Rect {
                     top: square.bottom,
                     bottom: rect.bottom,

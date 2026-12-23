@@ -125,11 +125,14 @@ fn a_manifest_that_breaks_a_rule_is_refused_naming_it() {
             "at most 8 buttons",
         ),
         (
-            swap("\"VANA C606\"", "\"VANA C606 EXTRA L\""),
+            swap("\"Tornante C606\"", "\"Tornante C606 EXTRA L\""),
             "1 to 15 bytes",
         ),
-        (swap("\"VANA C606\"", "\"\""), "1 to 15 bytes"),
-        (swap("\"VANA C606\"", "\"VANA Ç606\""), "printable ASCII"),
+        (swap("\"Tornante C606\"", "\"\""), "1 to 15 bytes"),
+        (
+            swap("\"Tornante C606\"", "\"VANA Ç606\""),
+            "printable ASCII",
+        ),
         (
             swap("fit_product = 606", "fit_product = 65536"),
             "fit_product 65536 must be an integer",
@@ -143,7 +146,7 @@ fn a_manifest_that_breaks_a_rule_is_refused_naming_it() {
             "[device] is missing: fit_product",
         ),
         (
-            swap("product = \"VANA C606\"\n", ""),
+            swap("product = \"Tornante C606\"\n", ""),
             "[device] is missing: product",
         ),
         (

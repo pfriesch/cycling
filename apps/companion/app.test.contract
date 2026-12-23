@@ -9,25 +9,25 @@ test "opens on Today; the device tab, not paired"
   expect tree missing "rides"
 
 test "device: unpaired says to bring the bike computer close"
-  answer source device with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep VANA open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
+  answer source device with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep Tornante open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Not Paired"
-  expect text "line" == "Bring the bike computer close and keep VANA open."
+  expect text "line" == "Bring the bike computer close and keep Tornante open."
   expect tree missing "pair-again"
   expect tree missing "unpair"
   expect tree missing "rides"
 
 test "device: a bond the bike computer dropped offers Pair Again"
-  answer source device with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "The bike computer forgot this iPhone. In Settings, Bluetooth, forget VANA, then tap Pair Again.", "failed": true, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source look with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep VANA open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
+  answer source device with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "The bike computer forgot this iPhone. In Settings, Bluetooth, forget Tornante, then tap Pair Again.", "failed": true, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source look with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep Tornante open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
   tap "tab-device"
   clock data
-  expect text "line" == "The bike computer forgot this iPhone. In Settings, Bluetooth, forget VANA, then tap Pair Again."
+  expect text "line" == "The bike computer forgot this iPhone. In Settings, Bluetooth, forget Tornante, then tap Pair Again."
   expect tree missing "unpair"
   tap "pair-again"
   clock data
-  expect state looked.line == "Bring the bike computer close and keep VANA open."
+  expect state looked.line == "Bring the bike computer close and keep Tornante open."
 
 test "device: connected and synced, the rows from the manifest"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
@@ -100,18 +100,18 @@ test "device: a paired app on show runs the pass by itself"
 test "device: Forget This Bike Computer is the last row and asks first"
   tap "tab-device"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer source unpair with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Forgotten. To pair again, forget VANA in Settings, Bluetooth, then tap Pair Again.", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source unpair with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again.", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   clock data
   tap "unpair"
   clock settle
-  expect text "unpair-text" == "The bike computer forgets this iPhone, and this iPhone stops connecting to it. Then forget VANA in Settings, Bluetooth."
+  expect text "unpair-text" == "The bike computer forgets this iPhone, and this iPhone stops connecting to it. Then forget Tornante in Settings, Bluetooth."
   tap "unpair-cancel"
   clock settle
   tap "unpair"
   clock settle
   tap "unpair-confirm"
   clock data
-  expect state unlinked.line == "Forgotten. To pair again, forget VANA in Settings, Bluetooth, then tap Pair Again."
+  expect state unlinked.line == "Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again."
 
 test "each tab opens its screen"
   tap "tab-activities"
@@ -124,7 +124,7 @@ test "connected: today's workout and the rides"
   time-zone "Europe/Berlin"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": true, "name": "Sweet spot 3x12", "detail": "45 min · 12 steps"}
-  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "vana-2026-11-24-0712-ride17.fit"}, {"id": "i0-16", "title": "Ride 16", "subtitle": "15:05", "power": false, "heart": true, "date": "Unknown", "start": "Unknown", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "vana-ride16.fit"}]}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}, {"id": "i0-16", "title": "Ride 16", "subtitle": "15:05", "power": false, "heart": true, "date": "Unknown", "start": "Unknown", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "vana-ride16.fit"}]}
   tap "tab-activities"
   clock data
   expect text "today-name" == "Sweet spot 3x12"
@@ -150,8 +150,8 @@ test "connected: no workout and no rides yet"
 test "a ride pushes its detail, and Share FIT downloads it"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
-  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "vana-2026-11-24-0712-ride17.fit"}]}
-  answer source fit with {"path": "app:/cache/rides/vana-2026-11-24-0712-ride17.fit"}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
+  answer source fit with {"path": "app:/cache/rides/tornante-2026-11-24-0712-ride17.fit"}
   tap "tab-activities"
   clock data
   tap "ride-f12-17"
@@ -164,7 +164,7 @@ test "a ride pushes its detail, and Share FIT downloads it"
   expect text "ride-recorded" == "GPS, Power"
   tap "share-fit"
   clock data
-  expect state fitPath == "app:/cache/rides/vana-2026-11-24-0712-ride17.fit"
+  expect state fitPath == "app:/cache/rides/tornante-2026-11-24-0712-ride17.fit"
   expect text "share-error" == ""
 
 test "Wi-Fi waits for a connected bike computer"
@@ -265,7 +265,7 @@ test "Wi-Fi: forget asks first"
   clock data
   expect text "current-error" == ""
 
-test "Today names tonight's workout, already on VANA; why and fuel one tap away"
+test "Today names tonight's workout, already on Tornante; why and fuel one tap away"
   expect text "today-date" == "Thursday, 26 Nov"
   expect text "workout-title" == "Threshold 2 × 20"
   expect text "workout-when" == "Starts 17:30 · 1 h 15"
@@ -279,7 +279,7 @@ test "Today names tonight's workout, already on VANA; why and fuel one tap away"
   clock settle
   tap "open-workout"
   clock settle
-  expect text "sync-text" == "On your VANA"
+  expect text "sync-text" == "On your Tornante"
   back
   clock settle
   tap "open-why"
@@ -370,7 +370,7 @@ test "ride modes can be added and removed"
 test "a ride opens its story: the highlights and the shade along it"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "vana.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source today with {"planned": false, "name": "No workout today", "detail": ""}
-  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "vana-2026-11-24-0712-ride17.fit"}]}
+  answer source rides with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
   answer source story with {"summary": "48.3 km with 1 climb and the sunset", "highlights": [{"id": "h0", "kind": "climb", "title": "Climb of 124 m", "detail": "2.1 km at 5.9%", "when": "12.4 km · 07:41", "symbol": "symbol:sf/mountain.2.fill", "ink": "vana.amber", "placed": true, "latitude": 47.1, "longitude": 8.1}, {"id": "h1", "kind": "stop", "title": "Stop of 6 min", "detail": "", "when": "20.0 km · 08:02", "symbol": "symbol:sf/pause.circle.fill", "ink": "vana.accent", "placed": false, "latitude": 0, "longitude": 0}], "light": {"note": "", "hasLight": true, "hasTemperature": true, "light": [{"key": "sun", "label": "Sun", "ink": "vana.amber", "dashed": false, "path": "M10 10L200 100", "distance": "30.0 km", "share": "62%"}], "temperature": [{"key": "even", "label": "Near average", "ink": "vana.even", "dashed": false, "path": "M10 10L200 100", "distance": "48.3 km", "share": "100%"}], "average": "17.5 °C", "coolest": "14.0 °C at 12 km", "warmest": "21.0 °C at 40 km"}, "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 11}
   tap "tab-activities"
   clock data

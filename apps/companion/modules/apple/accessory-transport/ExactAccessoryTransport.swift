@@ -41,7 +41,7 @@ final class TransportHandler: AccessoryTransportSession.EventHandler {
     func sessionInvalidated(error: AccessoryTransportSession.Error?) {}
 }
 
-/// Minimal CoreBluetooth central for the VANA sync service's authenticated
+/// Minimal CoreBluetooth central for the Tornante sync service's authenticated
 /// notification characteristic. Each extension target owns its own link.
 final class AppleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private let service = CBUUID(string: "56414E41-0001-4C69-6E6B-C606C606C606")

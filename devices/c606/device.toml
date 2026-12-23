@@ -1,6 +1,6 @@
 [device]
 name = "c606"
-product = "VANA C606"
+product = "Tornante C606"
 fit_product = 606
 
 [build]

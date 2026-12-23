@@ -1,6 +1,6 @@
 # Terrain packs
 
-Host pipeline for the offline road and elevation pack behind VANA's climb
+Host pipeline for the offline road and elevation pack behind Tornante's climb
 look-ahead. The design, data sources, licences and pack format are in
 [docs/terrain.md](../../docs/terrain.md). It is a hand-run uv project: run it
 from the repository root in `nix develop .#python`.

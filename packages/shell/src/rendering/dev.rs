@@ -78,8 +78,6 @@ pub(crate) fn paint(row: &mut Row, frame: u8) {
             })
         });
     }
-    row.text(180, 180, 2, b"NYC", CYAN);
-    row.text(24, 180, 2, b"LABS, INC.", PAPER);
     if (91..163).contains(&y) {
         let shear = (162 - y) / 6;
         let tear = if frame != 0 && (y / 11 + frame as usize).is_multiple_of(3) {
@@ -89,14 +87,14 @@ pub(crate) fn paint(row: &mut Row, frame: u8) {
         };
         // `pixel` samples the type at x + 18 - shear + tear; shift the type instead.
         let shift = |left: usize| left + shear - tear - 18;
-        row.text(shift(48), 103, 8, b"VANA", PINK);
-        row.text(shift(42) - 5, 96, 8, b"VANA", CYAN);
+        row.text(shift(42), 117, 4, b"TORNANTE", PINK);
+        row.text(shift(36) - 5, 110, 4, b"TORNANTE", CYAN);
         let paper = if frame == 2 && (125..130).contains(&y) {
             CYAN
         } else {
             PAPER
         };
-        row.text(shift(42), 99, 8, b"VANA", paper);
+        row.text(shift(36), 113, 4, b"TORNANTE", paper);
     }
 }
 
@@ -112,25 +110,19 @@ fn pixel(x: usize, y: usize, frame: u8) -> u16 {
             0
         };
         let u = x + 18 - shear + tear;
-        if text(u, y, 42, 99, 8, b"VANA") {
+        if text(u, y, 36, 113, 4, b"TORNANTE") {
             return if frame == 2 && (125..130).contains(&y) {
                 CYAN
             } else {
                 PAPER
             };
         }
-        if text(u + 5, y + 3, 42, 99, 8, b"VANA") {
+        if text(u + 5, y + 3, 36, 113, 4, b"TORNANTE") {
             return CYAN;
         }
-        if text(u, y, 48, 103, 8, b"VANA") {
+        if text(u, y, 42, 117, 4, b"TORNANTE") {
             return PINK;
         }
-    }
-    if text(x, y, 24, 180, 2, b"LABS, INC.") {
-        return PAPER;
-    }
-    if text(x, y, 180, 180, 2, b"NYC") {
-        return CYAN;
     }
     // A slightly crooked yellow label, like tape on a printed poster.
     let label_y = y + x / 24;

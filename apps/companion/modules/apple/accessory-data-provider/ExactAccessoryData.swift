@@ -4,7 +4,7 @@ import CoreBluetooth
 import ExtensionFoundation
 import Foundation
 
-/// Receives the notifications the person chose to forward to VANA's
+/// Receives the notifications the person chose to forward to Tornante's
 /// accessory. The string below is a deliberately small custom wire format:
 /// source, title, subtitle and body separated by unit separators, with
 /// notification updates and removals encoded as their own records. The C606
@@ -92,7 +92,7 @@ final class NotificationHandler: NotificationsForwarding.AccessoryNotificationsH
 }
 
 
-/// Writes a notification line to the VANA sync service's authenticated
+/// Writes a notification line to the Tornante sync service's authenticated
 /// notification characteristic. The sync service is the CCCD that is already
 /// bonded to the accessory; the data provider connects as its own BLE central
 /// so notification relay works while the main app is suspended.
