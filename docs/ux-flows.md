@@ -602,7 +602,8 @@ until the rider turns it on.
 
 The paired iPhone is told each of these events over Bluetooth. The app speaks
 it over the music ("In 300 meters, turn left"), so it can say how far and how
-sharp, which the buzzer cannot. A phone that was not connected at that moment
+sharp, which the buzzer cannot. The app asks iOS for background audio, so it
+can speak with the iPhone locked. A phone that was not connected at that moment
 is never told: a late turn is a wrong one.
 
 ## Bell
