@@ -37,7 +37,7 @@ fn the_ride_lifecycle_walks_from_home_to_ride_done() {
     // the last page the paused screen comes back.
     sim.show_ride_pages();
     sim.checkpoint("paused, ride pages");
-    for _ in 0..8 {
+    for _ in 0..12 {
         if sim.screen().contains("Ride time") {
             break;
         }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ride::log::{Gears, LapStart, commit_word, encode};
+use crate::ride::log::{Gears, LapStart, Surroundings, Temperature, commit_word, encode};
 use crate::ride::rider::Rider;
 use crate::testing::Draw;
 use firmware_services::fit::{FIT_EPOCH_UNIX_S, crc16};
@@ -19,6 +19,8 @@ impl Sink for Bytes {
 struct Decoded {
     global: u16,
     fields: BTreeMap<u8, u64>,
+    /// Developer fields, by number.
+    developed: BTreeMap<u8, u64>,
 }
 
 impl Decoded {
@@ -27,7 +29,9 @@ impl Decoded {
     }
 }
 
-type Definition = (u16, Vec<(u8, u8, u8)>);
+/// Global number, then each field's number, size, base type and whether it is
+/// a developer field.
+type Definition = (u16, Vec<(u8, u8, u8, bool)>);
 
 /// An independent minimal reader: checks both CRCs and the declared size,
 /// and returns every data message with its valid fields.
@@ -39,7 +43,8 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
     assert_eq!(bytes.len(), 14 + size + 2, "declared size");
     assert_eq!(crc16(0, bytes), 0, "file CRC");
     let mut definitions: BTreeMap<u8, Definition> = BTreeMap::new();
-    let mut messages = Vec::new();
+    let mut described: BTreeMap<u8, u8> = BTreeMap::new();
+    let mut messages: Vec<Decoded> = Vec::new();
     let mut at = 14;
     while at < 14 + size {
         let header = bytes[at];
@@ -47,29 +52,40 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
         assert_eq!(header & 0x80, 0, "no compressed timestamps");
         let local = header & 0xf;
         if header & 0x40 != 0 {
-            assert_eq!(header & 0x20, 0, "no developer data");
             assert_eq!(bytes[at + 1], 0, "little endian");
             let global = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
             let count = usize::from(bytes[at + 4]);
             at += 5;
-            let fields = (0..count)
+            let mut fields: Vec<_> = (0..count)
                 .map(|i| {
                     (
                         bytes[at + 3 * i],
                         bytes[at + 3 * i + 1],
                         bytes[at + 3 * i + 2],
+                        false,
                     )
                 })
                 .collect();
             at += 3 * count;
+            if header & 0x20 != 0 {
+                let count = usize::from(bytes[at]);
+                at += 1;
+                for _ in 0..count {
+                    assert_eq!(bytes[at + 2], 0, "the one developer data index");
+                    let base = described[&bytes[at]];
+                    fields.push((bytes[at], bytes[at + 1], base, true));
+                    at += 3;
+                }
+            }
             definitions.insert(local, (global, fields));
         } else {
             let (global, fields) = definitions.get(&local).expect("defined local message");
             let mut values = BTreeMap::new();
-            for &(number, size, base) in fields {
+            let mut developed = BTreeMap::new();
+            for &(number, size, base, developer) in fields {
                 let raw = &bytes[at..at + usize::from(size)];
                 at += usize::from(size);
-                if base == 0x07 {
+                if matches!(base, 0x07 | 0x0d) {
                     continue;
                 }
                 let mut wide = [0u8; 8];
@@ -86,12 +102,19 @@ fn decode(bytes: &[u8]) -> Vec<Decoded> {
                     other => panic!("base type {other:#x}"),
                 };
                 if value != invalid {
-                    values.insert(number, value);
+                    match developer {
+                        true => developed.insert(number, value),
+                        false => values.insert(number, value),
+                    };
                 }
+            }
+            if *global == 206 {
+                described.insert(values[&1] as u8, values[&2] as u8);
             }
             messages.push(Decoded {
                 global: *global,
                 fields: values,
+                developed,
             });
         }
     }
@@ -326,6 +349,66 @@ fn stream_bounds_hold() {
 }
 
 #[test]
+fn records_carry_the_light_temperature_and_vehicles_around_the_rider() {
+    let samples = [
+        Sample {
+            surroundings: Surroundings {
+                light: Some(1557),
+                temperature: Some(Temperature::from_centi_c(-1_250)),
+                vehicles: Some(0),
+            },
+            ..sample(0, true)
+        },
+        sample(1_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let records: Vec<&Decoded> = messages.iter().filter(|m| m.global == 20).collect();
+    let developed = |record: &Decoded, field: u8| record.developed.get(&field).copied();
+    assert_eq!(records[0].get(13), Some(u64::from(-12i8 as u8)));
+    assert_eq!(developed(records[0], LIGHT_FIELD), Some(1557));
+    assert_eq!(
+        developed(records[0], TEMPERATURE_FIELD),
+        Some(u64::from(-125i16 as u16))
+    );
+    assert_eq!(developed(records[0], VEHICLES_FIELD), Some(0));
+    assert_eq!(records[1].get(13), None);
+    assert!(records[1].developed.is_empty());
+}
+
+#[test]
+fn records_carry_the_lean_the_braking_and_the_road() {
+    use crate::ride::cornering::Handling;
+    use crate::ride::road::{Reading, Surface};
+    let ridden = |at: u64, surface, pothole_cg| Sample {
+        handling: Handling {
+            lean_deg: Some(-28),
+            accel_cg: Some(-45),
+        },
+        road: Stored::of(Reading {
+            surface,
+            roughness_cg: Some(20),
+            pothole_cg,
+        }),
+        ..sample(at, true)
+    };
+    let samples = [
+        ridden(0, Some(Surface::Cobbles), None),
+        ridden(1_000, None, Some(210)),
+        sample(2_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let records: Vec<&Decoded> = messages.iter().filter(|m| m.global == 20).collect();
+    let developed = |record: usize, field: u8| records[record].developed.get(&field).copied();
+    assert_eq!(developed(0, LEAN_FIELD), Some(u64::from(-28i8 as u8)));
+    assert_eq!(developed(0, ACCEL_FIELD), Some(u64::from(-45i8 as u8)));
+    assert_eq!(developed(0, ROAD_FIELD), Some(Surface::Cobbles as u64));
+    assert_eq!(developed(0, POTHOLE_FIELD), None);
+    assert_eq!(developed(1, ROAD_FIELD), None);
+    assert_eq!(developed(1, POTHOLE_FIELD), Some(8), "2.1 g is nearest 2 g");
+    assert!(records[2].developed.is_empty());
+}
+
+#[test]
 fn an_hour_at_one_hertz_stays_small() {
     let mut slots = vec![slot(&Entry::event(Kind::Start, 3, 0, 0))];
     for batch in 0..900u64 {
@@ -337,7 +420,7 @@ fn an_hour_at_one_hertz_stays_small() {
     slots.push(slot(&Entry::event(Kind::Finish, 3, 901, 3_600_000)));
     let (plan, bytes) = file(&slots, None).unwrap();
     assert_eq!(plan.samples, 3600);
-    assert!(bytes.len() < 140_000, "{} bytes", bytes.len());
+    assert!(bytes.len() < 175_000, "{} bytes", bytes.len());
     let session = decode(&bytes).into_iter().find(|m| m.global == 18).unwrap();
     assert_eq!(session.get(34), Some(200), "normalized power");
     // 200 W for an hour is 720 kJ, about 720 kcal (see `Totals::kcal`).
@@ -945,6 +1028,64 @@ fn each_gear_that_moves_or_becomes_known_is_a_gear_change_event() {
 }
 
 #[test]
+fn the_balance_and_the_stroke_reach_records_laps_and_the_session() {
+    use crate::sensors::pedals::{Legs, Pedals, Smoothness, Stroke};
+    let ridden = |i: u64, right: u8, stroke, lap| Sample {
+        power_watts: Some(200),
+        pedals: Pedals {
+            balance: Balance::from_code(0x80 | right),
+            stroke,
+        },
+        lap,
+        ..sample(i * 1000, true)
+    };
+    let effective = Legs::new(Some(170), Some(160)).map(Stroke::Effectiveness);
+    let combined = Some(Stroke::Smoothness(Smoothness::Combined(45)));
+    let samples = [
+        ridden(0, 50, combined, Some(LapStart::Ride)),
+        ridden(1, 51, combined, None),
+        ridden(2, 53, effective, Some(LapStart::Manual)),
+        sample(3_000, true),
+    ];
+    let messages = file_for(&journal(&samples), Rider::default());
+    let of = |global: u16| messages.iter().filter(move |m| m.global == global);
+    let records: Vec<_> = of(20)
+        .map(|m| [30, 43, 44, 45, 46, 47].map(|field| m.get(field)))
+        .collect();
+    assert_eq!(
+        records,
+        [
+            [Some(0x80 | 50), None, None, None, None, Some(45)],
+            [Some(0x80 | 51), None, None, None, None, Some(45)],
+            [Some(0x80 | 53), Some(170), Some(160), None, None, None],
+            [None; 6],
+        ]
+    );
+    let laps: Vec<_> = of(19)
+        .map(|m| [34, 91, 92, 93, 94, 95].map(|field| m.get(field)))
+        .collect();
+    assert_eq!(
+        laps,
+        [
+            [Some(0x8000 | 5_050), None, None, None, None, Some(45)],
+            [Some(0x8000 | 5_300), Some(170), Some(160), None, None, None],
+        ]
+    );
+    let session = message(&messages, 18);
+    assert_eq!(
+        [37, 101, 102, 103, 104, 105].map(|field| session.get(field)),
+        [
+            Some(0x8000 | 5_133),
+            Some(170),
+            Some(160),
+            None,
+            None,
+            Some(45)
+        ]
+    );
+}
+
+#[test]
 fn gear_counts_learned_mid_ride_reach_the_bike_profile() {
     let counts = crate::sensors::shifting::Counts::new(2, 12);
     let samples: Vec<Sample> = (0..8u64)
@@ -1000,6 +1141,8 @@ fn a_slot_of_four_laps_stays_within_its_bound() {
     export.slot(&slots[3], &mut out);
     export.slot(&slot(&Entry::batch(3, 4, &marked).unwrap()), &mut out);
     assert_eq!(LAP.record_size(), LAP_RECORD);
+    assert_eq!(RECORD.record_size(), RECORD_RECORD);
+    assert_eq!(FIELD_DESCRIPTION.record_size(), FIELD_DESCRIPTION_RECORD);
     assert_eq!(GEAR_CHANGE.record_size(), GEAR_CHANGE_RECORD);
     assert_eq!(out.0 - before, MAX_SLOT_OUTPUT - 7, "all but a pause");
 }

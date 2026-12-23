@@ -67,8 +67,9 @@ impl Runtime {
         let shown = self.screen_id();
         let changed = super::overrides::shown(&self.overrides);
         let sheet = self.sheet_facts(now);
+        let strip = self.preferences.options.strip;
         let laids = self.composition.laids_mut();
-        if laids.update(flags, changed) {
+        if laids.update(flags, changed) | laids.set_strip(strip) {
             why!("compose.solve", flags);
         }
         laids.show(shown, self.device, changed);
@@ -83,8 +84,10 @@ impl Runtime {
         let flags = self.composition.main().flags();
         let shown = self.screen_id();
         let changed = super::overrides::shown(&self.overrides);
+        let strip = self.preferences.options.strip;
         let laids = self.composition.laids_mut();
         laids.update(flags, changed);
+        laids.set_strip(strip);
         laids.show(shown, self.device, changed);
     }
 
@@ -282,6 +285,7 @@ impl Runtime {
             self.asks(),
         ) {
             ScreenId::Sensors => self.menu.screen(),
+            ScreenId::SetupList => self.setup.screen(),
             ScreenId::PhoneWindow => self
                 .phone_shown()
                 .map_or(ScreenId::PhoneWindow, |shown| shown.screen()),
@@ -342,6 +346,30 @@ impl<A: Ant> Owners for Carried<'_, A> {
         self.runtime.stop_following_from_map(self.now);
     }
 
+    fn bell(&mut self) {
+        self.runtime.ring_bell(super::Bell::Ring, self.now);
+    }
+
+    fn back_to_start(&mut self) {
+        self.runtime.request_back_to_start();
+    }
+
+    fn auto_brightness(&mut self) {
+        self.runtime.toggle_auto_brightness(self.now);
+    }
+
+    fn lock_screen(&mut self) {
+        self.runtime.toggle_screen_lock(self.now);
+    }
+
+    fn next_place(&mut self) {
+        self.runtime.select_next_place(self.now);
+    }
+
+    fn next_climb(&mut self) {
+        self.runtime.select_next_climb(self.now);
+    }
+
     fn page(&mut self, act: OnPage) {
         let (runtime, held) = (&mut *self.runtime, self.held);
         if runtime.power.view().is_some() {
@@ -360,11 +388,20 @@ impl<A: Ant> Owners for Carried<'_, A> {
             (Page::Boot, OnPage::Back) => runtime.navigation.go(To::Page(runtime.first_page())),
             (Page::Phone, act) if !held => runtime.phone_page_act(act),
             (Page::History, OnPage::Back) if !held => runtime.navigation.go(To::Home),
+            (Page::Setup, OnPage::Back) if !held => runtime.setup_back(),
+            (Page::Setup, OnPage::Item(_)) if !held => runtime.setup_field(),
             _ => why!("compose.unowned", act),
         }
     }
 
     fn list(&mut self, act: ListAct) {
+        let runtime = &mut *self.runtime;
+        if runtime.navigation.page() == Page::Setup {
+            if !self.held {
+                runtime.setup_list(act, self.now);
+            }
+            return;
+        }
         why!("compose.unowned", act);
     }
 

@@ -899,7 +899,7 @@ fn calibration_notes_take_the_status_row_only_on_a_power_meter() {
 fn the_day_look_writes_words_black_and_keeps_state_colours() {
     let menu = opened(&[], &[(strap(1), Connection::Live)]);
     let mut view = menu.frame(&C606);
-    view.light = true;
+    view.style = vana_draw::theme::Style::DAY;
     view.prepare();
     let canvas = view.canvas();
     let color = |text: &str| canvas.find(text).map(|run| run.color);

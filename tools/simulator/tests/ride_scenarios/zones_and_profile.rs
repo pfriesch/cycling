@@ -19,7 +19,7 @@ fn zone_chip(sim: &Sim, heart: bool) -> (String, u16) {
         .into_iter()
         .filter(|run| run.smooth && run.text.len() == 2 && run.text.starts_with('Z'))
         .collect();
-    zones.sort_by_key(|run| run.x);
+    zones.sort_by_key(|run| run.y);
     let run = zones
         .get(usize::from(heart))
         .unwrap_or_else(|| panic!("no zone label; screen:\n{}", screen.text()));
@@ -152,7 +152,7 @@ fn training_profile_survives_power_loss() {
 #[test]
 fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
     let mut sim = rider();
-    let defaults = "auto_pause=on sounds=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=chile";
+    let defaults = "auto_pause=on sounds=on shift_coach=on auto_lap=5 wheel=2136 wheel_mode=auto hr_low=0 hr_high=0 power_low=0 power_high=0 cadence_low=0 fuel=0 radar=on theme=night display=normal brightness=100 zone=chile";
     let (status, before) = sim.command("OPTION");
     assert_eq!(status, "OK");
     assert!(before.starts_with(defaults), "{before}");
@@ -174,11 +174,14 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         ("ZONE", "UTC-4"),
         ("CHAINRINGS", "34,50"),
         ("CASSETTE", "34,30,12"),
+        ("COLORS", "BLUE_YELLOW"),
+        ("GLANCE", "ON"),
+        ("DWELL", "ON"),
     ] {
         let (status, reply) = sim.command(&format!("OPTION {name} {value}"));
         assert_eq!(status, "OK", "OPTION {name} {value}: {reply}");
     }
-    let set = "auto_pause=off sounds=off auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12";
+    let set = "auto_pause=off sounds=off shift_coach=on auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=- contrast=off colors=blue_yellow auto_brightness=off glance=on large=off dwell=on buttons_only=off audio_nav=off";
     assert_eq!(
         sim.command("OPTION").1,
         format!("{set} stored=missing persistence=pending"),
@@ -198,6 +201,8 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         "OPTION ZONE UTC+20",
         "OPTION SOUNDS",
         "OPTION DECK MAP",
+        "OPTION THEME DUSK",
+        "OPTION COLORS MONO",
         "OPTION CHAINRINGS 50,19",
         "OPTION CASSETTE 34,30,9",
         "OPTION CHAINRINGS",
@@ -245,12 +250,15 @@ fn bike_profiles_save_and_switch_wheel_and_gearing() {
     assert_eq!(sim.command("BIKE USE 2").0, "OK");
     let (_, options) = sim.command("OPTION");
     assert!(options.contains("wheel=2200"), "{options}");
-    assert!(options.contains("cassette=34,30,12"), "{options}");
+    assert!(
+        options.contains("cassette=34,30,12 pages_off=-"),
+        "{options}"
+    );
     sim.power_loss();
     sim.advance(seconds(1));
     let (_, options) = sim.command("OPTION");
     assert!(
-        options.contains("wheel=2200") && options.contains("cassette=34,30,12"),
+        options.contains("wheel=2200") && options.contains("cassette=34,30,12 pages_off=-"),
         "the active profile returns at boot: {options}"
     );
     for invalid in ["BIKE USE 0", "BIKE USE 6", "BIKE USE X", "BIKE SAVE NOW"] {

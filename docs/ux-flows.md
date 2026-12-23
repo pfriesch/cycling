@@ -86,6 +86,15 @@ a zero request with calibration ID 0x10 and their own offset page. VANA does not
 decode that answer, so such a meter shows CALIBRATION FAILED after ten seconds
 even when it zeroed.
 
+A saved speed sensor's page has the same cues for its wheel check. ACT starts
+it, and stops one that runs. LIFT AND SPIN WHEEL waits up to a minute for the
+spin, then HOLD THE BIKE STILL shows while the wheel runs down. The result is
+WHEEL SPINS FREE, WHEEL DRAGS, WHEEL SHAKES or DRAGS AND SHAKES; DOES NOT DRAG
+says the motion sensor told nothing of the shaking. WHEEL NOT SPUN, SENSOR LOST
+and STOPPED TOO SOON ask for another try, and NOT DURING A RIDE says a
+recording is open. The result stays until the next check and is never stored
+([what it can find](ride-recording.md#wheel-check)).
+
 ### Recording
 
 Starting switches straight to the ride pages, shows a RECORDING toast and
@@ -117,30 +126,164 @@ once both teeth are set. `BIKE` reports the bike profile, `BIKE SAVE` stores
 the current saved sensors, wheel size and gearing as its profile, and
 `BIKE USE 1..5` switches bike; the active profile is applied at boot. Five
 profiles live in `bikes.dat` on FILES.
-On the device, a sideways swipe on Home opens the same five profiles;
+On the device, a swipe to the left on Home opens the same five profiles;
 MOVE or ACT cycles the active one and saves the change.
+
+### Shift coach
+
+With ANT+ shifting or a Di2 and a cadence sensor, the ride pages show a toast
+when the cadence has been out of its band for 5 s: SHIFT EASIER, SHIFT HARDER,
+or 2 or 3 GEARS EASIER or HARDER where `OPTION CASSETTE` gives the teeth. The
+band is 75 to 100 rpm, 65 to 95 rpm on grades of 4% or more, and its low end
+is 5 rpm higher at FTP or more. USE SMALL RING and USE BIG RING come when the
+sprockets run out, or when the chain has been crossed for 15 s.
+
+The coach is quiet below 30 rpm or 50 W, after a shift until 5 s have passed
+again and for a minute after each toast. While another toast or page shows it
+waits, and speaks after it if the advice still holds. It never sounds. The `SHIFT` field shows the same advice for as long as it holds: +2 is
+two gears harder, -1 one easier, and a ring counts as one.
+`OPTION SHIFT_COACH OFF` stops the toasts and leaves the field.
+
+### Ride pages
+
+MOVE steps through the pages in this order, and a sideways swipe does too:
+Workout (only while one runs), Ride, Climb, Climb map, Lap, Map. Each starts
+with the top line: a dot (red recording, amber paused), the ride time, the
+clock, the fix and the battery.
+
+- **Ride** leads with 3 s power, filled with its zone, beside the ride's
+  average. Without a saved power meter it leads with speed. Four more fields
+  follow; [the rider chooses them](#settings).
+- **Lap** leads with this lap's average power and how
+  it differs from the lap before, then its time and distance and the laps
+  before it.
+- **Climb**, **Climb map** and **Map** are below.
+
+### Settings
+
+Settings, in the swipe-down sheet, opens them. Display and Controls also open
+during a ride. Ride pages and Bikes stay shut while a ride is open and say
+After ride.
+
+- **Display** sets the theme (Night, Day, Red, Auto, Auto red), the
+  backlight (a level or Auto), high contrast, the colours (Standard,
+  Red-green, Blue-yellow) and the glance strip, the line of speed, heart
+  rate, power and radar at the foot of every ride page.
+- **Controls** sets large targets for gloves, hold to confirm, which makes
+  rain and brushes harmless, and buttons only.
+- ACT or a tap turns a row on or off or steps to its next choice, at once.
+- **Ride pages** lists the ride pages. ACT or a tap turns Climb, Climb map, Lap or
+  Map on or off. Workout says Auto: it comes with a workout. Ride is always
+  on, says how many fields it has, and opens Edit Ride.
+- **Edit Ride** shows the page with example readings and a ring round one
+  field. MOVE steps to the next field, and ACT or a tap opens its list.
+- **Field n** lists the readings, the one in use ticked. ACT or a tap picks
+  one, saves it and goes back to Edit Ride. A reading the field has no room
+  for says CAN'T SHOW THAT.
+- **Helpers** opens the [ride helpers](#ride-helpers).
+
+BACK goes one level up, and from Settings to Home or the ride. The settings are kept over a
+restart. A page the phone laid out in a way the C606 cannot edit says EDIT IN
+THE APP. How many fields Ride has is also changed in the app.
+From the terminal, `OPTION PAGE_CLIMB`, `PAGE_CLIMB_MAP`, `PAGE_LAP` and
+`PAGE_MAP` take ON or OFF.
+
+### Ride helpers
+
+Helpers, under Pages in the settings, holds five rows. The terminal reports
+them with `TRIP` and sets one with `TRIP NAME VALUE`; the phone reads them with
+`GET /api/trip` and sets any of them at once, all or none, with a PUT such as
+`/api/trip?sea_level=1018.2&pacer=28`. They are kept in
+[`trip.dat`](ride-recording.md#ride-helpers).
+
+- **Pacer** (`TRIP PACER OFF`, `LAST` or a speed of 5 to 80 km/h) is a rider at
+  an even speed, or the last ride of a kilometre or more. The fields Pacer
+  time and Pacer distance say how far ahead (+) or behind (-) the rider is. A
+  toast tells when the lead changes hands by more than 10 s. The last ride is
+  compared by distance alone, so it is a fair partner only on the same road.
+- **Altitude** (`TRIP ALTITUDE 545`, `TRIP ALTITUDE GPS`, `TRIP SEA_LEVEL
+  1018.2` or `STANDARD`) corrects the barometer for the day's weather: from
+  half a minute of good fixes, by steps to an elevation the rider knows, or
+  from the pressure at sea level. The fields change at once. A ride's recorded
+  altitude keeps the setting it started with, so that a correction is no climb.
+- **Weather** (`TRIP WEATHER ON` or `OFF`) tells once that the weather is
+  changing, or that a storm is a risk, from pressure that falls faster than
+  the road explains and air that cools with it. It needs GPS altitude and half
+  an hour of readings. The thresholds are not tuned on rides yet, and it is no
+  forecast.
+- **Sunset** (`TRIP SUNSET ON` or `OFF`) tells an hour before sunset, half an
+  hour before last light (the end of civil twilight), and once when the course
+  followed would end after last light at the ride's average speed.
+- **Wind** (`TRIP WIND ON` or `OFF`) reads the wind from a forecast the phone
+  brings before the ride. See [Wind](#wind).
+
+Without a setting a toast also closes each climb with its height and climb
+rate, and each descent of 20 m or more with its loss. A descent starts at 400
+m an hour of falling. Climb rate, Vertical speed, Descended, Last light and
+Time to dark are fields for the Ride page.
+
+### Wind
+
+The C606 has no wind sensor. Four fields read the wind from the forecast for
+where the rider is and the time, and from the way they ride:
+
+- **Headwind** in km/h, titled HEADWIND against the rider and TAILWIND from
+  behind.
+- **Crosswind** in km/h, titled LEFT WIND or RIGHT WIND by the side it comes
+  from.
+- **Wind** and **Gusts** in km/h, the speed whichever way the rider goes.
+
+It is a forecast, not a measurement: the mean wind 10 m above open ground.
+Near the road, and more so between trees or houses, there is usually less.
+
+The C606 names up to eight places, rounded to a tenth of a degree: where it is
+and points along the course followed, or some 33 km out each way without one.
+The iPhone app asks Apple Weather (WeatherKit) for the next 24 hours
+there and sends them back (`GET` and `PUT /api/wind`). It does so as it syncs,
+and the C606 asks for a new forecast once its own is three hours old, ends
+within twelve hours or lacks a place it needs. While a ride is recorded the
+phone is held off, so a ride runs on the forecast that came before it.
+
+The fields show `--` without a forecast, more than 60 km from every place in
+it, or past its last hour; Headwind and Crosswind also until GPS knows which way
+the rider goes. The forecast is not kept over a power-off: the phone brings
+another. With Wind OFF, no place is named to the phone and nothing is asked of
+Apple.
+
+WeatherKit answers only an app signed with the
+`com.apple.developer.weatherkit` entitlement, under a paid Apple Developer
+membership with WeatherKit on for the app's id. Without it the fields show
+`--`, and the app's log says `no wind forecast`. The app credits
+[Apple Weather](https://weatherkit.apple.com/legal-attribution.html) on its
+VANA page.
 
 ### Climb
 
-The CLIMB page has one layout on every road, which [UI](ui.md#charts) draws
-under Elevation profile: the top line, then GRADE filled with its steepness
-colour beside PWR 3S W, then HEART BPM beside CAD RPM, then two fields about
-the climb, then a summary of three columns over the profile. What the climb
-fields, the summary and the profile show depends on the road:
+The Climb page leads with GRADE filled with its steepness colour, beside the
+average grade of the next 500 m where a map pack knows the road. Under it
+come power and heart rate, then a strip of three readings over the profile.
+What the strip and the profile show depends on the road:
 
-- **On the flat**: ALTITUDE M and ASCENT M. The summary and the profile are
-  the last 2 km: LAST, AVG and MAX grade. All of it is behind the rider, so
-  all of it is dimmed.
-- **Climbing** without a map: the barometer's climb. LENGTH KM and HEIGHT M
-  so far. The summary and the profile are the climb from its foot:
-  CLIMB, its average and steepest grade, all dimmed.
-- **On a course**: a climb from the map, ahead within 500 m or under way.
-  TO TOP KM and TO TOP M. The summary describes the whole climb.
-  The profile runs from the foot, or from the rider short of it, to the top.
-  What is behind the rider is dimmed.
+- **On the flat**: ALT M, the climb rate in M/H and UP M, the ride's ascent.
+  The profile is the last 2 km, all behind the rider, so all dimmed.
+- **Climbing** without a map: LENGTH KM, M/H and HEIGHT M so far, and the
+  climb from its foot, all dimmed.
+- **Ahead of a mapped climb**, within 500 m: the whole climb's LENGTH KM, AVG
+  and HEIGHT M.
+- **On a mapped climb**: KM TO TOP, M UP still to climb, and TOP IN, the time
+  to the top at the last minute's climb rate. What is behind the rider is
+  dimmed.
 
-The page comes up by itself when a climb is under way or within 500 m, as
-long as CLIMB is on. Once the road is clear the ride screen goes back to the
+The band numbers the climb, CLIMB 2 for the ride's second. It does not say
+how many are left, since a course is kept without its heights.
+
+**Climb map** shows the same climb under the map: the map's upper part, the
+profile, a strip with KM TO TOP, GRADE and M UP in the steepness colour, then
+power and heart rate. It is in the cycle only while the course followed has a
+climb within 500 m or under way.
+
+Climb, or Climb map while a course is followed, comes up by itself when a climb is under way or within 500 m, as
+long as that page is on. Once the road is clear the ride screen goes back to the
 page the rider was on. A rider who pages away during a climb stays where they
 went until the climb is over. A rider already on the page stays on it after
 the climb. Going straight over a top into the next climb counts as a new
@@ -149,8 +292,8 @@ screen opens again, a climb under way brings the page up.
 
 ### Map
 
-The last ride page is the map. It fills the screen between the status bar
-and a black footer, heading up: the way the rider is heading is always up,
+The last ride page is the map. It fills the screen between the top line and
+a foot of three readings, heading up: the way the rider is heading is always up,
 and when the rider stands still the last heading holds.
 
 The rider's puck sits in one place on every fix: centred across the map and
@@ -227,9 +370,9 @@ rider in a thinner, dimmer blue. A loaded course not being followed, before
 joining it or after stopping, is drawn in the route's blue from its point
 nearest the rider, only the way the course runs.
 
-The footer holds the scale bar (50 M to 50 KM, whichever fits the footer and
-the distance) and, while following, the distance left on the course;
-otherwise the ride's distance. Without a fix
+The foot shows speed, 3 s power and TO GO, the distance left on the course
+(`--` while none is followed). The scale bar, 50 M to 50 KM, stands at the
+map's lower right. Without a fix
 the page says NO GPS YET and MAP STARTS WITH GPS; once a fix is lost the map
 stays where it was and the puck's arrow turns grey. A device with no memory
 for the track says NO TRACK.
@@ -268,19 +411,22 @@ the bike may be wheeled anywhere; after the ride resumes the count starts
 again from the next fix. However far off they ride, the course stays
 followed and off course until they are back within 25 m of it, riding its
 way: one rising pair of tones. Near its end, along it, following ends with
-the ride-start chime. After that, or after the rider stops it on MAP, the
+the arrival chime. After that, or after the rider stops it on MAP, the
 course is not followed again for the rest of the ride; the next ride follows
 it again.
 
-While following, each turn on the course sounds twice: two rising beeps when
-it comes 300 m ahead, at any speed, and one beep 30 m before it. Turns whose
+While following, each turn on the course sounds twice: when it comes 300 m
+ahead, at any speed, and 30 m before it. The notes step the way the turn goes,
+as on a piano: down for left, up for right, there and back for a U-turn. The
+turn 30 m ahead plays them once; the turn 300 m ahead plays them, rests and
+plays them again. Turns whose
 next one is within 300 m when the first's 40 m past it ends, or under 25 s
-apart, are one run: the rising beeps sound for the first only, and each turn
-of the run beeps 30 m before it. A turn first met nearer than 300 m sounds its
-rising beeps at once, and one the rider is already in sounds nothing. At most
+apart, are one run: the turn-ahead sound plays for the first only, and each
+turn of the run sounds 30 m before it. A turn first met nearer than 300 m
+sounds its turn-ahead sound at once, and one the rider is already in sounds nothing. At most
 one navigation sound plays per fix: another due on the same fix waits for the
-next, and is dropped if it no longer holds, so a turn beeping 30 m ahead
-right after rejoining the course drops its rising beeps. How a navigation
+next, and is dropped if it no longer holds, so a turn sounding 30 m ahead
+right after rejoining the course drops its turn-ahead sound. How a navigation
 sound waits behind other sounds is under [Sounds](#sounds).
 A turn is where the course turns by 60 degrees or more, turning at least as
 sharply as 60 degrees in 50 m: LEFT or RIGHT, SHARP LEFT or SHARP RIGHT past
@@ -342,7 +488,7 @@ course keeps the main page with the large speed.
 - **At rest** (following, no turn near), main shows a chip under the time: the
   next turn's arrow on a blue square and how far it is (`6.4 KM`), or a flag
   and the distance to the end after the last turn. Climb shows nothing.
-- **Turn ahead.** When the rising beeps sound, a blue banner covers the
+- **Turn ahead.** When the turn-ahead sound plays, a blue banner covers the
   sign's band on main and climb: the turn's arrow and its distance in large
   digits (`120 M`). The time and grade under it are hidden, and on climb so
   are the readings it covers; nothing moves. The banner always shows
@@ -355,9 +501,7 @@ course keeps the main page with the large speed.
   it turns the banner amber with the U-turn arrow and TURN over AROUND, on
   main and climb, and as the map's badge. It sounds nothing.
 - **Arrived.** For 60 s after the end, the banner is green with a flag and
-  ARRIVED, and main shows the ride's totals instead of live readings:
-  DISTANCE, RIDE TIME, then AVG KM/H, AVG W and AVG BPM. Then the sign is
-  gone.
+  ARRIVED. Then the sign is gone.
 
 Tapping the banner or the chip opens the map page. With a radar paired
 the sign moves right with the page body, and the radar always keeps its
@@ -388,8 +532,8 @@ of that pause while the rider keeps riding, however often they stop and go. It
 stops when the rider presses ACT. It sounds on any page, follows the SOUNDS setting
 and plays with AUTO PAUSE off too, since every pause is then the rider's.
 
-A swipe shows the ride pages from the page the rider was on, with PAUSED in
-the status bar; paging past the last page comes back to the paused screen.
+A swipe shows the ride pages from the page the rider was on, with an amber dot
+in the top line; paging past the last page comes back to the paused screen.
 While paused, the keys never page.
 
 ### End ride
@@ -401,9 +545,52 @@ written, then RIDE SAVED. Ending always saves, a ride of no distance too.
 
 ### Ride saved
 
-Ending a ride saves it and goes Home, where the toast says RIDE SAVED. A ride
+Ending a ride saves it and shows Ride saved: the distance, the moving time,
+the climb, normalized power, the average heart rate and the minutes in each
+power zone. Without power the ride's route takes the zones' place. Any key or
+a tap goes Home. A ride
 kept in memory that the phone has not saved says SYNC TO SAVE in amber
 instead.
+
+## Turning itself off
+
+VANA turns off after 15 minutes without use, with a warning for the last 30 s
+that any button closes. A ride that is open, or being written, always keeps
+it on. Each of these also counts as use, so a full 15 minutes start when it
+ends:
+
+- USB power.
+- Movement: a speed from any sensor, or 30 m by GPS.
+- Data from a sensor.
+- A sensor search the rider asked for. VANA's own search for a saved sensor
+  goes on for ever and does not count.
+- Shaking, by the accelerometer. Alone it holds for an hour at most, so a
+  device left in a car does not run flat; a button or a ride starts the hour
+  again.
+- A Di2 hood button.
+
+The session trace names what held it (`power.auto_off_held`).
+
+## Battery log
+
+A swipe to the right on Home opens Battery. It shows the charge now, how long
+a full charge lasts, the battery's health, the full charges it has taken and
+one session of the log. MOVE or ACT steps to an older session; BACK goes
+Home.
+
+A session is one spell on USB power or off it, with its start, its length and
+the charge at both ends. A charge taken while the device was off is logged at
+the next start, without a length. The newest 24 are kept in `battery.dat` on
+FILES. The log is written when a session changes, every 5 points and before
+the device turns off, never while the recorder writes a ride. Without a card nothing is logged.
+
+Health compares the runtime of the newest three long drains (20 points and an
+hour or more, the middle one of the three) with the best this device has had.
+It is an estimate, not a measured capacity: brightness, radios and cold change
+the runtime too, and the percent itself is not calibrated. It says "after 3
+rides" until there are three.
+
+`CHARGES` in the terminal reports the same and the newest six sessions.
 
 ## Rides kept in memory
 
@@ -485,10 +672,54 @@ SENSORS.
 
 A sensor's page shows its state, battery and number with button cues: back
 beside BACK, and the trash beside ACT, or beside MOVE on a power meter, whose
-ACT zeroes it (see The ride). The trash asks FORGET SENSOR? with the sensor's
+ACT zeroes it, and on a speed sensor, whose ACT checks its wheel (see The
+ride). The trash asks FORGET SENSOR? with the sensor's
 name and number; ACT forgets it and returns to SENSORS, BACK returns to its
-page. MOVE does nothing on these pages but a power meter's. A forgotten
+page. MOVE does nothing on these pages but a power meter's and a speed sensor's. A forgotten
 sensor is never connected again until it is chosen on NEARBY.
+
+### By ear
+
+By ear, in the swipe-down sheet or `OPTION AUDIO_NAV ON`, leaves the course to
+the ears. While a ride records and follows its course, the screen goes dark
+after 10 s, and the turns, off course, back on course and the arrival sound
+even with SOUNDS off. A turn does not light the screen; a press or a touch
+does, and that first one does nothing else. A pause, the end of the course and
+leaving By ear light it again. The switch keeps through a restart, and is off
+until the rider turns it on.
+
+The paired iPhone is told each of these events over Bluetooth. The app speaks
+it over the music ("In 300 meters, turn left"), so it can say how far and how
+sharp, which the buzzer cannot. The app asks iOS for background audio, so it
+can speak with the iPhone locked. A phone that was not connected at that moment
+is never told: a late turn is a wrong one.
+
+## Bell
+
+Bell, in the swipe-down sheet, lists the bells: Ring and five phrases. MOVE
+steps, ACT or a tap rings, and the bell last rung keeps the focus, so it is
+one press away. It opens on a ride too, and ringing one there goes back to the
+ride. `BELL` rings from the terminal, `BELL PASSING_LEFT` rings a phrase, and
+the paired iPhone may `POST /api/bell?say=thanks`. A bell sounds with SOUNDS
+off: the rider asked for it.
+
+| Bell | Notes |
+| --- | --- |
+| Ring | high, high |
+| Passing left | high, high, rest, high, high |
+| Car back | the alarm, three times |
+| Thanks | low, high, high |
+| Stopping | high, middle, low |
+| Coffee stop | middle, high, rest, middle, high |
+
+## Find the device
+
+Find My Bike Computer, on the iPhone app's Device tab, makes the device beep
+every 3 s and flash its whole screen once a second at full light, for a
+minute, under TAP TO STOP. A touch or a button stops it and does nothing else.
+The phone's Bluetooth has to reach the device, and the device has to be on.
+While the bike moves, or a ride records without a speed, it refuses (409), and
+it stops as the bike moves off, so the screen never flashes under a rider. `FIND` and `FIND STOP` do the same from the terminal.
 
 ## Connect phone
 
@@ -506,8 +737,8 @@ the device's Phone page, or forgets the device in the app. The phone and
 the device show the same six digits; the rider confirms them on the phone
 and the device confirms by itself. From then on the device keeps one
 encrypted Bluetooth link with the phone whenever it is near, through rides
-too, and answers its requests as they come. While a ride records, the app can read the status only; every
-other request answers 503 `ride` with a `Retry-After`, and the app syncs
+too, and answers its requests as they come. While a ride records, the app can
+read the status, ring the bell and find the parked bike only; every other request answers 503 `ride` with a `Retry-After`, and the app syncs
 once the ride is saved, which is also when the device next tells it to. A
 Wi-Fi session takes the phone's requests over while it is open. Only the
 bonded phone reads or writes the sync service; a new bond replaces the one
@@ -546,7 +777,7 @@ shortcut for navigation only; [UI](ui.md#input) gives the gestures.
 
 | Button | Home | Sensors | Ride |
 | --- | --- | --- | --- |
-| BottomRight (ACT) | Open the focused card | Open the focused row; on a sensor's page, zero a power meter or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
+| BottomRight (ACT) | Open the focused card | Open the focused row; on a sensor's page, zero a power meter, check a speed sensor's wheel or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
 | BottomLeft (MOVE) | Focus the next card; held 1.5 s: mark the moment (MARK n) | Focus the next row (wraps); on a power meter's page, ask FORGET SENSOR? | Next page (wraps); while paused, the paused screen is one of the pages (a manual pause, or an automatic one without a course, opens on it; an automatic pause on a course opens on the ride page); held 1.5 s: mark the moment (MARK n), except on the workout page during a running step, where it extends the step (+1 MIN, +0.5 KM), and on the map while following a course, where it stops following (COURSE OFF) |
 | TopLeft (BACK / MARK) | Turn off, after the TURN OFF sheet confirms, on a device that can turn off | Back a page: SENSORS, then where Sensors opened from | LAP while recording, which during a workout also ends the step (next step); asks END RIDE? while paused; on the NEW FTP sheet, keep the old FTP |
 
@@ -555,6 +786,11 @@ shortcut for navigation only; [UI](ui.md#input) gives the gestures.
 | BottomRight (ACT) | End and save it | Home |
 | BottomLeft (MOVE) | Keep the ride, paused | Home |
 | TopLeft (BACK) | Keep the ride, paused | Home |
+
+With buttons only, MOVE held for 1.5 s opens the swipe-down sheet in place of
+marking, on Home and on the ride pages whose hold has no other job. MOVE then
+steps through the tiles, ACT runs one and BACK closes the sheet. Zooming and
+dragging the map need touch.
 
 The rider's mark writes the moment into the session trace, so whoever reads
 the trace later starts where the rider noticed something. MOVE held for 1.5 s
@@ -574,6 +810,28 @@ draws nothing. The device firmware watches for it below VANA, so a stuck
 screen cannot swallow it. The hold's first report still acts as a press
 (LAP, or the TURN OFF sheet on Home); a ride in progress resumes as a
 recovered ride.
+
+### Di2 hood buttons
+
+E-Tube puts a hood button on a D-Fly channel. Each channel has one job in
+VANA, so the rider chooses which button does what in E-Tube:
+
+| D-Fly channel | Short press | Double press | Long press, and while held |
+| --- | --- | --- | --- |
+| 1 | Next ride page | Previous ride page | Bell |
+| 2 | Lap | Lap | Bell |
+| 3 | Bell | Bell | Bell |
+| 4 | Previous ride page | Next ride page | Bell |
+
+When VANA asks something, a short press of channel 1, 2 or 4 answers that
+first, always the safe way: TURN OFF? stays on, END RIDE? keeps the ride,
+Ride saved goes Home, and a warning toast closes. A toast for a state that
+lasts, such as STORAGE ERROR, stays. A hood button never starts, pauses,
+resumes or ends a ride, and never turns the device off.
+
+The bell sounds with SOUNDS OFF too. The Di2's first message after it connects
+only says where its buttons were, so a press that wakes the Di2 may do
+nothing.
 
 ## Sounds
 
@@ -595,33 +853,44 @@ it for every note. Rising runs mean go, falling ones stop.
 | Workout step begins, workout ends or a test measures FTP (in place of the lap chime) | high, high |
 | A limit broken (HR, power or cadence) | high, high |
 | EAT AND DRINK | middle, middle |
+| Weather changing, sunset or last light near, or the pacer passed | middle, low |
 | Following a course, or back on it | low, high |
-| A course's turn 300 m ahead | low, middle |
-| 30 m before the course's turn | high |
+| A course's turn 300 m ahead | the notes at the turn, a rest, and the same again |
+| 30 m before a left turn | middle, low |
+| 30 m before a right turn | low, middle |
+| 30 m before a U-turn | low, middle, low |
 | Off the course being followed, and once again 15 s later | high, low |
-| End of the course reached | middle, high (the ride-start chime) |
+| End of the course reached | high, rest, high, high |
+| The rider's bell | see [Bell](#bell) |
+| The iPhone looks for the device, every 3 s | alarm, high, alarm, high |
 | Vehicle appears behind | the alarm |
 | Nearest vehicle near (under 60 m or 7 s), repeating every 1.5 s | low, once |
 | Nearest vehicle close (under 30 m or 4 s), repeating every 1 s | middle, once |
 | Nearest vehicle passing (under 15 m or 2 s), repeating every 0.5 s | high, once |
 | Road empty for 2 s after vehicles (ALL CLEAR setting) | low, high |
 | The rider marks a moment (MOVE held 1.5 s) | middle, middle, middle |
+| The rider rings the bike bell (BELL) | high, high |
 
 Each note waits for the previous one's guard. A newer cue replaces one that
 waits or sounds, and a cue that cannot start within 1 s of its event is
 dropped. The radar's cues for vehicles are safety cues: while one waits or
 sounds, every other cue is dropped, and only another radar cue replaces it.
-SOUNDS OFF mutes every cue but those.
+SOUNDS OFF mutes every cue but those, the bell (a BELL function key rings
+it too) and the search; By ear keeps the
+navigation cues too. A rest is 0.4 s of silence.
 
-Navigation cues (off course, back on course, the turn ahead, the beep at a
+A bell waits only for a radar cue that sounds, for up to 2 s, then rings to
+its end. A vehicle that appears, or comes nearer than the radar last warned,
+cuts it; a warning only repeated gives way to it.
+
+Navigation cues (off course, back on course, the turn ahead, the sound at a
 turn and the end of the course) wait apart instead. One of each kind waits
 until no other cue waits or sounds, however long that takes, and one cut off
 by a newer cue waits again. Waiting cues play in this order: off course, back
-on course, the beep at a turn, the turn ahead and the end of the course. Each
+on course, the sound at a turn, the turn ahead and the end of the course. Each
 is dropped once it no longer holds: its turn is passed, the off-course or
 back-on-course state it told of has ended, or the end of the course was
-reached more than 10 s ago, since a later chime would sound like a ride
-starting.
+reached more than 10 s ago, since a later chime would tell of nothing.
 
 The nearest vehicle sets the radar's pace, by its range or its time to reach
 the rider, whichever is nearer. A vehicle holding the rider's speed sounds

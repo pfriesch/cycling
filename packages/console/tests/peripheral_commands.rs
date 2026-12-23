@@ -32,6 +32,9 @@ impl device_api::position_control::PositionControl for Untouched {
     }
 }
 impl device_api::sensors::Sensors for Untouched {
+    fn take_motion(&mut self) -> Option<device_api::sensors::MotionSample> {
+        unreachable!()
+    }
     fn startup_status(&self) -> device_api::sensors::Startup {
         device_api::sensors::Startup::Unsupported
     }

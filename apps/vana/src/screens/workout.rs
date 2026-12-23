@@ -3,12 +3,14 @@ use super::home::Home;
 use super::ride::{self, ClimbFrame, ClimbLent, Marks, RidePage};
 use super::sign;
 use crate::clock::Local;
+use crate::compose::kit::glance::Strip as Glance;
 use core::fmt::Write;
 use core::ops::Range;
 use vana_domain::ride::course::nav::Sign;
 use vana_domain::ride::log::{Sample, Status};
 use vana_domain::ride::rider::Rider;
-use vana_domain::ride::sun::{NO_TIME, Sun};
+use vana_domain::ride::shift_coach::Advice;
+use vana_domain::ride::sun::NO_TIME;
 use vana_domain::ride::totals::Totals;
 use vana_domain::ride::zones::{TrainingProfile, ZoneTime};
 use vana_domain::sensors::radar;
@@ -42,6 +44,10 @@ pub enum Page {
     History,
     /// The stored bike profiles.
     Bikes,
+    /// The battery's age and its log of charges.
+    Battery,
+    /// The ride pages and fields the rider chooses.
+    Setup,
 }
 
 impl Page {
@@ -58,6 +64,8 @@ impl Page {
             Self::Phone => "phone",
             Self::History => "history",
             Self::Bikes => "bikes",
+            Self::Battery => "battery",
+            Self::Setup => "setup",
         }
     }
 }
@@ -98,7 +106,11 @@ pub(super) enum Extra<'a> {
     Climb {
         lent: ClimbLent<'a>,
         frame: ClimbFrame,
+        /// The map over the profile, on the Climb map page.
+        map: Option<ride::FilledMap<'a>>,
     },
+    /// The Lap page's laps.
+    Laps(&'a ride::LapSheet),
     Workout(ride::WorkoutChart),
     /// The track, projected and kept beside the breadcrumb.
     Map(Option<ride::FilledMap<'a>>),
@@ -110,6 +122,8 @@ pub(super) enum Extra<'a> {
     Phone(super::phone::Shown),
     History(&'a super::history::History),
     Bikes(&'a super::bikes::Bikes),
+    Battery(&'a super::battery::Battery),
+    Setup(&'a super::setup::Setup),
 }
 
 /// `$name` is the variant's field, or none when `$pat` is another variant.
@@ -130,13 +144,16 @@ impl<'a> Extra<'a> {
         climb_frame -> &ClimbFrame = Self::Climb { frame, .. } => frame;
         #[cfg(test)]
         chart -> &ride::WorkoutChart = Self::Workout(chart) => chart;
-        map -> Option<&'a ride::MapFrame> = Self::Map(map) => map.map(|map| map.frame());
+        laps -> &'a ride::LapSheet = Self::Laps(laps) => *laps;
+        map -> Option<&'a ride::MapFrame> = Self::Map(map) | Self::Climb { map, .. } => map.map(|map| map.frame());
         home -> &Home = Self::Home(home) => home;
         sensors -> &'a super::sensors::Menu = Self::Sensors(menu) => *menu;
         done -> &'a super::done::Done = Self::Done(done) => *done;
         phone -> super::phone::Shown = Self::Phone(shown) => *shown;
         history -> &'a super::history::History = Self::History(history) => *history;
         bikes -> &'a super::bikes::Bikes = Self::Bikes(bikes) => *bikes;
+        battery_page -> &'a super::battery::Battery = Self::Battery(battery) => *battery;
+        setup -> &'a super::setup::Setup = Self::Setup(setup) => *setup;
     }
 }
 
@@ -156,7 +173,12 @@ pub struct Scene<'v> {
     pub(super) radar: Option<ride::Radar>,
     cues: &'v [Cue],
     toast: Option<&'v Toast>,
+    /// The rows the glance strip has, over which a toast floats.
+    foot: usize,
+    glance: Option<Glance>,
     sign: Option<sign::Placed>,
+    sign_look: Look,
+    resting: super::resting::Resting,
     over: Option<super::sheet::Over<'v>>,
 }
 
@@ -169,7 +191,7 @@ enum Kind {
 #[derive(Clone, Copy, Hash)]
 enum Painted<'v> {
     None,
-    Climb(&'v ClimbFrame),
+    Climb(&'v ClimbFrame, Option<&'v ride::FilledMap<'v>>),
     Workout(&'v ride::WorkoutChart),
     Home(&'v super::home::Strip),
     Map(Option<&'v ride::FilledMap<'v>>),
@@ -178,9 +200,9 @@ enum Painted<'v> {
 
 impl<'v> Painted<'v> {
     picks! {
-        climb -> &'v ClimbFrame = Self::Climb(frame) => *frame;
+        climb -> &'v ClimbFrame = Self::Climb(frame, _) => *frame;
         chart -> &'v ride::WorkoutChart = Self::Workout(chart) => *chart;
-        map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) => *map;
+        map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) | Self::Climb(_, map) => *map;
     }
 }
 
@@ -188,12 +210,16 @@ impl Extra<'_> {
     fn painted(&self) -> Painted<'_> {
         match self {
             Self::None => Painted::None,
-            Self::Climb { lent: _, frame } => Painted::Climb(frame),
+            Self::Climb {
+                lent: _,
+                frame,
+                map,
+            } => Painted::Climb(frame, map.as_ref()),
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
             Self::Sensors(_) | Self::Phone(_) | Self::History(_) => Painted::None,
-            Self::Bikes(_) => Painted::None,
+            Self::Bikes(_) | Self::Battery(_) | Self::Setup(_) | Self::Laps(_) => Painted::None,
             Self::Done(done) => Painted::Done(done),
         }
     }
@@ -203,6 +229,7 @@ impl Extra<'_> {
 struct WholePage<'v> {
     kind: Kind,
     look: Look,
+    sign_look: Look,
     radar: bool,
     cues: &'v [Cue],
     over: Option<super::sheet::Over<'v>>,
@@ -217,11 +244,12 @@ impl firmware_shell::shell::Picture for Scene<'_> {
         }
         self.paint_content(row);
         if let Some(sign) = &self.sign {
-            sign.paint(&mut row.plain());
+            sign.paint(&mut row.looked(self.sign_look));
         }
         if let Some(over) = &self.over {
             over.paint(row, self.canvas(), self.device);
         }
+        self.resting.paint(row, &self.device.scaled);
     }
 
     fn parts(&self, parts: &mut firmware_shell::shell::Parts) {
@@ -235,6 +263,7 @@ impl firmware_shell::shell::Picture for Scene<'_> {
             &WholePage {
                 kind: self.kind,
                 look: self.look,
+                sign_look: self.sign_look,
                 radar: self.radar.is_some(),
                 cues: self.cues,
                 over: self.over,
@@ -242,7 +271,11 @@ impl firmware_shell::shell::Picture for Scene<'_> {
         );
         let toast = vana_draw::chrome::toast_band(&self.device.scaled);
         parts.add(self.bar_rows(), &self.bar);
-        parts.add(toast.top..toast.bottom, &self.toast);
+        parts.add(toast.top - self.foot..toast.bottom - self.foot, &self.toast);
+        parts.add(self.resting.rows(&self.device.scaled), &self.resting);
+        if let Some(glance) = &self.glance {
+            parts.add(glance.rows(&self.device.scaled), glance);
+        }
         if let Some(sign) = &self.sign {
             let rect = sign.rect();
             parts.add(rect.top..rect.bottom, sign);
@@ -277,6 +310,9 @@ impl<'v> Scene<'v> {
                 }
             }
             Kind::Ride(page) => ride::paint(self, page, row),
+        }
+        if let Some(glance) = &self.glance {
+            glance.paint(&mut row.plain(), &self.device.scaled);
         }
         for cue in self.cues {
             cue.paint(row, self.device);
@@ -343,11 +379,14 @@ impl<'v> Scene<'v> {
 
     #[cfg(test)]
     pub(super) fn reference_pixel(&self, x: usize, y: usize) -> vana_draw::chrome::Shown {
+        if let Some(color) = self.resting.color(&self.device.scaled, x, y) {
+            return vana_draw::chrome::Shown(color);
+        }
         let color = self.reference_content(x, y);
         let color = self
             .sign
             .as_ref()
-            .and_then(|sign| sign.pixel(x, y, color))
+            .and_then(|sign| sign.pixel(self.sign_look, x, y, color))
             .unwrap_or(color);
         match &self.over {
             Some(over) => over.pixel(self.look(), x, y, color, self.canvas(), self.device),
@@ -383,6 +422,9 @@ impl<'v> Scene<'v> {
             },
             Kind::Ride(page) => ride::reference_pixel(self, page, x, y),
         };
+        if let Some(glance) = &self.glance {
+            color = glance.pixel(&self.device.scaled, x, y, color);
+        }
         for cue in self.cues {
             color = cue.pixel(look, x, y, color, self.device);
         }
@@ -416,7 +458,7 @@ impl Scene<'_> {
         }
         let panel = self.device.scaled.screen();
         if let Kind::Ride(page) = self.kind {
-            let breaks = self.canvas_breaks(page);
+            let breaks = self.canvas_breaks();
             assert!(
                 breaks.is_empty(),
                 "{} on {:?} breaks its layout:\n{}",
@@ -461,18 +503,8 @@ impl Scene<'_> {
 
 #[cfg(any(test, feature = "invariants"))]
 impl Scene<'_> {
-    fn canvas_breaks(&self, page: RidePage) -> std::vec::Vec<std::string::String> {
-        if self.theme.is_some() {
-            return self.breaks_within(std::vec![("page", self.device.scaled.screen())], 0);
-        }
-        let mut regions = std::vec::Vec::new();
-        regions.push((
-            "status bar",
-            vana_draw::chrome::status_bar(&self.device.scaled),
-        ));
-        let page_first = regions.len() + usize::from(self.radar.is_some());
-        regions.extend(ride::canvas_regions(self, page));
-        self.breaks_within(regions, page_first)
+    fn canvas_breaks(&self) -> std::vec::Vec<std::string::String> {
+        self.breaks_within(std::vec![("page", self.device.scaled.screen())], 0)
     }
 
     fn breaks_within(
@@ -511,13 +543,6 @@ impl Scene<'_> {
     }
 }
 
-impl Scene<'_> {
-    #[cfg(any(test, feature = "invariants"))]
-    pub(super) fn device(&self) -> &'static Device {
-        self.device
-    }
-}
-
 static NO_CANVAS: Canvas = Canvas::EMPTY;
 static NO_CLIMB_FRAME: ClimbFrame = ClimbFrame::EMPTY;
 static NO_CHART: ride::WorkoutChart = ride::WorkoutChart::EMPTY;
@@ -548,14 +573,18 @@ pub struct View<'a> {
     pub state: Status,
     /// A radar is paired, so the ride screen keeps its strip.
     pub radar_paired: bool,
+    /// A power meter is saved.
+    pub power_meter: bool,
     /// Gears and the shifting battery, while the shifting sensor reports.
     pub shifting: Option<vana_domain::sensors::shifting::Shifting>,
-    /// Today's sunrise and sunset at the last position.
-    pub sun: Sun,
     /// The local time of day in minutes, or `NO_TIME`.
     pub local_minute: u16,
     /// The current gear ratio in hundredths, or 0 while unknown.
     pub gear_ratio: u16,
+    /// What the shift coach asks for.
+    pub shift_advice: Option<Advice>,
+    /// Metres to the nearest fresh radar target, when one is reported.
+    pub radar_range_m: Option<u16>,
     /// The pause came from auto-pause, not the rider.
     pub auto_paused: bool,
     pub gps: Gps,
@@ -565,6 +594,8 @@ pub struct View<'a> {
     pub toast: Option<Toast>,
     bar: StatusBar,
     pub totals: Totals,
+    /// What the ride helpers show, lent: they are too much for the stack.
+    pub trip: &'a super::trip::Trip,
     pub ride_page: RidePage,
     /// The main page's and the shown screen's tiles, as the runtime solved them.
     pub laids: Option<&'a crate::compose::builtin::Laids>,
@@ -572,7 +603,8 @@ pub struct View<'a> {
     pub(super) body: Body,
     /// What the shown ride page prepared besides its body.
     pub(super) extra: Extra<'a>,
-    pub zone_time: ZoneTime,
+    /// Lent, as `trip` is.
+    pub zone_time: &'a ZoneTime,
     pub profile: TrainingProfile,
     /// Weight, age and sex, for the calories.
     pub rider: Rider,
@@ -588,7 +620,9 @@ pub struct View<'a> {
     pub time: Text<8>,
     /// The light look is in force: the QR panel is painted inverted so the
     /// look turns it back to dark modules on light.
-    pub light: bool,
+    pub style: vana_draw::theme::Style,
+    /// How far a finger resting to confirm has got, of `DWELL_STEPS`.
+    pub resting: u8,
     /// How long the ride has been paused.
     pub paused_secs: u32,
     /// The paused ride shows the paused screen rather than a ride page.
@@ -600,6 +634,23 @@ pub struct View<'a> {
     pub nav: Sign,
     /// A course is loaded, so the main page keeps room for its sign.
     pub course: bool,
+    /// The rider's chosen units for values the tiles render.
+    pub units: crate::app::Units,
+    /// Ambient temperature from the barometer, hundredths of Celsius.
+    pub temperature_centi_c: Option<i16>,
+    /// The rider's temperature unit.
+    pub temperature: crate::app::Temperature,
+    pub handled: Handled,
+}
+
+/// The motion sensor's readings the ride fields show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Handled {
+    pub now: vana_domain::ride::cornering::Handling,
+    pub max_lean_deg: u8,
+    pub max_brake_cg: u8,
+    pub roughness_cg: Option<u16>,
+    pub potholes: u16,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -627,10 +678,12 @@ impl<'a> View<'a> {
             active_secs: 0,
             state: Status::Ready,
             radar_paired: false,
+            power_meter: false,
             shifting: None,
-            sun: Sun::NONE,
             local_minute: NO_TIME,
             gear_ratio: 0,
+            shift_advice: None,
+            radar_range_m: None,
             auto_paused: false,
             gps: Gps::Off,
             battery: None,
@@ -638,11 +691,12 @@ impl<'a> View<'a> {
             toast: None,
             bar: StatusBar::default(),
             totals: Totals::default(),
+            trip: &super::trip::Trip::NONE,
             ride_page: RidePage::Main,
             laids: None,
             body: Body::Blank,
             extra: Extra::None,
-            zone_time: ZoneTime::default(),
+            zone_time: &const { ZoneTime::new() },
             profile: TrainingProfile::default(),
             rider: Rider::default(),
             marks: Marks::default(),
@@ -651,13 +705,18 @@ impl<'a> View<'a> {
             page,
             cursor: cursor as u8,
             time,
-            light: false,
+            style: vana_draw::theme::Style::NIGHT,
+            resting: 0,
             paused_secs: 0,
             pause_screen: false,
             unsaved: 0,
             cues: Cues::new(),
             nav: Sign::None,
             course: false,
+            units: crate::app::Units::Metric,
+            temperature_centi_c: None,
+            temperature: crate::app::Temperature::Celsius,
+            handled: Handled::default(),
         }
     }
     /// Solve the built-ins for this view, as the runtime's composition does.
@@ -689,10 +748,37 @@ impl<'a> View<'a> {
         self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
     }
 
+    /// Put the glance strip under the ride page composed.
+    #[cfg(test)]
+    pub(crate) fn compose_glance(&mut self) {
+        if self.laids.is_none() {
+            self.compose_main();
+        }
+        let mut laids = self.laids.expect("composed").clone();
+        laids.set_strip(true);
+        let (id, panel) = (self.screen_id(), self.device.scaled.panel);
+        assert!(
+            laids.foot(id) > 0,
+            "no room for the strip under {id:?} on {panel:?}"
+        );
+        self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
+    }
+
     #[cfg(test)]
     pub(crate) fn pull_sheet(&mut self, facts: super::sheet::Facts) {
+        self.pull_sheet_for(facts, false, false);
+    }
+
+    /// `pull_sheet` for a rider with these controls.
+    #[cfg(test)]
+    pub(crate) fn pull_sheet_for(
+        &mut self,
+        facts: super::sheet::Facts,
+        large: bool,
+        buttons_only: bool,
+    ) {
         let mut laids = self.laids.expect("composed first").clone();
-        laids.open_sheet(self.device);
+        laids.open_sheet(self.device, large, buttons_only);
         laids.set_sheet_facts(facts);
         self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
     }
@@ -732,8 +818,26 @@ impl<'a> View<'a> {
         self.extra = Extra::Bikes(bikes);
     }
 
+    #[inline(never)]
+    pub fn show_battery(&mut self, battery: &'a super::battery::Battery) {
+        self.extra = Extra::Battery(battery);
+    }
+
+    pub(super) fn battery_page(&self) -> Option<&'a super::battery::Battery> {
+        self.extra.battery_page()
+    }
+
     pub(super) fn bikes(&self) -> Option<&'a super::bikes::Bikes> {
         self.extra.bikes()
+    }
+
+    #[inline(never)]
+    pub fn show_setup(&mut self, setup: &'a super::setup::Setup) {
+        self.extra = Extra::Setup(setup);
+    }
+
+    pub(super) fn setup(&self) -> Option<&'a super::setup::Setup> {
+        self.extra.setup()
     }
 
     /// Show the sensor page `menu` is on.
@@ -759,6 +863,11 @@ impl<'a> View<'a> {
     /// Show what Home's cards say.
     pub fn set_home(&mut self, home: Home) {
         self.extra = Extra::Home(home);
+    }
+
+    /// Set the status bar clock from the rider's time format.
+    pub fn set_clock(&mut self, local: Option<Local>, clock24: bool) {
+        self.time = super::home::time(local, clock24);
     }
 
     /// What a page finds in its body or extra: the value, or for a wrong
@@ -811,7 +920,26 @@ impl<'a> View<'a> {
         self.extra = Extra::Climb {
             lent,
             frame: ClimbFrame::EMPTY,
+            map: None,
         };
+    }
+
+    /// The Climb map page's map over the climb `show_climb` lent.
+    pub fn show_climb_map(&mut self, shown: Option<ride::FilledMap<'a>>) {
+        match &mut self.extra {
+            Extra::Climb { map, .. } => *map = shown,
+            _ => debug_assert!(false, "{:?} has no climb", self.page),
+        }
+    }
+
+    #[inline(never)]
+    pub fn show_laps(&mut self, laps: &'a ride::LapSheet) {
+        self.extra = Extra::Laps(laps);
+    }
+
+    /// The Lap page's laps, while it shows.
+    pub(super) fn lap_sheet(&self) -> Option<&'a ride::LapSheet> {
+        self.extra.laps()
     }
 
     pub(super) fn set_climb_frame(&mut self, frame: ClimbFrame) {
@@ -843,7 +971,9 @@ impl<'a> View<'a> {
             | Page::LoseRides
             | Page::Phone
             | Page::History
-            | Page::Bikes => true,
+            | Page::Bikes
+            | Page::Battery
+            | Page::Setup => true,
             Page::Sensors => !self.bar_has_room(),
             _ => self.paused_screen_shown(),
         }
@@ -871,10 +1001,11 @@ impl<'a> View<'a> {
             _ => Kind::PageUnderBar,
         };
         let device = self.device;
+        let foot = self.composed().map_or(0, |laid| laid.foot());
         let radar = match kind {
             Kind::Ride(_) => self
                 .radar_paired
-                .then(|| ride::radar(&self.graphics.radar, &device.scaled)),
+                .then(|| ride::radar(&self.graphics.radar, &device.scaled, foot)),
             _ => None,
         };
         let themed =
@@ -882,7 +1013,9 @@ impl<'a> View<'a> {
         Scene {
             device,
             kind,
-            look: vana_draw::look::look(self.light),
+            look: vana_draw::look::look(self.style),
+            sign_look: vana_draw::look::sign(self.style),
+            resting: super::resting::Resting::new(self.resting, self.style),
             theme: themed.then(|| crate::compose::data::Data::theme(self)),
             bar: (!sheet && !themed && !self.full_screen()).then_some(&self.bar),
             main_bar: self
@@ -894,6 +1027,8 @@ impl<'a> View<'a> {
             radar,
             cues: if over.is_some() { &[] } else { &self.cues },
             toast: self.toast.as_ref().filter(|_| !sheet),
+            foot,
+            glance: (foot > 0 && matches!(kind, Kind::Ride(_))).then(|| Glance::new(foot, self)),
             sign: match kind {
                 Kind::Ride(page) => sign::on_page(
                     page,
@@ -928,8 +1063,9 @@ impl<'a> View<'a> {
         };
         let device = self.device;
         self.bar = StatusBar::placed(&self.time, self.gps, self.battery, mark, &device.scaled);
-        if device.scaled != vana_draw::scaled::BASE {
-            self.toast = self.toast.map(|toast| toast.on(device));
+        let foot = self.composed().map_or(0, |laid| laid.foot());
+        if device.scaled != vana_draw::scaled::BASE || foot > 0 {
+            self.toast = self.toast.map(|toast| toast.on(device).raised(foot));
         }
         self.cues = match self.composed() {
             Some(laid) => self.prepare_composed(laid),
@@ -960,7 +1096,7 @@ impl<'a> View<'a> {
         match (self.sensor_pages(), self.phone()) {
             (Some(menu), _) if id == crate::compose::builtin::ScreenId::Sensors => menu.screen(),
             (_, Some(shown)) if self.page == Page::Phone => shown.screen(),
-            _ => id,
+            _ => self.setup().map_or(id, |setup| setup.screen()),
         }
     }
 
@@ -978,9 +1114,6 @@ impl<'a> View<'a> {
     fn prepare_composed(&mut self, laid: &crate::compose::builtin::Laid) -> Cues {
         let riding = self.page == Page::Ride && !self.pause_screen;
         if riding {
-            let pages = ride::Deck::new(self.training.is_some());
-            self.bar
-                .set_pages(pages.position(self.ride_page), pages.count());
             self.marks = ride::marks(self);
             ride::prepare_tiles(self, laid);
         }
@@ -990,7 +1123,7 @@ impl<'a> View<'a> {
             canvas
         });
         if riding {
-            ride::hide_banner(self, Some(laid));
+            ride::hide_banner(self);
         }
         laid.controls().shown(laid.focus()).collect()
     }
@@ -1013,6 +1146,25 @@ mod tests {
     use super::*;
 
     use vana_draw::chrome::{AMBER, GREEN, RAISED, Rect, STATUS_BAR, TOAST, Tone, WHITE};
+
+    #[test]
+    fn ambient_temperature_reads_in_celsius_or_fahrenheit() {
+        use crate::app::Temperature;
+        use crate::compose::data::{Data, Metric};
+        let mut view = View::new(Page::Ride, 0, None);
+        view.temperature_centi_c = Some(2_150);
+        let value = view.metric(Metric::Temperature);
+        assert_eq!(value, Some(22));
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "22");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°C");
+        view.temperature = Temperature::Fahrenheit;
+        let mut text = vana_draw::text::Text::<12>::new();
+        view.write_metric(Metric::Temperature, value, &mut text);
+        assert_eq!(text.as_str(), "71");
+        assert_eq!(view.unit_metric(Metric::Temperature), "°F");
+    }
 
     #[test]
     #[cfg(debug_assertions)]
@@ -1142,7 +1294,7 @@ mod tests {
             let rows = sent(&view(page, 120, 60), &view(page, 110, 60));
             assert!(!rows.is_empty(), "{page:?}");
             assert!(
-                rows.iter().all(|y| (20..104).contains(y)),
+                rows.iter().all(|y| (20..60).contains(y)),
                 "{page:?}: {rows:?}"
             );
         }
@@ -1201,30 +1353,22 @@ mod tests {
                     .unwrap()
                     .rect();
                 let canvas = bare.canvas();
-                // Stats hides only words the banner crosses; its rules and
-                // fills show on past the banner's edge.
-                let kit = page == RidePage::Main;
-                let shapes = canvas
-                    .shapes
-                    .iter()
-                    .filter(|_| !kit)
-                    .map(|shape| shape.bounds());
+                // It hides only words it crosses; rules and fills show on
+                // past its edge.
                 let runs = canvas.runs.iter().map(|run| Rect {
                     left: run.left.saturating_sub(SPILL),
                     top: run.top,
                     right: run.left + run.line.width() + SPILL,
                     bottom: run.bottom(),
                 });
-                let straddling = shapes
-                    .chain(runs)
+                let straddling = runs
                     .filter(|rect| rect.top < banner.bottom && banner.bottom < rect.bottom)
                     .collect::<std::vec::Vec<_>>();
-                if page == RidePage::Climb {
-                    assert!(
-                        !straddling.is_empty(),
-                        "{what}: a reading straddles the banner's edge"
-                    );
-                }
+                let tallest = |rect: &Rect| rect.height() > 30;
+                assert!(
+                    !straddling.iter().any(tallest),
+                    "{what}: the banner covers the page's number"
+                );
                 let hidden = |x: usize, y| {
                     straddling
                         .iter()
@@ -1267,7 +1411,7 @@ mod tests {
             view.ride_page = RidePage::Main;
             view.course = true;
             view.nav = turn;
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             view.compose_main();
             view.prepare();
             rows(&view)
@@ -1329,7 +1473,9 @@ mod tests {
         };
         type Change<'c> = dyn for<'v> Fn(&mut View<'v>) + 'c;
         let cases: [(&str, &Change<'_>); 6] = [
-            ("the light look", &|view| view.light = true),
+            ("the light look", &|view| {
+                view.style = vana_draw::theme::Style::DAY
+            }),
             ("radar pairing", &|view| {
                 view.radar_paired = false;
                 view.prepare();
@@ -1394,7 +1540,7 @@ mod tests {
         use vana_domain::workout::fixtures::THRESHOLD;
         use vana_domain::workout::shape::Shape;
         let mut view = View::new(Page::Home, 0, Some(Local(1_000_000)));
-        view.light = light;
+        view.style = vana_draw::theme::Style::lit(light);
         view.set_home(Home {
             local: Some(Local(DAY_7_10_PM)),
             today: today.then(|| Today {
@@ -1513,7 +1659,7 @@ mod tests {
                 view.radar_paired = radar_paired;
                 view.course = course;
                 view.nav = nav;
-                view.light = light;
+                view.style = vana_draw::theme::Style::lit(light);
                 view.sample = sample;
                 // Gliding behind the numbers, so the gauges are drawn too.
                 view.graphics.power_3s = Some(255);
@@ -1526,10 +1672,12 @@ mod tests {
                     phase: 2,
                 });
                 view.gps = Gps::Searching;
+                let mut zone_time = ZoneTime::new();
                 for _ in 0..600 {
                     view.totals.add(1000, 8333, &sample, None);
-                    view.zone_time.add(1000, &sample, &view.profile);
+                    zone_time.add(1000, &sample, &view.profile);
                 }
+                view.zone_time = &zone_time;
                 for (slot, (range_mm, threat)) in [
                     (40_000, radar::Threat::Approach),
                     (41_500, radar::Threat::FastApproach),
@@ -1551,7 +1699,18 @@ mod tests {
                     RidePage::Workout => view.show_workout(ride::WorkoutChart::default()),
                     RidePage::Climb => view.show_climb(ClimbLent::NONE),
                     RidePage::Map => view.show_map(None),
-                    RidePage::Main => {}
+                    RidePage::ClimbMap => {
+                        view.show_climb(ClimbLent::NONE);
+                        view.show_climb_map(None);
+                    }
+                    RidePage::Lap => view.show_laps(&ride::LapSheet::NONE),
+                    RidePage::Main
+                    | RidePage::Custom
+                    | RidePage::Custom2
+                    | RidePage::Custom3
+                    | RidePage::Custom4
+                    | RidePage::Custom5
+                    | RidePage::Custom6 => {}
                 }
                 view.compose_main();
                 view.prepare();
@@ -1563,7 +1722,7 @@ mod tests {
         }
         for light in [false, true] {
             let mut view = View::new(Page::Sensors, 1, None);
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             let menu = std::boxed::Box::leak(std::boxed::Box::default());
             crate::screens::sensors::Menu::open(menu);
             view.show_sensors(menu);
@@ -1573,7 +1732,7 @@ mod tests {
         }
         for light in [false, true] {
             let mut view = View::new(Page::Boot, 0, None);
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             view.compose_main();
             view.prepare();
             assert_paints_reference(&view, "boot");
@@ -1597,10 +1756,12 @@ mod tests {
             view.gps = Gps::Fixed;
             view.active_secs = 3725;
             view.paused_secs = 42;
+            let mut zone_time = ZoneTime::new();
             for _ in 0..600 {
                 view.totals.add(1000, 8333, &sample, None);
-                view.zone_time.add(1000, &sample, &view.profile);
+                zone_time.add(1000, &sample, &view.profile);
             }
+            view.zone_time = std::boxed::Box::leak(std::boxed::Box::new(zone_time));
             view
         };
         for auto in [false, true] {

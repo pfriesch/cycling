@@ -205,8 +205,15 @@ a u16 of 0.2 m steps from −500 m (up to 12,607 m; the builder refuses anything
 | --- | --- | --- |
 | Node | 8 | x, y, z, first adjacency index; sorted by (y, x) for binary search |
 | Adjacency | 2 | edge << 1 \| (1 if the edge ends here) |
-| Edge | 16 | from, to, first vertex u32, vertex count u16, class, flags, group u16, reserved |
+| Edge | 16 | from, to, first vertex u32, vertex count u16, class, flags, group u16, surface, reserved |
 | Vertex | 6 | x, y, z of interior shape points |
+
+The surface byte is 0 unknown, 1 smooth (asphalt, concrete, paving), 2 rough
+(setts, cobbles, wood, metal), 3 gravel or 4 loose (dirt, sand, grass), from the way's
+`surface`, else its `tracktype`. The byte was reserved and zero before, so an
+older pack still reads: its roads are all of unknown surface, and the route
+planner goes by the UNPAVED flag and the class. Rebuild a map to give it
+surfaces.
 
 Version rules:
 
@@ -247,6 +254,15 @@ the tiles under a GPX route + buffer or a drawn area.
 - Feature classes appear from their minimum zoom (e.g. buildings from 15,
   minor paths/services from 15, primary roads from 10, water/sea/coastline
   from 9) and geometry is simplified to about a quarter pixel at each zoom.
+- The device keeps 8,192 points for all the tiles of a view, so the builder
+  brings each tile towards 2,048: it leaves out areas under 4 px, joins the
+  blocks of a street into one line, coarsens areas up to a pixel, and then
+  drops buildings, land use and green, the smallest of each class first. It
+  never drops a line. An area keeps the 16 largest of its rings, which is
+  what the device fills.
+- The map holds the tiles nearest the rider whole and cuts farther ones,
+  buildings before roads. A cut tile is copied again once it is nearer or
+  another has left the view.
 - The reader is `terrain::basemap`: `Header::map_level`, `Header::map_tile_entry`,
   `MapTile::parse` with `MapArea`/`MapRing`/`MapLine` iterators, and
   `MapCache` for a bounded PSRAM tile cache. The app's look-ahead drives it
@@ -422,6 +438,31 @@ The device finds the ready pack in the `TERRAIN` volume, through
 new, rewritten or removed pack resets the engine, as does a pack the engine
 gave up on after read errors.
 
+### Planning a route
+
+`terrain::route` plans a route over the same tiles: back to the start, to a
+saved place or a planned climb, or back onto a course the rider left. It is an
+A* search in which a metre of road costs more the less the rider wants to ride
+it. The rider chooses in the iPhone app's settings (`/api/settings`), and the
+choices are kept with the device's other settings:
+
+| Setting | Values | Effect |
+| --- | --- | --- |
+| `route_surface` | `paved` (default), `gravel`, `any` | `paved` makes cobbles, gravel and dirt cost more; `gravel` seeks gravel and makes asphalt and dirt cost a little more |
+| `route_traffic` | `quiet` (default), `any` | `quiet` makes a road cost more the more major it is, from tertiary up to trunk |
+| `route_cycleways` | `any` (default), `prefer` | `prefer` makes every road that is not a cycleway cost more |
+
+`Preferences::factor` holds the prices. They are prices, not bans: a disliked
+road is still taken where the way round it costs more. Oneways are obeyed.
+
+The search holds 4,096 junctions in 112 KiB of PSRAM. A route that needs more,
+or more than 256 tile loads, starts over leaning harder on the straight line
+to the goal. After three such restarts it reports NO ROUTE FOUND. The planner
+shares the tile cache, so the climb forecast waits while it works. Each
+main-loop pass takes up to four steps, each a tile chunk or 32 junctions.
+A route back to a course joins it ahead of where the rider left it and keeps
+the rest of it.
+
 ### Roads for the map
 
 The map page draws the cached tiles' roads. `packages/terrain/src/roads.rs`
@@ -541,7 +582,7 @@ climb page (ux-flows, Climb).
 
 | | |
 | --- | --- |
-| PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) |
+| PSRAM | 512 KiB terrain tile arena + 192 KiB base-map tile cache (24 pages) + 112 KiB route planner |
 | Internal RAM | engine state about 3 KB (match, fix history, 501-sample profile); VANA forecast about 1.1 KB, copied into the view |
 | MMC reads | at most one 2 KiB read per step; a ride across new country loads a tile every minute or two |
 | CPU | one step per main-loop pass: a match is tens of edges, a prediction at most 2,000 edges and 501 samples |
@@ -571,6 +612,17 @@ latency with `cargo dev latency` ([testing harness](testing-harness.md)).
   Cache paging has its own unit test. The road API has tests for a road's
   points, the class bytes, a map's tiles waiting for the forecast, and the
   tiles under a turned view.
+- `report_the_map_of_a_real_place`
+  (`tools/simulator/tests/ride_scenarios/base_map.rs`, ignored) rides a GPX
+  through a pack you built, then writes a screenshot of every map scale and
+  prints the pixels of each layer, how long the map took to settle and the
+  host's fill time. It fails when the map has no roads at a riding scale:
+
+  ```sh
+  CYCLING_MAP_PACK=$PWD/area.terrain CYCLING_MAP_GPX=$PWD/ride.gpx CYCLING_MAP_AT=900 \
+    CYCLING_MAP_OUT=/tmp/map cargo test --release -p shell-simulator --test ride_scenarios \
+    report_the_map -- --ignored --nocapture
+  ```
 - `packages/terrain/tests/santiago.rs` reads every road of the central
   Santiago pack and checks each stays inside its tile. Its ignored
   `extraction_cost_per_tile` prints the host cost per tile; run it with

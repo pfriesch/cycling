@@ -182,6 +182,18 @@ impl Screen {
         self.solve_in(Rect16::of(self.tree.at.screen()), flags, out);
     }
 
+    /// Lay the screen out in the panel less `foot` rows at its bottom; false
+    /// when it needs them.
+    pub fn solve_above<'a>(&'a self, foot: usize, flags: Flags, out: &mut Solved<'a>) -> bool {
+        let panel = Rect16::of(self.tree.at.screen());
+        let area = Rect16 {
+            bottom: panel.bottom - foot as u16,
+            ..panel
+        };
+        let cues = self.controls.cues();
+        solve::solve(&self.tree, area, flags, Balance::On, cues, out).is_ok()
+    }
+
     fn solve_in<'a>(&'a self, area: Rect16, flags: Flags, out: &mut Solved<'a>) {
         let cues = self.controls.cues();
         let solved = solve::solve(&self.tree, area, flags, Balance::On, cues, out);
@@ -553,7 +565,8 @@ pub(crate) fn tree(bytes: &[u8], at: &Scaled) -> Result<Tree, Why> {
         .map(Node::from_bytes)
         .collect();
     let mut open: heapless::Vec<Open, MAX_DEPTH> = heapless::Vec::new();
-    let (mut hero, mut heavy) = (false, false);
+    let mut hero = false;
+    let mut heavy: heapless::Vec<u8, 2> = heapless::Vec::new();
     for (i, &node) in nodes.iter().enumerate() {
         let at = i as u8;
         if i > 0 && open.is_empty() {
@@ -582,8 +595,16 @@ pub(crate) fn tree(bytes: &[u8], at: &Scaled) -> Result<Tree, Why> {
                 if !tile.accepts(arg) {
                     return Err(Why::Arg { node: at, arg });
                 }
-                if tile.heavy() && core::mem::replace(&mut heavy, true) {
-                    return Err(Why::Heavy { node: at });
+                if tile.heavy() {
+                    let pair = [registry::MAP, registry::ROAD_PROFILE];
+                    let paired = pair.contains(&component)
+                        && heavy
+                            .iter()
+                            .all(|other| *other != component && pair.contains(other));
+                    if !(heavy.is_empty() || paired) {
+                        return Err(Why::Heavy { node: at });
+                    }
+                    let _ = heavy.push(component);
                 }
                 0
             }

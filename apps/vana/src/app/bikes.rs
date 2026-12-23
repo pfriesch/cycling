@@ -7,10 +7,9 @@
 use super::Runtime;
 use super::preferences::{Drivetrain, Wheel};
 use core::fmt::Write;
-use device_api::bulk::{ReadWrite, SECTOR_SIZE};
-use firmware_services::checksum::Crc32;
-use firmware_services::{files, volume};
-use vana_domain::kept::StoreError;
+use device_api::bulk::ReadWrite;
+use firmware_services::files;
+use vana_domain::kept::{StoreError, file};
 use vana_domain::sensors::saved::{FIELD_CAPACITY, Saved};
 
 pub(super) const MAX: usize = 5;
@@ -147,88 +146,17 @@ fn name() -> files::Name {
     files::Name::new(FILE).expect("a valid file name")
 }
 
-fn error(error: files::Error) -> StoreError {
-    use device_api::bulk::Error as Media;
-    match error {
-        files::Error::Media(Media::Failed) | files::Error::Stale => StoreError::Media,
-        files::Error::Full | files::Error::TooLarge => StoreError::Full,
-        files::Error::Mismatch => StoreError::Damaged,
-        _ => StoreError::Unavailable,
-    }
-}
-
-fn open<'a, M: ReadWrite>(
-    media: &'a mut M,
-    sector: &mut files::Sector,
-) -> Result<volume::Volume<'a, M>, StoreError> {
-    volume::open(media, &volume::FILES, sector).map_err(|error| match error {
-        volume::Error::Media(device_api::bulk::Error::Failed) => StoreError::Media,
-        _ => StoreError::Unavailable,
-    })
-}
-
 fn load(media: &mut impl ReadWrite) -> Result<Option<Bikes>, StoreError> {
-    let mut sector = [0; SECTOR_SIZE];
-    let mut store = open(media, &mut sector)?;
-    let dir = files::mount(&mut store, &mut sector).map_err(error)?;
-    let Some(entry) = dir.find(&mut store, &name(), &mut sector).map_err(error)? else {
-        return Ok(None);
-    };
-    if entry.length != FILE_BYTES as u32 {
-        return Err(StoreError::Damaged);
-    }
     let mut bytes = [0u8; FILE_BYTES];
-    let mut read = 0usize;
-    while read < bytes.len() {
-        let offset = u32::try_from(read).map_err(|_| StoreError::Damaged)?;
-        let n = dir
-            .read(&mut store, &entry, offset, &mut bytes[read..], &mut sector)
-            .map_err(error)?;
-        if n == 0 {
-            return Err(StoreError::Damaged);
-        }
-        read += n;
+    match file::read(media, &name(), &mut bytes)? {
+        None => Ok(None),
+        Some(FILE_BYTES) => Bikes::decode(&bytes).map(Some).ok_or(StoreError::Damaged),
+        Some(_) => Err(StoreError::Damaged),
     }
-    Bikes::decode(&bytes).map(Some).ok_or(StoreError::Damaged)
 }
 
 fn save(media: &mut impl ReadWrite, bikes: &Bikes) -> Result<(), StoreError> {
-    let mut length = 0u32;
-    let mut crc = Crc32::new();
-    bikes.encode(&mut |bytes| {
-        length += bytes.len() as u32;
-        crc = crc.update(bytes);
-    });
-    let mut sector = [0; SECTOR_SIZE];
-    let mut store = open(media, &mut sector)?;
-    let dir = files::mount(&mut store, &mut sector).map_err(error)?;
-    let mut writer = dir
-        .begin(&mut store, &name(), length, &mut sector)
-        .map_err(error)?;
-    let mut held = [0u8; SECTOR_SIZE];
-    let mut filled = 0;
-    let mut failed = None;
-    bikes.encode(&mut |bytes| {
-        let mut rest = bytes;
-        while !rest.is_empty() && failed.is_none() {
-            let n = rest.len().min(SECTOR_SIZE - filled);
-            held[filled..filled + n].copy_from_slice(&rest[..n]);
-            filled += n;
-            rest = &rest[n..];
-            if filled == SECTOR_SIZE {
-                failed = writer.write(&mut store, &held).err();
-                filled = 0;
-            }
-        }
-    });
-    if let Some(failed) = failed {
-        return Err(error(failed));
-    }
-    writer.write(&mut store, &held[..filled]).map_err(error)?;
-    writer
-        .commit(&mut store, crc.finish(), core::slice::from_mut(&mut sector))
-        .map_err(error)?;
-    Ok(())
+    file::write(media, &name(), |put| bikes.encode(put))
 }
 
 impl Runtime {

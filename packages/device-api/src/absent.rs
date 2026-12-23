@@ -88,6 +88,9 @@ impl Ble for Absent {
     fn take_battery(&mut self) -> Option<ble_transport::BatteryLevel> {
         None
     }
+    fn take_notification(&mut self) -> Option<crate::connectivity::Text<32>> {
+        None
+    }
 }
 
 impl Wifi for Absent {
@@ -142,6 +145,9 @@ impl Sensors for Absent {
             invalid_reports: 0,
             losses: 0,
         }
+    }
+    fn take_motion(&mut self) -> Option<sensors::MotionSample> {
+        None
     }
     fn light(&self, _: u64) -> Observation<sensors::Light> {
         Observation::Unavailable
@@ -299,6 +305,7 @@ impl Server for Absent {
         PhoneLink::Unsupported
     }
     fn announce(&mut self, _: u32, _: bool) {}
+    fn guide(&mut self, _: u32) {}
     fn answer_traces(&mut self, _: u32) -> bool {
         false
     }

@@ -29,17 +29,17 @@
 //! a pause.
 use crate::ride::auto::{Auto, Call, Decision, Motion};
 use crate::ride::bulk::{Bulk, BulkState};
-use crate::ride::climb::Climbs;
+use crate::ride::climb::{Climbs, Event as ClimbEvent, Summary as Climb};
 use crate::ride::elevation::Trace;
 use crate::ride::journal::{Internal, InternalState, Read};
 use crate::ride::laps::{AutoLap, Lap, Laps};
 use crate::ride::log::{Altitude, Sample, Status};
 use crate::ride::medium::Medium;
 use crate::ride::metrics::Step;
-use crate::ride::power_trace::PowerTrace;
 use crate::ride::recorder::{Action, Recorder, Refused, ResultEvent};
 use crate::ride::storage::RideStorage;
 use crate::ride::totals::Totals;
+use crate::ride::vertical::{Descent, Vertical};
 use crate::ride::zones::{TrainingProfile, ZoneTime};
 use crate::workout::player::{Events, Player};
 use device_api::bulk::ReadWrite;
@@ -78,6 +78,13 @@ pub enum Op {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Outing(u32);
 
+/// A climb or a descent the ride has just finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hill {
+    Climb(Climb),
+    Descent(Descent),
+}
+
 pub struct Ride {
     internal: Recorder,
     bulk: Recorder,
@@ -104,9 +111,15 @@ pub struct Ride {
     /// `totals`.
     trace: Trace,
     /// Power over the whole ride for Ride done, kept and reset with `totals`.
-    power: PowerTrace,
     /// Climb detection and the elevation profile, fed and reset with `totals`.
     climbs: Climbs,
+    /// Vertical speed and descents, fed and reset with `totals`.
+    vertical: Vertical,
+    /// The last hill finished, until it is taken.
+    hill: Option<Hill>,
+    /// What the altimeter setting adds to the next ride's altitude; the
+    /// open ride keeps the one it began with, so its profile has no step.
+    correction_dm: i32,
     /// The last step wholly inside active time. A step cut short by an accepted
     /// pause or finish is settled with these readings, not those that arrived
     /// after the stop.
@@ -193,9 +206,11 @@ impl Ride {
             counted_ms: 0,
             laps: Laps::new(),
             zone_time: ZoneTime::new(),
-            power: PowerTrace::new(),
             trace: Trace::new(),
             climbs: Climbs::NONE,
+            vertical: Vertical::new(),
+            hill: None,
+            correction_dm: 0,
             settled: None,
             altitude_fresh: false,
             auto: Auto::new(),
@@ -248,11 +263,20 @@ impl Ride {
         &self.zone_time
     }
 
-    pub fn power_trace(&self) -> &PowerTrace {
-        &self.power
-    }
     pub fn climbs(&self) -> &Climbs {
         &self.climbs
+    }
+
+    pub fn vertical(&self) -> &Vertical {
+        &self.vertical
+    }
+
+    pub fn take_hill(&mut self) -> Option<Hill> {
+        self.hill.take()
+    }
+
+    pub fn set_altitude_correction(&mut self, correction_dm: i32) {
+        self.correction_dm = correction_dm;
     }
 
     pub fn auto(&self) -> &Auto {
@@ -511,10 +535,9 @@ impl Ride {
     }
 
     pub(crate) fn clear_sums(&mut self) {
-        self.totals = Totals::default();
+        self.totals = Totals::corrected(self.correction_dm);
         self.zone_time = ZoneTime::default();
         self.trace.reset();
-        self.power = PowerTrace::default();
     }
 
     pub fn scanning(&self) -> bool {
@@ -608,13 +631,18 @@ impl Ride {
         self.totals
             .add(credited, distance_mm, &sample, pressure_centi_pa);
         self.zone_time.add(credited, &sample, profile);
-        self.power.add(credited, sample.power_watts);
         // Only a fresh reading is altitude for the climbs; the totals keep
         // their last one through a gap, which would read as a level road.
         let altitude = pressure_centi_pa.and(self.totals.altitude_dm());
         self.altitude_fresh = altitude.is_some();
         self.trace.add(self.totals.distance_mm(), altitude);
-        self.climbs.add(credited, distance_mm, altitude);
+        if let Some(ClimbEvent::Finished(climb)) = self.climbs.add(credited, distance_mm, altitude)
+        {
+            self.hill = Some(Hill::Climb(climb));
+        }
+        if let Some(descent) = self.vertical.add(credited, distance_mm, altitude) {
+            self.hill = Some(Hill::Descent(descent));
+        }
         let Some(player) = player else {
             return self
                 .laps
@@ -886,6 +914,8 @@ impl Ride {
                 self.laps = Laps::default();
                 self.clear_sums();
                 self.climbs = Climbs::default();
+                self.vertical = Vertical::new();
+                self.hill = None;
             }
             self.counted_ms = 0;
         }
@@ -975,8 +1005,10 @@ impl why::State for Ride {
         out.field("next_token", &self.next_token);
         out.field("totals", &self.totals);
         out.field("counted_ms", &self.counted_ms);
+        out.field("vertical", &self.vertical);
+        out.field("hill", &self.hill);
+        out.field("correction_dm", &self.correction_dm);
         out.field("zone_time", &self.zone_time);
-        out.field("power", &self.power);
         out.field("settled", &self.settled);
         out.field("altitude_fresh", &self.altitude_fresh);
         out.field("auto", &self.auto);

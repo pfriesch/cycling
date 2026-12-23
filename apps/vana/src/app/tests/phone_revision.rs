@@ -46,6 +46,7 @@ fn a_ride_that_ends_moves_the_revision_and_the_phones_own_requests_do_not() {
         &mut super::phone::Radio2::default(),
         &mut journal,
         &mut MustNotWrite,
+        &mut super::Radio::new(),
         saved,
     );
     assert_eq!(

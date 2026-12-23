@@ -95,7 +95,10 @@ fn a_paused_ride_draws_twice_a_second_on_every_page() {
         expect_pace(&mut sim, &format!("paused, ride page {page}"), ANIMATED);
         sim.swipe_next();
         pages += 1;
-        assert!(pages <= 8, "ride pages never returned to the paused screen");
+        assert!(
+            pages <= 12,
+            "ride pages never returned to the paused screen"
+        );
     }
     assert!(pages >= 3, "visited {pages} ride pages");
 }

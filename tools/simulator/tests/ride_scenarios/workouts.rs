@@ -105,7 +105,7 @@ fn a_structured_workout_runs_its_steps_with_targets_beeps_and_laps() {
         "three countdown beeps, then the step"
     );
     sim.expect_text("3:00");
-    sim.expect_text("RECOVER");
+    sim.expect_text("Recover");
     sim.checkpoint("next step announced");
     assert_eq!(sim.workout()["laps"], "1", "the step closed a lap");
 
@@ -179,7 +179,7 @@ fn a_thirty_thirty_runs_its_forty_one_steps() {
     sim.checkpoint("thirty thirty hard");
     ride_step(&mut sim, on_target);
     assert_eq!(sim.workout()["step"], "3/41");
-    sim.expect_text("RECOVER");
+    sim.expect_text("Recover");
     assert_eq!(target(&mut sim), Some((86.0, 108.0)));
     sim.checkpoint("thirty thirty easy");
 }
@@ -196,7 +196,7 @@ fn twenty_minute_ftp_test_measures_the_ftp() {
     }
     assert_eq!(sim.workout()["step"], "11/12");
     follow(&mut sim, 5 * 60, |_| 260.0);
-    sim.expect_text("AVG");
+    sim.expect_text("Avg 260 W");
     sim.expect_text("260");
     sim.checkpoint("twenty minutes all out");
     let before = sim.now();

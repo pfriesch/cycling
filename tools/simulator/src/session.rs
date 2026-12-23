@@ -12,7 +12,9 @@ use crate::devices::Scripted;
 use crate::devices::Speaker;
 use crate::gps::Receiver;
 use crate::replay::{Next, Options, Report};
+use crate::sensed::Sensed;
 use crate::storage::{FileFlash, Volatile};
+use crate::terrain_blocks;
 use crate::twin::flash::{Flash, ScriptedFlash};
 use crate::twin::world::{Left, Recorded};
 use crate::world::World;
@@ -256,6 +258,9 @@ impl Ble for BleFixture {
     fn take_battery(&mut self) -> Option<device_api::ble_transport::BatteryLevel> {
         self.battery.take()
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        None
+    }
 }
 struct UnrecordedConsolePower(device_api::power::Status);
 impl PowerControl for UnrecordedConsolePower {
@@ -309,46 +314,6 @@ struct Observed {
     companion: RefCell<device_api::input::InputObservationObserved>,
     sensors: RefCell<device_api::sensors::SensorsObserved>,
     wifi: RefCell<device_api::connectivity::WifiObserved>,
-}
-
-/// The sensors a pass reads, as the recorder samples them: the simulator
-/// has no sensor device, only what its world gives each pass.
-struct Sensed {
-    startup: Startup,
-    physical: Option<device_api::sensors::Snapshot>,
-    light: Observation<device_api::sensors::Light>,
-    fitted: device_api::sensors::SensorSet,
-}
-
-impl device_api::sensors::Sensors for Sensed {
-    fn startup_status(&self) -> Startup {
-        self.startup
-    }
-    fn startup_reason(&self) -> Option<u8> {
-        None
-    }
-    fn snapshot(&self, _: u64) -> device_api::sensors::Snapshot {
-        self.physical.unwrap_or(device_api::sensors::Snapshot {
-            pressure: Observation::Unavailable,
-            motion: [Observation::Unavailable; 2],
-            identity: Observation::Unavailable,
-            reports: 0,
-            invalid_reports: 0,
-            losses: 0,
-        })
-    }
-    fn light(&self, _: u64) -> Observation<device_api::sensors::Light> {
-        self.light
-    }
-    fn identity_status(&self) -> device_api::sensors::IdentityQuery {
-        device_api::sensors::IdentityQuery::Idle
-    }
-    fn query_identity(&mut self, _: u64) -> Result<(), Error> {
-        Err(Error::Unsupported)
-    }
-    fn fitted(&self) -> device_api::sensors::SensorSet {
-        self.fitted
-    }
 }
 
 /// The trace's sealed blocks: kept for a capture, and staged for its file
@@ -807,40 +772,11 @@ impl Settings for Lent {
     }
 }
 
-/// Look-ahead blocks of ended sessions. VANA holds its block as `&'static mut`,
-/// as on the device, so each block is leaked once and then handed from one
-/// session or boot to the next instead of leaking one per boot.
-static TERRAIN_BLOCKS: std::sync::Mutex<Vec<&'static mut vana::app::Terrain>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// A look-ahead block as new: a reused one, reset, or a fresh one.
-fn terrain_block() -> &'static mut vana::app::Terrain {
-    let reused = TERRAIN_BLOCKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .pop();
-    match reused {
-        Some(terrain) => {
-            terrain.reset();
-            terrain
-        }
-        None => {
-            let arena = Vec::leak(vec![0u8; vana::app::TERRAIN_ARENA_BYTES]);
-            let map_arena = Vec::leak(vec![0u8; vana::app::MAP_ARENA_BYTES]);
-            let map = Box::leak(Box::new(vana::app::MapCache::new(map_arena)));
-            Box::leak(Box::new(vana::app::Terrain::new(arena, Some(map))))
-        }
-    }
-}
-
 impl Drop for Session {
     fn drop(&mut self) {
         self.settings.0.borrow_mut().take();
         if let Some(terrain) = self.sdk.detach_terrain() {
-            TERRAIN_BLOCKS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(terrain);
+            terrain_blocks::give_back(terrain);
         }
     }
 }
@@ -1035,7 +971,7 @@ impl Simulated {
             Some((received_ms, pressure_centi_pa)) => Observation::Fresh {
                 value: device_api::sensors::Pressure {
                     pressure_centi_pa,
-                    temperature_centi_c: 2000,
+                    temperature_centi_c: 2000 - (self.world.cooler_c * 100.0) as i16,
                 },
                 received_ms,
             },
@@ -1545,7 +1481,7 @@ impl Session {
         // The look-ahead and its tile cache, which the device keeps in PSRAM;
         // each boot starts them over, as device memory does.
         if memory.terrain {
-            sdk.attach_terrain(terrain_block());
+            sdk.attach_terrain(terrain_blocks::take());
         }
         if memory.phone {
             sdk.attach_phone(Box::leak(Box::new(vana::app::PhoneWork::new())));
@@ -2011,6 +1947,7 @@ impl Session {
                 physical: None,
                 light: Observation::Unavailable,
                 fitted: self.model.fitted.sensors,
+                motion: Default::default(),
             };
             let trace = &self.trace;
             device_api::sensors::SensorsRecorder::new(
@@ -2083,7 +2020,7 @@ impl Session {
         let now = self.now;
         let model = self.model.fitted.sensors;
         let set = self.sdk.take_clock_set();
-        let (physical, light, network_time, fitted) = match &mut self.devices {
+        let (physical, light, network_time, fitted, motion) = match &mut self.devices {
             Devices::Simulated(sim) => {
                 use firmware_services::network_time::{Anchor, Source, offered};
                 if let Some(set) = set {
@@ -2105,7 +2042,13 @@ impl Session {
                 let network_time = sim
                     .network_time
                     .map_or_else(Default::default, |anchor| anchor.snapshot(now, 0, true));
-                (physical, light, network_time, model)
+                (
+                    physical,
+                    light,
+                    network_time,
+                    model,
+                    sim.world.motion_reports(now),
+                )
             }
             Devices::Twin(servers) => {
                 use device_api::sensors::Sensors as _;
@@ -2115,24 +2058,30 @@ impl Session {
                     servers.sensors.fitted(),
                 );
                 let network_time = servers.world.borrow().network_time();
-                (sensed.0, sensed.1, network_time, sensed.2)
+                let motion = std::iter::from_fn(|| servers.sensors.take_motion())
+                    .take(device_api::sensors::MOTION_CAPACITY)
+                    .collect();
+                (sensed.0, sensed.1, network_time, sensed.2, motion)
             }
         };
         let record: &RefCell<TraceRecorder> = &self.trace.recorder;
-        let (physical, _light, fitted) = {
+        let (physical, light, fitted) = {
             use device_api::sensors::Sensors as _;
             let sensed = Sensed {
                 startup,
                 physical: Some(physical),
                 light,
                 fitted,
+                motion,
             };
-            let sensors = device_api::sensors::SensorsRecorder::new(
+            let mut sensors = device_api::sensors::SensorsRecorder::new(
                 sensed,
                 record,
                 &self.trace.observed.sensors,
             );
-            (sensors.snapshot(now), sensors.light(now), sensors.fitted())
+            let seen = (sensors.snapshot(now), sensors.light(now), sensors.fitted());
+            self.sdk.feel(&mut sensors);
+            seen
         };
         if self.trace.network_time.changed(network_time, now) {
             self.trace.record(&Event::NetworkTime(network_time));
@@ -2180,6 +2129,7 @@ impl Session {
                 network_time,
                 input: &companion,
                 physical,
+                light,
                 fitted,
             },
             now,

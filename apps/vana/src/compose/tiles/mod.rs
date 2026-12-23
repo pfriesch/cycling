@@ -1,6 +1,7 @@
 pub mod caption;
 pub mod chip;
 pub mod effort;
+pub mod function;
 pub mod gauge;
 pub mod home;
 pub mod icon;
@@ -18,6 +19,7 @@ pub mod sensor_head;
 pub mod sensor_hint;
 pub mod sensor_list;
 pub mod sensor_search;
+pub mod setup;
 pub mod sheet;
 pub mod space;
 pub mod status;

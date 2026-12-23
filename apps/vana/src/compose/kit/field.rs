@@ -2,14 +2,16 @@
 //! optional symbol before it and the zone tag (`Z4`) at its right, over a
 //! big number at the bottom left. A `%` sits on the number's baseline at
 //! two-thirds its size. A field filled by its zone or steepness writes in
-//! the fill's ink. Its looks keep room for its slot, the widest number it
+//! the fill's ink; one that only tags its zone sets it in a coloured pill.
+//! Its looks keep room for its slot, the widest number it
 //! shows at full size; a wider one takes the smaller digits.
-use super::{px, specs};
+use super::{pill, px, specs};
+use crate::app::Units;
 use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
 use core::fmt::Write;
-use firmware_shell::rendering::font::{FaceRole, SPILL};
+use firmware_shell::rendering::font::{Face, FaceRole, SPILL};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::Align;
 use vana_draw::icons::{StaticIcon, Symbol};
@@ -27,6 +29,9 @@ pub enum Fill {
     Zone(Effort),
     /// The grade's steepness band.
     Steep,
+    /// No fill, but the effort's zone as a coloured tag: at the right of
+    /// the title, or of the number where the title has no room.
+    Tag(Effort),
 }
 
 /// How the number reads. A number sheds precision or holds at an end
@@ -48,6 +53,8 @@ pub enum Digits {
 pub enum Ladder {
     Large,
     Medium,
+    /// The least digits, where a map and a chart take most of the page.
+    Small,
 }
 
 #[derive(Debug)]
@@ -69,25 +76,45 @@ impl Spec {
         self.title
     }
 
-    fn write(&self, value: Option<i32>, out: &mut Text<12>) {
-        let _ = match (self.digits, value) {
-            (Digits::Upto(most), Some(value)) => {
-                self.metric.write(Some(value.min(most)), out);
-                Ok(())
-            }
-            (Digits::Km, Some(metres)) => {
-                let tenths = (metres.clamp(0, 999_949) + 50) / 100;
-                write!(out, "{}.{}", tenths / 10, tenths % 10)
-            }
-            (Digits::Grade, Some(tenths)) if tenths.abs() >= 100 => {
-                let percent = (tenths.clamp(-999, 999) + 5 * tenths.signum()) / 10;
-                write!(out, "{percent}%")
-            }
-            _ => {
-                self.metric.write(value, out);
-                Ok(())
-            }
-        };
+    /// The title over `value`: a reading whose sign is a way is named by it.
+    pub(super) fn title_for(&self, value: Option<i32>, units: Units) -> &'static str {
+        match (self.metric.ways(), value) {
+            (Some([ahead, _]), Some(1..)) => ahead,
+            (Some([_, behind]), Some(..=-1)) => behind,
+            _ => self.title_units(units),
+        }
+    }
+
+    /// The columns its widest title takes in `face`.
+    pub(super) fn title_fit(&self, face: &Face) -> usize {
+        let ways = self.metric.ways().into_iter().flatten();
+        ways.chain([self.title])
+            .map(|title| face.fit_width(title.as_bytes()))
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(super) fn write(&self, value: Option<i32>, units: Units, out: &mut Text<12>) {
+        self.digits.write(self.metric, value, units, out);
+    }
+
+    fn title_units(&self, units: Units) -> &'static str {
+        if units == Units::Metric {
+            return self.title;
+        }
+        match self.metric {
+            Metric::Speed => "SPD MPH",
+            Metric::AvgSpeed => "AVG MPH",
+            Metric::MaxSpeed => "MAX MPH",
+            Metric::Distance => "DIST MI",
+            Metric::ClimbDistance => "LENGTH MI",
+            Metric::ToTop => "TO TOP MI",
+            Metric::Ascent => "CLIMB FT",
+            Metric::Altitude => "ALTITUDE FT",
+            Metric::ClimbGain => "HEIGHT FT",
+            Metric::UpToGo => "TO TOP FT",
+            _ => self.title,
+        }
     }
 
     const fn percent(&self) -> bool {
@@ -95,8 +122,49 @@ impl Spec {
     }
 }
 
+impl Digits {
+    pub(super) fn write(
+        self,
+        metric: Metric,
+        value: Option<i32>,
+        units: Units,
+        out: &mut Text<12>,
+    ) {
+        let _ = match (self, value) {
+            (Digits::Upto(most), Some(value)) => {
+                metric.write_units(Some(value.min(most)), out, units);
+                Ok(())
+            }
+            (Digits::Km, Some(metres)) => {
+                let miles = units == Units::Imperial
+                    && matches!(
+                        metric,
+                        Metric::Distance | Metric::ClimbDistance | Metric::ToTop
+                    );
+                let metres = metres.clamp(0, 999_949);
+                let tenths = if miles {
+                    ((i64::from(metres) * 10_000 + 804_672) / 1_609_344) as i32
+                } else {
+                    (metres + 50) / 100
+                };
+                write!(out, "{}.{}", tenths / 10, tenths % 10)
+            }
+            (Digits::Grade, Some(tenths)) if tenths.abs() >= 100 => {
+                let percent = (tenths.clamp(-999, 999) + 5 * tenths.signum()) / 10;
+                write!(out, "{percent}%")
+            }
+            _ => {
+                metric.write_units(value, out, units);
+                Ok(())
+            }
+        };
+    }
+}
+
 specs! {
-    /// A ride-grid field. Ids: Stats 0–31, Climb 32–63, Workout 64–95.
+    /// A ride-grid field. Ids: Ride 0–31 and 104–127,
+    /// Climb 32–63, Workout 64–95. The phone's own pages
+    /// add 42–66, the map 67–68, handling and the road 140–145.
     pub enum Field: Spec {
         Pwr = 0 => Spec {
             title: "PWR 3S W",
@@ -258,6 +326,168 @@ specs! {
             slot: "8.88",
             ladder: Ladder::Large,
         },
+        HeartTag = 16 => Spec {
+            title: "HEART",
+            symbol: None,
+            metric: Metric::Heart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::Tag(Effort::Heart),
+            slot: "188",
+            ladder: Ladder::Large,
+        },
+        PwrTag = 17 => Spec {
+            title: "PWR 3S W",
+            symbol: None,
+            metric: Metric::Power,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::Tag(Effort::Power),
+            slot: "888",
+            ladder: Ladder::Large,
+        },
+        // Speed under a page that power leads; where speed leads instead,
+        // the ride's climbing.
+        SpdUnderPower = 18 => Spec {
+            title: "SPD KM/H",
+            symbol: None,
+            metric: Metric::Speed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Large,
+        },
+        LapTime = 19 => Spec {
+            title: "LAP TIME",
+            symbol: None,
+            metric: Metric::LapTime,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Medium,
+        },
+        LapDist = 20 => Spec {
+            title: "LAP KM",
+            symbol: None,
+            metric: Metric::LapDistance,
+            digits: Digits::Km,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        AvgHeart = 21 => Spec {
+            title: "AVG BPM",
+            symbol: None,
+            metric: Metric::AvgHeart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "188",
+            ladder: Ladder::Large,
+        },
+        AvgPwr = 22 => Spec {
+            title: "AVG W",
+            symbol: None,
+            metric: Metric::AvgPower,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Large,
+        },
+        AvgSpd = 23 => Spec {
+            title: "AVG KM/H",
+            symbol: None,
+            metric: Metric::AvgSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Large,
+        },
+        Vam = 24 => Spec {
+            title: "VAM M/H",
+            symbol: Some(Symbol::Up),
+            metric: Metric::ClimbRate,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "8888",
+            ladder: Ladder::Large,
+        },
+        VertSpeed = 25 => Spec {
+            title: "VERT M/H",
+            symbol: None,
+            metric: Metric::VerticalSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "-888",
+            ladder: Ladder::Large,
+        },
+        Descent = 26 => Spec {
+            title: "DESCENT M",
+            symbol: None,
+            metric: Metric::Descent,
+            digits: Digits::Upto(9_999),
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Large,
+        },
+        LastLight = 27 => Spec {
+            title: "LAST LIGHT",
+            symbol: None,
+            metric: Metric::LastLight,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Large,
+        },
+        LastLightIn = 28 => Spec {
+            title: "DARK IN",
+            symbol: None,
+            metric: Metric::LastLightIn,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Large,
+        },
+        PacerTime = 29 => Spec {
+            title: "PACER",
+            symbol: None,
+            metric: Metric::PacerTime,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "+8:88",
+            ladder: Ladder::Large,
+        },
+        PacerGap = 30 => Spec {
+            title: "PACER M",
+            symbol: None,
+            metric: Metric::PacerGap,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "+888",
+            ladder: Ladder::Large,
+        },
+        Shift = 31 => Spec {
+            title: "SHIFT",
+            symbol: None,
+            metric: Metric::Shift,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "+8",
+            ladder: Ladder::Large,
+        },
         ClimbGrade = 32 => Spec {
             title: "GRADE",
             symbol: Some(Symbol::Ramp),
@@ -269,22 +499,22 @@ specs! {
             ladder: Ladder::Medium,
         },
         ClimbPwr = 33 => Spec {
-            title: "PWR 3S W",
-            symbol: Some(Symbol::Power),
+            title: "PWR 3S",
+            symbol: None,
             metric: Metric::Power,
             digits: Digits::Metric,
             tone: Tone::Power,
-            fill: Fill::Zone(Effort::Power),
+            fill: Fill::Tag(Effort::Power),
             slot: "888",
             ladder: Ladder::Medium,
         },
         ClimbHeart = 34 => Spec {
-            title: "HEART BPM",
-            symbol: Some(Symbol::Heart),
+            title: "HEART",
+            symbol: None,
             metric: Metric::Heart,
             digits: Digits::Metric,
             tone: Tone::Heart,
-            fill: Fill::Zone(Effort::Heart),
+            fill: Fill::Tag(Effort::Heart),
             slot: "188",
             ladder: Ladder::Medium,
         },
@@ -358,6 +588,406 @@ specs! {
             slot: "8888",
             ladder: Ladder::Medium,
         },
+        Pace = 42 => Spec {
+            title: "PACE /KM",
+            symbol: None,
+            metric: Metric::Pace,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Medium,
+        },
+        AvgPace = 43 => Spec {
+            title: "AVG PACE /KM",
+            symbol: None,
+            metric: Metric::AvgPace,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88:88",
+            ladder: Ladder::Medium,
+        },
+        AvgVam = 44 => Spec {
+            title: "AVG VAM M/H",
+            symbol: Some(Symbol::Up),
+            metric: Metric::Vam,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "8888",
+            ladder: Ladder::Medium,
+        },
+        Wkg = 45 => Spec {
+            title: "W/KG",
+            symbol: None,
+            metric: Metric::Wkg,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        AvgGrade = 46 => Spec {
+            title: "AVG GRADE",
+            symbol: Some(Symbol::Peak),
+            metric: Metric::AvgGrade,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88.8%",
+            ladder: Ladder::Medium,
+        },
+        DescentRate = 47 => Spec {
+            title: "DESCENT M/H",
+            symbol: None,
+            metric: Metric::DescentRate,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "8888",
+            ladder: Ladder::Medium,
+        },
+        KcalPerHour = 48 => Spec {
+            title: "KCAL/H",
+            symbol: None,
+            metric: Metric::KcalPerHour,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "8888",
+            ladder: Ladder::Medium,
+        },
+        MaxWkg = 49 => Spec {
+            title: "MAX W/KG",
+            symbol: None,
+            metric: Metric::MaxWkg,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        AvgPower = 50 => Spec {
+            title: "AVG W",
+            symbol: None,
+            metric: Metric::AvgPower,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        AvgHeartMedium = 51 => Spec {
+            title: "AVG BPM",
+            symbol: None,
+            metric: Metric::AvgHeart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        AvgSpeed = 52 => Spec {
+            title: "AVG KM/H",
+            symbol: None,
+            metric: Metric::AvgSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        MaxPower = 53 => Spec {
+            title: "MAX W",
+            symbol: None,
+            metric: Metric::MaxPower,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        MaxHeart = 54 => Spec {
+            title: "MAX BPM",
+            symbol: None,
+            metric: Metric::MaxHeart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        MaxSpeed = 55 => Spec {
+            title: "MAX KM/H",
+            symbol: None,
+            metric: Metric::MaxSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        Intensity = 56 => Spec {
+            title: "IF",
+            symbol: None,
+            metric: Metric::Intensity,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        Speed = 57 => Spec {
+            title: "SPEED KM/H",
+            symbol: None,
+            metric: Metric::Speed,
+            digits: Digits::Metric,
+            tone: Tone::Speed,
+            fill: Fill::None,
+            slot: "88.8",
+            ladder: Ladder::Medium,
+        },
+        Power = 58 => Spec {
+            title: "POWER W",
+            symbol: None,
+            metric: Metric::Power,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        HeartRate = 59 => Spec {
+            title: "HEART BPM",
+            symbol: None,
+            metric: Metric::Heart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        Temperature = 60 => Spec {
+            title: "TEMP C",
+            symbol: None,
+            metric: Metric::Temperature,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
+        Battery = 61 => Spec {
+            title: "BATTERY %",
+            symbol: None,
+            metric: Metric::Battery,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "188",
+            ladder: Ladder::Medium,
+        },
+        AvgPowerFtpPercent = 62 => Spec {
+            title: "AVG FTP%",
+            symbol: None,
+            metric: Metric::AvgPowerFtpPercent,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        MaxPowerFtpPercent = 63 => Spec {
+            title: "MAX FTP%",
+            symbol: None,
+            metric: Metric::MaxPowerFtpPercent,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        AvgHeartPercent = 64 => Spec {
+            title: "AVG HR%",
+            symbol: None,
+            metric: Metric::AvgHeartPercent,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        MaxHeartPercent = 65 => Spec {
+            title: "MAX HR%",
+            symbol: None,
+            metric: Metric::MaxHeartPercent,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        PowerPerHeart = 66 => Spec {
+            title: "W/BPM",
+            symbol: None,
+            metric: Metric::PowerPerHeart,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "888",
+            ladder: Ladder::Medium,
+        },
+        MapPwr = 67 => Spec {
+            title: "PWR 3S W",
+            symbol: None,
+            metric: Metric::Power,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::Tag(Effort::Power),
+            slot: "888",
+            ladder: Ladder::Small,
+        },
+        MapHeart = 68 => Spec {
+            title: "HEART BPM",
+            symbol: None,
+            metric: Metric::Heart,
+            digits: Digits::Metric,
+            tone: Tone::Heart,
+            fill: Fill::Tag(Effort::Heart),
+            slot: "188",
+            ladder: Ladder::Small,
+        },
+        Headwind = 104 => Spec {
+            title: "HEADWIND",
+            symbol: None,
+            metric: Metric::Headwind,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        Crosswind = 105 => Spec {
+            title: "CROSSWIND",
+            symbol: None,
+            metric: Metric::Crosswind,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        WindSpeed = 106 => Spec {
+            title: "WIND KM/H",
+            symbol: None,
+            metric: Metric::WindSpeed,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        WindGust = 107 => Spec {
+            title: "GUST KM/H",
+            symbol: None,
+            metric: Metric::WindGust,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        Balance = 108 => Spec {
+            title: "L/R %",
+            symbol: None,
+            metric: Metric::Balance,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88/88",
+            ladder: Ladder::Large,
+        },
+        Smoothness = 109 => Spec {
+            title: "SMOOTH %",
+            symbol: None,
+            metric: Metric::Smoothness,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Large,
+        },
+        Effectiveness = 110 => Spec {
+            title: "TORQ EFF %",
+            symbol: None,
+            metric: Metric::Effectiveness,
+            digits: Digits::Metric,
+            tone: Tone::Power,
+            fill: Fill::None,
+            slot: "188",
+            ladder: Ladder::Large,
+        },
+        Lean = 140 => Spec {
+            title: "LEAN DEG",
+            symbol: None,
+            metric: Metric::Lean,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
+        MaxLean = 141 => Spec {
+            title: "MAX LEAN",
+            symbol: None,
+            metric: Metric::MaxLean,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
+        Acceleration = 142 => Spec {
+            title: "ACCEL G",
+            symbol: None,
+            metric: Metric::Acceleration,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "-0.88",
+            ladder: Ladder::Medium,
+        },
+        MaxBraking = 143 => Spec {
+            title: "BRAKE MAX G",
+            symbol: None,
+            metric: Metric::MaxBraking,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "0.88",
+            ladder: Ladder::Medium,
+        },
+        Roughness = 144 => Spec {
+            title: "ROUGH G",
+            symbol: None,
+            metric: Metric::Roughness,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "0.88",
+            ladder: Ladder::Medium,
+        },
+        Potholes = 145 => Spec {
+            title: "POTHOLES",
+            symbol: None,
+            metric: Metric::Potholes,
+            digits: Digits::Metric,
+            tone: Tone::Text,
+            fill: Fill::None,
+            slot: "88",
+            ladder: Ladder::Medium,
+        },
     }
 }
 
@@ -372,7 +1002,7 @@ struct Look {
 /// A field's margins: the page's gutter, or a tight left margin and the
 /// box's right edge less the ink a glyph spills, so a long title keeps its
 /// words beside a radar.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Margins {
     Wide,
     Tight,
@@ -401,11 +1031,15 @@ const LARGE: [Look; 5] = looks(LAYOUT.face.digits, LAYOUT.face.digits_small);
 const MEDIUM: [Look; 5] = looks(LAYOUT.face.digits_mid, LAYOUT.face.percent_mid);
 const LEAST: Look = LARGE[LARGE.len() - 1];
 
+/// The small ladder's tag stands beside the number, never the title.
+const SMALL: [Look; 2] = [LARGE[3], LARGE[4]];
+
 impl Ladder {
-    const fn looks(self) -> &'static [Look; 5] {
+    const fn looks(self) -> &'static [Look] {
         match self {
             Self::Large => &LARGE,
             Self::Medium => &MEDIUM,
+            Self::Small => &SMALL,
         }
     }
 
@@ -415,6 +1049,7 @@ impl Ladder {
         match self {
             Self::Large => LEAST,
             Self::Medium => MEDIUM[0],
+            Self::Small => SMALL[0],
         }
     }
 
@@ -432,7 +1067,7 @@ impl Ladder {
 }
 
 /// The zone tag the field shows beside its title.
-fn tag(zone: u8) -> Text<4> {
+pub(super) fn tag(zone: u8) -> Text<4> {
     let mut text = Text::new();
     let _ = write!(text, "Z{zone}");
     text
@@ -463,15 +1098,21 @@ fn title_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
     };
     let zone = match (spec.fill, look.margins) {
         (Fill::Zone(_), Margins::Wide) => px(at, LAYOUT.space.tight) + tag_face.fit_width(b"Z7"),
+        (Fill::Tag(_), Margins::Wide) if spec.ladder != Ladder::Small => {
+            px(at, LAYOUT.space.tight) + pill::width(at)
+        }
         _ => 0,
     };
-    symbol + tag_face.fit_width(spec.title.as_bytes()) + zone
+    symbol + spec.title_fit(tag_face) + zone
 }
 
 fn zone_beside_number(spec: &Spec, look: Look, at: &Scaled) -> usize {
     match (spec.fill, look.margins) {
         (Fill::Zone(_), Margins::Tight) => {
             px(at, LAYOUT.space.tight) + at.face(LAYOUT.face.tag).fit_width(b"Z7")
+        }
+        (Fill::Tag(_), margins) if spec.ladder == Ladder::Small || margins == Margins::Tight => {
+            px(at, LAYOUT.space.tight) + pill::width(at)
         }
         _ => 0,
     }
@@ -489,7 +1130,7 @@ fn number_width(spec: &Spec, look: Look, at: &Scaled) -> usize {
         .into_iter()
         .map(|value| {
             let mut text = Text::<12>::new();
-            spec.write(value, &mut text);
+            spec.write(value, Units::Metric, &mut text);
             width(LAYOUT.face.digits_small, text.as_bytes())
         })
         .fold(slot, usize::max)
@@ -524,11 +1165,17 @@ impl Tile for FieldTile {
             width: spec.ladder.width(at) as u16,
             height: size(spec, spec.ladder.asks(), at).1 as u16,
             shapes: shown(!matches!(spec.fill, Fill::None)) + shown(spec.symbol.is_some()),
-            runs: 2 + shown(matches!(spec.fill, Fill::Zone(_))) + shown(spec.percent()),
+            runs: 2
+                + shown(matches!(spec.fill, Fill::Zone(_) | Fill::Tag(_)))
+                + shown(spec.percent()),
         }])
     }
 
     fn prepare(field: Field, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        let field = match field {
+            Field::SpdUnderPower if !data.powered() => Field::Climb,
+            field => field,
+        };
         let spec = field.spec();
         let rect = placed.rect.rect();
         let look = spec
@@ -544,7 +1191,7 @@ impl Tile for FieldTile {
         let theme = data.theme();
         let space = &LAYOUT.space;
         let (zone, filled) = match spec.fill {
-            Fill::None => (None, None),
+            Fill::None | Fill::Tag(_) => (None, None),
             Fill::Zone(effort) => {
                 let zone = data.zone(effort);
                 (zone, zone.and_then(|zone| theme.fill(effort.zones(), zone)))
@@ -584,7 +1231,9 @@ impl Tile for FieldTile {
         }
         let mut title_right = right;
         let mut number_right = right;
-        let title = spec.title.as_bytes();
+        let title = spec
+            .title_for(data.metric(spec.metric), data.units())
+            .as_bytes();
         let beside = tag_face.width(title) + px(at, space.tight);
         if let Some(zone) = zone.filter(|_| filled.is_some()) {
             let tag = tag(zone);
@@ -604,6 +1253,25 @@ impl Tile for FieldTile {
                 ink,
             );
             let left_of = run.left.saturating_sub(px(at, space.tight));
+            if above {
+                title_right = left_of;
+            } else {
+                number_right = left_of;
+            }
+        }
+        if let Fill::Tag(effort) = spec.fill
+            && let Some(zone) = data.zone(effort)
+        {
+            let above = spec.ladder != Ladder::Small
+                && matches!(look.margins, Margins::Wide)
+                && x + beside + pill::width(at) <= right;
+            let line = if above {
+                base
+            } else {
+                rect.bottom - px(at, space.pad)
+            };
+            let pill = pill::draw(effort.zones(), zone, (right, line), at, theme, out);
+            let left_of = pill.saturating_sub(px(at, space.tight));
             if above {
                 title_right = left_of;
             } else {
@@ -643,7 +1311,7 @@ fn number(
     out: &mut Canvas,
 ) {
     let mut text = Text::<12>::new();
-    spec.write(data.metric(spec.metric), &mut text);
+    spec.write(data.metric(spec.metric), data.units(), &mut text);
     let (number, percent) = split(text.as_bytes());
     let small = at.face(LAYOUT.face.digits_small);
     let sign = at.face(look.percent);

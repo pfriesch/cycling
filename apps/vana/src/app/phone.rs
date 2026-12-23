@@ -13,7 +13,8 @@
 //!
 //! VANA announces a sync revision the device publishes to
 //! the phone (`Server::announce`), which moves when a ride ends: that saves
-//! a ride and may clear the workout it played. The device offsets it by a
+//! a ride and may clear the workout it played. It also moves when the device
+//! lacks a wind forecast (`app::wind`). The device offsets it by a
 //! random number each boot, so a new boot, and the trace the one before
 //! closed, counts as a move too. The phone syncs when it moves; what the
 //! phone itself writes does not move it.
@@ -31,8 +32,9 @@
 //! reports today's workout and `DELETE` removes it. On a volatile internal
 //! journal, a FIT file of a ride `app::sync` protects carries an `X-Receipt`;
 //! `POST /api/synced` quotes it with the file's CRC to confirm the ride, and
-//! `DELETE /api/activities` clears the journal. `PUT /api/time?unix_ms=` sets
-//! the device clock from the phone's. `GET /api/traces` and its files go to
+//! `DELETE /api/activities` clears the journal. `GET /api/wind` names the
+//! places the device wants a wind forecast for and `PUT` brings it (`wind`).
+//! `PUT /api/time?unix_ms=` sets the device clock from the phone's. `GET /api/traces` and its files go to
 //! the device, which answers them from its stored traces
 //! (`Server::answer_traces`); VANA only authorizes them and keeps the
 //! session while one downloads. Each service step
@@ -45,6 +47,7 @@ use super::course::{course_changed, save_turns, upload};
 use super::pace::Touched;
 use super::sync::Confirmed;
 use core::fmt::Write;
+use device_api::ant::Ant;
 use device_api::bulk::ReadWrite;
 use device_api::connectivity::Text;
 use device_api::server::{
@@ -69,11 +72,18 @@ use vana_domain::ride::storage::RideStorage;
 use vana_domain::workout::codec::{DecodeError, ENCODED_MAX};
 use vana_domain::workout::today::{self, LoadError, StoreError};
 
+mod bell;
 mod bond;
 pub(in crate::app) mod page;
+mod places;
+mod reset;
 mod screens;
+mod sensors;
+mod settings;
 mod terrain;
+mod trip;
 mod wifi;
+mod wind;
 
 const PASSWORD_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const PASSWORD_GROUPS: usize = 3;
@@ -240,6 +250,11 @@ enum Job {
         id: u32,
         received: u32,
     },
+    /// A wind forecast gathering in `Work::text`, as a workout does.
+    Wind {
+        id: u32,
+        received: u32,
+    },
     /// A phone map upload's metadata gathering in `Work::text`.
     TerrainBegin {
         id: u32,
@@ -305,7 +320,8 @@ pub(super) struct Phone {
     link: PhoneLink,
     link_due: u64,
     /// What the phone pulls last changed at this revision
-    /// (`Server::announce`): zero at boot, moved by each ride's end.
+    /// (`Server::announce`): zero at boot, moved by each ride's end and
+    /// each wind forecast wanted.
     revision: u32,
 }
 
@@ -533,8 +549,9 @@ impl Runtime {
         self.phone.closed
     }
 
-    /// A ride ended: the phone has a ride to pull, and maybe a workout to
-    /// replace the one it played.
+    /// The phone has something to do here: a ride that ended to pull, and
+    /// maybe a workout to replace the one it played, or a wind forecast to
+    /// bring.
     pub(super) fn revise_for_phone(&mut self) {
         self.phone.revision = self.phone.revision.wrapping_add(1);
         why!("phone.revised", revision = self.phone.revision);
@@ -594,6 +611,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         if self.format.holds_host_storage() {
@@ -680,7 +698,7 @@ impl Runtime {
             self.hold_for_ride(server);
         }
         self.index_step(store, bulk);
-        self.answer(server, ap, store, bulk, now);
+        self.answer(server, ap, store, bulk, ant, now);
     }
 
     fn follow_link(&mut self, server: &mut impl Server, now: u64) -> Option<Bond> {
@@ -701,6 +719,7 @@ impl Runtime {
         if bonded {
             server.announce(self.phone.revision, self.recorder_busy());
         }
+        self.guide.serve(server, bonded);
         bond
     }
 
@@ -724,6 +743,7 @@ impl Runtime {
             }
             Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::Wind { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -824,6 +844,7 @@ impl Runtime {
         ap: &mut impl AccessPoint,
         store: &mut impl RideStorage,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let current = server.request();
@@ -835,6 +856,7 @@ impl Runtime {
             | Job::Fit { id, .. }
             | Job::Course { id, .. }
             | Job::Workout { id, .. }
+            | Job::Wind { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -858,7 +880,7 @@ impl Runtime {
                 session.last_request_ms = now;
                 session.status.requests += 1;
             }
-            self.route(&request, ap, bulk, now);
+            self.route(&request, ap, bulk, ant, now);
         }
         self.progress(server, store, bulk, now);
     }
@@ -889,6 +911,7 @@ impl Runtime {
         request: &Request,
         ap: &mut impl AccessPoint,
         bulk: &mut impl ReadWrite,
+        ant: &mut impl Ant,
         now: u64,
     ) {
         let id = request.id;
@@ -936,6 +959,16 @@ impl Runtime {
                 self.reply(id, 401, Some(r#"{"error":"session"}"#));
             }
             (Method::Get, "/api/status") => self.status_reply(id),
+            // These touch no storage, so a ride does not hold them up.
+            (Method::Post, "/api/bell") => self.ring_from_phone(request, now),
+            (Method::Post, "/api/find") if self.find_start(now) => self.reply(id, 204, None),
+            (Method::Post, "/api/find") => {
+                self.reply(id, 409, Some(r#"{"error":"riding"}"#));
+            }
+            (Method::Delete, "/api/find") => {
+                self.find_stop();
+                self.reply(id, 204, None);
+            }
             // Only the status is read while the recorder is busy.
             (method, _)
                 if path.starts_with("/api/")
@@ -956,6 +989,16 @@ impl Runtime {
             (Method::Get, "/api/course") => self.course_reply(id),
             (Method::Put | Method::Post, "/api/course") => self.start_course(request, bulk),
             (Method::Delete, "/api/course") => self.clear_course(id, bulk),
+            (Method::Get | Method::Head, "/api/places") => {
+                if self.ensure_places(bulk) {
+                    self.places_reply(id);
+                } else {
+                    self.reply(id, 503, Some(r#"{"error":"storage"}"#));
+                }
+            }
+            (Method::Put | Method::Post, "/api/places") => self.put_place(request, bulk),
+            (Method::Delete, "/api/places") => self.delete_place(request, bulk),
+            (Method::Put | Method::Post, "/api/places/route") => self.route_place(request, bulk),
             (Method::Get, "/api/workouts") => self.workouts_reply(id, bulk),
             (Method::Put | Method::Post, "/api/workouts") => self.start_workout(request),
             (Method::Delete, "/api/workouts") => self.delete_workout(request, bulk),
@@ -975,6 +1018,17 @@ impl Runtime {
                 self.phone_forgot();
             }
             (Method::Put | Method::Post, "/api/time") => self.set_time(request, now),
+            (Method::Get, "/api/trip") => self.trip_reply(id),
+            (Method::Put | Method::Post, "/api/trip") => self.set_trip(request),
+            (Method::Get, "/api/wind") => self.wind_reply(id),
+            (Method::Put | Method::Post, "/api/wind") => self.start_wind(request),
+            (Method::Get | Method::Head | Method::Put | Method::Post, "/api/settings") => {
+                self.route_settings(request, now);
+            }
+            (Method::Post, "/api/factoryreset") => self.route_reset(request),
+            _ if path == "/api/sensors" || path.starts_with("/api/sensors/") => {
+                self.route_sensors(request, ant, now);
+            }
             _ if path == "/api/screens" || path.starts_with("/api/screens/") => {
                 self.route_screens(request);
             }
@@ -1306,6 +1360,7 @@ impl Runtime {
             Job::Fit { .. } => self.progress_fit(server, store, bulk),
             Job::Course { .. } => self.progress_course(server, bulk, now),
             Job::Workout { .. } => self.progress_workout(server, bulk, now),
+            Job::Wind { .. } => self.progress_wind(server, now),
             Job::TerrainBegin { .. } => self.progress_terrain_begin(server, bulk, now),
             Job::TerrainChunk { .. } => self.progress_terrain_chunk(server, bulk, now),
             Job::ScreenBody { .. } => self.progress_screen_body(server, now),

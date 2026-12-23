@@ -5,15 +5,13 @@ use core::fmt::Write;
 use firmware_shell::rendering::font::{Align, FaceRole, Label, Line};
 use vana_domain::ride::course::nav::{Distance, Glyph, Sign, Unit};
 use vana_draw::Device;
-use vana_draw::chrome::{
-    self, MUTED, RAISED, Rect, Row, WHITE, blend, paint_rounded_over, rounded,
-};
+use vana_draw::chrome::{MUTED, RAISED, Rect, Row, WHITE, blend, paint_rounded_over, rounded};
 use vana_draw::icons::{SignForm, SignGlyph, StaticIcon};
 use vana_draw::scaled::{Scaled, Track};
 
-pub const TURN_FILL: u16 = chrome::rgb(0x0a, 0x6f, 0xe0);
-pub const OFF_FILL: u16 = chrome::rgb(0xd6, 0x74, 0x00);
-pub const ARRIVED_FILL: u16 = chrome::rgb(0x1b, 0x9a, 0x45);
+pub use vana_draw::chrome::{
+    SIGN_ARRIVED as ARRIVED_FILL, SIGN_OFF as OFF_FILL, SIGN_TURN as TURN_FILL,
+};
 
 const UNIT_GAP: f32 = 4.0;
 const INK_TO_EDGE: f32 = 8.25;
@@ -42,21 +40,21 @@ pub struct Spot {
     pub radius: usize,
 }
 
-/// Rows of content the banner covers under the status bar: the main page's
-/// time, grade and chip, which its tree keeps above them.
-pub const BANNER_UNITS: usize = 80;
+/// The banner's rows under the top line. They cover a leading band's title
+/// and end above its number, on the page with the shortest band too.
+pub const BANNER_UNITS: usize = 33;
 
-/// The banner spans the content from the status bar down `BANNER_UNITS`,
-/// over the main page's time, grade and chip; the badge floats on the map
+/// The banner spans the page from the top line down `BANNER_UNITS`, over
+/// the leading band's title; the badge floats on the map
 /// 8 units in from its corner.
 pub const fn forms(at: &Scaled, radar: bool) -> Forms {
     use Track::{Fr, Unit};
     let under_bar = Rect {
-        top: chrome::status_bar(at).bottom,
+        top: at.unit(TOP_UNITS),
         ..at.screen()
     };
     let banner = Rect {
-        bottom: chrome::content(at).top + at.unit(BANNER_UNITS),
+        bottom: at.unit(TOP_UNITS + BANNER_UNITS),
         ..under_bar
     };
     let [_, badge, _] = under_bar.rows([Unit(8), Unit(60), Fr(1)], Unit(0), at);
@@ -78,7 +76,7 @@ pub const fn forms(at: &Scaled, radar: bool) -> Forms {
     Forms {
         banner: Spot {
             fill: beside_strip,
-            origin: banner.left + strip.width() / 2,
+            origin: strip.right,
             radius: 0,
         },
         badge: badge_on(badge.with_columns(beside_strip), at),
@@ -107,7 +105,7 @@ struct Mockup {
     baseline: f32,
     digits: FaceRole,
     unit: (FaceRole, u16),
-    notices: Option<Notices>,
+    notices: Notices,
 }
 
 struct TwoLines {
@@ -116,7 +114,18 @@ struct TwoLines {
     lower: f32,
 }
 
-struct Notices {
+/// How a form writes what is not a turn.
+enum Notices {
+    /// It has no room to.
+    None,
+    /// Every notice on one line: TURN BACK behind its distance, or words
+    /// alone.
+    Inline { back: FaceRole, words: FaceRole },
+    /// Words under the distance, and two lines of them alone.
+    Stacked(Stacked),
+}
+
+struct Stacked {
     back: f32,
     turn_back_line: f32,
     turn_back: FaceRole,
@@ -128,45 +137,39 @@ const fn from(edge: usize, drawn: f32) -> f32 {
     drawn - edge as f32
 }
 
-const BANNER_TOP: usize = 22;
-const BANNER_HEIGHT: f32 = 82.0;
-const BANNER_ARRIVED: f32 = from(BANNER_TOP, 72.5175);
+/// The top line and its rule, which every ride page starts with.
+const TOP_UNITS: usize =
+    (vana_draw::theme::LAYOUT.space.top_line + vana_draw::theme::LAYOUT.space.rule) as usize;
 
 const BANNER: Mockup = Mockup {
-    text_left: 89.75,
-    baseline: from(BANNER_TOP, 80.625),
-    digits: FaceRole::Sign50,
-    unit: (FaceRole::Sign20, WHITE),
-    notices: Some(Notices {
-        back: from(BANNER_TOP, 68.25),
-        turn_back_line: from(BANNER_TOP, 93.0),
-        turn_back: FaceRole::Sign18,
-        arrived: (FaceRole::Sign27, BANNER_ARRIVED),
-        turn_around: TwoLines {
-            face: FaceRole::Sign27,
-            upper: from(BANNER_TOP, 58.0),
-            lower: from(BANNER_TOP, 86.0),
-        },
-    }),
+    text_left: 38.0,
+    baseline: 27.0,
+    digits: FaceRole::Sign32,
+    unit: (FaceRole::Sign14, WHITE),
+    notices: Notices::Inline {
+        back: FaceRole::Sign14,
+        words: FaceRole::Sign20,
+    },
 };
+
+/// The baseline of words alone, lower than the distance's digits.
+const BANNER_WORDS: f32 = 24.0;
 
 const BADGE_LEFT: usize = 8;
 const BADGE_TOP: usize = 30;
-const BADGE_HEIGHT: f32 = 60.0;
+/// ARRIVED's baseline, which centres it on the badge's 60 rows.
+const ARRIVED_BASE: f32 = 37.0;
 
 const BADGE: Mockup = Mockup {
     text_left: from(BADGE_LEFT, 63.4167),
     baseline: from(BADGE_TOP, 71.28),
     digits: FaceRole::Sign32,
     unit: (FaceRole::Sign14, WHITE),
-    notices: Some(Notices {
+    notices: Notices::Stacked(Stacked {
         back: from(BADGE_TOP, 60.56),
         turn_back_line: from(BADGE_TOP, 82.0),
         turn_back: FaceRole::Sign14,
-        arrived: (
-            FaceRole::Sign20,
-            BANNER_ARRIVED * BADGE_HEIGHT / BANNER_HEIGHT,
-        ),
+        arrived: (FaceRole::Sign20, ARRIVED_BASE),
         turn_around: TwoLines {
             face: FaceRole::Sign20,
             upper: from(BADGE_TOP, 56.0),
@@ -183,7 +186,7 @@ const CHIP: Mockup = Mockup {
     baseline: from(CHIP_TOP, 93.05),
     digits: FaceRole::Sign20,
     unit: (FaceRole::Sign13, MUTED),
-    notices: None,
+    notices: Notices::None,
 };
 
 /// The widest a chip reads, its glyph's square included: a course's
@@ -206,9 +209,31 @@ pub fn form(page: RidePage, sign: Sign) -> Option<SignForm> {
     match (page, sign) {
         (_, Sign::None) => None,
         (RidePage::Map, _) => Some(SignForm::Badge),
-        (RidePage::Main, Sign::Chip { .. }) => Some(SignForm::Chip),
+        (
+            RidePage::Main
+            | RidePage::Custom
+            | RidePage::Custom2
+            | RidePage::Custom3
+            | RidePage::Custom4
+            | RidePage::Custom5
+            | RidePage::Custom6,
+            Sign::Chip { .. },
+        ) => Some(SignForm::Chip),
         (RidePage::Climb, Sign::Chip { .. }) => None,
-        (RidePage::Main | RidePage::Climb, _) => Some(SignForm::Banner),
+        (RidePage::ClimbMap | RidePage::Lap, Sign::Chip { .. }) => None,
+        (RidePage::ClimbMap, _) => Some(SignForm::Badge),
+        (
+            RidePage::Main
+            | RidePage::Climb
+            | RidePage::Lap
+            | RidePage::Custom
+            | RidePage::Custom2
+            | RidePage::Custom3
+            | RidePage::Custom4
+            | RidePage::Custom5
+            | RidePage::Custom6,
+            _,
+        ) => Some(SignForm::Banner),
         (RidePage::Workout, _) => None,
     }
 }
@@ -292,53 +317,68 @@ fn lay(sign: Sign, form: SignForm, spot: Spot, at: &Scaled) -> Option<Placed> {
     };
     let text_left = pen.x(mockup.text_left);
     let mut lines = heapless::Vec::new();
+    let words = |lines: &mut _, face, text: &[u8], left, base| {
+        push(lines, &pen, face, text, left, pen.y(base), WHITE)
+    };
     let (fill, glyph, ink) = match (sign, &mockup.notices) {
-        (Sign::Chip { glyph, distance }, _) | (Sign::Turn { glyph, distance }, Some(_)) => {
+        (Sign::Chip { glyph, distance }, _)
+        | (Sign::Turn { glyph, distance }, Notices::Inline { .. } | Notices::Stacked(_)) => {
             let base = pen.y(mockup.baseline);
             let ink = distance_line(&mut lines, &pen, mockup, distance, text_left, base);
             (TURN_FILL, art(glyph), ink)
         }
-        (Sign::OffCourse { back }, Some(notices)) => {
-            let base = pen.y(notices.back);
+        (Sign::OffCourse { back }, Notices::Inline { back: face, .. }) => {
+            let base = pen.y(mockup.baseline);
             let ink = distance_line(&mut lines, &pen, mockup, back, text_left, base);
-            let words = push(
-                &mut lines,
-                &pen,
-                notices.turn_back,
-                b"TURN BACK",
-                text_left,
-                pen.y(notices.turn_back_line),
-                WHITE,
-            );
-            (OFF_FILL, SignGlyph::Back, ink.max(words))
+            let left = ink + pen.size(INK_TO_EDGE);
+            // A course a thousand kilometres off leaves room for less.
+            let room = spot.fill.right as f32 - pen.size(INK_TO_EDGE) - left;
+            let full = b"TURN BACK";
+            let fits = at.face(*face).ink_width(full) as f32 <= room;
+            let said: &[u8] = if fits { full } else { b"BACK" };
+            let ink = words(&mut lines, *face, said, left, mockup.baseline);
+            (OFF_FILL, SignGlyph::Back, ink)
         }
-        (Sign::Arrived, Some(notices)) => {
-            let (face, base) = notices.arrived;
-            let ink = push(
-                &mut lines,
-                &pen,
-                face,
-                b"ARRIVED",
-                text_left,
-                pen.y(base),
-                WHITE,
-            );
+        (Sign::Arrived, Notices::Inline { words: face, .. }) => {
+            let ink = words(&mut lines, *face, b"ARRIVED", text_left, BANNER_WORDS);
             (ARRIVED_FILL, SignGlyph::Flag, ink)
         }
-        (Sign::TurnAround, Some(notices)) => {
+        (Sign::TurnAround, Notices::Inline { words: face, .. }) => {
+            let turn = words(&mut lines, *face, b"TURN", text_left, BANNER_WORDS);
+            let left = turn + pen.size(INK_TO_EDGE);
+            let ink = words(&mut lines, *face, b"AROUND", left, BANNER_WORDS);
+            (OFF_FILL, art(Glyph::UTurn), ink)
+        }
+        (Sign::OffCourse { back }, Notices::Stacked(notices)) => {
+            let base = pen.y(notices.back);
+            let ink = distance_line(&mut lines, &pen, mockup, back, text_left, base);
+            let (face, line) = (notices.turn_back, notices.turn_back_line);
+            let under = words(&mut lines, face, b"TURN BACK", text_left, line);
+            (OFF_FILL, SignGlyph::Back, ink.max(under))
+        }
+        (Sign::Arrived, Notices::Stacked(notices)) => {
+            let (face, base) = notices.arrived;
+            let ink = words(&mut lines, face, b"ARRIVED", text_left, base);
+            (ARRIVED_FILL, SignGlyph::Flag, ink)
+        }
+        (Sign::TurnAround, Notices::Stacked(notices)) => {
             let TwoLines { face, upper, lower } = notices.turn_around;
-            let (upper, lower) = (pen.y(upper), pen.y(lower));
-            let turn = push(&mut lines, &pen, face, b"TURN", text_left, upper, WHITE);
-            let around = push(&mut lines, &pen, face, b"AROUND", text_left, lower, WHITE);
+            let turn = words(&mut lines, face, b"TURN", text_left, upper);
+            let around = words(&mut lines, face, b"AROUND", text_left, lower);
             (OFF_FILL, art(Glyph::UTurn), turn.max(around))
         }
-        (Sign::None, _) | (_, None) => return None,
+        (Sign::None, _) | (_, Notices::None) => return None,
     };
     let right = match form {
         SignForm::Banner => spot.fill.right,
         SignForm::Badge | SignForm::Chip => round(ink + pen.size(INK_TO_EDGE)),
     };
-    let art = at.art.sign(glyph, form);
+    // A banner is as low as the chip, whose arrow it takes.
+    let drawn = match form {
+        SignForm::Banner => SignForm::Chip,
+        form => form,
+    };
+    let art = at.art.sign(glyph, drawn);
     Some(Placed {
         form,
         spot,
@@ -419,7 +459,8 @@ fn round(value: f32) -> usize {
 
 impl Placed {
     /// Paint the sign over the row, writing every pixel of `bounds` it covers.
-    /// Its colours read the same in every look, so `row` takes none.
+    /// `row` carries `vana_draw::look::sign`, not the page's look: the fills
+    /// read on any ground.
     pub fn paint(&self, row: &mut Row) {
         let y = row.y();
         let bounds = self.rect();
@@ -439,12 +480,18 @@ impl Placed {
     }
 
     #[cfg(test)]
-    pub fn pixel(&self, x: usize, y: usize, under: chrome::Shown) -> Option<chrome::Shown> {
+    pub fn pixel(
+        &self,
+        look: vana_draw::chrome::Look,
+        x: usize,
+        y: usize,
+        under: vana_draw::chrome::Shown,
+    ) -> Option<vana_draw::chrome::Shown> {
         let bounds = self.rect();
         if !bounds.contains(x, y) {
             return None;
         }
-        let ink = |color| chrome::Look::PLAIN.ink(color);
+        let ink = |color| look.ink(color);
         let (fill, radius) = self.fill_rect();
         let mut color = under;
         if self.form == SignForm::Chip {
@@ -459,9 +506,7 @@ impl Placed {
             .pixel(x, y, left, top, ink(WHITE), color)
             .unwrap_or(color);
         for label in &self.lines {
-            color = label
-                .pixel(chrome::Look::PLAIN, x, y, color)
-                .unwrap_or(color);
+            color = label.pixel(look, x, y, color).unwrap_or(color);
         }
         Some(color)
     }

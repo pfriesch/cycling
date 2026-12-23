@@ -80,6 +80,9 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
     let position = seen.position;
     app.set_startup_status(startup);
     shell.set_app_active(app.input_active());
+    let level = shell.settings.brightness;
+    shell.follow_light(app.follow_light(seen.light, level, now));
+    shell.ignore_touch(app.buttons_only());
     shell.tick(now);
     at(Point::InputsReady, shell);
     for _ in 0..16 {
@@ -88,6 +91,7 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
         };
         app.input_received(edge.input, edge.received_ms, now, &mut ant);
     }
+    app.rest_touch(now, &mut ant);
     shell.observe_position(position, now);
     at(Point::Shell, shell);
     shell.present();
@@ -111,13 +115,19 @@ pub fn pass<D, I, P, B, Pos, In, A, Bl, Bu, Ap, Sv, So, Pc, W>(
         &mut access_point,
         &mut shell.data_storage(),
         &mut bulk,
+        &mut ant,
         now,
     );
     app.serve_wifi(&mut server, &mut wifi, shell, now);
     app.serve_screens(shell.data_storage().screens());
     at(Point::Phone, shell);
     // The pairing digits and tick take over the display at full light.
-    shell.hold_full_light(app.pairing_takeover().is_some());
+    // So does the flashing that says where the device is.
+    shell.hold_full_light(app.pairing_takeover().is_some() || app.find.on());
+    if app.find.on() {
+        shell.activity(now);
+    }
+    shell.rest_dark(app.by_ear());
     app.frame(shell, now, &ant, position);
     at(Point::VanaPresent, shell);
     app.save_preferences(shell, now);

@@ -7,26 +7,35 @@ use device_api::{
 };
 use vana_domain::sensors::{ble::Client, ble_profile::Profile};
 
+mod battery_log;
+mod bell;
 mod bikes;
 mod calibration;
+mod climb_page;
 pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
 pub use vana_domain::ride::course::stored::Finder as CourseFinder;
 pub use vana_domain::ride::course::turns::{TURNS as COURSE_TURNS, Turn};
 pub use vana_domain::ride::course::{Course, POINTS as COURSE_POINTS};
+mod coach;
 mod commands;
 mod course;
 mod cues;
 mod done;
 mod format;
+mod hood;
 mod input;
 pub(crate) mod intent;
 #[cfg(any(test, feature = "invariants"))]
 mod invariants;
 mod lookahead;
+mod looks;
 mod mark;
 mod mode;
 mod motion;
 mod navigation;
+pub use bell::Bell;
+mod find;
+mod guide;
 mod option;
 mod overrides;
 pub use overrides::Overrides;
@@ -36,17 +45,20 @@ pub use lookahead::{MAP_ARENA_BYTES, TERRAIN_ARENA_BYTES, Terrain};
 pub use pace::{STANDBY_DARK_PASS_MS, WAKING_ANT_TYPE};
 pub use pass::{Handles, Point, pass};
 pub use terrain::MapCache;
+pub use terrain::route::Work as PlanWork;
 mod power;
 mod preferences;
 pub use preferences::{
-    Record as PreferencesRecord, Stored as StoredPreferences, decode as decode_preferences,
-    encode as encode_preferences,
+    Record as PreferencesRecord, Stored as StoredPreferences, Temperature, Units,
+    decode as decode_preferences, encode as encode_preferences,
 };
 mod presentation;
 mod readings;
 mod recording;
 mod ride_control;
 mod seen;
+mod sensing;
+mod setup;
 mod sheet;
 mod storage;
 mod sync;
@@ -57,12 +69,15 @@ pub use vana_domain::ride::current::Journals;
 mod composition;
 mod phone;
 mod sensor_links;
+mod shake;
 mod shift_counts;
 #[cfg(test)]
 mod tests;
 mod timing;
 mod training;
+mod trip;
 mod view;
+mod wind;
 pub use phone::{
     Closed as PhoneClosed, Mode as PhoneMode, Status as PhoneStatus, Work as PhoneWork,
 };
@@ -84,6 +99,8 @@ pub struct Observations<'a, P, I> {
     pub input: &'a I,
     /// Companion sensors, including barometric pressure.
     pub physical: Snapshot,
+    /// How bright it is around the device.
+    pub light: device_api::observation::Observation<device_api::sensors::Light>,
     /// The onboard sensors the device has fitted. Without a barometer,
     /// pressure is never read, so there is no grade.
     pub fitted: device_api::sensors::SensorSet,
@@ -92,6 +109,7 @@ pub struct Observations<'a, P, I> {
 pub struct Runtime {
     product: vana_domain::Product,
     navigation: navigation::Navigation,
+    climb_pages: climb_page::ClimbPages,
     phone: phone::Phone,
     display: presentation::Display,
     startup: Option<device_api::sensors::Startup>,
@@ -105,6 +123,7 @@ pub struct Runtime {
     /// The power meter `calibration` answers for.
     calibrated: Option<device_api::ant::Identity>,
     readings: readings::Readings,
+    sensing: sensing::Sensing,
     sensors: Client,
     ride: vana_domain::ride::current::Ride,
     sync: sync::Sync,
@@ -117,8 +136,29 @@ pub struct Runtime {
     training: training::Training,
     cues: cues::Cues,
     marks: mark::Marks,
+    find: find::Find,
+    guide: guide::Guide,
     /// The look-ahead's state lives in the block composition gives it.
     lookahead: Option<&'static mut lookahead::Terrain>,
+    /// Where the current ride started, for offline back-to-start.
+    ride_start_e7: Option<(i32, i32)>,
+    /// The rider asked to route back to the start.
+    back_to_start: bool,
+    /// Touch and buttons are ignored until BACK is held.
+    screen_locked: bool,
+    /// Saved places and POIs loaded from FILES.
+    places: vana_domain::kept::places::Places,
+    places_loaded: bool,
+    /// A PLACE press is waiting for the saved-place file to load.
+    place_load_requested: bool,
+    place_cursor: usize,
+    /// A saved-place destination waiting for the next course pass.
+    place_target: Option<(i32, i32)>,
+    /// Climb planning files loaded from FILES.
+    climbs: vana_domain::kept::climbs::Climbs,
+    climbs_loaded: bool,
+    climbs_load_requested: bool,
+    climb_cursor: usize,
     motion: motion::Motion,
     shown: presentation::Shown,
     /// What Ride done shows, from the finish until the next one.
@@ -131,7 +171,14 @@ pub struct Runtime {
     bikes_retry_at: u64,
     bikes_dirty: bool,
     bike_view: crate::screens::bikes::Bikes,
+    battery_log: battery_log::BatteryLog,
+    battery_view: crate::screens::battery::Battery,
+    shift_coach: vana_domain::ride::shift_coach::Coach,
+    setup: setup::Setup,
+    /// The light around the device, for the backlight and the theme.
+    surroundings: firmware_shell::backlight::Backlight,
     alerts: vana_domain::ride::alerts::Alerts,
+    trip: trip::Trip,
     track: Option<&'static mut course::RideTrack>,
     /// The screens the rider changed. Until the device attaches their memory
     /// there are none, and every screen shows its built-in.
@@ -168,6 +215,9 @@ impl firmware_services::why::State for Runtime {
         out.owner("calibration", &self.calibration);
         out.field("calibrated", &self.calibrated);
         out.owner("readings", &self.readings);
+        out.owner("cornering", &self.sensing.cornering);
+        out.owner("road", &self.sensing.road);
+        out.owner("sensing", &self.sensing);
         out.owner("ble", &self.sensors);
         out.owner("ride", &self.ride);
         out.owner("sync", &self.sync);
@@ -179,12 +229,15 @@ impl firmware_services::why::State for Runtime {
         out.owner("training", &self.training);
         out.owner("cues", &self.cues);
         out.owner("marks", &self.marks);
+        out.owner("find", &self.find);
+        out.owner("guide", &self.guide);
         if let Some(lookahead) = &self.lookahead {
             out.owner("lookahead", &**lookahead);
         }
         out.owner("motion", &self.motion);
         out.owner("shown", &self.shown);
         out.owner("alerts", &self.alerts);
+        out.owner("trip", &self.trip);
         if let Some(track) = &self.track {
             out.owner("track", &**track);
         }
@@ -213,6 +266,7 @@ impl Runtime {
         Self {
             product,
             navigation: navigation::Navigation::new(),
+            climb_pages: climb_page::ClimbPages::new(),
             phone: phone::Phone::new(),
             display: presentation::Display::Active { next_frame_ms: 0 },
             startup: None,
@@ -223,6 +277,7 @@ impl Runtime {
             di2_asked_ms: None,
             calibrated: None,
             readings: readings::Readings::new(),
+            sensing: sensing::Sensing::new(),
             sensors: Client::new(Profile::Unset),
             ride: vana_domain::ride::current::Ride::new(),
             sync: sync::Sync::new(),
@@ -235,7 +290,21 @@ impl Runtime {
             training: training::Training::new(),
             cues: cues::Cues::new(),
             marks: mark::Marks::new(),
+            find: find::Find::Off,
+            guide: guide::Guide::new(),
             lookahead: None,
+            ride_start_e7: None,
+            back_to_start: false,
+            screen_locked: false,
+            places: vana_domain::kept::places::Places::new(),
+            places_loaded: false,
+            place_load_requested: false,
+            place_cursor: 0,
+            place_target: None,
+            climbs: vana_domain::kept::climbs::Climbs::new(),
+            climbs_loaded: false,
+            climbs_load_requested: false,
+            climb_cursor: 0,
             motion: motion::Motion::new(true),
             shown: presentation::Shown::new(),
             done: crate::screens::done::Done::DEFAULT,
@@ -245,7 +314,13 @@ impl Runtime {
             bikes_retry_at: 0,
             bikes_dirty: false,
             bike_view: crate::screens::bikes::Bikes::EMPTY,
+            battery_log: battery_log::BatteryLog::new(),
+            battery_view: crate::screens::battery::Battery::EMPTY,
+            shift_coach: vana_domain::ride::shift_coach::Coach::new(),
+            setup: setup::Setup::EMPTY,
+            surroundings: firmware_shell::backlight::Backlight::new(),
             alerts: vana_domain::ride::alerts::Alerts::new(),
+            trip: trip::Trip::new(),
             track: None,
             overrides: None,
             reported: seen::Reported::new(),
@@ -310,11 +385,82 @@ impl Runtime {
     #[cfg(any(test, feature = "testing"))]
     pub fn set_light(&mut self, light: bool, now: u64) {
         let mut options = self.preferences.options;
-        options.theme = if light {
-            preferences::Theme::Day
+        options.looks.theme = if light {
+            looks::Theme::Day
         } else {
-            preferences::Theme::Night
+            looks::Theme::Night
         };
+        self.set_options(options, now);
+        self.display.redraw();
+    }
+
+    /// Route to the next saved place, cycling through the list.
+    pub(super) fn select_next_place(&mut self, now: u64) {
+        if !self.places_loaded {
+            self.place_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.places.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO SAVED PLACES", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.place_cursor % len;
+        self.place_cursor = (index + 1) % len;
+        if let Some(place) = self.places.get(index) {
+            self.place_target = Some((place.lat_e7, place.lon_e7));
+            self.navigation
+                .toast(place.name(), vana_draw::chrome::Tone::Info, now);
+        }
+        self.display.redraw();
+    }
+
+    /// Route to the next planned climb, cycling through the plan file.
+    pub(super) fn select_next_climb(&mut self, now: u64) {
+        if !self.climbs_loaded {
+            self.climbs_load_requested = true;
+            self.display.redraw();
+            return;
+        }
+        let len = self.climbs.len();
+        if len == 0 {
+            self.navigation
+                .toast("NO CLIMB PLANS", vana_draw::chrome::Tone::Info, now);
+            self.display.redraw();
+            return;
+        }
+        let index = self.climb_cursor % len;
+        self.climb_cursor = (index + 1) % len;
+        if let Some(climb) = self.climbs.get(index) {
+            self.place_target = Some((climb.lat_e7, climb.lon_e7));
+            self.navigation
+                .toast(climb.name(), vana_draw::chrome::Tone::Info, now);
+        }
+        self.display.redraw();
+    }
+
+    /// Toggle the screen lock and tell the rider how to unlock it.
+    pub(super) fn toggle_screen_lock(&mut self, now: u64) {
+        self.screen_locked = !self.screen_locked;
+        self.navigation.toast(
+            if self.screen_locked {
+                "SCREEN LOCKED"
+            } else {
+                "SCREEN UNLOCKED"
+            },
+            vana_draw::chrome::Tone::Info,
+            now,
+        );
+        self.display.redraw();
+    }
+
+    /// Toggle automatic backlight and persist the choice.
+    pub(super) fn toggle_auto_brightness(&mut self, now: u64) {
+        let mut options = self.preferences.options;
+        options.looks.auto_brightness = !options.looks.auto_brightness;
         self.set_options(options, now);
         self.display.redraw();
     }
@@ -427,10 +573,31 @@ impl Runtime {
         self.tick_phone_page();
         self.receive_ant(ant, now);
         self.service_calibration(ant, now);
+        self.service_wheel_check(now);
         self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
+        self.service_hood(now);
+        while let Some(notification) = ble.take_notification() {
+            self.navigation
+                .toast(notification.text(), vana_draw::chrome::Tone::Info, now);
+        }
         let sample = self.sample(now, ant, &observations);
+        self.coach_shifting(&sample, now);
         self.auto_control(now);
+        let pressure = match observations.physical.pressure {
+            device_api::observation::Observation::Fresh { value, .. }
+                if observations.fitted.barometer =>
+            {
+                Some(value)
+            }
+            _ => None,
+        };
+        let position = observations.position.snapshot(now);
+        self.service_trip(
+            now,
+            pressure,
+            position.as_ref().map(|position| &position.gps),
+        );
         let power_status = observations
             .input
             .snapshot(now)
@@ -448,7 +615,12 @@ impl Runtime {
             || ant.channels(now).into_iter().flatten().any(|channel| {
                 channel.link == device_api::ant::LinkState::Connected && !channel.stale
             });
-        self.power.observe(now, &sample, live_sensors, power_status);
+        let context = power::Context {
+            live_sensors,
+            searching: self.discovery.searching(),
+            acceleration: observations.physical.motion[0],
+        };
+        self.power.observe(now, &sample, context, power_status);
         let charging = match power_status {
             device_api::observation::Observation::Fresh { value, .. }
             | device_api::observation::Observation::Stale { value, .. } => Some(value == 0),
@@ -456,12 +628,14 @@ impl Runtime {
         };
         // A stale report is no news about the discharge: skipping it lets the
         // estimate lapse after `STALE_MS` without forgetting what it learned.
-        let battery_fresh = observations.input.snapshot(now).is_some_and(|s| {
-            matches!(
-                s.battery,
-                device_api::observation::Observation::Fresh { .. }
-            )
-        });
+        let battery = observations
+            .input
+            .snapshot(now)
+            .map_or(device_api::observation::Observation::Unavailable, |s| {
+                s.battery
+            });
+        let battery_fresh = matches!(battery, device_api::observation::Observation::Fresh { .. });
+        self.log_battery(battery, charging, sample.utc_ms, now);
         if battery_fresh || charging == Some(true) {
             self.readings
                 .battery_life
@@ -486,6 +660,8 @@ impl Runtime {
         }
         self.record(store, bulk, now, sample);
         self.service_bikes(bulk, now);
+        self.service_battery_log(bulk, now);
+        self.service_trip_file(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);
         self.observe_track(store, bulk, now);

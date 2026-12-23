@@ -5,6 +5,9 @@
       "deviceFamily": [
         "iphone"
       ],
+      "backgroundModes": [
+        "audio"
+      ],
       "localNetworking": "Connects to the development server on your computer.",
       "appTransportSecurity": {
         "allowsArbitraryLoads": true
@@ -28,6 +31,15 @@
   "app": {
     "id": "computer.cycling.vana",
     "name": "VANA"
+  },
+  "packages": {
+    "@exact/maps": {
+      "web": {
+        "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "attribution": "© OpenStreetMap contributors",
+        "maxZoom": 19
+      }
+    }
   },
   "icons": [
     {
@@ -59,5 +71,16 @@
     "module": {
       "package": "vana-logic"
     }
-  }
+  },
+  "file_handlers": [
+    {
+      "action": "/device/courses",
+      "name": "GPX Route",
+      "accept": {
+        "application/x-gpx": [
+          ".gpx"
+        ]
+      }
+    }
+  ]
 }

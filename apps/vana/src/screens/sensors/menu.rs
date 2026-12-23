@@ -1,7 +1,7 @@
 //! Sensor pages, their focus and physical-button navigation.
 use super::shown::Target;
 use super::slot::{LinkStatus, Selected};
-use super::{CalibrationNote, MenuMessage};
+use super::{CalibrationNote, MenuMessage, WheelNote};
 use device_api::ant::{DISCOVERY_CAPACITY, Discovery, Identity};
 use device_api::input::Role;
 use firmware_shell::input::Input;
@@ -20,6 +20,8 @@ pub enum Action {
     Forget(Identity),
     /// Zero this power meter.
     Calibrate(Identity),
+    /// Check the wheel this speed sensor counts, or stop the check.
+    CheckWheel(Identity),
     Ride,
 }
 
@@ -155,6 +157,10 @@ impl Menu {
         self.state.calibration = calibration;
     }
 
+    pub fn set_wheel_check(&mut self, check: Option<(Identity, WheelNote)>) {
+        self.state.wheel_check = check;
+    }
+
     /// Open the sensor pages: SENSORS on its first row, or straight to
     /// NEARBY, which searches, when nothing is saved yet.
     pub fn open(&mut self) -> Option<Action> {
@@ -256,6 +262,8 @@ pub(super) struct State {
     pub(super) notice: Option<MenuMessage>,
     /// How the latest calibration of this power meter stands, shown on its page.
     pub(super) calibration: Option<(Identity, CalibrationNote)>,
+    /// How the check of the wheel this speed sensor counts stands.
+    pub(super) wheel_check: Option<(Identity, WheelNote)>,
 }
 
 /// ACT does nothing this long after a detail page or FORGET SENSOR? opens,
@@ -285,6 +293,7 @@ impl State {
             message: None,
             notice: None,
             calibration: None,
+            wheel_check: None,
         }
     }
 
@@ -456,6 +465,9 @@ impl State {
             (View::Detail(slot), Press::Act) if settled && self.calibratable(slot) => {
                 Some(Action::Calibrate(self.selected[slot]?.identity))
             }
+            (View::Detail(slot), Press::Act) if settled && self.counts_a_wheel(slot) => {
+                Some(Action::CheckWheel(self.selected[slot]?.identity))
+            }
             (View::Detail(slot), Press::Move) => {
                 self.view = View::Forget(slot);
                 self.opened = now;
@@ -518,6 +530,16 @@ impl State {
     /// Whether this saved sensor is a power meter, which can be zeroed.
     pub(super) fn calibratable(&self, slot: usize) -> bool {
         self.selected[slot].is_some_and(|s| s.identity.device_type == device_type::POWER)
+    }
+
+    /// Whether this saved sensor counts a wheel, which can be checked.
+    pub(super) fn counts_a_wheel(&self, slot: usize) -> bool {
+        self.selected[slot].is_some_and(|s| {
+            matches!(
+                s.identity.device_type,
+                device_type::SPEED | device_type::SPEED_CADENCE
+            )
+        })
     }
 
     /// The rows of SENSORS, top to bottom.

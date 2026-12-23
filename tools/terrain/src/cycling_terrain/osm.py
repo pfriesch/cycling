@@ -64,7 +64,29 @@ UNPAVED_SURFACES = {
     'woodchips',
     'grass_paver',
 }
-PAVED_SURFACES = {'asphalt', 'paved', 'concrete', 'concrete:plates', 'paving_stones', 'sett', 'cobblestone', 'chipseal'}
+PAVED_SURFACES = {
+    'asphalt',
+    'paved',
+    'concrete',
+    'concrete:plates',
+    'concrete:lanes',
+    'paving_stones',
+    'sett',
+    'cobblestone',
+    'unhewn_cobblestone',
+    'chipseal',
+    'metal',
+    'wood',
+}
+
+# What the way is made of, as the route planner weighs it. 0 is a way whose
+# surface nobody mapped, and every way of a pack built before surfaces were
+# stored; the planner then goes by the UNPAVED flag and the class.
+SURFACE_UNKNOWN, SMOOTH, ROUGH, GRAVEL, LOOSE = range(5)
+ROUGH_SURFACES = {'sett', 'cobblestone', 'unhewn_cobblestone', 'concrete:lanes', 'metal', 'wood'}
+GRAVEL_SURFACES = {'unpaved', 'gravel', 'fine_gravel', 'compacted', 'pebblestone'}
+# Most solid to softest; grade1 is a paved or heavily compacted track.
+TRACKTYPES = {'grade1': SMOOTH, 'grade2': GRAVEL, 'grade3': GRAVEL, 'grade4': LOOSE, 'grade5': LOOSE}
 
 
 @dataclass
@@ -75,6 +97,7 @@ class Way:
     road_class: int
     flags: int
     group: int  # 16-bit hash of ref or name; 0 when unnamed
+    surface: int = SURFACE_UNKNOWN
 
 
 def road_group(tags) -> int:
@@ -83,6 +106,20 @@ def road_group(tags) -> int:
     if not label:
         return 0
     return (zlib.crc32(label.strip().lower().encode()) & 0xFFFF) or 1
+
+
+def surface_of(tags) -> int:
+    """The surface code of a way: its `surface`, else its `tracktype`."""
+    surface = tags.get('surface')
+    if surface in ROUGH_SURFACES:
+        return ROUGH
+    if surface in PAVED_SURFACES:
+        return SMOOTH
+    if surface in GRAVEL_SURFACES:
+        return GRAVEL
+    if surface in UNPAVED_SURFACES:
+        return LOOSE
+    return TRACKTYPES.get(tags.get('tracktype'), SURFACE_UNKNOWN)
 
 
 def classify(tags) -> tuple[int, int, bool] | None:
@@ -102,6 +139,9 @@ def classify(tags) -> tuple[int, int, bool] | None:
         return None
     if tags.get('motorroad') == 'yes' and bicycle not in BICYCLE_OK:
         return None
+    if highway in ('path', 'footway') and bicycle == 'designated':
+        # How a shared or signed cycle path is mapped in much of Europe.
+        road_class = CYCLEWAY
     flags = 0
     if highway.endswith('_link'):
         flags |= LINK
@@ -158,7 +198,7 @@ class _Collector(osmium.SimpleHandler):
         refs_a = np.array(refs, dtype=np.int64)
         if reverse:
             refs_a, lat_a, lon_a = refs_a[::-1].copy(), lat_a[::-1].copy(), lon_a[::-1].copy()
-        self.ways.append(Way(refs_a, lat_a, lon_a, road_class, flags, road_group(w.tags)))
+        self.ways.append(Way(refs_a, lat_a, lon_a, road_class, flags, road_group(w.tags), surface_of(w.tags)))
 
 
 def overlaps(bbox: tuple[float, float, float, float], lat: np.ndarray, lon: np.ndarray) -> bool:

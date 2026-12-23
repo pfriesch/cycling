@@ -10,17 +10,44 @@ use super::navigation::{Report, To};
 use crate::screens::phone::Shown;
 use crate::screens::ride::RidePage;
 use crate::screens::sensors::Action;
-use crate::screens::touch::{Control, Hit, Owner, Pull, Swipe, TouchEvent};
+use crate::screens::touch::{Control, Feel, Hit, Owner, Pull, Swipe, TouchEvent};
 use crate::screens::workout::Page;
 use device_api::ant::Ant;
-use device_api::input::Role;
+use device_api::input::{Point, Role};
 use firmware_shell::input::Input;
 use vana_domain::ride::log::Status;
 use vana_domain::sensors::ant::device_type;
+use vana_draw::chrome::Rect;
 
 const DEBOUNCE_MS: u64 = 350;
 /// Held buttons repeat about every 100 ms; a longer gap means a new press.
 pub const HOLD_GAP_MS: u64 = 250;
+
+/// How far beside a control a touch still means it, with large targets.
+const SNAP_UNITS: usize = 24;
+
+/// `point`, or the nearest point of the nearest of `targets` within `reach`.
+fn snap(point: Point, reach: usize, targets: impl Iterator<Item = Rect>) -> Point {
+    let (x, y) = (usize::from(point.x), usize::from(point.y));
+    let nearest = targets
+        .filter(|rect| rect.left < rect.right && rect.top < rect.bottom)
+        .map(|rect| {
+            let onto = (
+                x.clamp(rect.left, rect.right - 1),
+                y.clamp(rect.top, rect.bottom - 1),
+            );
+            let (dx, dy) = (x.abs_diff(onto.0), y.abs_diff(onto.1));
+            (dx * dx + dy * dy, onto)
+        })
+        .min_by_key(|&(distance, _)| distance);
+    match nearest {
+        Some((distance, (x, y))) if distance <= reach * reach => Point {
+            x: x as u16,
+            y: y as u16,
+        },
+        _ => point,
+    }
+}
 
 impl Runtime {
     pub fn input_active(&self) -> bool {
@@ -34,6 +61,29 @@ impl Runtime {
     /// splits a hold nor hides latency. Ride data keeps the handling time.
     pub fn input_received(&mut self, input: Input, received_ms: u64, now: u64, ant: &mut impl Ant) {
         let received = received_ms.min(now);
+        if self.screen_locked {
+            if let Input::Press {
+                role: Role::Back,
+                code: 1,
+            } = input
+            {
+                let held =
+                    self.navigation.reported(Role::Back, received, HOLD_GAP_MS) == Report::Held;
+                if held {
+                    self.screen_locked = false;
+                    self.navigation
+                        .toast("SCREEN UNLOCKED", vana_draw::chrome::Tone::Info, now);
+                } else {
+                    self.navigation.toast(
+                        "HOLD BACK TO UNLOCK",
+                        vana_draw::chrome::Tone::Info,
+                        now,
+                    );
+                }
+                self.display.redraw();
+            }
+            return;
+        }
         // Every touch edge reaches the arbiter first, whatever owns input,
         // so a sheet or a dark screen can never leave it mid-contact. A
         // contact only completes on the screen it began on.
@@ -47,10 +97,13 @@ impl Runtime {
             _ => Hit::default(),
         };
         let owner = self.touch_owner();
-        let events = self
-            .navigation
-            .touches_mut()
-            .feed(input, received, owner, |_| hit);
+        let controls = self.preferences.options.controls;
+        let touches = self.navigation.touches_mut();
+        touches.set_feel(Feel {
+            large: controls.large,
+            dwell: controls.dwell,
+        });
+        let events = touches.feed(input, received, owner, |_| hit);
         if input == Input::Cancel {
             self.mark_input_lost(now, ant);
         }
@@ -67,6 +120,13 @@ impl Runtime {
             } => self.navigation.reported(button, received, HOLD_GAP_MS) == Report::Held,
             _ => false,
         };
+        // Whoever finds the device quiets it: that touch or press does no more.
+        if self.find.on() {
+            if matches!(input, Input::Release | Input::Press { code: 1, .. }) && !held {
+                self.find_stop();
+            }
+            return;
+        }
         // A power sheet covers every page and takes buttons first; touch never
         // turns the device off.
         if self.power.view().is_some() {
@@ -97,6 +157,7 @@ impl Runtime {
                 role: button,
                 code: 1,
             } = input
+                && !(button == Role::Move && held && self.move_hold_spent())
             {
                 self.button_press(button, held, received, now, ant);
             }
@@ -128,6 +189,28 @@ impl Runtime {
         }
     }
 
+    /// The panel takes no touch, so nothing on it may need one.
+    pub(super) fn buttons_only(&self) -> bool {
+        self.preferences.options.controls.buttons_only
+    }
+
+    /// Let a finger that rests on a control act once it has rested long
+    /// enough, when the rider holds to confirm.
+    pub(super) fn rest_touch(&mut self, now: u64, ant: &mut impl Ant) {
+        let waiting = |app: &Self| app.navigation.touches().dwelt(now);
+        if waiting(self).is_none() || !self.display.is_active() {
+            return;
+        }
+        let owner = self.touch_owner();
+        for event in self.navigation.touches_mut().rest(now, owner) {
+            self.touched(event, now, ant);
+        }
+        let resting = waiting(self);
+        if self.navigation.resting(resting) {
+            self.display.redraw();
+        }
+    }
+
     fn button_press(
         &mut self,
         button: Role,
@@ -146,6 +229,13 @@ impl Runtime {
                 Role::Move | Role::Act => {
                     self.history.step();
                 }
+                Role::Back => self.navigation.go(To::Home),
+            }
+            return;
+        }
+        if self.navigation.page() == Page::Battery {
+            match button {
+                Role::Move | Role::Act => self.battery_view.step(self.battery_log.log()),
                 Role::Back => self.navigation.go(To::Home),
             }
             return;
@@ -188,7 +278,8 @@ impl Runtime {
             | Page::Done
             | Page::LoseRides => 0,
             Page::History => 0,
-            Page::Bikes => 0,
+            Page::Bikes | Page::Battery => 0,
+            Page::Setup => self.setup.level(),
             Page::Phone => self.screen_id() as u32,
         };
         let sheet = u32::from(self.power.view().is_some());
@@ -203,9 +294,12 @@ impl Runtime {
     /// What lies under a finger landing at `point`: the control a tap
     /// would act on and whether the page swipes.
     pub(super) fn hit_test(&self, point: device_api::input::Point, now: u64, radar: bool) -> Hit {
+        let at = self.snapped(point);
         if self.sheet_open() {
-            return self.sheet_hit(point);
+            return self.sheet_hit(at);
         }
+        let pulls = self.pulls_down(usize::from(point.y));
+        let point = at;
         let (x, y) = (usize::from(point.x), usize::from(point.y));
         let navigation = &self.navigation;
         let paused_screen = self.paused_screen_shown();
@@ -236,8 +330,35 @@ impl Runtime {
         Hit {
             control,
             swipes: matches!(navigation.page(), Page::Ride | Page::Home) && takeover.is_none(),
-            pull: (self.pulls_down(y) && takeover.is_none()).then_some(Pull::Down),
+            pull: (pulls && takeover.is_none()).then_some(Pull::Down),
         }
+    }
+
+    /// With large targets, `point` moved onto the control it just missed.
+    fn snapped(&self, point: Point) -> Point {
+        if !self.preferences.options.controls.large {
+            return point;
+        }
+        let laids = self.composition.laids();
+        let laid = match laids.sheet() {
+            Some(sheet) => {
+                let bottom = crate::screens::sheet::bottom(sheet, &self.device.scaled);
+                if usize::from(point.y) >= bottom {
+                    return point;
+                }
+                sheet
+            }
+            None => match laids.get(self.screen_id()) {
+                Some(laid) => laid,
+                None => return point,
+            },
+        };
+        let keys = laid.controls().shown(laid.focus());
+        let solved = laid.solved();
+        let targets = (solved.focus_order().map(|placed| placed.rect.rect()))
+            .chain(keys.map(|cue| cue.target(self.device)));
+        let reach = self.device.scaled.unit(SNAP_UNITS);
+        snap(point, reach, targets)
     }
 
     fn key_at(&self, x: usize, y: usize) -> Option<Control> {
@@ -320,13 +441,18 @@ impl Runtime {
         }
     }
 
-    /// A sideways swipe: the next or previous ride page.
+    /// A sideways swipe: the next or previous ride page, or from Home the
+    /// bikes one way and the battery the other.
     fn swiped(&mut self, swipe: Swipe) {
         let next = swipe == Swipe::Next;
         match self.navigation.page() {
             Page::Ride if next => self.next_ride_page(),
             Page::Ride => self.previous_ride_page(),
-            Page::Home => self.navigation.go(To::Page(Page::Bikes)),
+            Page::Home if next => self.navigation.go(To::Page(Page::Bikes)),
+            Page::Home => {
+                self.battery_view.rewind();
+                self.navigation.go(To::Page(Page::Battery));
+            }
             _ => {}
         }
     }
@@ -354,6 +480,7 @@ impl Runtime {
                 self.request_sensor(action, ant, now)
             }
             Some(Action::Calibrate(meter)) => self.calibrate(meter, ant, now),
+            Some(Action::CheckWheel(sensor)) => self.check_wheel(sensor, now),
             Some(Action::Ride) => {
                 self.cancel_search(ant, now);
                 self.navigation.go(To::Page(Page::Home));

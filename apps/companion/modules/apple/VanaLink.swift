@@ -1,3 +1,5 @@
+import AccessoryNotifications
+import AVFoundation
 import AccessorySetupKit
 import CoreBluetooth
 import Foundation
@@ -37,6 +39,10 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     static let revisionCharacteristic = CBUUID(string: "56414E41-0003-4C69-6E6B-C606C606C606")
     /// The revision the phone did all it can for, u32 LE, written back.
     static let ackCharacteristic = CBUUID(string: "56414E41-0004-4C69-6E6B-C606C606C606")
+    /// A navigation event to speak, u32 LE, notified while the rider
+    /// navigates by ear. An older bike computer has none.
+    static let guideCharacteristic = CBUUID(string: "56414E41-0006-4C69-6E6B-C606C606C606")
+    static let notificationCharacteristic = CBUUID(string: "56414E41-0005-4C69-6E6B-C606C606C606")
     static let readUnderBond: Set<CBUUID> = [psmCharacteristic, revisionCharacteristic]
     static let restore = "computer.cycling.vana.link"
     /// The bonded peripheral's identifier, which CoreBluetooth's restore needs.
@@ -51,6 +57,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private var looking = UserDefaults.standard.string(forKey: Link.peripheralKey) != nil
     private var peripheral: CBPeripheral?
     private var ack: CBCharacteristic?
+    private lazy var voice = Voice()
+    private var notification: CBCharacteristic?
     private var channel: CBL2CAPChannel?
     private var psm: Int?
     /// The device's sync revision on this link, as last read or notified.
@@ -73,6 +81,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     private var channels = 0
     /// `open` waits for the channel; `ack` for the write's response.
     private var opening: [ExactReply] = [], acking: [ExactReply] = []
+    /// Replies waiting for a notification-characteristic write.
+    private var notifying: [ExactReply] = []
     /// Opens asked again for the waiting `open`: a channel it replaced goes on
     /// closing below CoreBluetooth, which refuses the PSM until it has gone
     /// and says nothing when it has.
@@ -131,8 +141,103 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 send(reply, [:])
             case "ack": writeAck(request, reply)
             case "exchange": exchange(request, reply)
+            case "notifications": requestNotifications(reply)
+            case "notificationSettings": notificationSettings(reply)
+            case "downloadMap": downloadMap(request, reply)
+            case "fetchCatalog": fetchCatalog(request, reply)
+            case "testNotification": testNotification(request, reply)
+            case "wind": WindForecast.answer(request, reply: reply)
             default: reply.fail("unknown op")
             }
+        }
+    }
+
+    /// Ask iOS for permission to forward system notifications to the paired
+    /// bike computer. This is Accessory Notifications, available from iOS
+    /// 26.5; the extension targets receive and transport the data separately.
+    private func requestNotifications(_ reply: ExactReply) {
+        if #available(iOS 26.5, *), let sheet = discovery as? SheetDiscovery, let accessory = sheet.notificationAccessory {
+            Task { @MainActor in
+                do {
+                    let decision = try await AccessoryNotificationCenter().requestForwarding(for: accessory)
+                    reply.send(["decision": Self.decisionName(decision)])
+                } catch {
+                    reply.fail(error.localizedDescription)
+                }
+            }
+        } else {
+            reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
+        }
+    }
+
+    /// Fetch a small map-region catalogue JSON document from an http(s) URL.
+    private func fetchCatalog(_ request: [String: Any], _ reply: ExactReply) {
+        guard let text = request["url"] as? String,
+              let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https"
+        else { return reply.fail("Enter an http(s) map catalogue URL.") }
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return DispatchQueue.main.async { reply.fail("The map catalogue server did not return the file.") }
+            }
+            guard let data, data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
+                return DispatchQueue.main.async { reply.fail("The map catalogue is not readable text.") }
+            }
+            DispatchQueue.main.async { reply.send(["text": text]) }
+        }.resume()
+    }
+
+    /// Download a map pack to the app's Documents directory and return its
+    /// doc path so the data module can upload it to the bike computer.
+    private func downloadMap(_ request: [String: Any], _ reply: ExactReply) {
+        guard let text = request["url"] as? String,
+              let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https"
+        else { return reply.fail("Enter an http(s) map pack URL.") }
+        URLSession.shared.downloadTask(with: url) { temporary, response, error in
+            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
+            guard let temporary else { return DispatchQueue.main.async { reply.fail("The map pack download was empty.") } }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return DispatchQueue.main.async { reply.fail("The map pack server did not return the file.") }
+            }
+            let name = "map-\(UUID().uuidString.lowercased()).terrain"
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let destination = documents.appendingPathComponent(name)
+            do {
+                try FileManager.default.moveItem(at: temporary, to: destination)
+                DispatchQueue.main.async { reply.send(["path": "doc:/\(name)"]) }
+            } catch {
+                DispatchQueue.main.async { reply.fail("Could not keep the downloaded map pack.") }
+            }
+        }.resume()
+    }
+
+    private func notificationSettings(_ reply: ExactReply) {
+        if #available(iOS 26.5, *), let sheet = discovery as? SheetDiscovery, let accessory = sheet.notificationAccessory {
+            Task { @MainActor in
+                do {
+                    let decision = try await AccessoryNotificationCenter().presentSettings(for: accessory)
+                    reply.send(["decision": Self.decisionName(decision)])
+                } catch {
+                    reply.fail(error.localizedDescription)
+                }
+            }
+        } else {
+            reply.fail("Pair the bike computer on iOS 26.5 or later to allow notifications.")
+        }
+    }
+
+    @available(iOS 26.5, *)
+    private static func decisionName(_ decision: ForwardingDecision) -> String {
+        switch decision {
+        case .allow: "allow"
+        case .limited: "limited"
+        case .deny: "deny"
+        case .undetermined: "undetermined"
+        @unknown default: "unknown"
         }
     }
 
@@ -370,7 +475,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == Self.service }) else { return }
-        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic], for: s)
+        p.discoverCharacteristics([Self.psmCharacteristic, Self.revisionCharacteristic, Self.ackCharacteristic, Self.guideCharacteristic, Self.notificationCharacteristic], for: s)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
@@ -393,6 +498,8 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
                 p.readValue(for: c)
                 p.setNotifyValue(true, for: c)
             case Self.ackCharacteristic: ack = c
+            case Self.guideCharacteristic: p.setNotifyValue(true, for: c)
+            case Self.notificationCharacteristic: notification = c
             default: break
             }
         }
@@ -412,19 +519,37 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             psm = Int(v[0]) | Int(v[1]) << 8
             if !opening.isEmpty { p.openL2CAPChannel(CBL2CAPPSM(psm!)) }
         case Self.revisionCharacteristic where v.count >= 4:
-            let revision = UInt32(v[0]) | UInt32(v[1]) << 8 | UInt32(v[2]) << 16 | UInt32(v[3]) << 24
+            let revision = Self.word(v)
             self.revision = revision
             emit(["revision": revision])
             // The data module's pass decides what the revision asks for.
             wake("\(revision)")
+        case Self.guideCharacteristic where v.count >= 4: voice.say(Self.word(v))
         default: break
         }
     }
 
+    private static func word(_ v: Data) -> UInt32 {
+        UInt32(v[0]) | UInt32(v[1]) << 8 | UInt32(v[2]) << 16 | UInt32(v[3]) << 24
+    }
+
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
-        guard c.uuid == Self.ackCharacteristic, !acking.isEmpty else { return }
-        let reply = acking.removeFirst()
-        if let error { reply.fail("ack: \(error.localizedDescription)") } else { send(reply, [:]) }
+        if c.uuid == Self.ackCharacteristic, !acking.isEmpty {
+            let reply = acking.removeFirst()
+            if let error { reply.fail("ack: \(error.localizedDescription)") } else { send(reply, [:]) }
+        } else if c.uuid == Self.notificationCharacteristic, !notifying.isEmpty {
+            let reply = notifying.removeFirst()
+            if let error { reply.fail("notification: \(error.localizedDescription)") } else { send(reply, [:]) }
+        }
+    }
+
+    private func testNotification(_ request: [String: Any], _ reply: ExactReply) {
+        guard let p = peripheral, p.state == .connected else { return reply.fail("not connected") }
+        guard let characteristic = notification else { return reply.fail("the bike computer has no notification characteristic") }
+        var bytes = Array((request["text"] as? String ?? "VANA test notification").utf8.prefix(32))
+        bytes += Array(repeating: 0, count: 32 - bytes.count)
+        notifying.append(reply)
+        p.writeValue(Data(bytes), for: characteristic, type: .withResponse)
     }
 
     private func writeAck(_ request: [String: Any], _ reply: ExactReply) {
@@ -631,6 +756,9 @@ final class SheetDiscovery: Discovery {
     /// The Bluetooth identifier of the bike computer the sheet set up.
     private var accessory: UUID? { session.accessories.lazy.compactMap(\.bluetoothIdentifier).first }
 
+    /// The accessory object the Accessory Notifications framework asks about.
+    var notificationAccessory: ASAccessory? { session.accessories.first { $0.bluetoothIdentifier != nil } }
+
     var allowsCentral: Bool { accessory != nil }
 
     func found(_ central: CBCentralManager) -> CBPeripheral? {
@@ -680,6 +808,68 @@ final class SheetDiscovery: Discovery {
             session.removeAccessory(accessory) { error in
                 if let error { NSLog("VanaLink: removing the accessory failed: \(error)") }
             }
+        }
+    }
+}
+
+/// Speaks the navigation events the bike computer tells, over whatever plays,
+/// which it ducks. `apps/vana/src/app/guide.rs` gives the word's bits.
+final class Voice: NSObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var last: UInt32 = 0
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    /// The newest event replaces one still being spoken: it is the one ahead.
+    func say(_ word: UInt32) {
+        guard word != last, let words = Self.words(word) else { return }
+        last = word
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            try session.setActive(true)
+        } catch {
+            return NSLog("VanaLink: no audio for \(words): \(error)")
+        }
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: words)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        synthesizer.speak(utterance)
+    }
+
+    static func words(_ word: UInt32) -> String? {
+        let metres = Int(word >> 8 & 0xffff)
+        let turn: String
+        switch word & 0xf {
+        case 1: turn = "turn left"
+        case 2: turn = "turn right"
+        case 3: turn = "turn sharp left"
+        case 4: turn = "turn sharp right"
+        case 5: turn = "make a U-turn"
+        case 6: return metres == 0 ? "Off course." : "Off course. The course is \(rounded(metres)) meters away."
+        case 7: return "On course."
+        case 8: return "You have arrived."
+        default: return nil
+        }
+        let ahead = word & 0x10 != 0
+        return ahead ? "In \(rounded(metres)) meters, \(turn)." : "Now \(turn)."
+    }
+
+    /// To the nearest 50 m, or 10 m when near, as people say it.
+    private static func rounded(_ metres: Int) -> Int {
+        let step = metres < 100 ? 10 : 50
+        return max(step, (metres + step / 2) / step * step)
+    }
+
+    /// Give the music its volume back. A cut-off event is followed by the
+    /// one that cut it, so only an end does.
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { [self] in
+            guard !self.synthesizer.isSpeaking else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }

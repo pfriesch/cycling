@@ -16,9 +16,43 @@ pub const SENSORS: usize = 3;
 #[derive(Clone, Default)]
 pub struct Home {
     pub local: Option<Local>,
+    /// The status bar and Home card use 24-hour time.
+    pub clock24: bool,
     pub sensors: Vec<Glance, SENSORS>,
     pub today: Option<Today>,
     pub strip: Strip,
+    pub course: Option<Course>,
+}
+
+/// The course loaded, which the ride will follow.
+#[derive(Clone)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
+pub struct Course {
+    pub name: Text<{ vana_domain::ride::course::NAME }>,
+    pub length_m: u32,
+}
+
+impl Course {
+    pub fn of(course: &vana_domain::ride::course::Course) -> Self {
+        let mut name = Text::new();
+        let _ = name.push_str(course.name());
+        Self {
+            name,
+            length_m: course.length_m(),
+        }
+    }
+
+    /// "62 km", or "8.4 km" under ten.
+    pub fn length(&self) -> Text<8> {
+        let mut text = Text::new();
+        let _ = if self.length_m < 9_950 {
+            let tenths = (self.length_m + 50) / 100;
+            write!(text, "{}.{} km", tenths / 10, tenths % 10)
+        } else {
+            write!(text, "{} km", (self.length_m + 500) / 1000)
+        };
+        text
+    }
 }
 
 /// The workout planned for today.
@@ -54,14 +88,18 @@ pub fn date(local: Local) -> Text<20> {
     text
 }
 
-/// "7:10": twelve-hour time without a suffix.
-pub fn time(local: Option<Local>) -> Text<8> {
+/// "7:10" or "19:10": local time in the rider's clock style.
+pub fn time(local: Option<Local>, clock24: bool) -> Text<8> {
     let mut text = Text::new();
     match local {
         Some(local) => {
             let minutes = local.of_day() / 60;
             let hour = minutes / 60;
-            let _ = write!(text, "{}:{:02}", (hour + 11) % 12 + 1, minutes % 60);
+            if clock24 {
+                let _ = write!(text, "{}:{:02}", hour, minutes % 60);
+            } else {
+                let _ = write!(text, "{}:{:02}", (hour + 11) % 12 + 1, minutes % 60);
+            }
         }
         None => {
             let _ = text.push_str("--:--");
@@ -168,8 +206,11 @@ mod tests {
             "Tuesday 24 Nov"
         );
         assert_eq!(date(Local(0)).as_str(), "Thursday 1 Jan");
-        assert_eq!(time(Some(Local(19 * 3_600 + 10 * 60))).as_str(), "7:10");
-        assert_eq!(time(None).as_str(), "--:--");
+        assert_eq!(
+            time(Some(Local(19 * 3_600 + 10 * 60)), false).as_str(),
+            "7:10"
+        );
+        assert_eq!(time(None, false).as_str(), "--:--");
     }
 
     #[test]

@@ -8,6 +8,8 @@
 //! <https://forums.garmin.com/cfs-file/__key/communityserver-discussions-components-files/402/D00001086_5F00_ANT_2B005F00_Device_5F00_Profile_5F002D005F00_Bicycle_5F00_Power_5F00_Rev_5F00_5.1.pdf>.
 //! These decoders do not implement the complete device profiles.
 
+use crate::sensors::pedals::Balance;
+
 /// ANT+ device types VANA recognizes.
 pub mod device_type {
     pub const POWER: u8 = 11;
@@ -303,6 +305,7 @@ pub struct Power {
     pub cadence_rpm: Option<u8>,
     /// Page 0x10 instantaneous power, without averaging or torque conversion.
     pub watts: u16,
+    pub balance: Option<Balance>,
 }
 
 impl Power {
@@ -312,6 +315,7 @@ impl Power {
             event_count: data[1],
             cadence_rpm: (data[3] != 0xff).then_some(data[3]),
             watts: u16::from_le_bytes([data[6], data[7]]),
+            balance: Balance::from_code(data[2]),
         })
     }
 }
@@ -481,22 +485,32 @@ mod tests {
     #[test]
     fn power_only_fields_and_invalid_cadence() {
         assert_eq!(
-            Power::decode([0x10, 255, 0, 90, 0, 0, 0x34, 0x12]),
+            Power::decode([0x10, 255, 0xb4, 90, 0, 0, 0x34, 0x12]),
             Some(Power {
                 event_count: 255,
                 cadence_rpm: Some(90),
-                watts: 0x1234
+                watts: 0x1234,
+                balance: Balance::from_code(0x80 | 52),
             })
         );
         assert_eq!(
-            Power::decode([0x10, 0, 0, 255, 0, 0, 255, 255]).unwrap(),
+            Power::decode([0x10, 0, 255, 255, 0, 0, 255, 255]).unwrap(),
             Power {
                 event_count: 0,
                 cadence_rpm: None,
-                watts: 65535
+                watts: 65535,
+                balance: None,
             }
         );
         assert_eq!(Power::decode([0x10, 0, 0, 0, 0, 0, 0, 0]).unwrap().watts, 0);
+        let right = |code| {
+            let power = Power::decode([0x10, 0, code, 0, 0, 0, 0, 0]).unwrap();
+            power.balance.and_then(Balance::right_percent)
+        };
+        assert_eq!(right(0x80 | 55), Some(55));
+        assert_eq!(right(55), None, "a side not said to be the right");
+        assert_eq!(right(0xff), None);
+        assert_eq!(right(0x80 | 120), None);
         for page in [0x01, 0x11, 0x12, 0x20, 0x50, 0x90] {
             assert_eq!(
                 Power::decode([page, 255, 255, 255, 255, 255, 255, 255]),

@@ -3,14 +3,32 @@ use base64::Engine;
 use exact_runner::{Answer, DataError, DataSource, HttpScheduling, Outcome, Request, Store, Value};
 use serde_json::{json, Value as Json};
 
+mod analytics;
+mod climbs;
+mod course;
+mod gpx_climbs;
 mod device;
 mod diag;
+mod exposure;
+mod extra;
+mod fit;
 mod link;
 mod pairing;
 mod pass;
+mod places;
+mod profile;
+mod screens;
+mod sensor;
+mod settings;
 mod state;
+mod status;
+mod story;
+mod sun;
+mod surroundings;
 mod sync;
+mod track;
 mod wifi;
+mod wind;
 
 #[allow(dead_code, clippy::all)]
 mod shapes {
@@ -40,6 +58,24 @@ pub struct Vana {
     /// The phone's clock as the Swift module last read it.
     now_ms: f64,
     log: diag::Log,
+    /// The rider and bike profile kept on this iPhone.
+    profile: Option<profile::Stored>,
+    profile_loaded: bool,
+    /// Profile changes waiting for their storage write.
+    pending_profiles: HashMap<String, profile::Stored>,
+    /// Parsed FIT files, by the name the phone keeps the ride under.
+    fits: HashMap<String, Result<fit::Fit, String>>,
+    /// History and analysis reads, one per source.
+    analysis_jobs: HashMap<String, extra::AnalysisJob>,
+    /// A GPX course being read and uploaded.
+    course_job: Option<extra::CourseJob>,
+    plan_job: Option<extra::PlanJob>,
+    /// A map pack being read and uploaded.
+    map_job: Option<extra::MapJob>,
+    /// The screens read while the catalogue is fetched for the editor.
+    screen_head: Option<screens::Head>,
+    /// The named ride screen the editor is changing.
+    screen_name: String,
     /// The Swift module has answered this data module. Until it has, each
     /// request says `fresh`: the module outlives a data module (a dev
     /// client's Open Project, an update of the data module), and its events
@@ -66,7 +102,7 @@ const FIT_TIMEOUT_MS: u32 = 120_000;
 const NOT_CONNECTED: &str = "Not connected to the bike computer";
 const TOPIC: &str = "vana.link";
 
-fn native(request: Json) -> Answer {
+pub(crate) fn native(request: Json) -> Answer {
     let mut request = Request::native(request.to_string().into_bytes());
     request.http = HttpScheduling::Ordered;
     Answer::Later(request)
@@ -292,7 +328,7 @@ impl DataSource for Vana {
     }
 
     fn grants(&self) -> &str {
-        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
+        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/tmp/picked\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nfs.read doc:/\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
     }
 }
 
@@ -412,6 +448,7 @@ impl Vana {
             "rides" => self.get("/api/activities"),
             "today" => self.get("/api/workouts"),
             "wifi" => self.get("/api/wifi"),
+            "find" => self.send("POST", "/api/find", "", 0, 15_000),
             "scan" | "join" | "forget" => {
                 let write = match source {
                     "scan" => Write::Scan,
@@ -423,6 +460,47 @@ impl Vana {
                 Ok(first)
             }
             "fit" => self.send("GET", &format!("/api/activities/{}.fit", arg(args, 0)), "", 0, FIT_TIMEOUT_MS),
+            "status" => self.get("/api/status"),
+            "course" => self.get("/api/course"),
+            "places" => self.get("/api/places"),
+            "savePlace" => self.save_place(args),
+            "deletePlace" => self.delete_place(args),
+            "usePlace" => self.use_place(args),
+            "climbs" => self.get("/api/climbs"),
+            "saveClimb" => self.save_climb(args),
+            "deleteClimb" => self.delete_climb(args),
+            "downloadClimbPlan" => self.download_climb_plan(args),
+            "useClimb" => self.use_climb(args),
+            "profile" => self.profile_answer(),
+            "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
+            "loadCourse" => self.load_course(args),
+            "uploadMap" => self.load_map(args),
+            "downloadMap" => self.download_map(args),
+            "mapCatalogue" => self.map_catalogue(args),
+            "requestNotifications" => {
+                self.load_secrets(store);
+                Ok(self.request_notifications())
+            }
+            "notificationSettings" => Ok(self.notification_settings()),
+            "sendTestNotification" => Ok(self.test_notification()),
+            "clearCourse" => self.send("DELETE", "/api/course", "", 0, 15_000),
+            "clearRides" => self.send("DELETE", "/api/activities", "", 0, 15_000),
+            "history" | "calendar" | "stats" | "pmc" | "analysis" | "story" | "exposure" => self.analysis_answer(source, args),
+            "screen" => self.screen_answer(args),
+            "saveScreen" => self.save_screen(args),
+            "editScreen" => self.edit_screen(args),
+            "resetScreen" => self.reset_screen(args),
+            "appSettings" => self.get("/api/settings"),
+            "sensors" => self.get("/api/sensors"),
+            "nearby" => self.get("/api/sensors/nearby"),
+            "saveSetting" => self.save_setting(args),
+            "saveModeSettings" => self.save_mode_settings(args),
+            "searchSensors" => self.sensor_request("POST", "/api/sensors/search"),
+            "stopSensors" => self.sensor_request("DELETE", "/api/sensors/search"),
+            "connectSensor" => self.sensor_peer("connect", args),
+            "forgetSensor" => self.sensor_peer("forget", args),
+            "calibrateMeter" => self.sensor_request("POST", "/api/sensors/calibrate"),
+            "factoryReset" => self.factory_reset(),
             _ => Err(DataError::UnknownSource(source.into())),
         }
     }
@@ -433,6 +511,69 @@ impl Vana {
         }
         if source == "cloud" {
             return self.step("cloud", outcome).map(cloud_settled);
+        }
+        if extra::analysis_source(source) {
+            return self.analysis_resume(source, outcome);
+        }
+        if source == "loadCourse" {
+            return self.load_course_resume(outcome);
+        }
+        if source == "downloadClimbPlan" {
+            return self.load_plan_resume(outcome);
+        }
+        if matches!(source, "uploadMap" | "downloadMap") {
+            return self.load_map_resume(outcome);
+        }
+        if source == "mapCatalogue" {
+            return self.map_catalogue_resume(outcome);
+        }
+        if matches!(source, "requestNotifications" | "notificationSettings") {
+            return self.request_notifications_resume(outcome);
+        }
+        if source == "sendTestNotification" {
+            return self.test_notification_resume(outcome);
+        }
+        if source == "screen" {
+            return self.screen_resume(outcome);
+        }
+        if matches!(source, "saveScreen" | "editScreen") {
+            return self.save_screen_resume(outcome);
+        }
+        if source == "resetScreen" {
+            return self.reset_screen_resume(outcome);
+        }
+        if source == "appSettings" {
+            return self.settings_answer(outcome);
+        }
+        if source == "sensors" {
+            return self.sensors_answer(outcome);
+        }
+        if source == "nearby" {
+            return self.nearby_answer(outcome);
+        }
+        if matches!(source, "saveSetting" | "saveModeSettings") {
+            return self.setting_settle(outcome);
+        }
+        if source == "places" {
+            return self.places_answer(outcome);
+        }
+        if matches!(source, "savePlace" | "deletePlace" | "usePlace") {
+            return self.place_settle(outcome);
+        }
+        if source == "climbs" {
+            return self.climbs_answer(outcome);
+        }
+        if matches!(source, "saveClimb" | "deleteClimb" | "useClimb") {
+            return self.climb_settle(outcome);
+        }
+        if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {
+            return self.sensor_settle(outcome);
+        }
+        if source == "factoryReset" {
+            return self.factory_reset_settle(outcome);
+        }
+        if matches!(source, "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode") {
+            return self.profile_resume(source, outcome);
         }
         self.settle(store, source, args, outcome)
     }
@@ -467,6 +608,15 @@ impl Vana {
                 read.map_err(DataError::Unavailable)?
             }
             "wifi" => self.body(outcome).and_then(|body| wifi::wifi(&body)).map_err(DataError::Unavailable)?.to_value(),
+            "find" => {
+                self.raw(outcome).and_then(|raw| device::found(&raw)).map_err(DataError::Unavailable)?;
+                Done { ok: true, text: "It beeps and flashes for a minute. Touch it to stop.".into() }.to_value()
+            }
+            "status" => return self.status_settle(outcome).map(Answer::Now),
+            "course" => return self.course_settle(outcome).map(Answer::Now),
+            "clearCourse" => return self.clear_course_settle(outcome).map(Answer::Now),
+            "clearRides" => return self.clear_rides_settle(outcome).map(Answer::Now),
+            "profile" => return self.profile_settle(outcome).map(Answer::Now),
             "scan" | "join" | "forget" => {
                 let mut flight = self.flights.remove(source).ok_or_else(|| DataError::Unavailable("the Wi-Fi request was lost".into()))?;
                 let next = match self.raw(outcome) {

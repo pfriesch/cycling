@@ -148,6 +148,11 @@ pub const RIDDEN: u16 = rgb(0x1f, 0x4a, 0x78);
 /// The dark edge around the map's route and marks.
 pub const CASING: u16 = rgb(0x04, 0x26, 0x4c);
 
+/// The course sign's fills, under white words.
+pub const SIGN_TURN: u16 = rgb(0x0a, 0x6f, 0xe0);
+pub const SIGN_OFF: u16 = rgb(0xd6, 0x74, 0x00);
+pub const SIGN_ARRIVED: u16 = rgb(0x1b, 0x9a, 0x45);
+
 // Signature colours: each metric's value always has its own.
 pub const SPEED: u16 = rgb(0x64, 0xd2, 0xff);
 pub const POWER: u16 = rgb(0xff, 0xd6, 0x0a);
@@ -1204,6 +1209,14 @@ impl Toast {
     /// The same toast laid out on `device`'s panel.
     pub fn on(&self, device: &Device) -> Self {
         Self::placed(self.text(), self.tone, device)
+    }
+
+    /// The same toast `rows` higher, over what stays at the foot.
+    pub fn raised(mut self, rows: usize) -> Self {
+        self.label.top -= rows;
+        self.pill.top -= rows;
+        self.pill.bottom -= rows;
+        self
     }
 
     fn placed(bytes: &[u8], tone: Tone, device: &Device) -> Self {

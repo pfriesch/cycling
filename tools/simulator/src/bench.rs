@@ -340,7 +340,7 @@ pub(crate) mod scenes {
     pub(crate) fn stats() -> Sim {
         let mut sim = riding(120);
         sim.ride_page("ride/main");
-        sim.expect_text("NP W");
+        sim.expect_text("DIST KM");
         sim
     }
 

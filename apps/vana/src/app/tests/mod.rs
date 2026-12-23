@@ -14,6 +14,7 @@ use vana_domain::ride::storage::RideStorage;
 
 mod calibration;
 mod commands;
+mod hood;
 mod invariants;
 mod pace;
 mod phone;
@@ -26,9 +27,11 @@ mod recording;
 mod saved_sensors;
 mod screens;
 mod sensor_links;
+mod setup;
 mod sheet;
 mod shifting;
 mod state;
+mod surroundings;
 mod sync;
 mod touch;
 
@@ -312,6 +315,24 @@ fn no_physical_sensors() -> device_api::sensors::Snapshot {
     }
 }
 
+#[test]
+fn screen_lock_ignores_input_until_back_is_held() {
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    let page = runtime.navigation.page();
+    runtime.toggle_screen_lock(0);
+    assert!(runtime.screen_locked);
+    runtime.input_received(press(Role::Act), 100, 100, &mut radio);
+    assert_eq!(runtime.navigation.page(), page, "locked input is ignored");
+    runtime.input_received(press(Role::Back), 200, 200, &mut radio);
+    assert!(
+        runtime.screen_locked,
+        "the first BACK press only asks for a hold"
+    );
+    runtime.input_received(press(Role::Back), 300, 300, &mut radio);
+    assert!(!runtime.screen_locked, "a held BACK unlocks the screen");
+}
+
 fn tick(runtime: &mut Runtime, store: &mut impl RideStorage, radio: &mut Radio, now: u64) {
     runtime.tick(
         store,
@@ -324,6 +345,7 @@ fn tick(runtime: &mut Runtime, store: &mut impl RideStorage, radio: &mut Radio, 
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

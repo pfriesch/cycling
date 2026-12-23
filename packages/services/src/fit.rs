@@ -17,8 +17,11 @@ pub const FIT_EPOCH_UNIX_S: u64 = 631_065_600;
 pub const HEADER_SIZE: usize = 14;
 /// Bytes of the trailing file CRC.
 pub const CRC_SIZE: usize = 2;
-/// FIT protocol 1.0: no developer fields, readable by every decoder.
-const PROTOCOL_VERSION: u8 = 0x10;
+/// FIT protocol 2.0, the first with developer fields.
+const PROTOCOL_VERSION: u8 = 0x20;
+/// The developer data index every developer field here belongs to; one
+/// `developer_data_id` message declares it.
+pub const DEVELOPER_INDEX: u8 = 0;
 /// The FIT profile version the field numbers follow (21.40).
 const PROFILE_VERSION: u16 = 2140;
 
@@ -57,12 +60,13 @@ pub enum BaseType {
     String = 0x07,
     Uint8z = 0x0a,
     Uint32z = 0x8c,
+    Byte = 0x0d,
 }
 
 impl BaseType {
     const fn size(self) -> u8 {
         match self {
-            Self::Enum | Self::Sint8 | Self::Uint8 | Self::Uint8z | Self::String => 1,
+            Self::Enum | Self::Sint8 | Self::Uint8 | Self::Uint8z | Self::String | Self::Byte => 1,
             Self::Sint16 | Self::Uint16 => 2,
             Self::Sint32 | Self::Uint32 | Self::Uint32z => 4,
         }
@@ -76,6 +80,9 @@ pub struct Field {
     pub number: u8,
     pub base: BaseType,
     pub size: u8,
+    /// `number` is a developer field of [`DEVELOPER_INDEX`], not one of the
+    /// profile's. A definition lists these after all of the profile's.
+    pub developer: bool,
 }
 
 impl Field {
@@ -84,6 +91,25 @@ impl Field {
             number,
             base,
             size: base.size(),
+            developer: false,
+        }
+    }
+
+    pub const fn developer(number: u8, base: BaseType) -> Self {
+        Self {
+            number,
+            base,
+            size: base.size(),
+            developer: true,
+        }
+    }
+
+    pub const fn bytes(number: u8, size: u8) -> Self {
+        Self {
+            number,
+            base: BaseType::Byte,
+            size,
+            developer: false,
         }
     }
 
@@ -92,6 +118,7 @@ impl Field {
             number,
             base: BaseType::String,
             size,
+            developer: false,
         }
     }
 }
@@ -116,7 +143,17 @@ impl Message {
 
     /// Bytes of the definition record.
     pub const fn definition_size(&self) -> usize {
-        6 + 3 * self.fields.len()
+        6 + 3 * self.fields.len() + (self.developer_fields() > 0) as usize
+    }
+
+    const fn developer_fields(&self) -> usize {
+        let mut count = 0;
+        let mut index = 0;
+        while index < self.fields.len() {
+            count += self.fields[index].developer as usize;
+            index += 1;
+        }
+        count
     }
 }
 
@@ -135,6 +172,8 @@ pub enum Value<'a> {
     U8z(Option<u8>),
     /// Truncated to the field size, keeping a terminating zero.
     Str(&'a str),
+    /// Exactly the field's size.
+    Bytes(&'a [u8]),
 }
 
 impl Value<'_> {
@@ -150,6 +189,7 @@ impl Value<'_> {
             Self::U32z(_) => BaseType::Uint32z,
             Self::U8z(_) => BaseType::Uint8z,
             Self::Str(_) => BaseType::String,
+            Self::Bytes(_) => BaseType::Byte,
         }
     }
 }
@@ -223,20 +263,33 @@ impl Writer {
 
     pub fn define(&mut self, sink: &mut impl Sink, message: &Message) {
         debug_assert!(message.local < 16 && message.fields.len() < 256);
+        let developer = message.developer_fields();
+        let (profile, developed) = message.fields.split_at(message.fields.len() - developer);
+        assert!(
+            profile.iter().all(|field| !field.developer),
+            "FIT developer fields come last"
+        );
         let global = message.global.to_le_bytes();
+        let developed_flag = if developer > 0 { 0x20 } else { 0 };
         self.emit(
             sink,
             &[
-                0x40 | message.local,
+                0x40 | developed_flag | message.local,
                 0,
                 0,
                 global[0],
                 global[1],
-                message.fields.len() as u8,
+                profile.len() as u8,
             ],
         );
-        for field in message.fields {
+        for field in profile {
             self.emit(sink, &[field.number, field.size, field.base as u8]);
+        }
+        if developer > 0 {
+            self.emit(sink, &[developer as u8]);
+        }
+        for field in developed {
+            self.emit(sink, &[field.number, field.size, DEVELOPER_INDEX]);
         }
     }
 
@@ -280,6 +333,11 @@ impl Writer {
                 Value::U8z(v) => {
                     bytes[0] = v.unwrap_or(0);
                     &bytes[..1]
+                }
+                Value::Bytes(bytes) => {
+                    assert_eq!(bytes.len(), usize::from(field.size), "FIT bytes size");
+                    self.emit(sink, bytes);
+                    continue;
                 }
                 Value::Str(text) => {
                     let size = usize::from(field.size);
@@ -358,6 +416,33 @@ mod tests {
     }
 
     #[test]
+    fn developer_fields_follow_the_profiles_in_their_own_list() {
+        const LIT: Message = Message {
+            local: 3,
+            global: 20,
+            fields: &[
+                Field::new(3, BaseType::Uint8),
+                Field::developer(0, BaseType::Uint16),
+            ],
+        };
+        let mut out = Bytes(Vec::new());
+        let mut writer = Writer::start(&mut out, 0);
+        writer.define(&mut out, &LIT);
+        assert_eq!(
+            &out.0[HEADER_SIZE..],
+            &[0x63, 0, 0, 20, 0, 1, 3, 1, 2, 1, 0, 2, DEVELOPER_INDEX]
+        );
+        assert_eq!(out.0.len() - HEADER_SIZE, LIT.definition_size());
+        let defined = out.0.len();
+        writer.record(
+            &mut out,
+            &LIT,
+            &[Value::U8(Some(140)), Value::U16(Some(0x0102))],
+        );
+        assert_eq!(&out.0[defined..], &[3, 140, 2, 1]);
+    }
+
+    #[test]
     fn header_definition_and_record_layout() {
         let mut out = Bytes(Vec::new());
         let size = (MESSAGE.definition_size() + MESSAGE.record_size()) as u32;
@@ -375,7 +460,7 @@ mod tests {
         );
         writer.finish(&mut out);
         let bytes = &out.0;
-        assert_eq!(&bytes[..4], &[14, 0x10, 0x5c, 0x08]);
+        assert_eq!(&bytes[..4], &[14, 0x20, 0x5c, 0x08]);
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), size);
         assert_eq!(&bytes[8..12], b".FIT");
         assert_eq!(&bytes[14..20], &[0x43, 0, 0, 20, 0, 4]);

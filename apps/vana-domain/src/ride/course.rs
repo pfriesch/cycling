@@ -128,6 +128,40 @@ impl Course {
         self.len == 0
     }
 
+    /// Put `route` before the points from index `from` on, in place of those
+    /// before them, keeping the name. Points past the room there is are
+    /// thinned as an upload's are. False, and nothing changes, for a route
+    /// of fewer than two points.
+    pub fn lead_in(&mut self, route: impl Iterator<Item = Point> + Clone, from: usize) -> bool {
+        let head = route.clone().count().min(POINTS / 2);
+        if head < 2 {
+            return false;
+        }
+        let from = from.min(self.len as usize);
+        let mut tail = self.len as usize - from;
+        self.points.copy_within(from..from + tail, POINTS - tail);
+        // Thinning leaves three quarters of the span it is given at most, so
+        // a tail that leaves too little room is thinned until it fits.
+        let mut tolerance = TOLERANCE_M;
+        while head + tail > POINTS {
+            let (origin, scale) = (
+                self.points[POINTS - tail],
+                east_per_e7(self.points[POINTS - tail].lat_e7),
+            );
+            let at = |p: &Point| metres(origin.into(), (*p).into(), scale);
+            let kept = thin::thin(&mut self.points[POINTS - tail..], tail, &mut tolerance, at);
+            self.points
+                .copy_within(POINTS - tail..POINTS - tail + kept, POINTS - kept);
+            tail = kept;
+        }
+        for (slot, point) in self.points.iter_mut().zip(route.take(head)) {
+            *slot = point;
+        }
+        self.points.copy_within(POINTS - tail.., head);
+        self.len = (head + tail) as u32;
+        true
+    }
+
     pub fn name(&self) -> &str {
         core::str::from_utf8(&self.name[..self.name_len as usize]).unwrap_or("")
     }

@@ -1,8 +1,8 @@
 //! Passive companion sensors and a single bounded read-only identity request.
-use crate::drivers::companion_sensors::State;
+use crate::drivers::companion_sensors::{MotionQueue, State};
 use core::cell::RefCell;
 use device_api::observation::{Error, Observation};
-use device_api::sensors::{IdentityQuery, Light, Snapshot, Startup};
+use device_api::sensors::{IdentityQuery, Light, MotionSample, Snapshot, Startup};
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 struct Shared {
@@ -17,6 +17,8 @@ static SHARED: Mutex<CriticalSectionRawMutex, RefCell<Shared>> = Mutex::new(RefC
     query: IdentityQuery::Idle,
     at: 0,
 }));
+static MOTION: Mutex<CriticalSectionRawMutex, RefCell<MotionQueue>> =
+    Mutex::new(RefCell::new(MotionQueue::new()));
 pub fn startup_begin(now: u64) {
     SHARED.lock(|s| s.borrow_mut().startup.begin(now));
 }
@@ -45,6 +47,9 @@ pub fn snapshot(now: u64) -> Snapshot {
 pub fn light(now: u64) -> Observation<Light> {
     SHARED.lock(|s| s.borrow().state.unwrap_or_default().light(now, 5000))
 }
+pub fn take_motion() -> Option<MotionSample> {
+    MOTION.lock(|queue| queue.borrow_mut().take())
+}
 pub fn query_status() -> IdentityQuery {
     SHARED.lock(|s| s.borrow().query)
 }
@@ -61,6 +66,7 @@ pub fn query(now: u64) -> Result<(), Error> {
     })
 }
 pub fn receive(group: u8, payload: &[u8], now: u64) {
+    MOTION.lock(|queue| queue.borrow_mut().receive(group, payload, now));
     SHARED.lock(|s| {
         let mut s = s.borrow_mut();
         s.startup.report(group, payload, now);

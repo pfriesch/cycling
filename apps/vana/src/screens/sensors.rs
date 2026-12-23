@@ -7,7 +7,7 @@ mod slot;
 pub(super) mod tests;
 
 pub use menu::{Action, Diagnostics, GLANCES, Glance, Menu, Page, SETTLE_MS};
-pub use message::{CalibrationNote, MenuMessage};
+pub use message::{CalibrationNote, MenuMessage, WheelNote};
 pub use shown::{List, Part, Reading, Row, Search, reading, widest};
 pub use slot::{Connection, Selected};
 

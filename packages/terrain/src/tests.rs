@@ -18,19 +18,33 @@ const LON_UM: f64 = 92_826.0;
 const MIDDLE: (f64, f64) = (TILE as f64 / 2.0, TILE as f64 / 2.0);
 
 #[derive(Clone)]
-struct Road {
-    points: Vec<(f64, f64, f64)>,
-    class: u8,
-    flags: u8,
-    group: u16,
+pub(crate) struct Road {
+    pub points: Vec<(f64, f64, f64)>,
+    pub class: u8,
+    pub flags: u8,
+    pub group: u16,
+    pub surface: u8,
 }
 
-fn road(points: &[(f64, f64, f64)], class: u8, group: u16) -> Road {
+pub(crate) fn road(points: &[(f64, f64, f64)], class: u8, group: u16) -> Road {
     Road {
         points: points.to_vec(),
         class,
         flags: 0,
         group,
+        surface: 0,
+    }
+}
+
+/// Metres from the middle of a tile to its east or west edge.
+pub(crate) const HALF_WIDTH_M: f64 = TILE as f64 / 2.0 * LON_UM * 1e-6;
+
+/// The point east/north of the middle of tile `col`.
+pub(crate) fn at(col: i32, east: f64, north: f64) -> Point {
+    let (x, y) = local(east, north);
+    Point {
+        lat: SOUTH + i32::from(y),
+        lon: WEST + col * TILE + i32::from(x),
     }
 }
 
@@ -46,13 +60,13 @@ fn z(metres: f64) -> u16 {
 }
 
 /// A one-tile pack (1 x 1 grid) holding `roads`; junctions are shared ends.
-fn pack(roads: &[Road]) -> Vec<u8> {
+pub(crate) fn pack(roads: &[Road]) -> Vec<u8> {
     row_pack(&[roads])
 }
 
 /// A pack of one row of tiles from the west, each holding its `roads`
 /// drawn from its own middle.
-fn row_pack(tiles: &[&[Road]]) -> Vec<u8> {
+pub(crate) fn row_pack(tiles: &[&[Road]]) -> Vec<u8> {
     let tiles: Vec<Vec<u8>> = (0..tiles.len())
         .map(|col| tile(tiles[col], col as u16))
         .collect();
@@ -117,7 +131,7 @@ fn tile(roads: &[Road], col: u16) -> Vec<u8> {
         edges.extend_from_slice(&(inner.len() as u16).to_le_bytes());
         edges.extend_from_slice(&[road.class, road.flags]);
         edges.extend_from_slice(&road.group.to_le_bytes());
-        edges.extend_from_slice(&[0, 0]);
+        edges.extend_from_slice(&[road.surface, 0]);
         for &(e, n, h) in inner {
             let (x, y) = local(e, n);
             vertices.extend_from_slice(&x.to_le_bytes());

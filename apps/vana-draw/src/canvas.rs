@@ -46,6 +46,14 @@ pub enum Shape {
         split: usize,
         colors: [u16; 2],
     },
+    /// The outline of a rounded box, `width` thick inside `rect`: a focus
+    /// ring over whatever it frames.
+    Frame {
+        rect: Rect,
+        radius: usize,
+        width: u8,
+        color: u16,
+    },
     /// A disc around (cx, cy) of `radius`, all in quarter pixels.
     Disc {
         cx: i32,
@@ -79,6 +87,7 @@ impl Shape {
             Self::Panel { rect, .. }
             | Self::Bar { rect, .. }
             | Self::Split { rect, .. }
+            | Self::Frame { rect, .. }
             | Self::Play { rect, .. } => rect,
             Self::Disc { cx, cy, radius, .. } => Rect {
                 left: ((cx - radius - 2) / 4).max(0) as usize,
@@ -123,6 +132,22 @@ impl Shape {
                 paint_bar(&mut row.within(rect.left..split), rect, radius, left);
                 paint_bar(&mut row.within(split..rect.right), rect, radius, right);
             }
+            Self::Frame {
+                rect,
+                radius,
+                width,
+                color,
+            } => {
+                let y = row.y();
+                if !(rect.top..rect.bottom).contains(&y) {
+                    return;
+                }
+                let ink = row.ink(color);
+                row.each_over(rect.left..rect.right, |x, under| {
+                    let coverage = framed(rect, radius, usize::from(width), x, y);
+                    (coverage > 0).then(|| blend(ink, under, coverage))
+                });
+            }
             Self::Disc {
                 cx,
                 cy,
@@ -166,6 +191,12 @@ impl Shape {
                 rounded(rect, fitted(rect, radius), x, y),
                 if x < split { left } else { right },
             ),
+            Self::Frame {
+                rect,
+                radius,
+                width,
+                color,
+            } => (framed(rect, radius, usize::from(width), x, y), color),
             Self::Disc {
                 cx,
                 cy,
@@ -236,6 +267,13 @@ pub fn paint_bar(row: &mut Row, rect: Rect, radius: usize, color: u16) {
     })
 }
 
+/// Coverage of a rounded box's outline: the box less the box inside it.
+fn framed(rect: Rect, radius: usize, width: usize, x: usize, y: usize) -> u8 {
+    let radius = fitted(rect, radius);
+    let hole = rounded(rect.inset(width), radius.saturating_sub(width), x, y);
+    rounded(rect, radius, x, y).saturating_sub(hole)
+}
+
 /// A corner radius no larger than half the shape's shorter side.
 const fn fitted(rect: Rect, radius: usize) -> usize {
     let width = rect.right - rect.left;
@@ -247,7 +285,7 @@ const fn fitted(rect: Rect, radius: usize) -> usize {
 /// Runs and shapes in paint order: shapes first, then text over them.
 #[derive(Clone, Default, Hash)]
 pub struct Canvas {
-    pub shapes: Vec<Shape, 28>,
+    pub shapes: Vec<Shape, 29>,
     pub runs: Vec<Run, 28>,
     cover: Option<(u8, u8)>,
     /// Shapes and runs that found the canvas full: the layout check fails a
@@ -526,8 +564,8 @@ mod tests {
             radius: 1,
             color: WHITE,
         });
-        for light in [false, true] {
-            assert_edges_blend_over_the_shapes_beneath(&canvas, look(light));
+        for style in crate::theme::Style::ALL {
+            assert_edges_blend_over_the_shapes_beneath(&canvas, look(style));
         }
     }
 
@@ -550,6 +588,7 @@ mod tests {
                         Shape::Panel { .. }
                         | Shape::Play { .. }
                         | Shape::Split { .. }
+                        | Shape::Frame { .. }
                         | Shape::Ring { .. }
                         | Shape::Icon { .. } => 0,
                     })

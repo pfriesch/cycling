@@ -105,20 +105,20 @@ component WorkoutGraph
             animation=motion(still, `grow 520ms cubic-bezier(0.22, 1, 0.36, 1) ${delay + s.at * 7}ms both`)
       row position="absolute" top=14 left=0 right=0 height=0 display=(tall ? "flex" : "none")
         text "FTP" font="-exact-caption2" font-weight=600 color="vana.secondary" position="absolute" right=0 top=-14
-      row position="relative" height=22
+      row gap=8 align-items="center" flex-wrap="wrap"
         for f in [0, 42] key=f
-          row position="absolute" left=`${f * 100 / 75}%` gap=4 align-items="center" padding="2px 7px" border-radius=999 background-color="vana.raised"
+          row gap=4 align-items="center" padding="2px 7px" border-radius=999 background-color="vana.raised"
             animation=motion(still, `pop 420ms cubic-bezier(0.22, 1, 0.36, 1) ${delay + 520 + f * 7}ms both`)
             image (f == 0 ? "symbol:sf/waterbottle.fill" : "symbol:sf/bolt.heart.fill") font="-exact-caption2" color="vana.power"
             text (f == 0 ? "40 g" : "25 g") font="-exact-caption2" font-weight=600 color="vana.white" font-variant-numeric="tabular-nums"
-        text "1:15" font="-exact-caption2" color="vana.secondary" position="absolute" right=0 top=3 font-variant-numeric="tabular-nums"
+        text "1:15" font="-exact-caption2" color="vana.secondary" font-variant-numeric="tabular-nums"
 
 // Tonight's session is already on the bike computer: the phone puts it there
 // whenever VANA is in reach, so there is nothing to press.
 component SyncChip
   view
     row gap=5 align-items="center" padding="4px 9px" border-radius=999 background-color="vana.greenWash" aria-label="On your VANA" testId="sync"
-      image "symbol:sf/checkmark.circle.fill" font="-exact-caption1" color="vana.green"
+      image "symbol:select-fill" font="-exact-caption1" color="vana.green"
       text "On your VANA" font="-exact-caption1" font-weight=600 color="vana.green" testId="sync-text"
 
 // A section's name above its card, as Health and Fitness do.
@@ -136,7 +136,7 @@ component Stat
     value: string
     label: string
   view
-    column gap=2 flex=1 min-width=0
+    column gap=2 flex=1 flex-basis="5rem" min-width=0
       text value font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
       text label font="-exact-caption1" color="vana.secondary"
 
@@ -169,9 +169,9 @@ component Today
           :active
             -exact-press-scale = 0.98
           column gap=12 padding="16px 18px" border-radius=24 background-color="vana.card" width="100%" box-sizing="border-box" align-items="stretch" text-align="start"
-            row gap=12 align-items="center"
+            row gap=12 align-items="center" flex-wrap="wrap"
               column width=40 height=40 border-radius=20 align-items="center" justify-content="center" background-color="vana.accentWash" flex-shrink=0
-                image "symbol:sf/fork.knife" font="-exact-body" color="vana.accent"
+                image "symbol:sf/fork.knife" font-size="min(-exact-body, 20px)" color="vana.accent"
               column flex=1 min-width=0 gap=1
                 text "12:30" font="-exact-subheadline" font-weight=600 color="vana.accent" font-variant-numeric="tabular-nums"
                 text "Lunch, carbs first" font="-exact-headline" color="vana.white" testId="next-title"
@@ -193,7 +193,7 @@ component Today
               -exact-press-scale = 0.98
             column gap=16 width="100%" align-items="stretch" text-align="start"
               column gap=4 animation=motion(still, "rise 480ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both")
-                text "Threshold 2 × 20" font-size=34 font-weight=800 letter-spacing=-1 line-height=1.15 color="vana.white" testId="workout-title"
+                text "Threshold 2 × 20" font-size="min(-exact-title1, 31px)" font-weight=800 letter-spacing=-1 line-height=1.15 color="vana.white" testId="workout-title"
                 text "Starts 17:30 · 1 h 15" font="-exact-body" color="vana.white" opacity=0.85 font-variant-numeric="tabular-nums" testId="workout-when"
               WorkoutGraph(still=still, tall=false, delay=200)
           // The reasons, folded into one line.
@@ -232,11 +232,11 @@ component Today
                 line x1=132 y1=0 x2=132 y2=100 stroke="vana.white" stroke-width=1.5 stroke-dasharray="3 3" vector-effect="non-scaling-stroke"
               row position="relative" height=14
                 for h in [0, 4, 8, 12, 16] key=h
-                  text (h == 0 ? "06" : h == 4 ? "10" : h == 8 ? "14" : h == 12 ? "18" : "22") font="-exact-caption2" color="vana.secondary" position="absolute" left=`${h * 100 / 16}%` translate=(h == 0 ? "0px 0px" : h == 16 ? "-100% 0px" : "-50% 0px") font-variant-numeric="tabular-nums"
-                text "Now" font="-exact-caption2" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
-            row gap=14
+                  text (h == 0 ? "06" : h == 4 ? "10" : h == 8 ? "14" : h == 12 ? "18" : "22") font="-exact-caption2" font-size="min(-exact-caption2, 18px)" color="vana.secondary" position="absolute" left=`${h * 100 / 16}%` translate=(h == 0 ? "0px 0px" : h == 16 ? "-100% 0px" : "-50% 0px") font-variant-numeric="tabular-nums"
+                text "Now" font="-exact-caption2" font-size="min(-exact-caption2, 18px)" font-weight=600 color="vana.white" position="absolute" left="13.75%" translate="-50% 0px"
+            row gap=14 flex-wrap="wrap"
               for m in macros() key=m.id
-                column flex=1 min-width=0 gap=5
+                column flex=1 flex-basis="5rem" min-width=0 gap=5
                   text m.name font="-exact-caption1" color="vana.secondary"
                   text `${m.target} ${m.unit}` font="-exact-headline" color="vana.white" font-variant-numeric="tabular-nums"
                   view height=4 border-radius=2 background-color="vana.raised" overflow="hidden"
@@ -261,14 +261,14 @@ component DayDetail
               column width=30 height=30 align-items="center" justify-content="center" flex-shrink=0
                 if it.id == "breakfast"
                   column width=22 height=22 border-radius=11 align-items="center" justify-content="center" background-color="vana.greenWash"
-                    image "symbol:checkmark" font="-exact-caption2" font-weight=700 color="vana.green"
+                    image "symbol:checkmark" font-size="min(-exact-caption2, 12px)" font-weight=700 color="vana.green"
                 else if it.id == "lunch"
                   view width=12 height=12 border-radius=6 background-color="vana.accent" box-shadow="0px 0px 0px 5px rgba(10,132,255,0.25)"
                 else
                   view width=8 height=8 border-radius=4 background-color="vana.unlit"
               column flex=1 min-width=0 gap=1 opacity=(it.id == "breakfast" ? 0.75 : 1) transition="opacity 200ms ease-out"
                 row gap=6 align-items="center"
-                  image it.symbol font="-exact-footnote" color=it.ink
+                  image it.symbol font-size="min(-exact-footnote, 20px)" color=it.ink
                   text it.title font="-exact-body" font-weight=600 color="vana.white"
                 text it.detail font="-exact-footnote" color="vana.secondary"
               text it.time font="-exact-subheadline" font-weight=(it.id == "lunch" ? 700 : 500) color=(it.id == "lunch" ? "vana.white" : "vana.secondary") font-variant-numeric="tabular-nums"
@@ -290,7 +290,7 @@ component WhyDetail
           column flex=1 gap=2
             text "Body charge" font="-exact-subheadline" color="vana.secondary"
             row align-items="baseline" gap=4
-              text "82" font-size=60 font-weight=700 letter-spacing=-2 color="vana.white" font-variant-numeric="tabular-nums" testId="charge-value"
+              text "82" font-size="3.75rem" font-weight=700 letter-spacing=-2 color="vana.white" font-variant-numeric="tabular-nums" testId="charge-value"
                 animation=motion(still, "fade 300ms ease-out both")
               text "/100" font="-exact-subheadline" color="vana.secondary"
           row gap=4 align-items="center" padding="5px 10px" border-radius=999 background-color="vana.greenWash"
@@ -377,7 +377,7 @@ component WorkoutDetail
         text "Two long efforts just under FTP. Hold 204 W and keep the cadence steady." font="-exact-body" color="vana.secondary"
       column background-color="vana.card" border-radius=24 padding=18 gap=16
         WorkoutGraph(still=still, tall=true, delay=120)
-        row gap=8
+        row gap=8 flex-wrap="wrap"
           Stat(value="1:15:00", label="Duration")
           Stat(value="92", label="TSS")
           Stat(value="0.86", label="IF")
@@ -401,13 +401,13 @@ component WorkoutDetail
         text "ON THE BIKE" font="-exact-footnote" font-weight=600 letter-spacing=0.6 color="vana.secondary" padding="0px 4px"
         column border-radius=20 background-color="vana.card" overflow="hidden"
           row gap=12 align-items="center" padding="12px 16px"
-            image "symbol:sf/waterbottle.fill" font="-exact-headline" color="vana.power" width=28
+            image "symbol:sf/waterbottle.fill" font="-exact-headline" color="vana.power"
             column flex=1 min-width=0 gap=1
               text "750 ml bottle, 40 g carbs" font="-exact-body" color="vana.white"
               text "Sip every 10 minutes from the start" font="-exact-footnote" color="vana.secondary"
             text "0:00" font="-exact-body" color="vana.secondary" font-variant-numeric="tabular-nums"
           row gap=12 align-items="center" padding="12px 16px" border-top-width=0.5 border-top-style="solid" border-top-color="vana.raised"
-            image "symbol:sf/bolt.heart.fill" font="-exact-headline" color="vana.power" width=28
+            image "symbol:sf/bolt.heart.fill" font="-exact-headline" color="vana.power"
             column flex=1 min-width=0 gap=1
               text "Gel, 25 g carbs" font="-exact-body" color="vana.white"
               text "In the recovery between efforts" font="-exact-footnote" color="vana.secondary"
@@ -425,14 +425,14 @@ component FuelDetail
     column gap=16 padding="4px 16px 40px"
       column background-color="vana.card" border-radius=24 padding=18 gap=16
         row align-items="baseline" gap=6
-          text "3,020" font-size=44 font-weight=700 letter-spacing=-1 color="vana.white" font-variant-numeric="tabular-nums"
+          text "3,020" font-size="min(-exact-title1, 31px)" font-weight=700 letter-spacing=-1 color="vana.white" font-variant-numeric="tabular-nums"
           text "kcal today" font="-exact-subheadline" color="vana.secondary"
         // Where the day's energy comes from, as one bar.
         row height=12 border-radius=6 overflow="hidden" gap=3
           view flex=1900 background-color="vana.power" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both")
           view flex=512 background-color="vana.heart" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both")
           view flex=612 background-color="vana.speed" transform-origin="left center" animation=motion(still, "fill 700ms cubic-bezier(0.22, 1, 0.36, 1) 230ms both")
-        row gap=8
+        row gap=8 flex-wrap="wrap"
           Stat(value="475 g", label="Carbs · 7.2 g/kg")
           Stat(value="128 g", label="Protein · 1.9 g/kg")
           Stat(value="68 g", label="Fat · 1.0 g/kg")
@@ -445,16 +445,16 @@ component FuelDetail
         text "THE DAY" font="-exact-footnote" font-weight=600 letter-spacing=0.6 color="vana.secondary" padding="0px 4px"
         column border-radius=20 background-color="vana.card" padding="8px 0px"
           for m, i in meals() key=m.id
-            row gap=12 padding="8px 16px" align-items="stretch" testId=`meal-${m.id}`
+            row gap=12 padding="8px 16px" align-items="stretch" flex-wrap="wrap" testId=`meal-${m.id}`
               animation=motion(still, `rise 420ms cubic-bezier(0.22, 1, 0.36, 1) ${80 + i * 45}ms both`)
-              text m.time font="-exact-subheadline" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") font-variant-numeric="tabular-nums" width=46 padding-top=8
+              text m.time font="-exact-subheadline" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") font-variant-numeric="tabular-nums" flex-shrink=0 padding-top=8
               column align-items="center" width=28
                 if m.kind == "done"
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="vana.greenWash"
-                    image "symbol:checkmark" font="-exact-caption1" color="vana.green"
+                    image "symbol:checkmark" font-size="min(-exact-caption1, 16px)" color="vana.green"
                 else if m.kind == "ride"
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="vana.power"
-                    image "symbol:sf/bicycle" font="-exact-caption1" color="vana.ground"
+                    image "symbol:sf/bicycle" font-size="min(-exact-caption1, 16px)" color="vana.ground"
                 else if m.kind == "next"
                   column width=28 height=28 box-sizing="border-box" border-radius=14 align-items="center" justify-content="center" border-width=2 border-style="solid" border-color="vana.accent"
                     view width=10 height=10 border-radius=5 background-color="vana.accent"
@@ -463,9 +463,9 @@ component FuelDetail
                 if i < 5
                   view width=2 flex=1 min-height=12 margin-top=4 border-radius=1 background-color="vana.raised"
               column flex=1 min-width=0 gap=3 padding-bottom=10 padding-top=4
-                text m.name font="-exact-body" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white")
-                text m.detail font="-exact-footnote" color="vana.secondary"
-                row gap=6 padding-top=4
+                text m.name font="-exact-body" font-weight=600 color=(m.kind == "done" ? "vana.secondary" : "vana.white") hyphens="auto"
+                text m.detail font="-exact-footnote" color="vana.secondary" hyphens="auto"
+                row gap=6 padding-top=4 flex-wrap="wrap"
                   row padding="2px 8px" border-radius=999 background-color="vana.raised"
                     text `${m.carbs} g carbs` font="-exact-caption1" font-weight=600 color="vana.power" font-variant-numeric="tabular-nums"
                   if m.protein > 0

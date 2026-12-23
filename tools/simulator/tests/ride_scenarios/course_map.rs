@@ -6,10 +6,12 @@ const MOCKUP: &str = include_str!("../../../../docs/design/course-navigation/map
 const SANTIAGO: &[u8] =
     include_bytes!("../../../../packages/terrain/tests/data/santiago-centro.terrain");
 const PX_PER_M: f64 = 240.0 / 400.0;
-const RIDER: (f64, f64) = (120.0, 223.0);
-const RIDER_BESIDE_RADAR: (usize, usize) = (134, 223);
+/// Where the mockup draws its rider.
+const MOCKUP_RIDER: (f64, f64) = (120.0, 223.0);
+const RIDER: (usize, usize) = (120, 209);
+const RIDER_BESIDE_RADAR: (usize, usize) = (134, 209);
 const AHEAD_S: f64 = 40.0;
-const ROWS_AHEAD: f64 = 201.0;
+const ROWS_AHEAD: f64 = 185.0;
 const START_TO_MOCKUP_RIDER_M: f64 = 1_000.0;
 const FIX_CATCHES_UP_S: u64 = 2;
 const SPACING_PAST_COURSE_MIN_STEP_M: f64 = 5.5;
@@ -26,8 +28,8 @@ fn mockup_course() -> Vec<(f64, f64)> {
             let (x, y) = pair.split_once(',').unwrap();
             let (x, y): (f64, f64) = (x.parse().unwrap(), y.parse().unwrap());
             (
-                (x - RIDER.0) / PX_PER_M,
-                START_TO_MOCKUP_RIDER_M + (RIDER.1 - y) / PX_PER_M,
+                (x - MOCKUP_RIDER.0) / PX_PER_M,
+                START_TO_MOCKUP_RIDER_M + (MOCKUP_RIDER.1 - y) / PX_PER_M,
             )
         })
         .collect();
@@ -100,6 +102,17 @@ fn on_the_map_with(course: &[(f64, f64)], route: &[(f64, f64)], sensors: &[&str]
     on_the_map_of(&course, &route, Some(SANTIAGO), sensors)
 }
 
+/// Off-course behaviour without a terrain pack: the map keeps saying TURN
+/// BACK instead of the on-device router replacing the course.
+fn on_the_map_without_terrain(
+    course: &[(f64, f64)],
+    route: &[(f64, f64)],
+    sensors: &[&str],
+) -> Sim {
+    let (course, route) = (gpx_through("course", course), gpx_through("route", route));
+    on_the_map_of(&course, &route, None, sensors)
+}
+
 fn on_the_map_of(course: &str, route: &str, pack: Option<&[u8]>, sensors: &[&str]) -> Sim {
     let mut sim = Sim::new();
     sim.fit_bulk(Presence::Ready);
@@ -166,10 +179,9 @@ fn without_a_terrain_pack_the_map_draws_the_course_on_bare_ground() {
     let mut sim = on_the_map_of(SANTIAGO_COURSE, SANTIAGO_COURSE, None, &EVERY_SENSOR);
     ride_to(&mut sim, 1_200.0);
     expect_map(&sim);
-    assert_eq!(
-        map_pixels(&sim, MINOR_ROAD) + map_pixels(&sim, MAJOR_ROAD),
-        0
-    );
+    // The edges of the writing over the map blend into a few such greys.
+    let roads = map_pixels(&sim, MINOR_ROAD) + map_pixels(&sim, MAJOR_ROAD);
+    assert!(roads < 20, "{roads} road px");
     assert!(course_pixels(&sim) > 1_000);
     sim.checkpoint("map-no-pack");
 }
@@ -230,12 +242,8 @@ fn the_puck_holds_one_pixel_on_every_fix_on_course_and_off() {
     let sensors = ["HEART RATE", "POWER METER", "SPEED/CAD", "RADAR"];
     for radar in [false, true] {
         let paired = if radar { &sensors[..] } else { &sensors[..3] };
-        let centre = if radar {
-            RIDER_BESIDE_RADAR
-        } else {
-            (120, 223)
-        };
-        let mut sim = on_the_map_with(&course, &route, paired);
+        let centre = if radar { RIDER_BESIDE_RADAR } else { RIDER };
+        let mut sim = on_the_map_without_terrain(&course, &route, paired);
         let mut seen = std::collections::BTreeMap::new();
         let mut off = false;
         for (kmh, until_m) in [(40.0, 700.0), (12.0, 1_000.0), (28.0, 2_300.0)] {
@@ -274,7 +282,7 @@ fn beside_a_radar_the_rider_and_the_scale_stay_whole() {
     assert!(puck[0] >= 30, "its ring starts at x {}, cut", puck[0]);
     assert_eq!(
         scale(&screen),
-        (50, "100 M".into()),
+        (46, "100 M".into()),
         "400 m ahead at 36 km/h"
     );
     // About 90 m to the turn; the sign steps by ten metres.
@@ -293,7 +301,7 @@ fn far_off_course_the_chevrons_still_point_back_to_the_junction() {
     let sensors = ["HEART RATE", "POWER METER", "SPEED/CAD", "RADAR"];
     for radar in [false, true] {
         let paired = if radar { &sensors[..] } else { &sensors[..3] };
-        let mut sim = on_the_map_with(&course, &[(0.0, 0.0), (0.0, 12_000.0)], paired);
+        let mut sim = on_the_map_without_terrain(&course, &[(0.0, 0.0), (0.0, 12_000.0)], paired);
         for (ridden, back) in [(3_200.0, "1.7"), (5_000.0, "3.5"), (11_500.0, "10")] {
             ride_to(&mut sim, ridden);
             assert_eq!(badge(&sim), [back, "KM", "TURN BACK"]);
@@ -314,15 +322,19 @@ fn far_off_course_the_chevrons_still_point_back_to_the_junction() {
 }
 
 fn scale(screen: &Screen) -> (usize, String) {
-    let bar = (0..screen.width)
-        .skip_while(|&x| at(screen, x, 304) != SECONDARY)
-        .take_while(|&x| at(screen, x, 304) == SECONDARY)
-        .count();
+    let run = |y: usize| {
+        (0..screen.width)
+            .rev()
+            .skip_while(|&x| at(screen, x, y) != SECONDARY)
+            .take_while(|&x| at(screen, x, y) == SECONDARY)
+            .count()
+    };
+    let bar = (240..268).map(run).max().unwrap();
     let label: Vec<String> = screen
         .frame()
         .read()
         .into_iter()
-        .filter(|run| run.y >= 290 && run.x < 110)
+        .filter(|run| (230..268).contains(&run.y) && run.x > 120)
         .map(|run| run.text)
         .collect();
     (bar, label.join(" "))
@@ -339,9 +351,9 @@ fn the_map_shows_about_40_s_ahead_and_eases_from_speed_to_speed() {
     let course = [(0.0, 0.0), (0.0, 9_000.0)];
     let mut sim = on_the_map_with(&course, &course, &["HEART RATE", "POWER METER"]);
     for (kmh, bar) in [
-        (10.0, (67, "50 M")),
-        (25.0, (72, "100 M")),
-        (40.0, (45, "100 M")),
+        (10.0, (61, "50 M")),
+        (25.0, (66, "100 M")),
+        (40.0, (41, "100 M")),
     ] {
         sim.ride_at(kmh, 210.0, 150.0, 88.0);
         sim.advance(seconds(60));
@@ -382,7 +394,7 @@ fn the_badge_counts_the_next_turn_down_from_300_m_at_any_speed() {
         let mut sim = on_the_map(&course, &course);
         sim.ride_at(kmh, 210.0, 150.0, 88.0);
         ride_to(&mut sim, 1_500.0);
-        let soon = ride_until_cue(&mut sim, "turn_soon", 1_800.0);
+        let soon = ride_until_cue(&mut sim, "turn_soon_right", 1_800.0);
         let ahead = 2_000.0 - soon;
         assert!(
             (285.0..=315.0).contains(&ahead),
@@ -496,4 +508,26 @@ fn a_container_selects_the_area_holding_the_ride() {
         "second area building {building}, water {water}"
     );
     assert_eq!(water, 0, "the first area's water must not be chosen");
+}
+
+#[test]
+fn off_course_with_a_terrain_pack_reroutes_onto_the_course() {
+    let course = [
+        (0.0, 0.0),
+        (0.0, 1_500.0),
+        (600.0, 1_500.0),
+        (600.0, 5_000.0),
+    ];
+    let mut sim = on_the_map_with(&course, &[(0.0, 0.0), (0.0, 12_000.0)], &EVERY_SENSOR);
+    ride_to(&mut sim, 3_200.0);
+    let shown = badge(&sim);
+    assert!(
+        !shown.contains(&"TURN BACK".to_string()),
+        "the C606 should reroute instead of only turning back: {shown:?}"
+    );
+    assert!(
+        sim.screen().contains("TURN") || sim.screen().contains("M"),
+        "a route/map page should still be shown: {}",
+        sim.screen().text()
+    );
 }

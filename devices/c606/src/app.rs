@@ -259,6 +259,20 @@ fn map_cache() -> Option<&'static mut vana::app::MapCache<'static>> {
     })
 }
 
+/// The route planner's memory (112 KiB), in PSRAM. Without it no route is
+/// planned.
+fn plan_work() -> Option<&'static mut vana::app::PlanWork> {
+    let work = zeroed_external(core::alloc::Layout::new::<vana::app::PlanWork>());
+    if work.is_null() {
+        log::warn!("terrain: no PSRAM for the route planner");
+        return None;
+    }
+    // SAFETY: the block holds a `PlanWork` at its alignment, all zero bytes,
+    // which is a valid `PlanWork`. It is never deallocated and this is its
+    // only reference.
+    Some(unsafe { &mut *work.cast::<vana::app::PlanWork>() })
+}
+
 /// The terrain look-ahead and its tile cache. Without them the climb page
 /// says "NO MAP" and keeps to the barometer.
 fn terrain() -> Option<&'static mut vana::app::Terrain> {
@@ -272,6 +286,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // The block is never deallocated and this is its only reference.
     let arena = unsafe { core::slice::from_raw_parts_mut(pointer, layout.size()) };
     let map = map_cache();
+    let plans = plan_work();
     // Allocate the roughly 7 KB look-ahead state in PSRAM to conserve internal RAM. Allocation
     // failure disables terrain instead of aborting boot.
     let state = core::alloc::Layout::new::<vana::app::Terrain>();
@@ -286,7 +301,7 @@ fn terrain() -> Option<&'static mut vana::app::Terrain> {
     // alignment. It is initialized by this write, never deallocated, and
     // this is its only reference.
     Some(unsafe {
-        terrain.write(vana::app::Terrain::new(arena, map));
+        terrain.write(vana::app::Terrain::new(arena, map, plans));
         &mut *terrain
     })
 }
@@ -334,18 +349,18 @@ fn compose(board: device::board::Parts, boot: u32) -> Composed {
     static FLASH: static_cell::StaticCell<
         core::cell::RefCell<device::drivers::storage::Backend<'static>>,
     > = static_cell::StaticCell::new();
-    static SETTINGS: static_cell::StaticCell<ShellSettings> = static_cell::StaticCell::new();
     boot_watch::boot(Boot::Shell);
     let system = SHELL.init_with(|| {
         let (log, observed) = (trace.log, trace.observed);
         let flash = &*FLASH.init(core::cell::RefCell::new(board.storage));
-        let settings = SETTINGS.init_with(|| {
+        let settings = device::drivers::psram::place::<ShellSettings>(
             firmware_shell::storage::SettingsRecorder::new(
                 firmware_shell::storage::Store::new(SharedFlash(flash)),
                 log,
                 &observed.settings,
-            )
-        });
+            ),
+        )
+        .expect("PSRAM exhausted");
         firmware_shell::shell::Shell::new(
             device_api::display::DisplayRecorder::new(board.display, log, &observed.display),
             device_api::input::InputSourceRecorder::new(board.input, log, &observed.input),
@@ -407,15 +422,17 @@ pub(crate) async fn console(board: device::board::Parts, boot: u32) {
     boot_watch::boot(Boot::Console);
     let mut terminal = firmware_console::session::Terminal::new(usb);
     let mut next_health = 0;
-    const RUNTIME: vana::app::Runtime = vana::app::Runtime::unsolved(PRODUCT, &DEVICE);
-    let sdk = device::drivers::psram::place(RUNTIME).expect("PSRAM exhausted");
+    const RUNTIME: &vana::app::Runtime = &vana::app::Runtime::unsolved(PRODUCT, &DEVICE);
+    // SAFETY: the constant owns nothing, and this is its only copy.
+    let sdk = unsafe { device::drivers::psram::place_image(RUNTIME) }.expect("PSRAM exhausted");
     sdk.start(profile);
     device::capabilities::ant::wake_on(vana::app::WAKING_ANT_TYPE);
     working.attach(sdk);
     // The rider's screens are optional, so they take PSRAM only after the
     // runtime above has its own.
-    const SCREENS: vana::app::Overrides = vana::app::Overrides::new();
-    match device::drivers::psram::place(SCREENS) {
+    const SCREENS: &vana::app::Overrides = &vana::app::Overrides::new();
+    // SAFETY: as for the runtime.
+    match unsafe { device::drivers::psram::place_image(SCREENS) } {
         Some(screens) => sdk.attach_screens(screens),
         None => log::warn!("screens: no PSRAM, every screen shows its built-in"),
     }
@@ -618,7 +635,8 @@ fn traced_pass(
     // Keep USB observations alive while device owners complete the transition.
     if power.ready {
         let position = world.position(trace, now);
-        let (physical, _light, fitted) = world.sensed(trace, now);
+        let (physical, light, fitted) = world.sensed(trace, now);
+        world.feel(trace, sdk);
         let online = device::drivers::wifi::online();
         offer_times(sdk, &position, now);
         let network_time = firmware_services::network_time::snapshot(now, 0, online);
@@ -639,6 +657,7 @@ fn traced_pass(
                 network_time,
                 input: &companion,
                 physical,
+                light,
                 fitted,
             },
             now,

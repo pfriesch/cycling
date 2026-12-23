@@ -44,7 +44,7 @@ fn a_course_from_the_phone_is_followed_on_the_map_off_and_back_on_course() {
 
     let end = ride_until_cue(&mut sim, ARRIVAL_CUE, 5_800.0);
     assert!((5_500.0..5_700.0).contains(&end), "{end}");
-    sim.advance(seconds(1));
+    sim.advance(seconds(3));
     assert_eq!(cues_since(&sim, 0).last().unwrap().1, ARRIVED);
     assert_eq!(map_badge(&sim), ["ARRIVED"]);
     sim.checkpoint("the end of the course");
@@ -146,10 +146,10 @@ fn a_followed_course_sounds_its_turns_and_not_a_gentle_bend() {
     sim.ride_page("ride/map");
     expect_map(&sim);
 
-    let soon = ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 500.0);
+    let soon = ride_until_only(&mut sim, "turn_soon_right", &RIGHT_SOON, 500.0);
     assert!((290.0..310.0).contains(&soon), "{soon}");
     sim.checkpoint("the right turn's banner opens");
-    let now = ride_until_only(&mut sim, "turn_now", &TURN_NOW, 620.0);
+    let now = ride_until_only(&mut sim, "turn_now_right", &RIGHT_NOW, 620.0);
     assert!((560.0..580.0).contains(&now), "{now}");
     sim.checkpoint("30 m before the right turn");
 
@@ -165,10 +165,10 @@ fn a_followed_course_sounds_its_turns_and_not_a_gentle_bend() {
         "no cue on the bend"
     );
 
-    let soon = ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 1_500.0);
+    let soon = ride_until_only(&mut sim, "turn_soon_u_turn", &U_TURN_SOON, 1_500.0);
     assert!((1_290.0..1_320.0).contains(&soon), "{soon}");
     sim.checkpoint("the hairpin's banner opens");
-    let now = ride_until_only(&mut sim, "turn_now", &TURN_NOW, 1_620.0);
+    let now = ride_until_only(&mut sim, "turn_now_u_turn", &U_TURN_NOW, 1_620.0);
     assert!((1_565.0..1_585.0).contains(&now), "{now}");
     sim.checkpoint("30 m before the hairpin");
     let end = ride_until_cue(&mut sim, ARRIVAL_CUE, 2_100.0);

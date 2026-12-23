@@ -1,10 +1,12 @@
 pub mod alerts;
+pub mod altimeter;
 pub mod auto;
 pub mod battery_life;
 pub mod breadcrumb;
 pub mod bulk;
 pub mod climb;
 pub mod climb_ahead;
+pub mod cornering;
 pub mod course;
 pub mod current;
 pub mod elevation;
@@ -18,17 +20,23 @@ pub mod load;
 pub mod log;
 pub mod medium;
 pub mod metrics;
-pub mod power_trace;
+pub mod pacer;
 pub mod reclaim;
 pub mod recorder;
 pub mod replay;
 pub mod rider;
+pub mod road;
 pub mod settle;
+pub mod shift_coach;
 pub mod storage;
 pub mod sun;
 pub mod thin;
 pub mod totals;
+pub mod vertical;
+pub mod weather;
+pub mod wheel_check;
 pub mod wheel_size;
+pub mod wind;
 pub mod zones;
 
 /// What a file VANA writes into FILES holds, as its owner reads it. Its owner

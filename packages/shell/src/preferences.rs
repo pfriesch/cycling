@@ -8,10 +8,10 @@ pub const DEFAULT_TIMEZONE_MINUTES: i16 = 0;
 pub const DEBOUNCE_MS: u64 = 1_000;
 pub const RETRY_MS: u64 = 5_000;
 const PREFIX: &[u8] = b"cycling";
-const VERSION: u8 = 10;
+const VERSION: u8 = 11;
 pub const LENGTH: usize = layout::APP + APP_CAPACITY;
 /// Bytes reserved for the application's own versioned preference record.
-pub const APP_CAPACITY: usize = 96;
+pub const APP_CAPACITY: usize = 112;
 
 /// Byte offsets of the persisted settings record. Text fields are
 /// length-prefixed and zero-padded, and every unused byte must stay zero.
@@ -487,8 +487,8 @@ pub(crate) mod tests {
             characteristic: 0x2a37,
         });
         settings.ble_profile = 3;
-        let mut expected = [0u8; 298];
-        expected[..8].copy_from_slice(b"cycling\x0a");
+        let mut expected = [0u8; 314];
+        expected[..8].copy_from_slice(b"cycling\x0b");
         expected[8] = 77;
         expected[9..11].copy_from_slice(&[2, 1]);
         expected[11] = 12;
@@ -523,9 +523,9 @@ pub(crate) mod tests {
             (118, 1),
             (148, 2),
             (159, 2),
-            (201, 97),
+            (201, 113),
             (205, 1),
-            (297, 1),
+            (313, 1),
         ] {
             let mut payload = expected;
             payload[index] = value;

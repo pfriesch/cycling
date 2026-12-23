@@ -320,6 +320,7 @@ mod tests {
             longitude_e7: Some((lon * 1e7).round() as i32),
             satellites: Some(9),
             hdop_tenths: Some(9),
+            altitude_dm: None,
             epoch_ms: Some(epoch_ms),
             age_ms: Some(0),
             ..Snapshot::default()

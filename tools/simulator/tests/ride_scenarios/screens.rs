@@ -1,4 +1,5 @@
 use super::*;
+use device_api::server::Method;
 
 /// The simulator's text reader matches light text on black, so it cannot read
 /// these screens; the checks are on the colours the light look must produce.
@@ -93,8 +94,7 @@ fn status_bar_and_toasts_follow_the_ride_state() {
     sim.advance(seconds(5));
     sim.expect_no_text("RECORDING");
     sim.ride_page("ride/map");
-    let rec = sim.screen().run("REC").expect("REC in the status bar");
-    assert_eq!((rec.y < 24, rec.color), (true, RED));
+    assert!(top_line_shows(&sim, RED), "the recording dot");
     sim.checkpoint("recording, status bar only");
     sim.advance(minutes(1));
     sim.lap(1);
@@ -103,16 +103,13 @@ fn status_bar_and_toasts_follow_the_ride_state() {
 
     sim.pause_ride();
     sim.advance(seconds(3));
-    // The paused screen, then the ride pages with PAUSED in the status bar.
+    // The paused screen, then the ride pages with an amber dot in the top line.
     let paused = sim.screen().run("Paused").expect("Paused");
     assert_eq!((paused.y > 24, paused.color), (true, AMBER));
     sim.checkpoint("paused screen");
     sim.show_ride_pages();
-    let paused = sim
-        .screen()
-        .run("PAUSED")
-        .expect("PAUSED in the status bar");
-    assert_eq!((paused.y < 24, paused.color), (true, AMBER));
+    assert!(top_line_shows(&sim, AMBER), "the paused dot");
+    assert!(!top_line_shows(&sim, RED), "nothing records");
     sim.checkpoint("paused, ride pages");
 
     sim.press(Role::Back);
@@ -121,7 +118,7 @@ fn status_bar_and_toasts_follow_the_ride_state() {
     sim.press(Role::Act);
     sim.wait_for("Ride saved", seconds(5)).unwrap();
     sim.checkpoint("ride done");
-    assert!(sim.screen().run("REC").is_none());
+    assert!(!top_line_shows(&sim, RED), "nothing records");
 }
 
 #[test]
@@ -163,4 +160,35 @@ fn bare_runs_on_buttons_alone() {
     let report = replayed.device.report().unwrap();
     assert_eq!(report.first, None, "{:?}", report.counts);
     assert_eq!(first_difference(&capture, &replayed.trace()), None);
+}
+
+#[test]
+fn the_custom_ride_page_comes_round_once_the_phone_fills_it() {
+    let mut sim = rider();
+    sim.connect_phone();
+    let (_, text) = sim.phone_request(Method::Get, "/api/screens", b"");
+    let screens: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let nodes = (screens["screens"].as_array().unwrap().iter())
+        .find(|screen| screen["name"] == "ride/main")
+        .and_then(|screen| screen["nodes"].as_str())
+        .unwrap();
+    let nodes: Vec<u8> = (0..nodes.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&nodes[at..at + 2], 16).unwrap())
+        .collect();
+    let path = format!("/api/screens/ride/custom?base={}", screens["revision"]);
+    let (status, reply) = sim.phone_request(Method::Put, &path, &nodes);
+    assert_eq!(status, 200, "{reply}");
+    sim.disconnect_phone();
+    sim.pair(&["HEART RATE", "POWER METER", "SPEED/CAD"]);
+    sim.start_ride();
+    sim.ride_at(28.0, 210.0, 142.0, 88.0);
+    sim.advance(seconds(20));
+    sim.ride_page("ride/custom");
+    sim.advance(seconds(1));
+    assert_eq!(sim.ride_page_name().as_deref(), Some("ride/custom"));
+    sim.expect_text("PWR");
+    sim.expect_text("HEART");
+    sim.expect_text("DIST");
+    sim.checkpoint("custom ride page");
 }

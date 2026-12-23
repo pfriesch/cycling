@@ -16,6 +16,7 @@ pub mod logs;
 pub mod models {
     include!(concat!(env!("OUT_DIR"), "/models.rs"));
 }
+pub mod motion;
 pub mod phone;
 pub mod probe;
 pub mod recording;
@@ -23,10 +24,12 @@ pub mod replay;
 pub mod rides;
 pub mod route;
 pub mod screen;
+mod sensed;
 pub mod session;
 pub mod sim;
 pub mod station;
 pub mod storage;
+mod terrain_blocks;
 pub mod trace;
 pub mod twin;
 pub mod world;

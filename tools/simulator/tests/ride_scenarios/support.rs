@@ -67,19 +67,25 @@ pub fn shows(sim: &Sim, color: u16) -> bool {
     sim.screen().pixels.contains(&color)
 }
 
+/// Whether the top line has any pixel of exactly `color`.
+pub fn top_line_shows(sim: &Sim, color: u16) -> bool {
+    let screen = sim.screen();
+    screen.pixels[..22 * screen.width].contains(&color)
+}
+
 pub fn ble_heart_strap(sim: &mut Sim) {
     sim.ble_heart_strap(true);
     sim.start_ride();
     sim.ride_at(22.0, 0.0, 131.0, 0.0);
     // A strap in range is not used until it is selected.
     sim.advance(seconds(15));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
 
     // Selected: a 10 s scan, then connection and discovery.
     sim.select_ble_heart_strap();
     sim.advance(seconds(9));
-    sim.expect_field("HEART BPM", "--");
-    sim.wait_for_field("HEART BPM", "131", seconds(5));
+    sim.expect_field("HEART", "--");
+    sim.wait_for_field("HEART", "131", seconds(5));
     sim.checkpoint("ble heart rate");
 
     // The link survives a short gap; the reading goes stale, then the link drops.
@@ -87,20 +93,20 @@ pub fn ble_heart_strap(sim: &mut Sim) {
     sim.advance(seconds(3));
     assert_eq!(sim.device.sim_mut().ble.snapshot.link, Link::Connected);
     sim.advance(seconds(4));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
     assert_ne!(sim.device.sim_mut().ble.snapshot.link, Link::Connected);
     sim.checkpoint("strap out of range");
 
     // Back in range, it reconnects on the next scan after the backoff.
     sim.advance(seconds(20));
     sim.ble_heart_strap(true);
-    sim.wait_for_field("HEART BPM", "131", seconds(30));
+    sim.wait_for_field("HEART", "131", seconds(30));
 
     // Forgotten, it is never used again even in range.
     let (status, _) = sim.command("BLE FORGET");
     assert_eq!(status, "ACCEPTED");
     sim.advance(seconds(20));
-    sim.expect_field("HEART BPM", "--");
+    sim.expect_field("HEART", "--");
 }
 
 pub fn a_ride_with_a_pause(sim: &mut Sim) {
@@ -197,7 +203,8 @@ pub fn saved_session(sim: &mut Sim) -> std::collections::BTreeMap<u8, u64> {
 /// compressed timestamps).
 pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap<u8, u64>> {
     use std::collections::BTreeMap;
-    /// Global number and (field, size, base type) of each defined field.
+    /// Global number and (field, size, base type) of each defined field. A
+    /// developer field only takes its room.
     type Definition = (u16, Vec<(u8, usize, u8)>);
     let end = 14 + u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
     let mut definitions: BTreeMap<u8, Definition> = BTreeMap::new();
@@ -209,14 +216,21 @@ pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap
         if header & 0x40 != 0 {
             let number = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
             let count = usize::from(bytes[at + 4]);
+            let developed = header & 0x20 != 0;
             at += 5;
-            let fields = (0..count)
+            let mut fields: Vec<_> = (0..count)
                 .map(|i| {
                     let f = &bytes[at + 3 * i..];
                     (f[0], usize::from(f[1]), f[2])
                 })
                 .collect();
             at += 3 * count;
+            if developed {
+                // Developer fields follow the rest; skipped, as strings are.
+                let count = usize::from(bytes[at]);
+                fields.extend((0..count).map(|i| (0, usize::from(bytes[at + 2 + 3 * i]), 0x07)));
+                at += 1 + 3 * count;
+            }
             definitions.insert(local, (number, fields));
             continue;
         }
@@ -225,7 +239,8 @@ pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap
         for &(field, size, base) in fields {
             let raw = &bytes[at..at + size];
             at += size;
-            if base == 0x07 {
+            // Strings and byte arrays are no number.
+            if matches!(base, 0x07 | 0x0d) {
                 continue;
             }
             let mut wide = [0u8; 8];
@@ -543,7 +558,8 @@ pub const COURSE_LOOP: [(f64, f64); 8] = [
 
 pub fn map_pixels(sim: &Sim, color: u16) -> usize {
     let screen = sim.screen();
-    (22..290)
+    // Between the top line's rule and the readings at the foot.
+    (25..271)
         .flat_map(|y| screen.pixels[y * screen.width..][..screen.width].iter())
         .filter(|&&pixel| pixel == color)
         .count()
@@ -570,11 +586,15 @@ pub fn map_badge(sim: &Sim) -> Vec<String> {
         .collect()
 }
 
-pub const TURN_SOON: [u8; 2] = [21, 0];
-pub const TURN_NOW: [u8; 1] = [10];
+pub const LEFT_SOON: [u8; 4] = [0, 21, 0, 21];
+pub const LEFT_NOW: [u8; 2] = [0, 21];
+pub const RIGHT_SOON: [u8; 4] = [21, 0, 21, 0];
+pub const RIGHT_NOW: [u8; 2] = [21, 0];
+pub const U_TURN_SOON: [u8; 6] = [21, 0, 21, 21, 0, 21];
+pub const U_TURN_NOW: [u8; 3] = [21, 0, 21];
 pub const OFF_COURSE: [u8; 2] = [10, 21];
 pub const ON_COURSE: [u8; 2] = [21, 10];
-pub const ARRIVED: [u8; 2] = [0, 10];
+pub const ARRIVED: [u8; 3] = [10, 10, 10];
 pub const ARRIVAL_CUE: &str = "arrived";
 
 pub fn cues_since(sim: &Sim, from: usize) -> Vec<(String, Vec<u8>)> {
@@ -666,7 +686,8 @@ pub fn ride_until_cue(sim: &mut Sim, cue: &str, before_m: f64) -> f64 {
 pub fn ride_until_only(sim: &mut Sim, cue: &str, notes: &[u8], before_m: f64) -> f64 {
     let from = sim.device.sim().speaker.played.len();
     let at = ride_until_cue(sim, cue, before_m);
-    sim.advance(seconds(1));
+    // The longest turn cue: six notes and a rest.
+    sim.advance(seconds(4));
     assert_eq!(played_since(sim, from), notes, "{cue} at {at:.0} m");
     at
 }

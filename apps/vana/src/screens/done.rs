@@ -1,19 +1,17 @@
 //! Ride done: the saved ride as a treat, full screen until a key or a tap.
-//! Under "Ride saved" and the day, its picture: the route drawn
-//! from the GPS track with a dot at the start; without a track the whole
-//! ride's power as bars in zone colours; without power either the distance
-//! as one big number. Three numbers under it follow the picture, and the
-//! time in each power zone runs along the foot.
+//! Under "Ride saved" stands the distance, then the time, climb, power and
+//! heart rate, and at the foot its picture: the minutes in each power zone
+//! as bars, or, without power, the route drawn from the GPS track with a
+//! dot at the start.
 //!
-//! The picture's route and bars are placed once, when the screen's tree
+//! The picture's bars and route are placed once, when the screen's tree
 //! puts the picture's box, and painted a row at a time under the tiles.
-use crate::clock::Day;
 use crate::compose::data::Metric;
 use crate::screens::ride::map::raster::{Cover, Stroke};
 use core::fmt::Write;
+use firmware_shell::rendering::font::{Align, Label, Line};
 use vana_domain::ride::breadcrumb::Crumb;
-use vana_domain::ride::power_trace::{BARS, PowerTrace};
-use vana_domain::ride::zones::TrainingProfile;
+use vana_domain::ride::zones::{POWER_ZONES, ZoneTime};
 use vana_draw::canvas::paint_bar;
 use vana_draw::chrome::{Rect, Row, paint_disc_over};
 use vana_draw::scaled::Scaled;
@@ -29,14 +27,16 @@ const ROUTE_MIN_M: f32 = 100.0;
 const STROKE_UNITS: usize = 5;
 const DOT_UNITS: usize = 14;
 const RING_UNITS: usize = 3;
-const SEAM_UNITS: usize = 2;
+const SEAM_UNITS: usize = 4;
+/// The bar of a zone the ride barely touched.
+const LEAST_BAR_UNITS: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Picture {
+    Zones,
     Route,
-    Power,
     #[default]
-    Distance,
+    None,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -67,105 +67,140 @@ impl Kept {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Stat {
     Distance,
-    Time,
+    Moving,
     Climbed,
     Np,
+    Heart,
 }
 
 impl Stat {
     pub const fn metric(self) -> Metric {
         match self {
             Self::Distance => Metric::Distance,
-            Self::Time => Metric::Elapsed,
+            Self::Moving => Metric::Moving,
             Self::Climbed => Metric::Ascent,
             Self::Np => Metric::NormalizedPower,
+            Self::Heart => Metric::AvgHeart,
         }
     }
 
     pub const fn caption(self) -> &'static str {
         match self {
-            Self::Distance => "distance",
-            Self::Time => "time",
+            Self::Distance => "",
+            Self::Moving => "moving",
             Self::Climbed => "climbed",
             Self::Np => "NP",
+            Self::Heart => "average",
         }
     }
 
     pub const fn tone(self) -> Tone {
         match self {
             Self::Np => Tone::Power,
-            Self::Distance | Self::Time | Self::Climbed => Tone::Text,
+            Self::Heart => Tone::Heart,
+            Self::Distance | Self::Moving | Self::Climbed => Tone::Text,
         }
     }
 
     /// The number for `reading`, in the metric's base unit, and its unit:
     /// `42.7` km, `1:23` h, `412` m, `214` W; `--` without one.
     pub fn write(self, reading: Option<i32>, out: &mut Text<8>) -> &'static str {
+        self.write_units(reading, crate::app::Units::Metric, out)
+    }
+
+    pub fn write_units(
+        self,
+        reading: Option<i32>,
+        units: crate::app::Units,
+        out: &mut Text<8>,
+    ) -> &'static str {
         let unit = match self {
-            Self::Distance => "km",
-            Self::Time => "h",
-            Self::Climbed => "m",
+            Self::Distance => match units {
+                crate::app::Units::Metric => "km",
+                crate::app::Units::Imperial => "mi",
+            },
+            Self::Moving => "h",
+            Self::Climbed => match units {
+                crate::app::Units::Metric => "m",
+                crate::app::Units::Imperial => "ft",
+            },
             Self::Np => "W",
+            Self::Heart => "bpm",
         };
         let _ = match reading.filter(|&reading| reading >= 0) {
             None => write!(out, "--"),
             Some(metres) if self == Self::Distance && metres < 100_000 => {
-                let tenths = (metres + 50) / 100;
+                let tenths = match units {
+                    crate::app::Units::Metric => (metres + 50) / 100,
+                    crate::app::Units::Imperial => {
+                        ((metres as u64 * 10_000 + 804_672) / 1_609_344) as i32
+                    }
+                };
                 write!(out, "{}.{}", tenths / 10, tenths % 10)
             }
-            Some(metres) if self == Self::Distance => write!(out, "{}", (metres + 500) / 1000),
-            Some(seconds) if self == Self::Time => {
+            Some(metres) if self == Self::Distance => {
+                let whole = match units {
+                    crate::app::Units::Metric => (metres + 500) / 1000,
+                    crate::app::Units::Imperial => {
+                        ((metres as u64 * 100_000 + 804_672) / 1_609_344 / 1000) as i32
+                    }
+                };
+                write!(out, "{whole}")
+            }
+            Some(seconds) if self == Self::Moving => {
                 write!(out, "{}:{:02}", seconds / 3600, seconds / 60 % 60)
+            }
+            Some(metres) if self == Self::Climbed && units == crate::app::Units::Imperial => {
+                let feet = (i64::from(metres.unsigned_abs()) * 328_084 + 50_000) / 100_000;
+                write!(out, "{feet}")
             }
             Some(reading) => write!(out, "{reading}"),
         };
         unit
     }
 
-    /// Texts as wide as the numbers a ride most often writes, and every
+    /// A text as wide as the number a ride most often writes, with its
     /// unit: a wider number takes a smaller face.
-    pub const WIDEST: [&str; 3] = ["9:59", "99.9", "999"];
-    pub const UNITS: [&str; 4] = ["km", "h", "m", "W"];
-}
-
-impl Picture {
-    pub const fn stats(self) -> [Stat; 3] {
+    pub const fn widest(self) -> (&'static str, &'static str) {
         match self {
-            Self::Route => [Stat::Distance, Stat::Time, Stat::Climbed],
-            Self::Power => [Stat::Distance, Stat::Time, Stat::Np],
-            Self::Distance => [Stat::Time, Stat::Climbed, Stat::Np],
+            Self::Distance => ("99.9", "km"),
+            Self::Moving => ("9:59", "h"),
+            Self::Climbed => ("9999", "m"),
+            Self::Np => ("999", "W"),
+            Self::Heart => ("199", "bpm"),
         }
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 pub struct Done {
-    /// The day the ride was saved, while the clock knows it.
-    day: Option<Day>,
     kept: Kept,
     picture: Picture,
-    /// Mean watts of each stretch of the ride, with its zone.
-    watts: heapless::Vec<(u16, u8), BARS>,
+    /// Minutes in each power zone, Z1 first.
+    minutes: [u16; POWER_ZONES],
     placed: Option<Rect>,
     strokes: heapless::Vec<Stroke, { ROUTE_POINTS - 1 }>,
     half: f32,
     /// The start dot and its ring, centre and radii in quarter pixels.
     start: (i32, i32, i32, i32),
-    bars: heapless::Vec<(Rect, u8), BARS>,
+    bars: heapless::Vec<Rect, POWER_ZONES>,
+    /// Each bar's minutes over it and its zone under it.
+    labels: heapless::Vec<Label<4>, { 2 * POWER_ZONES }>,
     radius: usize,
 }
 
 impl Done {
     pub const DEFAULT: Self = Self {
-        day: None,
         kept: Kept::Saving,
-        picture: Picture::Distance,
-        watts: heapless::Vec::new(),
+        picture: Picture::None,
+        minutes: [0; POWER_ZONES],
         placed: None,
         strokes: heapless::Vec::new(),
         half: 0.0,
         start: (0, 0, 0, 0),
         bars: heapless::Vec::new(),
+        labels: heapless::Vec::new(),
         radius: 0,
     };
 }
@@ -178,42 +213,26 @@ impl Default for Done {
 
 impl core::hash::Hash for Done {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        (self.day, self.kept, self.picture, &self.watts, self.placed).hash(state);
+        (self.kept, self.picture, self.minutes, self.placed).hash(state);
     }
 }
 
 impl Done {
-    pub fn new(
-        day: Option<Day>,
-        track: &[Crumb],
-        power: &PowerTrace,
-        profile: &TrainingProfile,
-    ) -> Self {
-        let picture = if Span::of(track).is_some_and(|span| span.larger_side() >= ROUTE_MIN_M) {
+    pub fn new(track: &[Crumb], time: &ZoneTime) -> Self {
+        let picture = if time.power_ms.iter().any(|&ms| ms > 0) {
+            Picture::Zones
+        } else if Span::of(track).is_some_and(|span| span.larger_side() >= ROUTE_MIN_M) {
             Picture::Route
-        } else if power.powered() {
-            Picture::Power
         } else {
-            Picture::Distance
-        };
-        let watts = match picture {
-            Picture::Power => power
-                .bars()
-                .iter()
-                .map(|&watts| (watts, profile.power_zone(watts)))
-                .collect(),
-            Picture::Route | Picture::Distance => heapless::Vec::new(),
+            Picture::None
         };
         Self {
-            day,
             picture,
-            watts,
+            minutes: time
+                .power_ms
+                .map(|ms| u16::try_from((ms + 30_000) / 60_000).unwrap_or(u16::MAX)),
             ..Self::default()
         }
-    }
-
-    pub fn day(&self) -> Option<Day> {
-        self.day
     }
 
     pub fn kept(&self) -> Kept {
@@ -235,10 +254,11 @@ impl Done {
         self.placed = Some(rect);
         self.strokes.clear();
         self.bars.clear();
+        self.labels.clear();
         match self.picture() {
             Picture::Route => self.place_route(rect, track, at),
-            Picture::Power => self.place_bars(rect, at),
-            Picture::Distance => {}
+            Picture::Zones => self.place_bars(rect, at),
+            Picture::None => {}
         }
     }
 
@@ -289,32 +309,44 @@ impl Done {
     }
 
     fn place_bars(&mut self, rect: Rect, at: &Scaled) {
-        let count = self.watts.len();
-        let most = self
-            .watts
-            .iter()
-            .map(|&(watts, _)| watts)
-            .max()
-            .unwrap_or(0);
-        if count == 0 || most == 0 {
-            return;
-        }
-        let seam = at.unit(SEAM_UNITS);
+        let most = usize::from(self.minutes.into_iter().max().unwrap_or(0)).max(1);
+        let (tag, gutter) = (
+            at.face(LAYOUT.face.tag),
+            at.unit(usize::from(LAYOUT.space.gutter)),
+        );
+        let (tight, seam) = (
+            at.unit(usize::from(LAYOUT.space.tight)),
+            at.unit(SEAM_UNITS),
+        );
         self.radius = at.unit(usize::from(LAYOUT.radius.bar));
-        let pitch = (rect.width() + seam) / BARS;
-        let height = rect.height();
-        for (index, &(watts, zone)) in self.watts.iter().enumerate() {
-            let tall = (height * usize::from(watts) / usize::from(most)).max(1);
-            let left = rect.left + index * pitch;
-            let _ = self.bars.push((
-                Rect {
-                    left,
-                    top: rect.bottom - tall,
-                    right: left + pitch - seam,
-                    bottom: rect.bottom,
-                },
-                zone,
-            ));
+        let rect = Rect {
+            bottom: rect.bottom - tight,
+            ..rect
+        };
+        let (left, width) = (rect.left + gutter, rect.width() - 2 * gutter);
+        let foot = rect.bottom - tag.fit_height() - tight;
+        let tallest = foot.saturating_sub(rect.top + tag.fit_height() + 2 * tight);
+        for (index, &minutes) in self.minutes.iter().enumerate() {
+            let from = left + index * (width + seam) / POWER_ZONES;
+            let to = left + (index + 1) * (width + seam) / POWER_ZONES - seam;
+            let tall = (tallest * usize::from(minutes) / most).max(at.unit(LEAST_BAR_UNITS));
+            let bar = Rect {
+                left: from,
+                top: foot - tall,
+                right: to,
+                bottom: foot,
+            };
+            let _ = self.bars.push(bar);
+            let mut over = heapless::String::<4>::new();
+            let _ = write!(over, "{}", minutes.min(999));
+            let mut under = heapless::String::<4>::new();
+            let _ = write!(under, "Z{}", index + 1);
+            for (text, base) in [(over, bar.top - tight), (under, rect.bottom)] {
+                let top = base - usize::from(tag.top) - usize::from(tag.cap);
+                let line = Line::new(tag, text.as_bytes());
+                let middle = (from + to) / 2;
+                let _ = (self.labels).push(Label::new(line, middle, top, Align::Center, 0));
+            }
         }
     }
 
@@ -329,8 +361,13 @@ impl Done {
             paint_disc_over(row, (x, y, ring), theme.bg);
             paint_disc_over(row, (x, y, dot), theme.good);
         }
-        for &(rect, zone) in &self.bars {
-            paint_bar(row, rect, self.radius, theme.zone(zone));
+        for (index, &rect) in self.bars.iter().enumerate() {
+            paint_bar(row, rect, self.radius, theme.zone(index as u8 + 1));
+        }
+        for (index, label) in self.labels.iter().enumerate() {
+            let over = index % 2 == 0;
+            let color = if over { theme.text } else { theme.sub };
+            Label { color, ..*label }.paint(row);
         }
     }
 }

@@ -14,7 +14,9 @@
 //! `app::climb_page`).
 use super::workout::{Body, Graphics, Scene, View};
 use crate::compose::builtin::ScreenId;
+use crate::compose::data::Vehicle;
 use core::fmt::Write;
+use firmware_shell::rendering::font::{Align, Label, Line};
 use firmware_shell::shell::Parts;
 use vana_domain::ride::laps::Lap;
 use vana_domain::ride::zones::TrainingProfile;
@@ -24,8 +26,10 @@ use vana_draw::chrome::{self, Rect};
 use vana_draw::icons::SignForm;
 use vana_draw::scaled::Scaled;
 use vana_draw::text::Text;
+use vana_draw::theme::LAYOUT;
 
 pub mod climb;
+pub mod laps;
 mod main;
 pub mod map;
 mod stats;
@@ -34,7 +38,8 @@ mod zones;
 
 pub(super) use zones::{GAUGE_WIDTH, Mark, Marks, gauges, marks};
 
-pub use climb::{Frame as ClimbFrame, Lent as ClimbLent, Road as ClimbRoad};
+pub use climb::{Frame as ClimbFrame, Lent as ClimbLent, Outlook, Road as ClimbRoad};
+pub use laps::{LapRow, LapSheet};
 pub use map::{
     Cache as MapCache, Fetched, Filled as FilledMap, Frame as MapFrame, Track, Zoom as MapZoom,
 };
@@ -69,6 +74,9 @@ pub(crate) use largest;
 /// The radar strip and its divider.
 pub(crate) const RADAR_WIDTH: usize = 28;
 
+/// The rows under the radar's track, for how far the nearest vehicle is.
+const NEAREST_UNITS: usize = 34;
+
 /// The columns the radar strip paints under the status bar while a radar
 /// is paired: the first `RADAR_WIDTH` units, which every ride tree keeps
 /// clear then, the strip's divider in their last columns.
@@ -79,14 +87,15 @@ pub const fn radar_columns(at: &Scaled) -> Rect {
     }
 }
 
-/// Where the radar strip's arrow, track and targets run on `at`.
-pub const fn strip(at: &Scaled) -> Strip {
+/// Where the radar strip's arrow, track and targets run on `at`, over the
+/// `foot` rows of the glance strip.
+pub const fn strip(at: &Scaled, foot: usize) -> Strip {
     let (content, radar) = (chrome::content(at), radar_columns(at));
     let radius = at.unit(5);
     Strip {
         arrow_top: content.top + at.unit(8),
         track_top: content.top + at.unit(22),
-        track_bottom: chrome::toast_band(at).top - 1 - radius,
+        track_bottom: chrome::toast_band(at).top - foot - 1 - radius - at.unit(NEAREST_UNITS),
         radius,
         centre: radar.left + at.unit(12),
         left: radar.left,
@@ -95,62 +104,10 @@ pub const fn strip(at: &Scaled) -> Strip {
     }
 }
 
-/// The regions a page drawn from a canvas lays out in, named, in its
-/// canvas's columns: the radar strip while a radar is paired, then the
-/// page's own. Without a radar a page lays out across the whole content.
-/// The map and the main page, which tile the panel themselves, span the
-/// strip's columns without a radar. Beside one, the map's foot
-/// still spans them, under the strip, which ends above it.
-#[cfg(any(test, feature = "invariants"))]
-pub(super) fn canvas_regions(
-    scene: &Scene,
-    page: RidePage,
-) -> heapless::Vec<(&'static str, Rect), 3> {
-    let at = &scene.device().scaled;
-    let radar = radar_columns(at);
-    let body = Rect {
-        left: radar.right,
-        ..chrome::content(at)
-    };
-    let foot = Rect {
-        top: map::ground_rect(at).bottom,
-        ..at.screen()
-    };
-    let regions = match (page, &scene.radar) {
-        (_, None) => heapless::Vec::from_slice(&[(
-            "page",
-            Rect {
-                left: radar.left,
-                ..body
-            },
-        )]),
-        (RidePage::Map, Some(_)) => heapless::Vec::from_slice(&[
-            (
-                "radar",
-                Rect {
-                    bottom: foot.top,
-                    ..radar
-                },
-            ),
-            (
-                "page",
-                Rect {
-                    bottom: foot.top,
-                    ..body
-                },
-            ),
-            ("foot", foot),
-        ]),
-        (_, Some(_)) => heapless::Vec::from_slice(&[("radar", radar), ("page", body)]),
-    };
-    regions.unwrap_or_default()
-}
-
-/// A ride page, in MOVE order.
+/// A ride page. The order MOVE steps through is [`RidePage::ALL`]'s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RidePage {
-    /// Stats: power and heart rate in their zones, speed, cadence, grade,
-    /// the ride's climbing, distance and NP.
+    /// One main number in its zone, over the fields the rider chose.
     #[default]
     Main,
     /// Grade, power and heart rate, and the climb near or under way on its
@@ -160,13 +117,55 @@ pub enum RidePage {
     Workout,
     /// The ride's own track as a breadcrumb, with the rider on it.
     Map,
+    /// The road and the climb's profile together, only near or on a climb
+    /// of the course followed.
+    ClimbMap,
+    /// The lap under way over the last ones, once a lap is finished.
+    Lap,
+    /// An extra page the rider can shape from the companion; its built-in
+    /// is the Ride page's, and it stays hidden until changed.
+    Custom,
+    Custom2,
+    Custom3,
+    Custom4,
+    Custom5,
+    Custom6,
 }
 
 impl RidePage {
-    /// The pages of a free ride.
-    pub const ALL: [Self; 3] = [Self::Main, Self::Climb, Self::Map];
-    /// The pages while a workout is chosen or running.
-    pub const TRAINING: [Self; 4] = [Self::Workout, Self::Main, Self::Climb, Self::Map];
+    /// Every page, in MOVE order.
+    pub const ALL: [Self; 12] = [
+        Self::Workout,
+        Self::Main,
+        Self::Climb,
+        Self::ClimbMap,
+        Self::Lap,
+        Self::Map,
+        Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
+    ];
+
+    /// The rider's own pages.
+    pub const CUSTOM: [Self; 6] = [
+        Self::Custom,
+        Self::Custom2,
+        Self::Custom3,
+        Self::Custom4,
+        Self::Custom5,
+        Self::Custom6,
+    ];
+
+    /// The pages the rider may turn off.
+    pub const OPTIONAL: [Self; 4] = [Self::Climb, Self::ClimbMap, Self::Lap, Self::Map];
+
+    /// The page's bit in a set of pages.
+    pub const fn bit(self) -> u16 {
+        1 << self as u8
+    }
 
     /// The page as a trace names it.
     pub const fn name(self) -> &'static str {
@@ -175,12 +174,38 @@ impl RidePage {
             Self::Climb => "ride/climb",
             Self::Workout => "ride/workout",
             Self::Map => "ride/map",
+            Self::ClimbMap => "ride/climb-map",
+            Self::Lap => "ride/lap",
+            Self::Custom => "ride/custom",
+            Self::Custom2 => "ride/custom2",
+            Self::Custom3 => "ride/custom3",
+            Self::Custom4 => "ride/custom4",
+            Self::Custom5 => "ride/custom5",
+            Self::Custom6 => "ride/custom6",
+        }
+    }
+
+    /// The page as `OPTION PAGE_<NAME>` names it, in small letters.
+    pub const fn setting(self) -> &'static str {
+        match self {
+            Self::Main => "ride",
+            Self::Climb => "climb",
+            Self::Workout => "workout",
+            Self::Map => "map",
+            Self::ClimbMap => "climb_map",
+            Self::Lap => "lap",
+            Self::Custom => "custom",
+            Self::Custom2 => "custom2",
+            Self::Custom3 => "custom3",
+            Self::Custom4 => "custom4",
+            Self::Custom5 => "custom5",
+            Self::Custom6 => "custom6",
         }
     }
 
     /// The page named as a trace names it.
     pub fn named(name: &str) -> Option<Self> {
-        Self::TRAINING.into_iter().find(|page| page.name() == name)
+        Self::ALL.into_iter().find(|page| page.name() == name)
     }
 
     /// Which of the trace's shown readings ([`READINGS`]) the page draws
@@ -191,7 +216,15 @@ impl RidePage {
             Self::Main => ScreenId::RideMain,
             Self::Climb => ScreenId::RideClimb,
             Self::Workout => ScreenId::RideWorkout,
-            Self::Map => return Some(READINGS.into_iter().filter(|&r| r == "dist").collect()),
+            Self::Map => ScreenId::RideMap,
+            Self::ClimbMap => ScreenId::RideClimbMap,
+            Self::Lap => ScreenId::RideLap,
+            Self::Custom => ScreenId::RideCustom,
+            Self::Custom2 => ScreenId::RideCustom2,
+            Self::Custom3 => ScreenId::RideCustom3,
+            Self::Custom4 => ScreenId::RideCustom4,
+            Self::Custom5 => ScreenId::RideCustom5,
+            Self::Custom6 => ScreenId::RideCustom6,
         };
         tree_readings(id)
     }
@@ -228,71 +261,63 @@ fn tree_readings(id: ScreenId) -> Option<heapless::Vec<&'static str, 7>> {
                 .iter()
                 .filter_map(|fact| fact.metric())
                 .for_each(&mut note),
+            Some(Reads::Strip(strip)) => strip.spec().metrics().for_each(&mut note),
             None => {}
         }
     }
     Some(READINGS.into_iter().filter(|r| read.contains(r)).collect())
 }
 
-/// The ride pages MOVE steps through, in order: the workout page first while
-/// a workout is chosen, then the main page, the climb and the map.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Deck {
-    workout: bool,
+/// The ride pages MOVE steps through now, a subset of [`RidePage::ALL`] in
+/// its order. The main page is always there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Deck(u16);
+
+impl Default for Deck {
+    fn default() -> Self {
+        Self::of(|_| false)
+    }
 }
 
 impl Deck {
-    pub const fn new(workout: bool) -> Self {
-        Self { workout }
+    /// The main page and those `shows` picks.
+    pub fn of(shows: impl Fn(RidePage) -> bool) -> Self {
+        let picked = RidePage::ALL
+            .into_iter()
+            .filter(|&page| page == RidePage::Main || shows(page));
+        Self(picked.fold(0, |bits, page| bits | page.bit()))
     }
 
     /// The pages in MOVE order.
-    pub const fn pages(self) -> &'static [RidePage] {
-        if self.workout {
-            &RidePage::TRAINING
-        } else {
-            &RidePage::ALL
-        }
+    pub fn pages(self) -> impl DoubleEndedIterator<Item = RidePage> {
+        RidePage::ALL
+            .into_iter()
+            .filter(move |&page| self.contains(page))
     }
 
-    pub const fn count(self) -> usize {
-        self.pages().len()
+    pub fn first(self) -> RidePage {
+        self.pages().next().unwrap_or_default()
     }
 
-    pub const fn first(self) -> RidePage {
-        self.pages()[0]
+    pub fn last(self) -> RidePage {
+        self.pages().next_back().unwrap_or_default()
     }
 
-    pub const fn last(self) -> RidePage {
-        self.pages()[self.count() - 1]
-    }
-
-    pub fn contains(self, page: RidePage) -> bool {
-        self.pages().contains(&page)
-    }
-
-    /// Where `page` sits, for the page dots; a page that is not there
-    /// counts as the first.
-    pub fn position(self, page: RidePage) -> usize {
-        self.pages()
-            .iter()
-            .position(|shown| *shown == page)
-            .unwrap_or(0)
-    }
-
-    /// The page after `page`, wrapping.
-    pub fn following(self, page: RidePage) -> RidePage {
-        self.pages()[(self.position(page) + 1) % self.count()]
-    }
-
-    /// The page before `page`, wrapping.
-    pub fn preceding(self, page: RidePage) -> RidePage {
-        self.pages()[(self.position(page) + self.count() - 1) % self.count()]
+    pub const fn contains(self, page: RidePage) -> bool {
+        self.0 & page.bit() != 0
     }
 
     /// The page after `page`; none after the last.
     pub fn next(self, page: RidePage) -> Option<RidePage> {
-        self.pages().get(self.position(page) + 1).copied()
+        self.pages().skip_while(|&shown| shown != page).nth(1)
+    }
+
+    /// The page before `page`, wrapping.
+    pub fn preceding(self, page: RidePage) -> RidePage {
+        self.pages()
+            .take_while(|&shown| shown != page)
+            .last()
+            .unwrap_or_else(|| self.last())
     }
 }
 
@@ -300,7 +325,7 @@ impl Deck {
 /// climb chart, in the profile tile's box. The app lays out the workout
 /// chart from its player.
 pub(super) fn prepare_tiles(view: &mut View, laid: &crate::compose::builtin::Laid) {
-    if view.ride_page == RidePage::Climb
+    if matches!(view.ride_page, RidePage::Climb | RidePage::ClimbMap)
         && let Some(profile) = laid.box_of(crate::compose::registry::ROAD_PROFILE)
     {
         let chart = crate::compose::kit::profile::chart(profile, &view.device.scaled);
@@ -308,12 +333,9 @@ pub(super) fn prepare_tiles(view: &mut View, laid: &crate::compose::builtin::Lai
     }
 }
 
-/// Hide what the course banner partly covers on the ride page shown; on a
-/// page drawn from its tree, every tile it touches, so no value shows
-/// without its caption.
-pub(super) fn hide_banner(view: &mut View, laid: Option<&crate::compose::builtin::Laid>) {
-    use crate::compose::node::What;
-    use crate::compose::registry::{SPACE, STATUS, TOP_LINE};
+/// Drop the words the course banner covers on the ride page shown: a band's
+/// title, whose number keeps showing under it.
+pub(super) fn hide_banner(view: &mut View) {
     let device = view.device;
     let banner = super::sign::on_page(view.ride_page, view.nav, view.radar_paired, device, None)
         .filter(|sign| sign.form() == SignForm::Banner);
@@ -321,40 +343,7 @@ pub(super) fn hide_banner(view: &mut View, laid: Option<&crate::compose::builtin
         return;
     };
     let covered = banner.rect();
-    let mut rows = covered.top..covered.bottom;
-    let nodes = laid.map_or(&[][..], |laid| laid.screen().tree().nodes());
-    let tiles = laid.map_or(&[][..], |laid| laid.leaves());
-    if laid.is_some_and(|laid| laid.id().themed()) {
-        // A kit tile goes whole only where the banner covers its words; the
-        // banner paints over its fills and rules.
-        let overlaps = |top: usize, bottom: usize| top < covered.bottom && covered.top < bottom;
-        for placed in tiles {
-            let tile = placed.rect.rect();
-            let worded = canvas
-                .runs
-                .iter()
-                .any(|run| tile.contains(run.left, run.top) && overlaps(run.top, run.bottom()));
-            if worded {
-                rows = rows.start.min(tile.top)..rows.end.max(tile.bottom);
-            }
-        }
-        canvas.hide_words(rows);
-        return;
-    }
-    for placed in tiles {
-        let drawn = match nodes[usize::from(placed.node)].what() {
-            Some(What::Leaf { component, .. }) => ![SPACE, STATUS, TOP_LINE].contains(&component),
-            _ => false,
-        };
-        let (top, bottom) = (
-            usize::from(placed.rect.top),
-            usize::from(placed.rect.bottom),
-        );
-        if drawn && top < covered.bottom && covered.top < bottom {
-            rows = rows.start.min(top)..rows.end.max(bottom);
-        }
-    }
-    canvas.hide(rows);
+    canvas.hide_words(covered.top..covered.bottom);
 }
 
 /// The climb chart, prepared in its own frame (#167).
@@ -370,11 +359,12 @@ pub(super) fn paint(scene: &Scene, page: RidePage, row: &mut Row) {
     if let Some(radar) = &scene.radar {
         paint_radar(radar, &mut row.within(radar.columns()));
     }
-    if page == RidePage::Map {
-        paint_map(scene, row);
-        return;
-    }
     match page {
+        RidePage::Map => paint_map(scene, row),
+        RidePage::ClimbMap => {
+            paint_map(scene, row);
+            climb::paint_chart(scene.climb(), &mut row.plain());
+        }
         RidePage::Climb => climb::paint_chart(scene.climb(), &mut row.plain()),
         RidePage::Workout => workout::paint_chart(scene.chart(), &mut row.plain()),
         _ => {}
@@ -386,22 +376,38 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
     if let Some(radar) = &scene.radar {
         let strip = &radar.strip;
         parts.add(strip.track_top..strip.track_bottom + 1, &radar.track);
+        for label in radar.nearest.iter().flatten() {
+            parts.add(label.top..label.bottom(), label);
+        }
         for marker in radar.markers.iter().flatten() {
             let y = usize::from(marker.0);
             parts.add(y - strip.radius..y + strip.radius + 1, marker);
         }
     }
     match page {
-        RidePage::Main => {}
+        RidePage::Main
+        | RidePage::Lap
+        | RidePage::Custom
+        | RidePage::Custom2
+        | RidePage::Custom3
+        | RidePage::Custom4
+        | RidePage::Custom5
+        | RidePage::Custom6 => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
         RidePage::Climb => climb::chart_parts(scene.climb(), parts),
-        RidePage::Map => {
-            if let Some(ground) = scene.map().and_then(|map| map.frame().ground()) {
-                parts.add(ground.drawn.top..ground.drawn.bottom, &scene.map());
-            }
+        RidePage::Map => map_parts(scene, parts),
+        RidePage::ClimbMap => {
+            map_parts(scene, parts);
+            climb::chart_parts(scene.climb(), parts);
         }
     }
     scene.canvas().parts(parts);
+}
+
+fn map_parts(scene: &Scene, parts: &mut Parts) {
+    if let Some(ground) = scene.map().and_then(|map| map.frame().ground()) {
+        parts.add(ground.drawn.top..ground.drawn.bottom, &scene.map());
+    }
 }
 
 fn paint_map(scene: &Scene, row: &mut Row) {
@@ -412,12 +418,11 @@ fn paint_map(scene: &Scene, row: &mut Row) {
         let shown = ground.shown;
         map::paint(map, &mut row.within(shown.left..shown.right));
     }
-    scene.paint_canvas(row);
 }
 
 /// Where the radar strip draws: the arrow, then the track from the rider at
-/// the top to 200 m at the bottom. The track ends above the toast band, so a
-/// toast never hides a target, a disc `radius` rows above and below its
+/// the top to 200 m at the bottom, and under it how far the nearest vehicle
+/// is. Both end above the toast band, so a toast never hides a target, a disc `radius` rows above and below its
 /// range, centred on column `centre`. It paints columns `left..right`, and
 /// black divides it from the body, which starts at column `body`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -464,11 +469,12 @@ pub fn pixels(
     profile: &TrainingProfile,
     main: Option<&crate::compose::builtin::Laid>,
     device: &'static Device,
+    foot: usize,
 ) -> Pixels {
     let gliding = super::data::Gliding { graphics, profile };
     Pixels {
         glides: main.map_or([None; main::GLIDES], |main| main.glides(&gliding)),
-        markers: radar(&graphics.radar, &device.scaled).markers,
+        markers: radar(&graphics.radar, &device.scaled, foot).markers,
     }
 }
 
@@ -477,10 +483,13 @@ pub use main::{
     status_bar as main_status_bar,
 };
 
-#[derive(Clone, Copy, Debug, Hash)]
+#[derive(Clone, Copy, Hash)]
+#[cfg_attr(not(target_os = "none"), derive(Debug))]
 pub struct Radar {
     track: u16,
     markers: [Option<(u16, bool)>; 8],
+    /// Metres to the nearest vehicle over their unit; none on a clear road.
+    nearest: Option<[Label<3>; 2]>,
     strip: Strip,
 }
 
@@ -491,13 +500,49 @@ impl Radar {
     }
 }
 
-pub(super) fn radar(snapshot: &radar::Snapshot, at: &Scaled) -> Radar {
-    let strip = strip(at);
+/// How far the nearest vehicle is, centred under the track.
+fn nearest(snapshot: &radar::Snapshot, strip: &Strip, at: &Scaled) -> Option<[Label<3>; 2]> {
+    let range = (snapshot.targets.iter().flatten())
+        .map(|target| target.range_mm)
+        .min()?;
+    let metres = (range.saturating_add(500) / 1000).min(999);
+    let mut number = heapless::String::<3>::new();
+    let _ = write!(number, "{metres}");
+    let tag = at.face(LAYOUT.face.tag);
+    let digits = if metres < 100 {
+        at.face(LAYOUT.face.label)
+    } else {
+        tag
+    };
+    let below = strip.track_bottom + strip.radius + at.unit(usize::from(LAYOUT.space.tight));
+    let unit = below + digits.fit_height() + 1;
+    let label = |face, text: &[u8], top| {
+        Label::new(Line::new(face, text), strip.centre, top, Align::Center, RED)
+    };
+    Some([
+        label(digits, number.as_bytes(), below),
+        label(tag, b"M", unit),
+    ])
+}
+
+/// The nearest vehicle in `snapshot`, as the glance strip says it.
+pub(super) fn vehicle(snapshot: &radar::Snapshot) -> Vehicle {
+    let targets = snapshot.targets.iter().flatten();
+    let nearest = targets.clone().map(|target| target.range_mm).min();
+    nearest.map_or(Vehicle::None, |range| Vehicle::Behind {
+        metres: range.saturating_add(500) / 1000,
+        close: targets.copied().any(close),
+    })
+}
+
+pub(super) fn radar(snapshot: &radar::Snapshot, at: &Scaled, foot: usize) -> Radar {
+    let strip = strip(at, foot);
     Radar {
         track: track_color(snapshot.status),
         markers: snapshot
             .targets
             .map(|target| target.map(|target| (target_y(target, &strip), close(target)))),
+        nearest: nearest(snapshot, &strip, at),
         strip,
     }
 }
@@ -540,6 +585,9 @@ fn paint_radar(radar: &Radar, row: &mut Row) {
         let color = if close { RED } else { POWER };
         row.span(centre - half as usize..centre + 1 + half as usize, color);
     }
+    for label in radar.nearest.iter().flatten() {
+        label.paint(row);
+    }
 }
 
 /// The per-pixel original of `paint`, kept as the reference it must match.
@@ -547,54 +595,37 @@ fn paint_radar(radar: &Radar, row: &mut Row) {
 pub(super) fn reference_pixel(scene: &Scene, page: RidePage, x: usize, y: usize) -> chrome::Shown {
     let look = scene.look();
     let black = look.ink(chrome::BLACK);
-    if let Some(theme) = scene.theme() {
-        let under = match &scene.radar {
-            Some(radar) if radar.columns().contains(&x) => {
-                match reference_radar_pixel(radar, x, y) {
-                    chrome::BLACK => chrome::Shown(theme.bg),
-                    mark => look.ink(mark),
-                }
-            }
-            _ if page == RidePage::Workout => {
-                chrome::Shown(workout::chart_pixel(scene.chart(), x, y).unwrap_or(theme.bg))
-            }
-            _ if page == RidePage::Climb => {
-                chrome::Shown(climb::chart_pixel(scene.climb(), x, y).unwrap_or(theme.bg))
-            }
-            _ => chrome::Shown(theme.bg),
-        };
-        return scene.canvas().pixel(chrome::Look::PLAIN, x, y, under);
-    }
-    if page == RidePage::Map {
-        return match &scene.radar {
-            Some(radar) if radar.columns().contains(&x) => {
-                let under = look.ink(reference_radar_pixel(radar, x, y));
-                scene.canvas().pixel(look, x, y, under)
-            }
-            Some(radar) if x < radar.strip.body => scene.canvas().pixel(look, x, y, black),
-            _ => reference_map_pixel(scene, x, y),
-        };
-    }
-    if let Some(radar) = &scene.radar
-        && x < RADAR_WIDTH - 2
-    {
-        return look.ink(reference_radar_pixel(radar, x, y));
-    }
-    let under = match page {
-        RidePage::Climb => climb::chart_pixel(scene.climb(), x, y).map_or(black, |c| look.ink(c)),
-        _ => black,
+    let Some(theme) = scene.theme() else {
+        return black;
     };
-    scene.canvas().pixel(look, x, y, under)
-}
-
-#[cfg(test)]
-fn reference_map_pixel(scene: &Scene, x: usize, y: usize) -> chrome::Shown {
-    let look = scene.look();
-    let black = look.ink(chrome::BLACK);
-    let under = scene
-        .map()
-        .map_or(black, |map| map::pixel(map.frame(), look, x, y, black));
-    scene.canvas().pixel(look, x, y, under)
+    let bg = chrome::Shown(theme.bg);
+    let chart = |color: Option<u16>| color.map(chrome::Shown);
+    let map = || {
+        let frame = scene.map()?.frame();
+        let shown = frame.ground()?.shown;
+        let rows = (shown.left..shown.right).contains(&x);
+        rows.then(|| map::pixel(frame, look, x, y, bg))
+    };
+    let under = match (&scene.radar, page) {
+        (Some(radar), _) if radar.columns().contains(&x) => {
+            let under = match reference_radar_pixel(radar, x, y) {
+                chrome::BLACK => bg,
+                mark => look.ink(mark),
+            };
+            let labels = radar.nearest.iter().flatten();
+            labels.fold(under, |under, label| {
+                label.pixel(look, x, y, under).unwrap_or(under)
+            })
+        }
+        (_, RidePage::Workout) => chart(workout::chart_pixel(scene.chart(), x, y)).unwrap_or(bg),
+        (_, RidePage::Climb) => chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg),
+        (_, RidePage::Map) => map().unwrap_or(bg),
+        (_, RidePage::ClimbMap) => chart(climb::chart_pixel(scene.climb(), x, y))
+            .or_else(map)
+            .unwrap_or(bg),
+        _ => bg,
+    };
+    scene.canvas().pixel(chrome::Look::PLAIN, x, y, under)
 }
 
 #[cfg(test)]
@@ -892,6 +923,11 @@ mod tests {
         map.update(&track, map::ground(at, map::ground_rect(at)));
         match page {
             Some(RidePage::Climb) => view.show_climb(ClimbLent::NONE),
+            Some(RidePage::ClimbMap) => {
+                view.show_climb(ClimbLent::NONE);
+                view.show_climb_map(map.filled());
+            }
+            Some(RidePage::Lap) => view.show_laps(&LapSheet::NONE),
             Some(RidePage::Map) => view.show_map(map.filled()),
             _ => {}
         }
@@ -943,39 +979,37 @@ mod tests {
     #[test]
     fn each_page_declares_the_readings_it_draws() {
         for page in RidePage::ALL {
-            assert_eq!(
-                page.readings().unwrap().to_vec(),
-                drawn(Some(page)),
-                "{page:?}"
-            );
+            let Some(readings) = page.readings() else {
+                assert_eq!(page, RidePage::Workout, "its target picks the reading");
+                continue;
+            };
+            assert_eq!(readings.to_vec(), drawn(Some(page)), "{page:?}");
         }
         assert_eq!(paused_readings().to_vec(), drawn(None), "paused");
     }
 
     #[test]
     fn pages_step_in_order_and_wrap_both_ways() {
-        let free = Deck::new(false);
-        assert_eq!(free.pages(), RidePage::ALL);
         assert_eq!(RidePage::default(), RidePage::Main);
+        let all = Deck::of(|_| true);
+        assert!(all.pages().eq(RidePage::ALL));
+        let free =
+            Deck::of(|page| matches!(page, RidePage::Main | RidePage::Climb | RidePage::Map));
+        assert_eq!(free.first(), RidePage::Main);
+        assert_eq!(free.last(), RidePage::Map);
         assert_eq!(free.next(RidePage::Main), Some(RidePage::Climb));
         assert_eq!(free.next(RidePage::Climb), Some(RidePage::Map));
         assert_eq!(free.next(RidePage::Map), None);
-        assert_eq!(free.following(RidePage::Map), RidePage::Main);
         assert_eq!(free.preceding(RidePage::Main), RidePage::Map);
-        assert_eq!(free.preceding(RidePage::Climb), RidePage::Main);
-        let training = Deck::new(true);
-        assert_eq!(training.pages(), RidePage::TRAINING);
-        assert_eq!(training.first(), RidePage::Workout);
-        assert_eq!(training.following(RidePage::Workout), RidePage::Main);
-        assert_eq!(training.following(RidePage::Climb), RidePage::Map);
-        assert_eq!(training.following(RidePage::Map), RidePage::Workout);
-        assert_eq!(training.preceding(RidePage::Workout), RidePage::Map);
-        assert_eq!(training.position(RidePage::Main), 1);
-        assert_eq!(free.position(RidePage::Workout), 0);
-        for deck in [free, training] {
-            assert_eq!(deck.following(deck.last()), deck.first());
+        for deck in [free, all] {
+            assert_eq!(deck.next(deck.last()), None);
             assert_eq!(deck.preceding(deck.first()), deck.last());
+            for page in deck.pages() {
+                let next = deck.next(page).unwrap_or_else(|| deck.first());
+                assert_eq!(deck.preceding(next), page);
+            }
         }
+        assert!(!free.contains(RidePage::Lap));
     }
 
     /// Radar alerts are safety-critical: even the farthest target is drawn
@@ -990,7 +1024,7 @@ mod tests {
                 closing_speed_cm_s: 0,
             };
             let at = &vana_draw::scaled::BASE;
-            let strip = &strip(at);
+            let strip = &strip(at, 0);
             let bottom = usize::from(target_y(target, strip)) + strip.radius;
             assert!(bottom < chrome::TOAST.top, "{range_mm} mm");
             let mut snapshot = radar::Snapshot::default();
@@ -998,7 +1032,7 @@ mod tests {
             for y in chrome::TOAST.top..chrome::HEIGHT {
                 for x in 0..RADAR_WIDTH {
                     assert_eq!(
-                        reference_radar_pixel(&radar(&snapshot, at), x, y),
+                        reference_radar_pixel(&radar(&snapshot, at, 0), x, y),
                         chrome::BLACK,
                         "({x}, {y})"
                     );

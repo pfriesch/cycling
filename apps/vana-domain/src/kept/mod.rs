@@ -1,4 +1,9 @@
+pub mod battery_log;
+pub mod climbs;
 pub mod course;
+pub mod file;
+pub mod places;
+pub mod trip;
 
 pub const RETRY_MS: u64 = 5_000;
 

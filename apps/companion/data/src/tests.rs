@@ -65,6 +65,17 @@ impl Bench {
             "open" if !self.vana.companion.link.ready() => {
                 Outcome::Response(Response { status: 500, headers: Vec::new(), body: b"not connected".to_vec() })
             }
+            "fetchCatalog" => {
+                let text = if request["url"].as_str().unwrap_or("").contains("bad") {
+                    "not json"
+                } else {
+                    r#"{"regions":[{"name":"Test Region","detail":"10 MB","url":"https://maps.example/test.terrain"}]}"#
+                };
+                module_reply(json!({ "text": text }))
+            }
+            "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
+            "testNotification" => module_reply(json!({})),
+            "notifications" | "notificationSettings" => module_reply(json!({ "decision": "allow" })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -107,6 +118,74 @@ fn fly(source: &str, args: &[Value], replies: &[String]) -> (Vec<Json>, Result<A
 }
 
 #[test]
+fn climb_plans_use_the_device_api() {
+    let mut bench = Bench::connected();
+    let args = [
+        Value::str("Summit"),
+        Value::str("480000000"),
+        Value::str("115000000"),
+        Value::str("4200"),
+        Value::str("640"),
+        Value::str("5"),
+    ];
+    let answer = bench.run("saveClimb", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(
+        bench.heard[0]["path"],
+        "/api/climbs?name=Summit&lat_e7=480000000&lon_e7=115000000&length_m=4200&gain_m=640&category=5"
+    );
+    let answer = bench.run(
+        "useClimb",
+        &[Value::Number(3.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[1]["method"], "POST");
+    assert_eq!(bench.heard[1]["path"], "/api/climbs/route?index=3");
+    let answer = bench.run(
+        "deleteClimb",
+        &[Value::Number(3.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[2]["method"], "DELETE");
+    assert_eq!(bench.heard[2]["path"], "/api/climbs?index=3");
+}
+
+#[test]
+fn saved_places_use_the_device_api() {
+    let mut bench = Bench::connected();
+    let args = [
+        Value::str("Fountain"),
+        Value::str("480000000"),
+        Value::str("115000000"),
+        Value::str("water"),
+    ];
+    let answer = bench.run("savePlace", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(
+        bench.heard[0]["path"],
+        "/api/places?name=Fountain&lat_e7=480000000&lon_e7=115000000&kind=water"
+    );
+    let answer = bench.run(
+        "usePlace",
+        &[Value::Number(2.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[1]["method"], "POST");
+    assert_eq!(bench.heard[1]["path"], "/api/places/route?index=2");
+    let answer = bench.run(
+        "deletePlace",
+        &[Value::Number(2.0)],
+        &["HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    assert_eq!(bench.heard[2]["method"], "DELETE");
+    assert_eq!(bench.heard[2]["path"], "/api/places?index=2");
+}
+
+#[test]
 fn a_reply_that_does_not_frame_drops_the_channel_and_the_link_stays() {
     let mut bench = Bench::connected();
     bench.vana.answer(&mut bench.store, "today", &[]).unwrap();
@@ -126,6 +205,15 @@ fn a_join_without_a_channel_never_sends_the_password() {
     let answer = bench.vana.answer(&mut bench.store, "join", &join_args());
     assert_eq!(answer, Err(DataError::Unavailable("Not connected to the bike computer".into())));
     assert!(bench.natives.is_empty());
+}
+
+#[test]
+fn find_makes_the_bike_computer_beep_or_says_why_not() {
+    let mut bench = Bench::connected();
+    let Ok(Answer::Now(_)) = bench.run("find", &[], &["HTTP/1.1 204 No Content\r\n\r\n"]) else { panic!() };
+    assert_eq!(bench.heard, [json!({ "method": "POST", "path": "/api/find", "body": "", "after_ms": 0 })]);
+    let riding = "HTTP/1.1 409 Conflict\r\nContent-Length: 18\r\n\r\n{\"error\":\"riding\"}";
+    assert_eq!(ask("find", &[], riding), Err(DataError::Unavailable("It is on a ride. Try again when it stands still.".into())));
 }
 
 #[test]
@@ -437,4 +525,604 @@ fn requests_leave_in_the_order_they_were_made() {
         let Ok(Answer::Later(request)) = bench.vana.answer(&mut bench.store, source, &[]) else { panic!("{source}") };
         assert_eq!(request.http, exact_runner::HttpScheduling::Ordered, "{source}");
     }
+}
+
+#[test]
+fn status_reads_the_bike_computers_identity_battery_and_storage() {
+    let raw = ok(
+        r#"{"device":"VANA C606","firmware":"0.1.0","battery":86,"ftp":250,"lthr":160,"mode":"bluetooth","volatile":true,"indexing":false,"clear":null,"media":[{"medium":"internal","state":"ok","used_slots":3,"capacity_slots":64,"free_s":3600}]}"#,
+    );
+    let Ok(Answer::Now(v)) = ask("status", &[], &raw) else {
+        panic!()
+    };
+    let want = crate::shapes::Status {
+        device: "VANA C606".into(),
+        firmware: "0.1.0".into(),
+        serial: "Not reported".into(),
+        battery: 86.0,
+        battery_text: "86%".into(),
+        ftp: 250.0,
+        lthr: 160.0,
+        mode: "bluetooth".into(),
+        volatile: true,
+        indexing: false,
+        clear: String::new(),
+        media: vec![crate::shapes::Disk {
+            name: "internal".into(),
+            state: "ok".into(),
+            used: 3.0,
+            capacity: 64.0,
+            free: "1:00:00".into(),
+        }],
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn course_shows_the_loaded_route() {
+    let raw = ok(
+        r#"{"store":"kept","loaded":true,"name":"Morning loop","points":128,"distance_m":48312}"#,
+    );
+    let Ok(Answer::Now(v)) = ask("course", &[], &raw) else {
+        panic!()
+    };
+    let want = crate::shapes::Course {
+        loaded: true,
+        name: "Morning loop".into(),
+        distance: "48.3 km".into(),
+        points: 128.0,
+        store: "kept".into(),
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn the_profile_loads_empty_and_saves_a_rider() {
+    let mut bench = Bench::kept(None);
+    let Ok(Answer::Now(v)) = bench.run("profile", &[], &[]) else {
+        panic!()
+    };
+    assert_eq!(
+        v,
+        crate::shapes::Profile {
+            rider: Default::default(),
+            bikes: Vec::new(),
+            modes: Vec::new(),
+            active_mode: String::new(),
+        }
+        .to_value()
+    );
+    let args = [
+        Value::str("male"),
+        Value::str("1990-05-10"),
+        Value::str("180"),
+        Value::str("70"),
+        Value::str("190"),
+        Value::str("250"),
+        Value::str("160"),
+    ];
+    let Ok(Answer::Now(v)) = bench.run("saveRider", &args, &[]) else {
+        panic!()
+    };
+    let saved = bench.saved.clone().unwrap();
+    assert_eq!(saved["op"], "fs.atomicWriteFile");
+    assert_eq!(
+        bench.saved.unwrap()["args"]["path"],
+        "app:/data/profile.json"
+    );
+    let want = crate::shapes::Profile {
+        rider: crate::shapes::Rider {
+            sex: "male".into(),
+            birth: "1990-05-10".into(),
+            height: 180.0,
+            weight: 70.0,
+            max_hr: 190.0,
+            ftp: 250.0,
+            lthr: 160.0,
+        },
+        bikes: Vec::new(),
+        modes: Vec::new(),
+        active_mode: String::new(),
+    };
+    assert_eq!(v, want.to_value());
+}
+
+#[test]
+fn history_and_analysis_read_the_fit_files_on_the_phone() {
+    use super::sync::{Manifest, RideEntry};
+    let mut bench = Bench::kept(None);
+    let mut manifest = Manifest::default();
+    manifest.rides.insert(
+        "ride2-1795500000".into(),
+        RideEntry::Kept {
+            id: "f1-2".into(),
+            confirm: None,
+            uploaded: false,
+            retry: None,
+        },
+    );
+    bench.vana.record = super::Record::Read(manifest);
+    bench.vana.profile_loaded = true;
+    bench.vana.profile = Some(super::profile::Stored::default());
+    bench.vana.utc_offset_min = 60;
+    let fit = crate::fit::Fit {
+        t: (0..60).map(|i| i as f64).collect(),
+        power: vec![200.0; 60],
+        heart: vec![150.0; 60],
+        dist: (0..60).map(|i| i as f64 / 10.0).collect(),
+        start: Some(1_795_500_000),
+        session_timer_s: Some(60.0),
+        session_distance_km: Some(6.0),
+        ..crate::track::tests::northward(60)
+    };
+    let rider = crate::fit::Rider::default();
+    let one =
+        crate::analytics::history_ride("f1-2".into(), "ride2-1795500000".into(), &fit, rider, 60);
+    bench.vana.fits.insert("ride2-1795500000".into(), Ok(fit));
+    let Ok(Answer::Now(v)) = bench.run("history", &[], &[]) else {
+        panic!()
+    };
+    assert_eq!(v, crate::analytics::history(vec![one.clone()]).to_value());
+    let Ok(Answer::Now(detail)) = bench.run("analysis", &[Value::str("f1-2")], &[]) else {
+        panic!()
+    };
+    let fit_again = crate::fit::Fit::default();
+    let _ = fit_again;
+    assert!(matches!(detail, Value::Record(_)));
+    for (source, arg) in [("story", "f1-2"), ("exposure", "dark")] {
+        let answer = bench.run(source, &[Value::str(arg)], &[]);
+        assert!(matches!(answer, Ok(Answer::Now(Value::Record(_)))), "{source}");
+    }
+    // An error at once would refuse the tap that opens the page.
+    for source in ["analysis", "story"] {
+        let args = [Value::str("not-synced")];
+        let first = bench.vana.answer(&mut bench.store, source, &args);
+        assert!(matches!(first, Ok(Answer::Later(_))), "{source} opens first");
+        let Err(super::DataError::Unavailable(why)) = bench.run(source, &args, &[]) else {
+            panic!()
+        };
+        assert!(why.starts_with("This ride is not on this iPhone yet."), "{why}");
+    }
+    let Ok(Answer::Now(stats)) = bench.run(
+        "stats",
+        &[Value::str("all"), Value::Number(1_795_500_720_000.0)],
+        &[],
+    ) else {
+        panic!()
+    };
+    assert_eq!(
+        stats,
+        crate::analytics::stats("all", &[one], 1_795_500_720_000.0, 60).to_value()
+    );
+}
+
+#[test]
+fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("doc:/1/route.gpx")];
+    let gpx = "<gpx><trk><trkseg><trkpt lat=\"48.1\" lon=\"11.5\"/></trkseg></trk></gpx>";
+    let Ok(Answer::Later(read)) = bench.vana.answer(&mut bench.store, "loadCourse", &args) else {
+        panic!()
+    };
+    let payload: Json =
+        serde_json::from_slice(read.storage.as_ref().expect("a storage read")).unwrap();
+    assert_eq!(payload["op"], "fs.readFile");
+    assert_eq!(payload["args"]["path"], "doc:/1/route.gpx");
+    let stored = Outcome::Storage(
+        json!({ "base64": B64.encode(gpx) })
+            .to_string()
+            .into_bytes(),
+    );
+    let Ok(Answer::Later(exchange)) =
+        bench
+            .vana
+            .parse(&mut bench.store, "loadCourse", &args, stored)
+    else {
+        panic!()
+    };
+    let native: Json = serde_json::from_slice(&exchange.body).unwrap();
+    assert_eq!(native["op"], "exchange");
+    let reply = bench.swift(
+        &native,
+        &ok(r#"{"store":"kept","loaded":true,"name":"Route","points":2,"distance_m":100}"#),
+    );
+    let answer = bench
+        .vana
+        .parse(&mut bench.store, "loadCourse", &args, reply);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(
+            Done {
+                ok: true,
+                text: "Route loaded".into()
+            }
+            .to_value()
+        ))
+    );
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/course");
+    assert_eq!(bench.heard[0]["body"], gpx);
+}
+
+#[test]
+fn the_screen_editor_reads_the_main_page_and_replaces_a_field() {
+    let screens = ok(r#"{"version":1,"revision":0,"reset":false,"screens":[{"name":"ride/main","key":0,"override":false,"nodes":"0000000004010000"}]}"#);
+    let catalogue = ok(r#"{"version":1,"panel":[240,320],"kinds":{"row":0,"col":1,"stack":2,"leaf":4,"hero":128},"tiles":[{"tile":"field","id":0,"arg":1,"label":"CAD RPM","forms":[[1,1]]},{"tile":"field","id":0,"arg":2,"label":"PWR 3S W","forms":[[1,1]]}]}"#);
+    let replies = [screens.as_str(), catalogue.as_str()];
+    let Ok(Answer::Now(v)) = Bench::connected().run("screen", &[], &replies) else { panic!() };
+    let want = crate::shapes::Screen {
+        revision: 0.0,
+        changed: false,
+        nodes: "0000000004010000".into(),
+        root_kind: 0.0,
+        row_kind: 0.0,
+        col_kind: 1.0,
+        stack_kind: 2.0,
+        leaf_kind: 4.0,
+        hero: 128.0,
+        leaves: vec![crate::shapes::ScreenLeaf {
+            index: 1.0,
+            label: "CAD RPM".into(),
+            tile: "field".into(),
+            id: 0.0,
+            arg: 1.0,
+            can_up: false,
+            can_down: false,
+        }],
+        tiles: vec![
+            crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 1.0, label: "CAD RPM".into() },
+            crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 2.0, label: "PWR 3S W".into() },
+        ],
+    };
+    assert_eq!(v, want.to_value());
+    let args = [
+        Value::Number(0.0),
+        Value::str("0000000004010000"),
+        Value::Number(4.0),
+        Value::Number(128.0),
+        Value::Number(1.0),
+        Value::Number(0.0),
+        Value::Number(2.0),
+    ];
+    let Ok(Answer::Now(saved)) = ask("saveScreen", &args, &ok(r#"{"revision":1}"#)) else { panic!() };
+    assert_eq!(saved, Done { ok: true, text: "Field updated".into() }.to_value());
+}
+
+#[test]
+fn the_ride_mode_sync_sends_the_name_colour_and_icon() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("Gravel"), Value::str("orange"), Value::str("trail")];
+    let answer = bench.run("saveModeSettings", &args, &[&ok(r#"{"settings":{}}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Setting saved".into() }.to_value())));
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/settings?mode_name=Gravel&mode_color=orange&mode_icon=trail");
+}
+
+#[test]
+fn the_screen_editor_selects_a_page_and_changes_its_root_layout() {
+    let screens = ok(r#"{"version":1,"revision":0,"reset":false,"screens":[{"name":"ride/main","key":0,"override":false,"nodes":"0000000004010000"},{"name":"ride/climb","key":1,"override":false,"nodes":"0000000004010000"}]}"#);
+    let catalogue = ok(r#"{"version":1,"panel":[240,320],"kinds":{"row":0,"col":1,"stack":2,"leaf":4,"hero":128},"tiles":[{"tile":"field","id":0,"arg":1,"label":"CAD RPM","forms":[[1,1]]}]}"#);
+    let mut bench = Bench::connected();
+    let args = [Value::str("ride/climb")];
+    let answer = bench.run("screen", &args, &[screens.as_str(), catalogue.as_str()]);
+    let Ok(Answer::Now(v)) = answer else { panic!("named screen") };
+    assert_eq!(
+        v,
+        crate::shapes::Screen {
+            revision: 0.0,
+            changed: false,
+            nodes: "0000000004010000".into(),
+            root_kind: 0.0,
+            row_kind: 0.0,
+            col_kind: 1.0,
+            stack_kind: 2.0,
+            leaf_kind: 4.0,
+            hero: 128.0,
+            leaves: vec![crate::shapes::ScreenLeaf {
+                index: 1.0,
+                label: "CAD RPM".into(),
+                tile: "field".into(),
+                id: 0.0,
+                arg: 1.0,
+                can_up: false,
+                can_down: false,
+            }],
+            tiles: vec![crate::shapes::Tile { tile: "field".into(), id: 0.0, arg: 1.0, label: "CAD RPM".into() }],
+        }
+        .to_value()
+    );
+    let edit = [
+        Value::Number(0.0),
+        Value::str("0000000004010000"),
+        Value::Number(4.0),
+        Value::Number(128.0),
+        Value::Number(0.0),
+        Value::Number(1.0),
+        Value::Number(2.0),
+        Value::str("layout"),
+        Value::Number(0.0),
+        Value::Number(2.0),
+        Value::Number(0.0),
+    ];
+    let answer = bench.run("editScreen", &edit, &[&ok(r#"{"revision":1}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Field updated".into() }.to_value())));
+    assert_eq!(bench.heard.last().unwrap()["method"], "PUT");
+    assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=0");
+    let answer = bench.run("resetScreen", &[Value::Number(1.0)], &[&ok(r#"{"revision":2}"#)]);
+    assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: "Screen reset".into() }.to_value())));
+    assert_eq!(bench.heard.last().unwrap()["method"], "DELETE");
+    assert_eq!(bench.heard.last().unwrap()["path"], "/api/screens/ride/climb?base=1");
+}
+
+#[test]
+fn notification_permission_and_settings_use_the_expected_native_ops() {
+    for source in ["requestNotifications", "notificationSettings"] {
+        let mut bench = Bench::connected();
+        let answer = bench.run(source, &[], &[]);
+        assert_eq!(
+            answer,
+            Ok(Answer::Now(Done { ok: true, text: "iPhone notifications allowed".into() }.to_value()))
+        );
+        let expected = if source == "requestNotifications" { "notifications" } else { "notificationSettings" };
+        assert_eq!(bench.natives.last().unwrap()["op"], expected);
+    }
+}
+
+#[test]
+fn a_test_notification_uses_the_native_link() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("sendTestNotification", &[], &[]);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(Done { ok: true, text: "Test notification sent".into() }.to_value()))
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "testNotification");
+}
+
+#[test]
+fn an_empty_map_catalogue_url_is_empty_and_invalid_json_is_rejected() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("mapCatalogue", &[Value::str("")], &[]);
+    assert_eq!(answer, Ok(Answer::Now(crate::shapes::MapCatalogue { regions: Vec::new() }.to_value())));
+    assert!(bench.natives.is_empty());
+
+    let mut bench = Bench::connected();
+    let answer = bench.run("mapCatalogue", &[Value::str("https://maps.example/bad.json")], &[]);
+    assert!(answer.is_err(), "{answer:?}");
+}
+
+#[test]
+fn notification_decisions_are_worded_in_the_companion() {
+    for (decision, text) in [
+        ("allow", "iPhone notifications allowed"),
+        ("limited", "Selected iPhone apps allowed"),
+        ("deny", "Notification forwarding denied"),
+        ("undetermined", "Notification forwarding has not been decided yet"),
+        ("unknown", "Notification forwarding is unavailable"),
+    ] {
+        let mut bench = Bench::connected();
+        let outcome = module_reply(json!({ "decision": decision }));
+        let answer = bench.vana.parse(&mut bench.store, "requestNotifications", &[], outcome);
+        assert_eq!(answer, Ok(Answer::Now(Done { ok: true, text: text.into() }.to_value())));
+    }
+}
+
+#[test]
+fn a_downloaded_map_pack_is_then_read_and_streamed() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("https://maps.example/area.terrain")];
+    let bytes = vec![9u8; 70_000];
+    let mut answer = bench.vana.answer(&mut bench.store, "downloadMap", &args);
+    let replies = [
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":70000}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"ready\",\"length\":70000}",
+    ];
+    let mut next = 0;
+    loop {
+        let Ok(Answer::Later(request)) = &answer else { break };
+        let outcome = if request.storage.is_some() {
+            Outcome::Storage(
+                json!({ "base64": B64.encode(&bytes) })
+                    .to_string()
+                    .into_bytes(),
+            )
+        } else {
+            let native: Json = serde_json::from_slice(&request.body).unwrap();
+            let reply = if native["op"] == "exchange" {
+                let reply = replies[next];
+                next += 1;
+                reply
+            } else {
+                ""
+            };
+            bench.swift(&native, reply)
+        };
+        answer = bench.vana.parse(&mut bench.store, "downloadMap", &args, outcome);
+    }
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(Done { ok: true, text: "Map pack uploaded".into() }.to_value()))
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "exchange");
+    assert_eq!(bench.heard[0]["path"], "/api/terrain/begin");
+    assert_eq!(bench.heard[3]["path"], "/api/terrain/commit");
+}
+
+#[test]
+fn settings_read_and_a_setting_is_saved_as_a_query() {
+    let raw = ok(r#"{"settings":{"language":"en","units":"metric","clock":"12","temperature":"c","navigation":"heading","cue_style":"full","water":"colored","theme":"night","display":"normal","wheel_mm":2155,"wheel_mode":"auto","chainrings":2,"sprockets":12,"route_surface":"gravel","route_traffic":"quiet"}}"#);
+    let Ok(Answer::Now(v)) = ask("appSettings", &[], &raw) else { panic!() };
+    let want = crate::shapes::Settings {
+        language: "en".into(),
+        units: "metric".into(),
+        clock: "12".into(),
+        temperature: "c".into(),
+        navigation: "heading".into(),
+        cue_style: "full".into(),
+        water: "colored".into(),
+        theme: "night".into(),
+        display: "normal".into(),
+        wheel_mm: 2155.0,
+        wheel_mode: "auto".into(),
+        chainrings: 2.0,
+        sprockets: 12.0,
+        mode_name: String::new(),
+        mode_color: String::new(),
+        mode_icon: String::new(),
+        route_surface: "gravel".into(),
+        route_traffic: "quiet".into(),
+        route_cycleways: String::new(),
+    };
+    assert_eq!(v, want.to_value());
+    let mut bench = Bench::connected();
+    let args = [Value::str("units"), Value::str("imperial")];
+    let reply = ok(r#"{"settings":{}}"#);
+    let answer = bench.run("saveSetting", &args, &[&reply]);
+    assert_eq!(answer, Ok(Answer::Now(crate::shapes::Outcome { ok: true, text: "Setting saved".into() }.to_value())));
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/settings?units=imperial");
+    let mut bench = Bench::connected();
+    let args = [Value::str("route_surface"), Value::str("gravel")];
+    assert!(bench.run("saveSetting", &args, &[&reply]).is_ok());
+    assert_eq!(bench.heard[0]["path"], "/api/settings?route_surface=gravel");
+}
+
+#[test]
+fn sensors_read_saved_children_and_nearby_results() {
+    let raw = ok(r#"{"searching":false,"calibration":{"state":"idle","offset":null,"failure":null},"sensors":[{"type":120,"number":4242,"transmission":1,"name":"Heart rate","active":true,"connection":"Live","battery":"GOOD","battery_mv":2900,"manufacturer":1,"model":2,"reading":72}]}"#);
+    let Ok(Answer::Now(v)) = ask("sensors", &[], &raw) else { panic!() };
+    let want = crate::shapes::Sensors {
+        searching: false,
+        calibration: "idle".into(),
+        calibration_offset: 0.0,
+        calibration_failure: String::new(),
+        sensors: vec![crate::shapes::Sensor {
+            kind: 120.0,
+            number: 4242.0,
+            transmission: 1.0,
+            name: "Heart rate".into(),
+            active: true,
+            connection: "Live".into(),
+            battery: "GOOD".into(),
+            battery_mv: 2900.0,
+            manufacturer: 1.0,
+            model: 2.0,
+            reading: 72.0,
+        }],
+    };
+    assert_eq!(v, want.to_value());
+    let nearby = ok(r#"{"searching":true,"sensors":[{"type":11,"number":1234,"transmission":1,"name":"Power meter","rssi":-50,"saved":false}]}"#);
+    let Ok(Answer::Now(v)) = ask("nearby", &[], &nearby) else { panic!() };
+    let want = crate::shapes::Nearby {
+        searching: true,
+        sensors: vec![crate::shapes::NearbySensor {
+            kind: 11.0,
+            number: 1234.0,
+            transmission: 1.0,
+            name: "Power meter".into(),
+            rssi: -50.0,
+            saved: false,
+        }],
+    };
+    assert_eq!(v, want.to_value());
+    let mut bench = Bench::connected();
+    let args = [Value::Number(11.0), Value::Number(1234.0), Value::Number(1.0)];
+    let answer = bench.run("connectSensor", &args, &["HTTP/1.1 204 No Content\r\n\r\n"]);
+    assert!(matches!(answer, Ok(Answer::Now(_))));
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/sensors/connect?type=11&number=1234&transmission=1");
+}
+
+#[test]
+fn factory_reset_asks_for_confirmation_and_reports_refusals() {
+    let mut bench = Bench::connected();
+    let answer = bench.run("factoryReset", &[], &[&ok(r#"{"reset":"accepted"}"#)]);
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(crate::shapes::Outcome { ok: true, text: "Factory reset started".into() }.to_value()))
+    );
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/factoryreset?confirm=1");
+    let mut bench = Bench::connected();
+    let refused = Bench::connected().run("factoryReset", &[], &["HTTP/1.1 409 Conflict\r\n\r\n{\"error\":\"unsynced\"}"]);
+    assert!(refused.is_err(), "{refused:?}");
+    let _ = &mut bench;
+}
+
+#[test]
+fn a_map_catalogue_lists_a_region_and_its_download_url() {
+    let mut bench = Bench::connected();
+    let args = [Value::str("https://maps.example/catalogue.json")];
+    let answer = bench.run("mapCatalogue", &args, &[]);
+    let Ok(Answer::Now(v)) = answer else { panic!("map catalogue") };
+    assert_eq!(
+        v,
+        crate::shapes::MapCatalogue {
+            regions: vec![crate::shapes::MapRegion {
+                name: "Test Region".into(),
+                detail: "10 MB".into(),
+                url: "https://maps.example/test.terrain".into(),
+            }],
+        }
+        .to_value()
+    );
+    assert_eq!(bench.natives.last().unwrap()["op"], "fetchCatalog");
+}
+
+#[test]
+fn a_map_pack_is_streamed_to_the_bike_computer() {
+    assert_eq!(crate::extra::crc32(b"123456789"), 0xCBF43926);
+    let mut bench = Bench::connected();
+    let args = [Value::str("app:/tmp/picked/map.terrain")];
+    let bytes = vec![7u8; 70_000];
+    let mut answer = bench.vana.answer(&mut bench.store, "uploadMap", &args);
+    let replies = [
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":0}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":65536}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"writing\",\"length\":70000,\"offset\":70000}",
+        "HTTP/1.1 200 OK\r\n\r\n{\"state\":\"ready\",\"length\":70000}",
+    ];
+    let mut next = 0;
+    loop {
+        let Ok(Answer::Later(request)) = &answer else { break };
+        let outcome = if request.storage.is_some() {
+            Outcome::Storage(
+                json!({ "base64": B64.encode(&bytes) })
+                    .to_string()
+                    .into_bytes(),
+            )
+        } else {
+            let native: Json = serde_json::from_slice(&request.body).unwrap();
+            let reply = replies[next];
+            next += 1;
+            bench.swift(&native, reply)
+        };
+        answer = bench.vana.parse(&mut bench.store, "uploadMap", &args, outcome);
+    }
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(
+            Done { ok: true, text: "Map pack uploaded".into() }.to_value()
+        ))
+    );
+    assert_eq!(bench.heard.len(), 4);
+    assert_eq!(bench.heard[0]["method"], "POST");
+    assert_eq!(bench.heard[0]["path"], "/api/terrain/begin");
+    assert_eq!(bench.heard[1]["path"], "/api/terrain/chunk?offset=0");
+    assert_eq!(bench.heard[2]["path"], "/api/terrain/chunk?offset=65536");
+    assert_eq!(bench.heard[3]["path"], "/api/terrain/commit");
+    let mut meta = Vec::new();
+    meta.extend_from_slice(b"VANAMAP1");
+    meta.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    meta.extend_from_slice(&crate::extra::crc32(&bytes).to_le_bytes());
+    meta.extend_from_slice(&0u64.to_le_bytes());
+    meta.extend_from_slice(b"VANA-MAP        ");
+    meta.extend_from_slice(&[0u8; 32]);
+    assert_eq!(meta.len(), 76);
+    assert_eq!(
+        bench.heard[0]["body"].as_str().unwrap(),
+        String::from_utf8_lossy(&meta)
+    );
 }

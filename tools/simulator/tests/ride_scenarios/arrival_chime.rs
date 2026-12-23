@@ -83,7 +83,7 @@ fn a_radar_alarm_that_cuts_the_arrival_chime_short_lets_it_sound_whole_after() {
     assert_eq!(
         first,
         [
-            (&ARRIVAL_CUE.to_string(), &vec![0]),
+            (&ARRIVAL_CUE.to_string(), &vec![10]),
             (&"radar_approach".to_string(), &vec![22])
         ],
         "{heard:?}"

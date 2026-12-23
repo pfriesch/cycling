@@ -71,8 +71,7 @@ fn frames_drawn(sim: &mut Sim, secs: u64, mut feed: impl FnMut(&mut Sim, u64)) -
         frames.push(Drawn {
             at: sim.now() - start,
             drawn_ms: sim.now(),
-            numbers: ["SPD KM/H", "PWR 3S W", "HEART BPM", "CAD RPM"]
-                .map(|label| screen.field(label)),
+            numbers: ["SPD KM/H", "PWR 3S W", "HEART", "CAD RPM"].map(|label| screen.field(label)),
             clock,
             texts,
         });
@@ -118,7 +117,7 @@ fn measure(sim: &mut Sim) -> Rides {
         .collect();
     let phase = tick_phase(&noisy);
     let mut off_tick = off_tick_in(&noisy, phase);
-    for _ in 0..8 {
+    for _ in 0..12 {
         sim.press(Role::Move);
         sim.advance(seconds(1));
         if sim.seen().page.is_some_and(|(_, page)| page == "ride/main") {

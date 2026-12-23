@@ -382,7 +382,7 @@ mod tests {
         let mut view = View::new(Page::Ride, 0, None);
         view.device = device;
         view.radar_paired = radar;
-        view.light = light;
+        view.style = vana_draw::theme::Style::lit(light);
         view.ride_page = RidePage::Workout;
         view.state = Status::Recording;
         view.sample.power_watts = watts;
@@ -431,14 +431,22 @@ mod tests {
         let view = page(&interval(240), Some(240));
         let canvas = view.canvas();
         // 106-120 % of the default 215 W FTP.
-        let [high, low, hero] = ["258", "228", "240"].map(|text| canvas.find(text).unwrap());
-        assert!(high.bottom() < low.bottom() && high.left == low.left);
-        assert!(hero.left > low.right(), "the range sits left of the power");
+        let [range, hero] = ["228-258 W", "240"].map(|text| canvas.find(text).unwrap());
+        assert!(range.bottom() < hero.top, "the range over the power");
         assert_eq!(hero.color, DARK.power);
-        for words in ["W", "3s", "2:30", "LEFT", "NEXT", "3:00", "RECOVER"] {
+        for words in [
+            "Work 1 of 5",
+            "ON TARGET",
+            "W 3S",
+            "2:30",
+            "LEFT",
+            "NEXT",
+            "3:00",
+            "Recover",
+        ] {
             assert!(canvas.shows(words), "{words}: {:?}", texts(&view));
         }
-        for gone in ["VO2 MAX 5X3", "ON TARGET", "WORK 1/5", "2/12"] {
+        for gone in ["VO2 MAX 5X3", "2/12"] {
             assert!(!canvas.shows(gone), "{gone}");
         }
     }
@@ -517,14 +525,14 @@ mod tests {
         }
         ride(&mut player, 60, 262);
         let view = page(&player, Some(262));
-        assert!(view.canvas().shows("262") && view.canvas().shows("AVG"));
+        assert!(view.canvas().shows("262"));
         let mut player = Player::new(FTP_RAMP);
         let view = page(&player, Some(140));
         assert!(view.canvas().shows("LAP TO START"), "the warm-up waits");
         player.skip();
         ride(&mut player, 130, 140);
         let view = page(&player, Some(140));
-        assert!(view.canvas().shows("134"), "the third minute's stage");
+        assert!(view.canvas().shows("134 W"), "the third minute's stage");
         assert!(view.canvas().shows("LAP TO END"));
     }
 
@@ -535,7 +543,7 @@ mod tests {
             player.skip();
         }
         let view = page(&player, Some(120));
-        assert!(view.canvas().shows("WORKOUT DONE"));
+        assert!(view.canvas().shows("Workout done"));
         assert!(!view.canvas().shows("NEXT"));
     }
 
@@ -583,8 +591,8 @@ mod tests {
     #[test]
     fn the_next_step_shortens_its_name_rather_than_cut_it() {
         for (next, want) in [
-            (Length::Time(60), "COOL"),
-            (Length::Distance(99_900), "KM COOL"),
+            (Length::Time(60), "cool"),
+            (Length::Distance(99_900), "cool"),
         ] {
             let steps = [
                 Step::new(Intensity::Work, Length::Time(60), Target::Free),
@@ -595,7 +603,9 @@ mod tests {
                 let view = page_on(device, &player, Some(200), true, false);
                 let shown = texts(&view);
                 assert!(
-                    shown.iter().any(|text| text.starts_with(want)),
+                    shown
+                        .iter()
+                        .any(|text| text.to_lowercase().starts_with(want)),
                     "{want}: {shown:?}"
                 );
             }

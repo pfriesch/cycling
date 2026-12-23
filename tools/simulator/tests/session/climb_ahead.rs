@@ -8,7 +8,9 @@ use shell_simulator::sim::{NoteKind, Sim, seconds};
 const SPEED: u16 = 777;
 const POWER: u16 = 1234;
 
-fn data(name: &str) -> String {
+pub const G21_PACK: &str = "farellones.terrain";
+
+pub fn data(name: &str) -> String {
     format!(
         "{}/../../packages/terrain/tests/data/{name}",
         env!("CARGO_MANIFEST_DIR")
@@ -16,7 +18,11 @@ fn data(name: &str) -> String {
 }
 
 /// Route G-21 from Santiago's edge up to Farellones, as the pack has it.
-fn g21() -> Route {
+pub fn g21() -> Route {
+    Route::from_gpx(&g21_gpx()).unwrap()
+}
+
+pub fn g21_gpx() -> String {
     let track = std::fs::read_to_string(data("farellones-g21.csv")).unwrap();
     let points: Vec<_> = track
         .lines()
@@ -37,7 +43,7 @@ fn g21() -> Route {
             )
         })
         .collect();
-    Route::from_gpx(&to_gpx("G-21", &points)).unwrap()
+    to_gpx("G-21", &points)
 }
 
 /// A rider at the foot of G-21 with the Farellones pack installed.
@@ -46,7 +52,7 @@ fn rider() -> Sim {
     sim.fit_bulk(Presence::Ready);
     let mut sim = sim.boot();
     sim.init_bulk();
-    let pack = std::fs::read(data("farellones.terrain")).unwrap();
+    let pack = std::fs::read(data(G21_PACK)).unwrap();
     sim.install_terrain(b"CHILE-TERRAIN-V1", &pack);
     sim.ant_sensor(device_type::SPEED_CADENCE, SPEED);
     sim.ant_sensor(device_type::POWER, POWER);
@@ -97,15 +103,15 @@ fn the_map_shows_the_climbs_up_g21_before_and_while_riding_them() {
     sim.ride_at(14.0, 240.0, 0.0, 80.0);
     // G-21 starts on a short rise to about 410 m: the map has the rider on
     // a climb from the first fixes, and brings up the climb page.
-    ride_until_shown(&mut sim, "TO TOP KM", 100.0);
+    ride_until_shown(&mut sim, "KM TO TOP", 100.0);
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/climb"));
-    // Ahead of the first ramp, 700 m from the start, and on it, the page
-    // shows that climb to its top.
+    // Ahead of the first ramp, 700 m from the start, the page shows that
+    // whole climb; on it, what is left to its top.
     let shown = 650.0;
     ride_to(&mut sim, shown);
-    sim.expect_text("TO TOP KM");
+    sim.expect_text("LENGTH KM");
     assert_eq!(sim.ride_page_name().as_deref(), Some("ride/climb"));
-    for label in ["CLIMB", "AVG", "MAX", "TO TOP M", "CAD RPM", "HEART BPM"] {
+    for label in ["CLIMB", "NEXT 500 M", "HEIGHT M", "PWR 3S", "HEART"] {
         assert!(
             sim.screen().contains(label),
             "{label}:\n{}",
@@ -116,11 +122,11 @@ fn the_map_shows_the_climbs_up_g21_before_and_while_riding_them() {
 
     // On the ramp the page counts down to its top.
     ride_to(&mut sim, shown + 250.0);
-    let first = field(&sim, "TO TOP M");
+    let first = field(&sim, "M UP");
     sim.checkpoint("climb page counting down to the top");
     ride_to(&mut sim, shown + 400.0);
-    sim.expect_text("TO TOP KM");
-    let later = field(&sim, "TO TOP M");
+    sim.expect_text("KM TO TOP");
+    let later = field(&sim, "M UP");
     assert!(later < first, "{later} m to go, was {first}");
     sim.checkpoint("climb page nearer the top");
 }

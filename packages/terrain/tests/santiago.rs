@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::time::Instant;
 use terrain::pack::HEADER_BYTES;
-use terrain::{Header, Lookahead, PAGE_BYTES, RoadClass, Status, TileKey};
+use terrain::route::{Planner, Preferences, Progress, Summary, Work};
+use terrain::{Header, Lookahead, PAGE_BYTES, Point, RoadClass, Status, TileKey};
 
 const PACK: &[u8] = include_bytes!("data/santiago-centro.terrain");
 const PLAZA: (i32, i32) = (-334_378_000, -706_505_000);
@@ -111,5 +112,64 @@ fn extraction_cost_per_tile() {
             times[0],
             times[RUNS - 1],
         );
+    }
+}
+
+/// Plan across the fixture, driven as the look-ahead's owner does.
+fn plan(
+    pages: usize,
+    from: Point,
+    to: Point,
+    wants: Preferences,
+) -> (Progress, Vec<Point>, Summary, u32) {
+    let mut arena = vec![0u8; pages * PAGE_BYTES];
+    let mut engine = Lookahead::new(&mut arena, 10_000.0);
+    let mut source: &[u8] = PACK;
+    assert_eq!(engine.step(&mut source), Status::Working);
+    let mut work = Box::new(Work::empty());
+    let mut planner = Planner::new(&mut work);
+    planner.start(from, to, wants);
+    let mut steps = 0;
+    while engine.plan(&mut planner, &mut source) == Progress::Working {
+        steps += 1;
+    }
+    let points = planner.points().to_vec();
+    (planner.progress(), points, planner.summary(), steps)
+}
+
+#[test]
+fn a_quiet_route_crosses_central_santiago_off_its_main_roads() {
+    // Most of the way across the fixture, 5.4 km in a straight line.
+    let corner = |lat, lon| Point { lat, lon };
+    let (from, to) = (
+        corner(-33_464_400, -70_665_048),
+        corner(-33_425_000, -70_629_000),
+    );
+    let (found, points, shortest, _) = plan(256, from, to, Preferences::SHORTEST);
+    assert_eq!(found, Progress::Done);
+    assert!(points.len() > 20, "{}", points.len());
+    let (found, _, quiet, _) = plan(256, from, to, Preferences::default());
+    assert_eq!(found, Progress::Done);
+    println!("shortest {shortest:?}\nquiet {quiet:?}");
+    assert!(
+        quiet.length_m < 1.5 * shortest.length_m,
+        "{quiet:?}, {shortest:?}"
+    );
+    assert!(
+        quiet.major_m < 0.5 * shortest.major_m,
+        "{quiet:?}, {shortest:?}"
+    );
+}
+
+#[test]
+fn a_search_wider_than_the_cache_still_finds_a_route() {
+    let corner = |lat, lon| Point { lat, lon };
+    let (from, to) = (
+        corner(-33_464_400, -70_665_048),
+        corner(-33_425_000, -70_629_000),
+    );
+    for pages in [16, 28] {
+        let (found, ..) = plan(pages, from, to, Preferences::default());
+        assert_eq!(found, Progress::Done, "{pages} pages");
     }
 }

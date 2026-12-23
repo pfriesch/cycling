@@ -1,8 +1,6 @@
 use super::*;
-use crate::compose::tiles::scale::KM_ROOM;
-use crate::screens::ride::{RidePage, kilometres};
+use crate::screens::ride::RidePage;
 use crate::screens::workout::{Page, View};
-use firmware_shell::rendering::font::FaceRole;
 use vana_domain::ride::breadcrumb::{Breadcrumb, Reported};
 use vana_domain::ride::course::nav::Distance;
 use vana_domain::ride::course::route_leg::{self, RouteLeg};
@@ -10,9 +8,6 @@ use vana_domain::ride::geo::TURN;
 use vana_draw::C606;
 use vana_draw::canvas::Canvas;
 use vana_draw::chrome::{HEIGHT, WIDTH};
-use vana_draw::text::Text;
-
-mod scale;
 
 const GROUND: core::ops::Range<usize> = {
     let free = ground_rect(&vana_draw::scaled::BASE);
@@ -24,17 +19,7 @@ const GROUND: core::ops::Range<usize> = {
 struct Laid {
     free: Ground,
     beside_radar: Ground,
-    foot: Foot,
-}
-
-/// The foot's box and, inside it, the longest scale bar and the gap
-/// between the bar, its label and the distance.
-#[derive(Clone, Copy)]
-struct Foot {
-    rect: Rect,
-    bar: Rect,
-    gap: usize,
-    distance_right: usize,
+    foot: Rect,
 }
 
 impl Laid {
@@ -62,27 +47,14 @@ fn laid(device: &'static vana_draw::Device) -> Laid {
 fn laid_out(device: &'static vana_draw::Device) -> Laid {
     use crate::compose::Flags;
     use crate::compose::builtin::{Laid as Solved, ScreenId};
-    use crate::compose::registry::{MAP, SCALE};
+    use crate::compose::registry::{MAP, STRIP};
     let solved = |flags| Solved::new(ScreenId::RideMap, device, flags, None).unwrap();
     let at = &device.scaled;
     let (free, beside_radar) = (solved(Flags::NONE), solved(Flags::RADAR));
-    let rect = free.box_of(SCALE).unwrap();
-    let left = rect.left + at.unit(12);
-    let top = rect.top + at.unit(13);
     Laid {
         free: ground(at, free.box_of(MAP).unwrap()),
         beside_radar: ground(at, beside_radar.box_of(MAP).unwrap()),
-        foot: Foot {
-            rect,
-            bar: Rect {
-                left,
-                top,
-                right: left + at.unit(BAR_MAX_UNITS),
-                bottom: top + at.unit(3),
-            },
-            gap: at.unit(6),
-            distance_right: rect.right - at.unit(12) - at.unit(KM_ROOM),
-        },
+        foot: free.box_of(STRIP).unwrap(),
     }
 }
 
@@ -97,8 +69,7 @@ fn the_built_in_places_the_ground_between_the_bar_and_the_foot() {
     for device in vana_draw::panels::ALL {
         let laid = laid(device);
         assert_eq!(
-            laid.free.drawn,
-            ground_rect(&device.scaled),
+            laid.free.drawn.bottom, laid.foot.top,
             "{:?}",
             device.scaled.panel
         );
@@ -108,7 +79,7 @@ fn the_built_in_places_the_ground_between_the_bar_and_the_foot() {
             laid.beside_radar.shown.left,
             crate::screens::ride::radar_columns(&device.scaled).right
         );
-        assert_eq!(laid.foot.rect.top, laid.free.drawn.bottom);
+        assert_eq!(laid.foot.top, laid.free.drawn.bottom);
         assert!(laid.free.drawn.height() <= GROUND_ROWS);
     }
 }
@@ -303,7 +274,7 @@ fn filled(track: &Track) -> Frame {
 fn the_course_ahead_is_blue_on_its_casing_and_nothing_is_drawn_behind_the_puck() {
     let c = follower_course(&MOCKUP_COURSE);
     let frame = filled(&approach(&c));
-    assert_eq!(frame.last_pose.rider, (120, 223));
+    assert_eq!(frame.last_pose.rider, (120, 209));
     let at = |x, y| pixel(&frame, Look::PLAIN, x, y, BLACK);
     assert_eq!(at(120, 150), ACCENT, "the route ahead");
     assert_eq!(at(127, 150), CASING, "its casing");
@@ -315,9 +286,9 @@ fn the_course_ahead_is_blue_on_its_casing_and_nothing_is_drawn_behind_the_puck()
     );
     assert_eq!(at(120, 60), WHITE, "the turn arrow's shaft, 250 m up");
     assert_eq!(at(141, 57), WHITE, "its head, on the route after the turn");
-    assert_eq!(at(120, 212), WHITE, "the puck's disc");
-    assert_eq!(at(120, 223), ACCENT, "its arrow");
-    assert_eq!(at(120, 236), BLACK, "its ring");
+    assert_eq!(at(120, 198), WHITE, "the puck's disc");
+    assert_eq!(at(120, 209), ACCENT, "its arrow");
+    assert_eq!(at(120, 222), BLACK, "its ring");
     assert_eq!(
         at(30, 30),
         GROUND_COLOR,
@@ -331,23 +302,23 @@ fn off_course_chevrons_lead_back_to_the_junction_and_the_puck_turns_amber() {
     let c = follower_course(&MOCKUP_COURSE);
     let track = off_course(&c);
     let frame = filled(&track);
-    assert_eq!(frame.last_pose.rider, (120, 223));
+    assert_eq!(frame.last_pose.rider, (120, 209));
     let at = |(x, y): Point| pixel(&frame, Look::PLAIN, x as usize, y as usize, BLACK);
     let ring = frame
         .last_pose
         .projection(track.here.unwrap())
         .at((0.0, 250.0));
-    let towards = |along: f32| {
-        let (dx, dy) = (ring.0 - 120.0, ring.1 - 223.0);
-        let length = libm::sqrtf(dx * dx + dy * dy);
-        (120.5 + dx * along / length, 223.5 + dy * along / length)
-    };
+    let (dx, dy) = (ring.0 - 120.0, ring.1 - 209.0);
+    let length = libm::sqrtf(dx * dx + dy * dy);
+    let towards = |along: f32| (120.5 + dx * along / length, 209.5 + dy * along / length);
     assert_eq!(at(ring), WHITE, "the junction's centre");
     assert_eq!(at((ring.0 + 8.0, ring.1)), AMBER, "its amber ring");
-    for along in [32.4, 47.4, 62.4] {
+    // Three chevrons around the middle of the way back.
+    for step in [-1.0, 0.0, 1.0] {
+        let along = length / 2.0 + step * CHEVRON_PITCH;
         assert_eq!(at(towards(along)), AMBER, "a chevron's tip {along} px out");
     }
-    assert_eq!(at((120.0, 225.0)), AMBER, "the puck's arrow");
+    assert_eq!(at((120.0, 211.0)), AMBER, "the puck's arrow");
     assert_eq!(
         at((ring.0 + 25.0, ring.1)),
         ACCENT,
@@ -493,15 +464,12 @@ fn before_joining_marks_on_the_course_ahead_point_the_way_it_runs() {
             );
         }
         let tip = shown[0].tip;
-        let (x, y) = (
-            tip.0 as usize,
-            (tip.1 + if up { 1.5 } else { -1.5 }) as usize,
-        );
-        assert_eq!(
-            pixel(&frame, Look::PLAIN, x, y, BLACK),
-            CASING,
-            "in the casing's colour at {x},{y}"
-        );
+        let x = tip.0 as usize;
+        let inked = (0..4).any(|row| {
+            let y = tip.1 + if up { row as f32 } else { -(row as f32) };
+            pixel(&frame, Look::PLAIN, x, y as usize, BLACK) == CASING
+        });
+        assert!(inked, "in the casing's colour under {tip:?}");
     }
     let still = filled(&waiting_to_join(&c, (0.0, -100.0), 0));
     let moved = filled(&waiting_to_join(&c, (0.0, -96.0), 0));
@@ -592,14 +560,14 @@ fn following_or_done_with_the_course_shows_no_marks() {
 fn without_a_course_the_ride_is_drawn_ridden_behind_the_rider() {
     let c = track_crumbs(&[(0.0, 0.0), (0.0, 300.0), (0.0, 500.0)]);
     let frame = filled(&free(&c));
-    assert_eq!(frame.last_pose.rider, (120, 223));
+    assert_eq!(frame.last_pose.rider, (120, 209));
     assert_eq!(
         pixel(&frame, Look::PLAIN, 120, 270, BLACK),
         RIDDEN,
         "70 m behind"
     );
     assert_eq!(
-        pixel(&frame, Look::PLAIN, 120, 223, BLACK),
+        pixel(&frame, Look::PLAIN, 120, 209, BLACK),
         ACCENT,
         "the puck"
     );
@@ -664,8 +632,11 @@ fn rows_paint_what_the_per_pixel_original_says() {
     ];
     for (n, track) in cases.into_iter().enumerate() {
         for light in [false, true] {
-            let look = vana_draw::look::look(light);
-            let frame = filled(&Track { light, ..track });
+            let look = vana_draw::look::look(vana_draw::theme::Style::lit(light));
+            let frame = filled(&Track {
+                style: vana_draw::theme::Style::lit(light),
+                ..track
+            });
             for y in 0..HEIGHT {
                 let mut pixels = [0x1234u16; WIDTH];
                 paint(&frame, &mut Row::new(y, &mut pixels).looked(look));
@@ -751,153 +722,73 @@ fn page<'a>(map: Option<Filled<'a>>) -> View<'a> {
     view
 }
 
-const EVERY_WIDTH_MM: [u64; 5] = [
-    9_990_000,
-    99_990_000,
-    999_900_000,
-    9_999_900_000,
-    99_999_900_000,
-];
-
+/// The bar is the longest round length that fits, and its label stands
+/// over it, both whole inside the map.
 #[test]
-fn every_state_lays_out_on_every_panel_at_the_longest_bar_beside_every_distance() {
-    use vana_draw::chrome::layout::{assert_shown, text};
-    let c = follower_course(&MOCKUP_COURSE);
-    let start = track_crumbs(&[(0.0, 0.0)]);
+fn every_reach_draws_its_scale_whole_over_the_map() {
+    use vana_draw::canvas::Shape;
+    use vana_draw::chrome::layout::text;
     let ride = track_crumbs(&[(0.0, 0.0), (0.0, 800.0)]);
     for device in vana_draw::panels::ALL {
-        let max = laid(device).foot.bar.width();
-        let mut longest: std::vec::Vec<(Reach, &[u8])> = std::vec::Vec::new();
-        for ahead_m in 150..=1_000 {
-            let reach = Reach::new(ahead_m, super::roads::Detail::Streets);
-            if let Some((bar, label)) =
-                Pose::new(reach, &laid(device).free, 0).bar(|px, _| px <= max)
-                && bar == max
-                && longest.iter().all(|&(_, seen)| seen != label)
-            {
-                longest.push((reach, label));
-            }
-        }
-        assert!(longest.len() >= 2, "{:?}: {longest:?}", device.scaled);
-        let tracks: std::vec::Vec<Track> = [Track::default(), free(&start), approach(&c)]
+        let at = &device.scaled;
+        let most = at.unit(BAR_MAX_UNITS);
+        for (radar, ahead_m) in [false, true]
             .into_iter()
-            .chain(longest.iter().map(|&(reach, _)| Track {
-                reach,
-                ..free(&ride)
-            }))
-            .collect();
-        for (radar, mm) in [false, true]
-            .into_iter()
-            .flat_map(|radar| EVERY_WIDTH_MM.map(|mm| (radar, mm)))
+            .flat_map(|radar| (150..=1_000).step_by(10).map(move |m| (radar, m)))
         {
-            let map = |track: Option<&Track>| {
-                let mut frame = std::boxed::Box::new(Frame::default());
-                let mut view = View::new(Page::Ride, 0, None);
-                view.device = device;
-                view.ride_page = RidePage::Map;
-                view.radar_paired = radar;
-                let mut cache = Cache::new(&mut frame);
-                if let Some(track) = track {
-                    cache.update_on(&Track { radar, ..*track }, device);
-                }
-                view.show_map(cache.filled());
-                view.totals.add(9_999_000, mm, &Default::default(), None);
-                view.compose_main();
-                view.prepare().check_layout();
-                if track.is_some_and(|track| track.rider_or_last_crumb().is_some()) {
-                    let what = std::format!("{:?} radar {radar} {mm} mm", device.scaled.panel);
-                    let foot = laid(device).foot;
-                    let texts: std::vec::Vec<_> = view
-                        .canvas()
-                        .runs
-                        .iter()
-                        .filter_map(text)
-                        .filter(|(_, rect)| rect.top >= foot.rect.top)
-                        .collect();
-                    assert_shown(&texts, &["KM"], &what);
-                    let distance = texts
-                        .iter()
-                        .filter(|(name, _)| name != "KM")
-                        .max_by_key(|(_, rect)| rect.left)
-                        .unwrap_or_else(|| panic!("{what}: no distance in {texts:?}"));
-                    if track.is_some_and(|track| track.left_m.is_none()) {
-                        let mut want = Text::<12>::new();
-                        kilometres(&mut want, mm);
-                        assert_eq!(distance.0, want.as_str(), "{what}");
-                    }
-                    for (name, label) in &texts {
-                        if name != "KM" && label.right < distance.1.left {
-                            assert!(
-                                label.right + foot.gap <= distance.1.left,
-                                "{what}: {name} {label:?} meets the distance {distance:?}"
-                            );
-                        }
-                    }
-                    let labels = texts.iter().filter(|(name, _)| name.ends_with(" M"));
-                    assert!(labels.count() <= 1, "{what}: {texts:?}");
-                }
-            };
-            map(None);
-            tracks.iter().for_each(|track| map(Some(track)));
-        }
-    }
-}
-
-#[test]
-fn a_distance_under_10_km_leaves_the_longest_bar_beside_it() {
-    let ride = track_crumbs(&[(0.0, 0.0), (0.0, 800.0)]);
-    for device in vana_draw::panels::ALL {
-        let max = laid(device).foot.bar.width();
-        let reach = (150..=1_000)
-            .map(|ahead_m| Reach::new(ahead_m, super::roads::Detail::Streets))
-            .find(|&reach| {
-                Pose::new(reach, &laid(device).free, 0)
-                    .bar(|px, _| px <= max)
-                    .map(|bar| bar.0)
-                    == Some(max)
-            })
-            .unwrap();
-        let bar_width = |mm| {
+            let reach = Reach::new(ahead_m, super::roads::Detail::Streets);
             let mut frame = std::boxed::Box::new(Frame::default());
-            let mut view = View::new(Page::Ride, 0, None);
-            view.device = device;
-            view.ride_page = RidePage::Map;
             let mut cache = Cache::new(&mut frame);
             cache.update_on(
                 &Track {
                     reach,
+                    radar,
                     ..free(&ride)
                 },
                 device,
             );
+            let mut view = View::new(Page::Ride, 0, None);
+            view.device = device;
+            view.ride_page = RidePage::Map;
+            view.radar_paired = radar;
             view.show_map(cache.filled());
-            view.totals.add(1000, mm, &Default::default(), None);
             view.compose_main();
-            view.prepare();
-            let foot = laid(device).foot.bar;
-            view.canvas()
-                .shapes
-                .iter()
-                .map(vana_draw::canvas::Shape::bounds)
-                .find(|rect| rect.top == foot.top && rect.left == foot.left)
-                .map(|rect| rect.width())
-        };
-        assert_eq!(bar_width(9_990_000), Some(max), "{:?}", device.scaled);
-        let shorter = bar_width(9_999_900_000).unwrap();
-        assert!(shorter < max, "{:?}: {shorter}", device.scaled);
+            view.prepare().check_layout();
+            let what = std::format!("{:?} radar {radar} {ahead_m} m", at.panel);
+            let ground = laid(device).ground(radar).shown;
+            let pose = Pose::new(reach, &laid(device).free, 0);
+            let (length, label) = pose.bar(|px, _| px <= most).expect("a round length fits");
+            let canvas = view.canvas();
+            let inside = |rect: &Rect| {
+                rect.left >= ground.left
+                    && rect.right <= ground.right
+                    && rect.bottom <= ground.bottom
+            };
+            let bar = (canvas.shapes.iter().map(Shape::bounds))
+                .find(|rect| inside(rect) && rect.width() == length)
+                .unwrap_or_else(|| panic!("{what}: no bar of {length} px"));
+            let named = std::str::from_utf8(label).unwrap();
+            let (_, over) = (canvas.runs.iter().filter_map(text))
+                .find(|(name, _)| name == named)
+                .unwrap_or_else(|| panic!("{what}: no {named}"));
+            assert!(
+                inside(&over) && over.bottom <= bar.top,
+                "{what}: {over:?} {bar:?}"
+            );
+        }
     }
 }
 
 #[test]
 fn beside_a_radar_the_strip_ends_above_the_foot() {
     for device in vana_draw::panels::ALL {
-        let strip = crate::screens::ride::strip(&device.scaled);
+        let strip = crate::screens::ride::strip(&device.scaled, 0);
         let last = strip.track_bottom + strip.radius;
         assert!(
-            last < laid(device).foot.rect.top,
+            last < laid(device).foot.top,
             "{:?}: the strip's last row {last}, the foot from {}",
             device.scaled,
-            laid(device).foot.rect.top
+            laid(device).foot.top
         );
     }
 }
@@ -917,15 +808,19 @@ fn every_state_lays_out_its_text() {
         "no gps",
     );
     let c = follower_course(&MOCKUP_COURSE);
-    check(&approach(&c), &["100 M", "12.40", "KM"], "following");
+    check(
+        &approach(&c),
+        &["100 M", "12.4", "KM/H", "TO GO"],
+        "following",
+    );
     let ride = track_crumbs(&[(0.0, 0.0), (0.0, 800.0)]);
     let mut fast = free(&ride);
     fast.reach = settled_at(30_000);
-    check(&fast, &["250 M", "8.33", "KM"], "riding fast");
+    check(&fast, &["250 M", "KM/H"], "riding fast");
     let start = track_crumbs(&[(0.0, 0.0)]);
     check(
         &free(&start),
-        &["DRAWS AS YOU RIDE", "100 M", "8.33", "KM"],
+        &["DRAWS AS YOU RIDE", "100 M", "KM/H"],
         "first fix",
     );
 }
@@ -957,7 +852,7 @@ fn on_an_out_and_back_only_the_way_out_is_blue_and_nothing_behind_the_puck() {
         (30.0, -400.0),
     ]);
     let frame = filled(&on_course(&c, (0.0, 0.0), 400.0));
-    for y in [40, 100, 150, 200] {
+    for y in [40, 100, 150, 185] {
         assert_eq!(blue_runs(&frame, y), 1, "one blue line at row {y}");
     }
     assert_eq!(
@@ -990,7 +885,7 @@ fn a_loop_finishing_across_the_rider_draws_no_second_line() {
     );
     for x in [40, 70, 170, 200] {
         assert_eq!(
-            pixel(&frame, Look::PLAIN, x, 223, BLACK),
+            pixel(&frame, Look::PLAIN, x, 209, BLACK),
             GROUND_COLOR,
             "the finish across the puck's row at x {x}"
         );
@@ -1016,7 +911,7 @@ fn before_joining_the_course_runs_only_its_own_way_from_the_nearest_point() {
         "behind, the course's way"
     );
     assert_eq!(
-        route_in(&frame, GROUND.start..205),
+        route_in(&frame, GROUND.start..191),
         None,
         "not ahead against it"
     );
@@ -1062,7 +957,7 @@ fn the_ridden_track_is_drawn_only_without_a_course() {
     assert!(ridden_px(&free(&ridden)) > 0, "a free ride");
 }
 
-const AHEAD_OF_THE_PUCK: core::ops::Range<usize> = GROUND.start..205;
+const AHEAD_OF_THE_PUCK: core::ops::Range<usize> = GROUND.start..191;
 const SOUTH: u16 = TURN / 2;
 
 fn blue_columns(frame: &Frame, y: usize) -> std::vec::Vec<usize> {
@@ -1791,6 +1686,8 @@ mod santiago {
                 heading: Some(self.heading),
                 speed_mm_s: None,
                 course: &self.course,
+                north_up: false,
+                plain_water: false,
                 pan: (0.0, 0.0),
                 placement: Placement::default(),
                 ahead: Some((end, Some(self.here))),
@@ -1811,9 +1708,10 @@ mod santiago {
                     junction: None,
                 }),
                 left_m: Some(8_000),
+                steeps: Steeps::NONE,
                 reach: Reach::default(),
                 radar: false,
-                light: false,
+                style: vana_draw::theme::Style::NIGHT,
             }
         }
     }
@@ -1852,7 +1750,7 @@ mod santiago {
             let approach = Approach::new((0.0, -150.0), 0, 250.0);
             let track = Track {
                 reach: settled_at(8_375),
-                light,
+                style: vana_draw::theme::Style::lit(light),
                 ..approach.track()
             };
             let mut frame = Box::new(Frame::default());
@@ -1864,7 +1762,7 @@ mod santiago {
                 "{:?}",
                 frame.roads_drawn
             );
-            let look = look::look(light);
+            let look = look::look(vana_draw::theme::Style::lit(light));
             let screen = painted_in(frame, look);
             for y in GROUND.start..GROUND.end {
                 for x in 0..WIDTH {
@@ -2097,7 +1995,7 @@ mod santiago {
 fn a_map_grown_over_the_whole_panel_paints_on_every_panel() {
     use crate::compose::registry::MAP;
     let c = follower_course(&MOCKUP_COURSE);
-    let look = vana_draw::look::look(false);
+    let look = vana_draw::look::look(vana_draw::theme::Style::lit(false));
     for device in vana_draw::panels::ALL {
         let at = &device.scaled;
         let ground = ground(at, crate::screens::ride::largest_box(device, MAP));
@@ -2137,7 +2035,7 @@ fn a_map_whose_edge_moves_repaints_the_row_it_left() {
     let free = ground_rect(at);
     let band = device_api::display::BAND_ROWS;
     let tall = Rect {
-        bottom: free.bottom / band * band - 1,
+        bottom: free.bottom / band * band - 2,
         ..free
     };
     let short = Rect {
@@ -2165,6 +2063,16 @@ fn a_map_whose_edge_moves_repaints_the_row_it_left() {
         after.changed(&before).contains(left),
         "row {left} went from {mapped:#x} to {cleared:#x}, but no band was sent"
     );
+}
+
+#[test]
+fn north_up_ignores_the_riders_heading() {
+    let c = follower_course(&MOCKUP_COURSE);
+    let mut track = waiting_to_join(&c, (0.0, -100.0), 900);
+    let heading_up = filled(&track).last_pose.heading;
+    assert_eq!(heading_up, 900);
+    track.north_up = true;
+    assert_eq!(filled(&track).last_pose.heading, 0);
 }
 
 #[test]

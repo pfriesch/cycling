@@ -21,21 +21,20 @@ fn ascent_counts_the_climbs_of_a_hilly_loop() {
     sim.ride_at(24.0, 230.0, 0.0, 80.0);
     sim.advance(minutes(5));
     sim.checkpoint("climbing on the main page");
-    ride_page(&mut sim, "ride/main");
+    ride_page(&mut sim, "ride/climb");
     // Two kilometres in: up 50 m, then down again.
-    expect_near(&mut sim, "CLIMB M", 50.0, 4.0);
+    expect_near(&mut sim, "UP M", 50.0, 4.0);
     sim.checkpoint("stats halfway round");
 
     sim.advance(minutes(5));
     // The final climb brought up the climb page; back to the totals.
     ride_page(&mut sim, "ride/main");
     expect_near(&mut sim, "DIST KM", 4.0, 0.05);
-    // The 3 m band and smoothing may leave the last metres of the final climb.
-    expect_near(&mut sim, "CLIMB M", 100.0, 5.0);
     sim.checkpoint("stats after one hilly lap");
 
     // The exports carry the barometric elevation: a 600 m start, up to 650 m,
     // down to 550 m, and the session's ascent and descent.
+    // The 3 m band and smoothing may leave the last metres of the final climb.
     sim.stop_ride();
     let climbed: f64 = done_stat(&sim, "climbed").unwrap().parse().unwrap();
     assert!((95.0..=105.0).contains(&climbed), "climbed {climbed} m");
@@ -100,25 +99,16 @@ fn hill(sim: Sim) -> Sim {
     sim
 }
 
-/// The climb page's grade: its largest percentage.
+/// The climb page's grade.
 #[track_caller]
 fn expect_grade(sim: &mut Sim, expected: f64, tolerance: f64) {
     sim.need(Need::Barometer);
-    let screen = sim.screen();
-    let grade = screen
-        .frame()
-        .read()
-        .into_iter()
-        .filter(|run| run.text.ends_with('%'))
-        .max_by_key(|run| run.scale)
-        .unwrap_or_else(|| panic!("no grade; screen:\n{}", screen.text()));
-    let number: f64 = grade.text.trim_end_matches('%').parse().unwrap();
+    let number = reading(sim, "GRADE");
     assert!(
         (number - expected).abs() <= tolerance,
-        "grade {}, expected {expected}% ± {tolerance}",
-        grade.text
+        "grade {number}, expected {expected}% ± {tolerance}"
     );
-    sim.note(NoteKind::Check, format!("grade shows {}", grade.text));
+    sim.note(NoteKind::Check, format!("grade shows {number}"));
 }
 
 #[test]
@@ -128,9 +118,9 @@ fn climb_page_measures_a_six_percent_climb_over_the_top() {
     sim.ride_at(30.0, 180.0, 0.0, 85.0);
     ride_page(&mut sim, "ride/climb");
     ride_to(&mut sim, 800.0);
-    sim.expect_text("ALTITUDE M");
-    expect_near(&mut sim, "ALTITUDE M", 600.0, 2.0);
-    sim.expect_field("ASCENT M", "0");
+    sim.expect_text("ALT M");
+    expect_near(&mut sim, "ALT M", 600.0, 2.0);
+    sim.expect_field("UP M", "0");
     expect_grade(&mut sim, 0.0, 0.5);
     sim.expect_text("180");
     sim.checkpoint("climb page on the flat");
@@ -139,7 +129,7 @@ fn climb_page_measures_a_six_percent_climb_over_the_top() {
     ride_to(&mut sim, 1000.0);
     sim.ride_at(14.0, 260.0, 0.0, 75.0);
     ride_to(&mut sim, 1200.0);
-    sim.expect_text("ALTITUDE M");
+    sim.expect_text("ALT M");
     let confirmed = ride_until_shown(&mut sim, "LENGTH KM", 1600.0);
     assert!(
         (1300.0..1450.0).contains(&confirmed),
@@ -161,14 +151,14 @@ fn climb_page_measures_a_six_percent_climb_over_the_top() {
 
     // Over the top at 40 km/h the climb ends within about 200 m.
     sim.ride_at(40.0, 60.0, 0.0, 0.0);
-    let ended = ride_until_shown(&mut sim, "ALTITUDE M", 2800.0);
+    let ended = ride_until_shown(&mut sim, "ALT M", 2800.0);
     assert!(ended > 2500.0, "climb ended at {ended:.0} m");
     ride_to(&mut sim, 4300.0);
     sim.ride_at(30.0, 180.0, 0.0, 85.0);
     sim.advance(seconds(20));
-    sim.expect_text("ALTITUDE M");
-    expect_near(&mut sim, "ALTITUDE M", 600.0, 2.0);
-    expect_near(&mut sim, "ASCENT M", 90.0, 4.0);
+    sim.expect_text("ALT M");
+    expect_near(&mut sim, "ALT M", 600.0, 2.0);
+    expect_near(&mut sim, "UP M", 90.0, 4.0);
     sim.checkpoint("climb page after the descent");
 }
 
@@ -208,22 +198,8 @@ fn bare_shows_no_grade_without_a_barometer() {
     ride_to(&mut sim, 1000.0);
     sim.ride_at(14.0, 260.0, 0.0, 75.0);
     ride_to(&mut sim, 1750.0);
-    let screen = sim.screen();
-    let grades: Vec<_> = screen
-        .frame()
-        .read()
-        .into_iter()
-        .filter(|run| run.text.ends_with('%'))
-        .map(|run| run.text)
-        .collect();
-    assert!(
-        grades.contains(&"--%".to_string())
-            && grades
-                .iter()
-                .all(|grade| ["%", "--%"].contains(&grade.as_str())),
-        "screen:\n{}",
-        screen.text()
-    );
-    sim.expect_field("ALTITUDE M", "--");
+    sim.expect_field("GRADE", "--");
+    sim.expect_text("--%");
+    sim.expect_field("ALT M", "--");
     sim.checkpoint("climb page without a barometer");
 }

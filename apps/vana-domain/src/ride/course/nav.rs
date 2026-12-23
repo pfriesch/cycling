@@ -32,8 +32,8 @@ const BEEP_MM: u32 = 30_000;
 const REWIND_MM: u32 = 30_000;
 const MISSED_MM: u32 = 60_000;
 pub(crate) const ARRIVED_MS: u64 = 60_000;
-/// The arrival chime shares recording's start notes, so heard later than
-/// this behind an alarm it would read as a recording event: it is dropped.
+/// The arrival chime heard later than this behind an alarm would tell of a
+/// place the rider has left: it is dropped.
 pub(crate) const ARRIVED_CHIME_MS: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug)]
@@ -124,6 +124,33 @@ fn glyph(turn: &Turn) -> Option<Glyph> {
     turn.kind.map(Glyph::from)
 }
 
+/// Which way a turn goes, as its sound tells it: a sharp turn sounds as the
+/// turn to its side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Left,
+    Right,
+    UTurn,
+}
+
+impl Way {
+    pub const fn of(glyph: Glyph) -> Option<Self> {
+        match glyph {
+            Glyph::Left | Glyph::SharpLeft => Some(Self::Left),
+            Glyph::Right | Glyph::SharpRight => Some(Self::Right),
+            Glyph::UTurn => Some(Self::UTurn),
+            Glyph::Finish => None,
+        }
+    }
+}
+
+/// The turn a sound told of, and how far ahead its start is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Told {
+    pub glyph: Glyph,
+    pub ahead_mm: u32,
+}
+
 /// A distance as the sign draws it: the nearest 10 m below 1 km, half down,
 /// then the nearest 0.1 km below 10 km, then whole km. Two distances that
 /// draw the same are equal.
@@ -156,6 +183,15 @@ impl Distance {
     fn from_m(metres: f32) -> Self {
         // A float cast saturates, so no distance overflows.
         Self::from_mm((metres * 1000.0) as u32)
+    }
+
+    /// Whole metres, as near as it draws them.
+    pub fn metres(self) -> u32 {
+        match self.0 {
+            tens @ 0..KM_TENTHS => u32::from(tens) * 10,
+            tenths @ KM_TENTHS..KM => u32::from(tenths - KM_TENTHS) * 100,
+            km => u32::from(km - KM) * 1_000,
+        }
     }
 
     pub fn unit(self) -> Unit {
@@ -663,6 +699,21 @@ impl Navigator {
             },
         };
         self.due(raised, turns)
+    }
+
+    /// The turn the last `cue` was about; none for a cue that tells of no
+    /// turn.
+    pub fn told(&self, cue: Navigation, turns: &[Turn]) -> Option<Told> {
+        let index = match cue {
+            Navigation::TurnSoon => self.last_sounded,
+            Navigation::TurnNow => self.last_beeped,
+            Navigation::OffCourse | Navigation::OnCourse | Navigation::Arrived => None,
+        };
+        let turn = turns.get(index?)?;
+        Some(Told {
+            glyph: glyph(turn)?,
+            ahead_mm: turn.start_mm.saturating_sub(self.furthest_mm),
+        })
     }
 
     pub fn sign(&self, turns: &[Turn], now_ms: u64) -> Sign {

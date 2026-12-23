@@ -17,8 +17,7 @@ fn power_meter_dropout_blanks_watts_and_recovers() {
     sim.checkpoint("power meter out of range");
 
     sim.set_present(device_type::POWER, POWER, true);
-    let waited = sim.wait_for("190", seconds(10)).unwrap();
-    assert!(waited < seconds(3), "recovered after {waited} ms");
+    sim.wait_for_field("PWR 3S W", "190", seconds(3));
     sim.expect_field("PWR 3S W", "190");
     sim.checkpoint("power reading recovered");
     sim.advance(seconds(10));
@@ -51,8 +50,7 @@ fn long_power_meter_loss_reconnects_when_it_returns() {
     sim.checkpoint("power meter gone for 40 s");
 
     sim.set_present(device_type::POWER, POWER, true);
-    sim.wait_for("190", seconds(30)).unwrap();
-    sim.expect_field("PWR 3S W", "190");
+    sim.wait_for_field("PWR 3S W", "190", seconds(30));
     sim.checkpoint("power meter back without visiting sensors");
     sim.advance(seconds(10));
     sim.stop_ride();
@@ -205,7 +203,7 @@ fn paired_sensors_reconnect_after_power_loss_without_visiting_sensors() {
     sim.ride_at(27.0, 205.0, 138.0, 88.0);
     sim.advance(seconds(5));
     sim.expect_field("PWR 3S W", "205");
-    sim.expect_field("HEART BPM", "138");
+    sim.expect_field("HEART", "138");
     sim.checkpoint("riding after reboot");
 }
 

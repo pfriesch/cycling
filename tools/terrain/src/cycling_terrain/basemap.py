@@ -30,6 +30,14 @@ MAX_MAP_TILE_BYTES = 96 * 1024
 ZOOMS = tuple(range(9, 18))
 SIMPLIFY_LOCAL = 64.0
 MAX_TILE_COORD = 0xFFFF
+# A tile is drawn about 256 px wide. An area under 4 px is noise there.
+PIXEL_LOCAL = 256.0
+MIN_AREA_LOCAL = 4 * PIXEL_LOCAL**2
+# The device keeps 8,192 points for all the tiles of a view. Above this many
+# in one tile the builder drops areas, the least useful and smallest first.
+TILE_POINTS = 2048
+# The device fills an area of at most this many rings.
+AREA_RINGS = 16
 
 # Area classes.
 AREA_SEA = 1
@@ -72,6 +80,18 @@ ROAD_MIN_ZOOM = {
     ROAD_CYCLEWAY: 13,
     ROAD_PATH: 15,
 }
+# Areas dropped first when a tile is over TILE_POINTS.
+AREA_SHED_ORDER = (
+    AREA_BUILDING,
+    AREA_LANDUSE,
+    AREA_URBAN,
+    AREA_FARMLAND,
+    AREA_SAND,
+    AREA_GREEN,
+    AREA_WOOD,
+    AREA_WATER,
+    AREA_SEA,
+)
 AREA_MIN_ZOOM = {
     AREA_SEA: 9,
     AREA_WATER: 9,
@@ -447,7 +467,70 @@ def _simplify_ring(points: list[tuple[float, float]], tolerance: float) -> list[
     return out if len(out) >= 3 else points
 
 
+def _ring_area(points: list[tuple[int, int]]) -> float:
+    pairs = zip(points, [*points[1:], points[0]], strict=True)
+    return abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in pairs)) / 2
+
+
 # --- Tiles ------------------------------------------------------------------
+
+
+def _join_lines(lines: list[tuple[int, list[tuple[int, int]]]]) -> list[tuple[int, list[tuple[int, int]]]]:
+    """Join lines of one class end to start, so a street of many blocks is
+    one polyline that simplifies as a whole."""
+    starts: dict[tuple[int, tuple[int, int]], list[int]] = {}
+    for index, (cls, points) in enumerate(lines):
+        starts.setdefault((cls, points[0]), []).append(index)
+    ends = {(cls, points[-1]) for cls, points in lines}
+    used = [False] * len(lines)
+    joined = []
+    # Lines nothing leads into go first, so a chain is walked from its start.
+    order = sorted(range(len(lines)), key=lambda i: (lines[i][0], lines[i][1][0]) in ends)
+    for index in order:
+        if used[index]:
+            continue
+        used[index] = True
+        cls, points = lines[index]
+        chain = list(points)
+        while True:
+            following = next((i for i in starts.get((cls, chain[-1]), ()) if not used[i]), None)
+            if following is None:
+                break
+            used[following] = True
+            chain.extend(lines[following][1][1:])
+        joined.append((cls, _simplify(chain, SIMPLIFY_LOCAL)))
+    return joined
+
+
+def generalise(tile: MapTile) -> None:
+    """Bring a tile to what the device can hold and a rider can see: join
+    lines, then coarsen areas up to a pixel, then drop areas, until it has at
+    most TILE_POINTS points. Lines are never dropped."""
+    tile.lines = _join_lines(tile.lines)
+    tile.areas = [
+        (cls, [rings[0], *sorted(rings[1:], key=_ring_area, reverse=True)[: AREA_RINGS - 1]])
+        for cls, rings in tile.areas
+    ]
+    for tolerance in (2 * SIMPLIFY_LOCAL, PIXEL_LOCAL):
+        points = sum(len(line) for _, line in tile.lines) + sum(len(r) for _, rings in tile.areas for r in rings)
+        if points <= TILE_POINTS:
+            return
+        tile.areas = [(cls, [_simplify_ring(ring, tolerance) for ring in rings]) for cls, rings in tile.areas]
+    sizes = [sum(len(ring) for ring in rings) for _, rings in tile.areas]
+    excess = sum(sizes) + sum(len(line) for _, line in tile.lines) - TILE_POINTS
+    if excess <= 0:
+        return
+    order = sorted(
+        range(len(tile.areas)),
+        key=lambda i: (AREA_SHED_ORDER.index(tile.areas[i][0]), _ring_area(tile.areas[i][1][0])),
+    )
+    dropped = set()
+    for index in order:
+        if excess <= 0:
+            break
+        dropped.add(index)
+        excess -= sizes[index]
+    tile.areas = [area for index, area in enumerate(tile.areas) if index not in dropped]
 
 
 def _to_local(points: np.ndarray, zoom: int, tx: int, ty: int) -> list[tuple[int, int]]:
@@ -513,13 +596,13 @@ def build_map_tiles(
                         if len(outer_piece) < 3:
                             continue
                         clipped = [_simplify_ring(_to_local(outer_piece, zoom, tx, ty), SIMPLIFY_LOCAL)]
-                        if len(clipped[0]) < 3:
+                        if len(clipped[0]) < 3 or _ring_area(clipped[0]) < MIN_AREA_LOCAL:
                             continue
                         for ring in feature.rings[1:]:
                             piece = clip_ring(ring, tx / scale, ty / scale, (tx + 1) / scale, (ty + 1) / scale)
                             if len(piece) >= 3:
                                 local = _simplify_ring(_to_local(piece, zoom, tx, ty), SIMPLIFY_LOCAL)
-                                if len(local) >= 3:
+                                if len(local) >= 3 and _ring_area(local) >= MIN_AREA_LOCAL:
                                     clipped.append(local)
                         if not clipped:
                             continue
@@ -542,6 +625,8 @@ def build_map_tiles(
                                     continue
                                 tile = tile_map.setdefault((tx, ty), MapTile(zoom, tx, ty))
                                 tile.lines.append((feature.cls, local))
+        for tile in tile_map.values():
+            generalise(tile)
         encoded = {key: encode_map_tile(tile) for key, tile in tile_map.items()}
         levels.append(MapLevel(zoom, x0, y0, cols, rows, encoded))
     return MapTiles(levels)

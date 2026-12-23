@@ -97,6 +97,15 @@ impl Runtime {
         );
     }
 
+    /// A lap asked for away from the unit's own buttons: only while a ride
+    /// records, on any page.
+    pub(super) fn ride_lap(&mut self, now: u64) {
+        let seen = self.seen();
+        if seen.ride == Status::Recording && !seen.pending {
+            self.apply(effect(Effect::Lap), now);
+        }
+    }
+
     pub(super) fn ride_auto(&mut self, call: Call, now: u64) {
         match call {
             Call::Do(decision) => self.ride_event(Event::Auto(call), Origin::Auto(decision), now),
@@ -302,7 +311,9 @@ fn serviced(page: Page, seen: Seen, before: Status) -> Step {
         | Page::Done
         | Page::Phone
         | Page::History
-        | Page::Bikes => None,
+        | Page::Bikes
+        | Page::Battery
+        | Page::Setup => None,
     };
     Step {
         go,

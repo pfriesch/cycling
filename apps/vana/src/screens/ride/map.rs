@@ -12,6 +12,7 @@ use raster::{Bar, Class, Cover, Layer, Stroke, Triangle};
 use roads::{Roads, Source};
 use terrain::{MapKey, PackId};
 use vana_domain::ride::breadcrumb::Crumb;
+use vana_domain::ride::climb::Steepness;
 use vana_domain::ride::course::follow::Placement;
 use vana_domain::ride::course::nav::{Glyph, Guidance, Sign, Spot};
 use vana_domain::ride::course::route_leg;
@@ -53,10 +54,9 @@ impl Ground {
     }
 }
 
-/// The status bar's rows and the foot's, which the map's ground lies
-/// between on the map page.
-pub const BAR_UNITS: u16 = 22;
-pub const FOOT_UNITS: u16 = 30;
+/// The top line's rows and its rule's, over the map page's ground.
+const BAR_UNITS: usize = 25;
+const FOOT_UNITS: usize = 49;
 /// The most rows the map's ground has: the whole panel, which a tree may
 /// give it.
 const GROUND_ROWS: usize = super::largest!(limits::PANELS, |at| at.panel.height);
@@ -67,15 +67,12 @@ const PUCK_RING_COLOURS: [u16; 2] = [BLACK, WHITE];
 const JUNCTION_RINGS_QUARTER_PX: [usize; 4] = [48, 40, 22, 14];
 const JUNCTION_RING_COLOURS: [u16; 4] = [GROUND_COLOR, AMBER, BLACK, WHITE];
 
-/// The map page's ground without a radar: the panel between the status bar
-/// and the foot, as its built-in tree places it.
+/// The map page's ground without a radar, about where its built-in tree
+/// places it.
 pub const fn ground_rect(at: &Scaled) -> Rect {
-    let bar = at.unit(BAR_UNITS as usize);
-    // A tree sizes its pinned bands by their running sum.
-    let foot = at.unit((BAR_UNITS + FOOT_UNITS) as usize) - bar;
     Rect {
-        top: bar,
-        bottom: at.panel.height - foot,
+        top: at.unit(BAR_UNITS),
+        bottom: at.panel.height - at.unit(FOOT_UNITS),
         ..at.screen()
     }
 }
@@ -134,14 +131,20 @@ pub struct Track<'a> {
     pub guidance: Option<Guidance>,
     /// Metres left to the course's end, while following it.
     pub left_m: Option<u32>,
+    /// Where the road ahead climbs.
+    pub steeps: Steeps,
     pub reach: Reach,
     /// The view anchor's offset from the rider, in ride-frame metres.
     pub pan: Point,
     /// A radar's strip takes the screen's left edge.
     pub radar: bool,
-    /// The light look is in force: the roads' colours are mapped once, as
+    /// The look in force: the roads' colours are mapped once, as
     /// the frame is filled.
-    pub light: bool,
+    pub style: vana_draw::theme::Style,
+    /// North is up rather than the rider's heading.
+    pub north_up: bool,
+    /// The rider chose plain water: sea and water are not painted.
+    pub plain_water: bool,
 }
 
 /// What a frame was filled from: refill it only when this changes, about
@@ -160,10 +163,13 @@ pub struct Key {
     turn: Option<u32>,
     junction: Option<u32>,
     left_m: Option<u32>,
+    steeps: Steeps,
     reach: Reach,
     pan: (u32, u32),
     radar: bool,
-    light: bool,
+    style: vana_draw::theme::Style,
+    north_up: bool,
+    plain_water: bool,
     roads: u32,
     base: u32,
 }
@@ -186,10 +192,13 @@ impl Track<'_> {
             turn: self.turn_on_course().map(|(spot, _)| spot.along_mm),
             junction: self.junction().map(|j| j.along_mm),
             left_m: self.left_m,
+            steeps: self.steeps,
             reach: self.reach,
             pan: bits(self.pan),
             radar: self.radar,
-            light: self.light,
+            style: self.style,
+            north_up: self.north_up,
+            plain_water: self.plain_water,
             roads: 0,
             base: 0,
         }
@@ -265,10 +274,119 @@ impl Track<'_> {
         )
     }
 
+    /// The route from `place` on in stretches of one colour: `each` takes a
+    /// stretch's colour and its points, which start where the last one ends.
+    fn stretches(&self, place: (usize, Point), reach_m: f32, mut each: impl FnMut(u8, &[Point])) {
+        let mut points: heapless::Vec<Point, STRETCH> = heapless::Vec::new();
+        let mut from = 0.0;
+        let mut class = self.steeps.class(0.0);
+        for (to, _) in self.ahead_points(place, reach_m) {
+            let Some(&start) = points.last() else {
+                let _ = points.push(to);
+                continue;
+            };
+            let length = distance(start, to);
+            let end = from + length;
+            // A long leg changes colour part of the way along.
+            while let Some(cut) = self.steeps.next_change(from).filter(|&cut| cut < end) {
+                let t = (cut - (end - length)) / length;
+                let at = (
+                    start.0 + t * (to.0 - start.0),
+                    start.1 + t * (to.1 - start.1),
+                );
+                let _ = points.push(at);
+                each(class, &points);
+                points.clear();
+                let _ = points.push(at);
+                class = self.steeps.class(cut);
+                from = cut;
+            }
+            from = end;
+            if points.len() + 1 >= STRETCH {
+                each(class, &points);
+                points.clear();
+                let _ = points.push(start);
+            }
+            let _ = points.push(to);
+        }
+        each(class, &points);
+    }
+
     fn crumbs_back(&self) -> impl Iterator<Item = Point> + '_ {
         self.here
             .into_iter()
             .chain(self.crumbs.iter().rev().map(|c| (c.east, c.north)))
+    }
+}
+
+/// The most points of one stretch of route handed on together.
+const STRETCH: usize = 32;
+/// The most stretches of road the map colours.
+const STEEP_RUNS: usize = 16;
+/// The route's colours: the plain one, then those of `Steepness` from
+/// `Moderate` up.
+const CLASSES: usize = 5;
+
+/// The climbing stretches of the road ahead: each starts so many metres
+/// from the rider, ends where the next one starts, and has a colour of the
+/// route's. Flat and falling road is plain.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Steeps {
+    runs: [(u16, u8); STEEP_RUNS],
+    count: u8,
+}
+
+impl Steeps {
+    pub const NONE: Self = Self {
+        runs: [(0, 0); STEEP_RUNS],
+        count: 0,
+    };
+
+    /// The runs of `steps`, one steepness every `step_m` from the rider.
+    pub fn of(steps: impl Iterator<Item = Steepness>, step_m: u16) -> Self {
+        let mut steeps = Self::NONE;
+        let mut last = 0;
+        for (index, steepness) in steps.enumerate() {
+            let class = (steepness as u8).saturating_sub(Steepness::Easy as u8);
+            if class == last {
+                continue;
+            }
+            let Some(slot) = steeps.runs.get_mut(usize::from(steeps.count)) else {
+                break;
+            };
+            *slot = ((index as u16).saturating_mul(step_m), class);
+            steeps.count += 1;
+            last = class;
+        }
+        steeps
+    }
+
+    fn runs(&self) -> &[(u16, u8)] {
+        &self.runs[..usize::from(self.count)]
+    }
+
+    fn class(&self, at_m: f32) -> u8 {
+        let run = self
+            .runs()
+            .iter()
+            .rev()
+            .find(|run| f32::from(run.0) <= at_m);
+        run.map_or(0, |run| run.1)
+    }
+
+    fn next_change(&self, after_m: f32) -> Option<f32> {
+        self.runs()
+            .iter()
+            .map(|run| f32::from(run.0))
+            .find(|&start| start > after_m)
+    }
+}
+
+/// The route's colour of a class.
+fn route_color(class: usize) -> u16 {
+    match class {
+        0 => ACCENT,
+        class => super::climb::color(Steepness::ALL[Steepness::Easy as usize + class]),
     }
 }
 
@@ -347,6 +465,7 @@ impl<'a> Cache<'a> {
         };
         let ll = corners.map(|p| ride.locate(p));
         self.frame.base_wants = base::view_keys(zoom, &ll, (lat, lon));
+        self.frame.base.look_at(&self.frame.base_wants);
     }
 
     /// One pass of fetching the roads under the map from the terrain
@@ -388,7 +507,7 @@ impl<'a> Cache<'a> {
     }
 
     pub fn filled(&self) -> Option<Filled<'_>> {
-        let key = self.held?;
+        let key = self.held.as_ref()?;
         Some(Filled {
             frame: self.frame,
             key,
@@ -409,7 +528,7 @@ pub enum Fetched {
 #[derive(Clone, Copy)]
 pub struct Filled<'a> {
     frame: &'a Frame,
-    key: Key,
+    key: &'a Key,
 }
 
 impl<'a> Filled<'a> {
@@ -486,6 +605,10 @@ enum Show {
     Map,
 }
 
+/// The route's half width under its casing, and the casing's.
+const ROUTE_HALF_PX: f32 = 6.0;
+const ROUTE_REACH_PX: f32 = 9.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Line {
     Ridden,
@@ -505,7 +628,7 @@ impl Line {
     const fn layers(self) -> &'static [(f32, u16)] {
         match self {
             Self::Ridden => &[(2.5, RIDDEN)],
-            Self::Route => &[(9.0, CASING), (6.0, ACCENT)],
+            Self::Route => &[(ROUTE_REACH_PX, CASING)],
         }
     }
 
@@ -543,6 +666,8 @@ pub struct Frame {
     roads_drawn: [usize; 2],
     strokes: [Stroke; STROKES],
     counts: [usize; 2],
+    /// Each route stroke's colour, by `route_color`.
+    route_classes: [u8; ROUTE_SEGMENTS],
     band_offsets: [[u16; BAND_COUNT + 1]; 2],
     items: [u16; BAND_ENTRIES],
     arrow: Arrow,
@@ -573,6 +698,7 @@ impl Default for Frame {
             roads_drawn: [0; 2],
             strokes: [Stroke::default(); STROKES],
             counts: [0; 2],
+            route_classes: [0; ROUTE_SEGMENTS],
             band_offsets: [[0; BAND_COUNT + 1]; 2],
             items: [0; BAND_ENTRIES],
             arrow: Arrow::default(),
@@ -596,6 +722,11 @@ impl Frame {
     fn line(&self, line: Line) -> &[Stroke] {
         let room = line.room();
         &self.strokes[room.start..room.start + self.counts[line as usize]]
+    }
+
+    fn route_class(&self, item: usize) -> usize {
+        let at = item - Line::Route.room().start;
+        self.route_classes.get(at).copied().map_or(0, usize::from)
     }
 
     fn band(&self, line: Line, band: usize) -> &[u16] {
@@ -761,7 +892,11 @@ fn fill(frame: &mut Frame, track: &Track, ground: Ground) {
         frame.band_offsets = [[0; BAND_COUNT + 1]; 2];
         return;
     };
-    let heading = track.heading.unwrap_or(frame.last_pose.heading);
+    let heading = if track.north_up {
+        0
+    } else {
+        track.heading.unwrap_or(frame.last_pose.heading)
+    };
     let pose = Pose::new(track.reach, &ground, heading);
     draw(frame, track, &ground, centre, pose);
 }
@@ -776,16 +911,22 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     frame.last_rider = rider;
     let drawn = &ground.drawn;
     if frame.base.has_features() {
-        frame.base.draw(&at, drawn, &mut frame.base_pixels);
+        frame
+            .base
+            .draw(&at, drawn, &mut frame.base_pixels, track.plain_water);
     } else {
-        draw_roads(frame, &at, drawn, centre, look::look(track.light));
+        draw_roads(frame, &at, drawn, centre, look::look(track.style));
     }
     match place {
         Some(place) => {
             let to_junction = track.junction().map_or(0.0, |j| distance(centre, j.at));
             let reach_m = ROUTE_REACH * pose.reach.ahead_m() + to_junction;
-            let ahead = track.ahead_points(place, reach_m);
-            frame.add(Line::Route, &at, drawn, ahead.map(|(p, _)| p));
+            track.stretches(place, reach_m, |class, points| {
+                let from = frame.counts[Line::Route as usize];
+                frame.add(Line::Route, &at, drawn, points.iter().copied());
+                let to = frame.counts[Line::Route as usize];
+                frame.route_classes[from..to].fill(class);
+            });
             if track.joinable {
                 let from_end_m = track.metres_to_end_at(place);
                 let ahead_m = (from_end_m - reach_m)..from_end_m;
@@ -1063,6 +1204,16 @@ pub(super) fn paint(frame: &Frame, row: &mut Row) {
             }
             cover.paint(row, color);
         }
+        if line == Line::Route {
+            let class = |item: &u16| frame.route_class(usize::from(*item));
+            let shown = items.iter().fold(0u8, |bits, item| bits | 1 << class(item));
+            for each in (0..CLASSES).filter(|each| shown & 1 << each != 0) {
+                for item in items.iter().filter(|item| class(item) == each) {
+                    cover.stroke(&frame.strokes[usize::from(*item)], ROUTE_HALF_PX);
+                }
+                cover.paint(row, route_color(each));
+            }
+        }
     }
     for stroke in &frame.marks[..frame.mark_count] {
         cover.stroke(stroke, MARK_STROKE);
@@ -1140,6 +1291,17 @@ pub(super) fn pixel(frame: &Frame, look: Look, x: usize, y: usize, under: Shown)
                 .unwrap_or(0);
             color = over(color, paint, c);
         }
+    }
+    for class in 0..CLASSES {
+        let c = frame
+            .line(Line::Route)
+            .iter()
+            .zip(&frame.route_classes)
+            .filter(|(_, of)| usize::from(**of) == class)
+            .map(|(s, _)| raster::coverage(s, ROUTE_HALF_PX, x, y))
+            .max()
+            .unwrap_or(0);
+        color = over(color, route_color(class), c);
     }
     let c = frame.marks[..frame.mark_count]
         .iter()

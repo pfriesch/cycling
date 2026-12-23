@@ -64,6 +64,24 @@ fn a_home_swipe_opens_bikes_and_move_switches_the_active_bike() {
 }
 
 #[test]
+fn a_home_swipe_the_other_way_opens_the_battery_and_back_leaves_it() {
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    runtime.navigation.go(To::Page(Page::Home));
+    touch(
+        &mut runtime,
+        &mut radio,
+        &[(60, 150), (140, 152), (200, 155)],
+        1000,
+    );
+    assert_eq!(runtime.navigation.page(), Page::Battery);
+    runtime.input_received(press(Role::Move), 2000, 2000, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Battery);
+    runtime.input_received(press(Role::Back), 3000, 3000, &mut radio);
+    assert_eq!(runtime.navigation.page(), Page::Home);
+}
+
+#[test]
 fn swipes_change_ride_pages_and_touch_never_controls_the_ride() {
     let mut journal = Journal::erased();
     let mut radio = Radio::new();
@@ -85,8 +103,8 @@ fn swipes_change_ride_pages_and_touch_never_controls_the_ride() {
     touch(&mut runtime, &mut radio, &[(40, 150), (200, 150)], 4000);
     assert_eq!(
         runtime.navigation.ride_page(),
-        *RidePage::ALL.last().unwrap(),
-        "wraps"
+        RidePage::Map,
+        "wraps, past the rider's own pages still unmade"
     );
 
     // Taps anywhere, including where buttons sit, leave the ride alone.

@@ -1,4 +1,4 @@
-//! The Stats page in both looks.
+//! The Ride page in both looks.
 use crate::compose::data::Metric;
 use crate::compose::node::Flags;
 use crate::screens::ride::RidePage;
@@ -74,7 +74,7 @@ fn view(case: Case, device: &'static Device, flags: Flags, light: bool) -> View<
     let mut view = View::new(Page::Ride, 0, Some(crate::clock::Local(86_399)));
     view.device = device;
     view.ride_page = RidePage::Main;
-    view.light = light;
+    view.style = vana_draw::theme::Style::lit(light);
     view.course = flags.contains(Flags::COURSE);
     view.radar_paired = flags.contains(Flags::RADAR);
     view.state = Status::Recording;
@@ -92,6 +92,7 @@ fn view(case: Case, device: &'static Device, flags: Flags, light: bool) -> View<
     view.totals.add(1000, case.distance_mm, &sample, None);
     view.sample = sample;
     view.power_3s = case.watts;
+    view.power_meter = true;
     view.compose_main();
     view.prepare();
     view
@@ -126,19 +127,10 @@ fn fills(canvas: &Canvas) -> Vec<u16> {
 fn the_page_shows_the_approved_grid_with_its_titles() {
     let view = view(RIDE, &vana_draw::C606, Flags::NONE, false);
     let canvas = view.canvas();
-    for title in [
-        "PWR 3S W",
-        "HEART BPM",
-        "SPD KM/H",
-        "CAD RPM",
-        "GRADE",
-        "CLIMB M",
-        "DIST KM",
-        "NP W",
-    ] {
+    for title in ["PWR 3S W", "AVG", "HEART", "CAD RPM", "SPD KM/H", "DIST KM"] {
         assert!(canvas.shows(title), "{title}");
     }
-    for value in ["200", "142", "31.3", "92", "2.4", "%", "42.7", "1:23:45"] {
+    for value in ["200", "142", "31.3", "92", "42.7", "1:23:45", "11:59"] {
         assert!(canvas.shows(value), "{value}");
     }
     assert!(
@@ -146,17 +138,22 @@ fn the_page_shows_the_approved_grid_with_its_titles() {
         "above 20% the battery is its glyph alone"
     );
     let field = |text: &str| canvas.find(text).unwrap();
-    let (power, heart) = (field("200"), field("142"));
+    // The average beside it reads the same.
+    let numbers = canvas.runs.iter().filter(|run| run.line.text() == b"200");
+    let power = numbers.max_by_key(|run| run.line.face().cap).unwrap();
+    let heart = field("142");
     let (speed, cadence, distance) = (field("31.3"), field("92"), field("42.7"));
-    assert_eq!(power.top, heart.top, "power and heart share the top row");
-    assert!(power.left < heart.left);
-    assert_eq!(power.left, speed.left, "the columns line up");
-    assert_eq!(heart.left, cadence.left, "the columns line up");
-    assert!(speed.top < field("2.4").top && field("2.4").top < distance.top);
+    let caps = [power, heart].map(|run| run.line.face().cap);
+    assert!(2 * caps[0] > 3 * caps[1], "{caps:?}");
+    assert!(power.bottom() < heart.top, "power leads");
+    assert_eq!(heart.top, cadence.top, "heart and cadence share a row");
+    assert_eq!(speed.top, distance.top, "speed and distance the next");
+    assert_eq!(heart.left, speed.left, "the columns line up");
+    assert_eq!(cadence.left, distance.left, "the columns line up");
 }
 
 #[test]
-fn power_and_heart_fill_with_their_zones_and_write_in_black() {
+fn power_fills_with_its_zone_and_heart_carries_its_own_in_a_tag() {
     let view = view(RIDE, &vana_draw::C606, Flags::NONE, false);
     let canvas = view.canvas();
     let profile = &view.profile;
@@ -169,9 +166,10 @@ fn power_and_heart_fill_with_their_zones_and_write_in_black() {
             DARK.zone_fill[usize::from(heart) - 1]
         ]
     );
-    for text in ["PWR 3S W", "200", "HEART BPM", "142"] {
+    for text in ["PWR 3S W", "200"] {
         assert_eq!(color(canvas, text), DARK.on_fill, "{text}");
     }
+    assert_eq!(color(canvas, "142"), DARK.heart);
     assert!(canvas.shows(&std::format!("Z{power}")));
     assert!(canvas.shows(&std::format!("Z{heart}")));
 }
@@ -186,6 +184,21 @@ fn without_a_reading_a_field_has_no_fill_and_shows_a_dash() {
     let view = view(empty, &vana_draw::C606, Flags::NONE, false);
     assert!(fills(view.canvas()).is_empty());
     assert_eq!(color(view.canvas(), "PWR 3S W"), DARK.power);
+}
+
+#[test]
+fn speed_leads_without_a_power_meter_and_climbing_takes_its_field() {
+    let empty = Case {
+        watts: None,
+        ..RIDE
+    };
+    let mut view = view(empty, &vana_draw::C606, Flags::NONE, false);
+    view.power_meter = false;
+    view.prepare();
+    let canvas = view.canvas();
+    let speed = canvas.find("31.3").unwrap();
+    assert!(speed.bottom() < canvas.find("142").unwrap().top);
+    assert!(canvas.shows("CLIMB M") && !canvas.shows("PWR 3S W"));
 }
 
 #[test]
@@ -210,7 +223,6 @@ fn both_looks_draw_one_page_in_their_own_colours() {
         [
             ("SPD KM/H", theme.speed),
             ("92", theme.cadence),
-            ("2.4", theme.grade),
             ("42.7", theme.text),
             ("1:23:45", theme.text),
         ]

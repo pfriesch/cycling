@@ -7,7 +7,7 @@ use crate::compose::builtin::ScreenId;
 use crate::compose::registry::{CHART, TODAY};
 use crate::screens::home::{self, Home, Strip, Today};
 use crate::screens::power::Sheet as PowerSheet;
-use crate::screens::ride::{self, RidePage};
+use crate::screens::ride::{self, LapSheet, Outlook, RidePage};
 use crate::screens::sensors::{GLANCES, Glance, MenuMessage};
 use crate::screens::workout::{LOW_STORAGE_S, Page, View};
 use core::fmt::Write;
@@ -25,6 +25,7 @@ use vana_domain::ride::alerts::{Alert, Cue as AlertSound};
 use vana_domain::ride::current::Request;
 use vana_domain::ride::log::Status;
 use vana_domain::ride::medium::Medium;
+use vana_domain::ride::pacer::Lead;
 use vana_domain::sensors::ant::device_type;
 use vana_domain::sensors::radar::Beep;
 use vana_domain::workout::shape::Shape;
@@ -85,7 +86,7 @@ impl Runtime {
         let mut view = View::new(Page::Boot, 0, None);
         view.device = self.device;
         view.laids = Some(self.composition.laids());
-        view.light = self.light();
+        view.style = self.style();
         let scene = view.prepare();
         #[cfg(any(test, feature = "invariants"))]
         scene.check_layout();
@@ -98,6 +99,7 @@ impl Runtime {
     /// a toast on the ride pages. A cue waits for the buzzer to be free, for
     /// up to a second. Call once per loop.
     pub fn alert(&mut self, sound: &mut impl Sound, now: u64) {
+        self.find_step(now);
         if self.notices.take_lap_chime() {
             self.cue(Cue::Lap, now);
         }
@@ -116,7 +118,8 @@ impl Runtime {
             &self.readings.live,
             radar,
         );
-        if self.navigation.page() == Page::Ride {
+        // A rider choosing a bell still hears the vehicles behind.
+        if self.navigation.page() == Page::Ride || self.bells_open() {
             if let Some(beep) = self.readings.radar_warning.update(radar, now) {
                 self.cue(
                     match beep {
@@ -147,6 +150,14 @@ impl Runtime {
                     after_news,
                 )
             });
+            // The helpers' news can wait for the rider's own alerts.
+            let alert = alert.or_else(|| {
+                let news = self.trip.waiting(now)?;
+                self.alerts.take_turn(now).then(|| {
+                    self.trip.said();
+                    news
+                })
+            });
             if let Some(alert) = alert {
                 self.ride_alert(alert, now);
             }
@@ -163,6 +174,8 @@ impl Runtime {
         let tone = match alert {
             Alert::Fuel => Tone::Info,
             Alert::RadarClear => Tone::Good,
+            Alert::Hill(_) | Alert::Sunset(_) | Alert::LastLight(_) => Tone::Info,
+            Alert::Pacer(Lead::Ahead) => Tone::Good,
             _ => Tone::Warn,
         };
         self.navigation
@@ -172,14 +185,18 @@ impl Runtime {
             Some(AlertSound::Fuel) => Cue::Fuel,
             Some(AlertSound::RadarClear) => Cue::RadarClear,
             Some(AlertSound::Battery) => Cue::LowBattery,
+            Some(AlertSound::Notice) => Cue::Notice,
             None => return,
         };
         self.cue(cue, now);
     }
 
     /// Raise `cue`, unless the rider muted cues and it is no safety alarm.
+    /// Navigating by ear, the course still speaks.
     pub(super) fn cue(&mut self, cue: Cue, now: u64) {
-        self.cues.raise(cue, !self.preferences.options.sounds, now);
+        let options = &self.preferences.options;
+        let sounds = options.sounds || (options.audio_nav && cue.navigation().is_some());
+        self.cues.raise(cue, !sounds, now);
     }
 
     pub fn set_startup_status(&mut self, status: Startup) {
@@ -224,7 +241,7 @@ impl Runtime {
                 let (canvas, cues) = (sheet.canvas(laid), PowerSheet::cues(laid));
                 #[cfg(any(test, feature = "invariants"))]
                 PowerSheet::check_layout(&canvas, self.device);
-                let look = look::look(self.light());
+                let look = look::look(self.style());
                 system.draw_rows(|y, pixels| {
                     let mut row = Row::new(y, pixels);
                     PowerSheet::paint(&canvas, &cues, self.device, &mut row.looked(look));
@@ -236,7 +253,7 @@ impl Runtime {
             Shows::Page { gps, radar_paired } => (gps, radar_paired),
         };
         let course = self.course().is_some();
-        let light = self.light();
+        let style = self.style();
         let navigation = &self.navigation;
         let page = match self.pairing_takeover() {
             Some(_) => Page::Phone,
@@ -248,16 +265,13 @@ impl Runtime {
             .and_then(|p| p.gps.utc_ms)
             .map(|ms| ms / 1000)
             .or_else(|| self.shown.live().utc_ms.map(|ms| ms / 1000));
-        let sun = match (
-            now_utc_s,
-            gps.and_then(|p| p.gps.latitude_e7.zip(p.gps.longitude_e7)),
-        ) {
-            (Some(now), Some((lat, lon))) => {
-                vana_domain::ride::sun::today(now, zone.offset_s(now as i64), lat, lon)
-            }
-            _ => vana_domain::ride::sun::Sun::NONE,
-        };
         let mut view = navigation.view(local);
+        let clock24 = self.preferences.app.clock == crate::app::preferences::Clock::TwentyFourHour;
+        view.units = self.preferences.app.units;
+        view.temperature = self.preferences.app.temperature;
+        view.temperature_centi_c = self.readings.temperature_centi_c;
+        view.handled = self.sensing.handled();
+        view.set_clock(local, clock24);
         view.page = page;
         view.device = self.device;
         view.now_ms = now;
@@ -267,8 +281,12 @@ impl Runtime {
         view.power_3s = sample.power_watts;
         view.sample = self.shown.live();
         view.radar_paired = radar_paired;
+        view.power_meter = self
+            .menu
+            .glance()
+            .iter()
+            .any(|sensor| sensor.kind == device_type::POWER);
         view.shifting = self.readings.shifting(now);
-        view.sun = sun;
         view.local_minute = now_utc_s.map_or(vana_domain::ride::sun::NO_TIME, |now| {
             (zone.local(now).of_day() / 60) as u16
         });
@@ -282,18 +300,38 @@ impl Runtime {
             })
             .and_then(|ratio| u16::try_from(ratio).ok())
             .unwrap_or(0);
+        view.shift_advice = self.shift_coach.advice();
+        let radar = self.readings.radar.snapshot(now);
+        view.radar_range_m = (radar.status == vana_domain::sensors::radar::Status::Ready)
+            .then(|| {
+                radar
+                    .targets
+                    .iter()
+                    .flatten()
+                    .map(|target| target.range_mm)
+                    .min()
+            })
+            .flatten()
+            .map(|mm| (mm / 1000).min(u32::from(u16::MAX)) as u16);
         view.auto_paused = self.ride.auto().paused();
         view.ride_page = navigation.ride_page();
-        view.nav = super::course::sign_of(&self.track, now);
+        view.nav = super::course::sign_for_style(
+            super::course::sign_of(&self.track, now),
+            self.preferences.app.cues == crate::app::preferences::CueStyle::Minimal,
+            view.ride_page,
+        );
         view.course = course;
         view.laids = Some(self.composition.laids());
         let readout = self.shown.readout();
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
+        let outlook = readout.outlook;
         view.totals = readout.totals;
-        view.zone_time = readout.zone_time;
+        view.trip = &self.shown.trip;
+        view.zone_time = &readout.zone_time;
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
-        view.light = light;
+        view.style = style;
+        view.resting = navigation.touches().dwelt(now).unwrap_or(0);
         if page == Page::Ride {
             view.training = readout.training;
             if view.ride_page == RidePage::Workout {
@@ -347,6 +385,8 @@ impl Runtime {
             Page::Done => view.show_done(&self.done),
             Page::History => view.show_history(&self.history),
             Page::Bikes => view.show_bikes(&self.bike_view),
+            Page::Battery => view.show_battery(&self.battery_view),
+            Page::Setup => view.show_setup(self.setup.shown()),
             Page::Home => {
                 view.set_home(self.home(local, now));
             }
@@ -359,13 +399,20 @@ impl Runtime {
                 }
             }
         }
-        if page == Page::Ride && view.ride_page == RidePage::Climb {
+        if page == Page::Ride && matches!(view.ride_page, RidePage::Climb | RidePage::ClimbMap) {
             // Borrowed from the ride and the look-ahead's own block, not copied.
             view.show_climb(crate::screens::ride::ClimbLent {
                 climbs: self.ride.climbs(),
                 climbing,
                 pinned: super::lookahead::pinned_of(&self.lookahead),
+                outlook,
             });
+        }
+        if page == Page::Ride && view.ride_page == RidePage::ClimbMap {
+            view.show_climb_map(super::course::map_of(&self.track));
+        }
+        if page == Page::Ride && view.ride_page == RidePage::Lap {
+            view.show_laps(&self.shown.readout().laps);
         }
         if page == Page::Ride && view.ride_page == RidePage::Map {
             view.show_map(super::course::map_of(&self.track));
@@ -383,6 +430,7 @@ impl Runtime {
                 &view.profile,
                 self.motion_visible().main.then(|| self.composition.main()),
                 view.device,
+                self.composition.laids().foot(self.screen_id()),
             ),
         }
     }
@@ -430,6 +478,7 @@ impl Runtime {
         };
         Home {
             local,
+            clock24: self.preferences.app.clock == super::preferences::Clock::TwentyFourHour,
             sensors: self
                 .glance(now)
                 .iter()
@@ -441,6 +490,7 @@ impl Runtime {
                 planned_secs: workout.planned_secs(),
             }),
             strip,
+            course: self.course().map(home::Course::of),
         }
     }
 
@@ -568,6 +618,9 @@ impl Runtime {
     }
 }
 
+/// How far ahead the Climb page's next grade looks.
+const NEXT_GRADE_MM: u64 = 500_000;
+
 impl Runtime {
     /// What the next frame shows of readings and gliding graphics: none of
     /// them on other pages, the paused screen or a power sheet, the numbers
@@ -609,12 +662,19 @@ impl Runtime {
                 totals: *ride.totals(),
                 zone_time: *ride.zone_time(),
                 climbing: ride.climbs().climbing(),
+                outlook: Outlook {
+                    next_grade_tenths: Some(super::lookahead::forecast_of(&self.lookahead))
+                        .filter(|forecast| forecast.usable())
+                        .and_then(|forecast| forecast.grade(0, NEXT_GRADE_MM)),
+                    climb_rate_m_h: ride.climbs().vam_m_h(),
+                },
+                laps: LapSheet::of(ride.laps()),
                 training: self.shown_workout(&self.preferences.profile),
                 paused_secs: self.navigation.paused_since().map_or(0, |since| {
                     (now.saturating_sub(since) / 1000).min(u64::from(u32::MAX)) as u32
                 }),
             };
-            self.shown.set(readout, moment);
+            self.shown.set(readout, self.trip_shown(now), moment);
         }
     }
 
@@ -627,12 +687,13 @@ impl Runtime {
         let profile = self.preferences.profile;
         let visible = self.motion_visible();
         let (main, device) = (visible.main.then(|| self.composition.main()), self.device);
+        let foot = self.composition.laids().foot(self.screen_id());
         self.motion.due(
             visible,
             shown,
             self.policy().min_motion_frame_gap_ms,
             now,
-            |graphics| crate::screens::ride::pixels(graphics, &profile, main, device),
+            |graphics| crate::screens::ride::pixels(graphics, &profile, main, device, foot),
         )
     }
 }
@@ -654,6 +715,8 @@ pub(super) struct Readout {
     totals: vana_domain::ride::totals::Totals,
     zone_time: vana_domain::ride::zones::ZoneTime,
     climbing: Option<vana_domain::ride::climb::Summary>,
+    outlook: Outlook,
+    laps: LapSheet,
     training: Option<ride::Training>,
     paused_secs: u32,
 }
@@ -666,6 +729,8 @@ impl Readout {
             totals: vana_domain::ride::totals::Totals::new(),
             zone_time: vana_domain::ride::zones::ZoneTime::new(),
             climbing: None,
+            outlook: Outlook::NONE,
+            laps: LapSheet::NONE,
             training: None,
             paused_secs: 0,
         }
@@ -692,6 +757,7 @@ struct Moment {
 pub(super) struct Shown {
     taken: Option<Moment>,
     readout: Readout,
+    trip: crate::screens::trip::Trip,
 }
 
 impl Default for Shown {
@@ -700,13 +766,18 @@ impl Default for Shown {
     }
 }
 
-state!(Shown { taken, readout });
+state!(Shown {
+    taken,
+    readout,
+    trip
+});
 
 impl Shown {
     pub(super) const fn new() -> Self {
         Self {
             taken: None,
             readout: Readout::new(),
+            trip: crate::screens::trip::Trip::NONE,
         }
     }
 
@@ -714,8 +785,9 @@ impl Shown {
         numbers == super::mode::Numbers::OnArrival || self.taken != Some(moment)
     }
 
-    fn set(&mut self, readout: Readout, moment: Moment) {
+    fn set(&mut self, readout: Readout, trip: crate::screens::trip::Trip, moment: Moment) {
         self.readout = readout;
+        self.trip = trip;
         self.taken = Some(moment);
     }
 
@@ -807,7 +879,7 @@ mod tests {
         readout: Readout,
     ) {
         if shown.stale(numbers, moment) {
-            shown.set(readout, moment);
+            shown.set(readout, crate::screens::trip::Trip::NONE, moment);
         }
     }
 

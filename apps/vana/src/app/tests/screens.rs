@@ -54,6 +54,7 @@ impl Device {
             &mut self.radio,
             &mut self.journal,
             &mut MustNotWrite,
+            &mut super::Radio::new(),
             self.now,
         );
         self.runtime.serve_screens(&mut self.flash);
@@ -114,13 +115,19 @@ fn a_phone_changes_ride_main_and_a_restart_shows_it() {
     let mut device = Device::on(JournalFlash::of(Region::Screens));
     let (status, body) = device.request(Method::Get, "/api/screens", b"");
     assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        body,
-        std::format!(
-            r#"{{"version":{VERSION},"revision":0,"reset":false,"screens":[{{"name":"ride/main","key":{MAIN},"override":false,"nodes":"{}"}}]}}"#,
+    assert!(
+        body.starts_with(&std::format!(
+            r#"{{"version":{VERSION},"revision":0,"reset":false,"screens":[{{"name":"ride/main","key":{MAIN},"override":false,"nodes":"{}"}}"#,
             hex(&builtin_main())
-        )
+        )),
+        "{body}"
     );
+    for name in ["ride/climb", "ride/workout", "ride/map"] {
+        assert!(
+            body.contains(&std::format!(r#"{{"name":"{name}""#)),
+            "{body}"
+        );
+    }
 
     let power = main_with(Metric::Power);
     let (status, body) = device.request(Method::Put, "/api/screens/ride/main?base=0", &power);
@@ -138,6 +145,54 @@ fn a_phone_changes_ride_main_and_a_restart_shows_it() {
         )),
         "{body}"
     );
+}
+
+#[test]
+fn a_phone_changes_ride_climb_and_a_restart_keeps_it() {
+    let climb = ScreenId::RideClimb.key();
+    let nodes: Vec<u8> = (ScreenId::RideClimb.builtin().tree)()
+        .iter()
+        .flat_map(|node| node.bytes())
+        .collect();
+    let mut device = Device::on(JournalFlash::of(Region::Screens));
+    let (status, body) = device.request(Method::Put, "/api/screens/ride/climb?base=0", &nodes);
+    assert_eq!((status, body.as_str()), (200, r#"{"revision":1}"#));
+    assert_eq!(
+        device.runtime.screens().screen(climb).map(|screen| {
+            screen
+                .tree()
+                .nodes()
+                .iter()
+                .flat_map(|node| node.bytes())
+                .collect::<Vec<_>>()
+        }),
+        Some(nodes.clone())
+    );
+
+    let device = device.restarted();
+    assert_eq!(
+        device.runtime.screens().screen(climb).map(|screen| {
+            screen
+                .tree()
+                .nodes()
+                .iter()
+                .flat_map(|node| node.bytes())
+                .collect::<Vec<_>>()
+        }),
+        Some(nodes)
+    );
+}
+
+#[test]
+fn a_phone_changes_the_main_layout_and_a_restart_keeps_it() {
+    let mut nodes = builtin_main();
+    nodes[0] = (nodes[0] & 0x80) | 3;
+    let mut device = Device::on(JournalFlash::of(Region::Screens));
+    let (status, body) = device.request(Method::Put, "/api/screens/ride/main?base=0", &nodes);
+    assert_eq!((status, body.as_str()), (200, r#"{"revision":1}"#));
+    assert_eq!(shown_main(&device.runtime).as_deref(), Some(&nodes[..]));
+    let device = device.restarted();
+    assert_eq!(shown_main(&device.runtime).as_deref(), Some(&nodes[..]));
 }
 
 #[test]
@@ -259,6 +314,15 @@ fn the_catalogue_names_every_tile_with_each_setting_and_its_looks() {
         )),
         "{body}"
     );
+    for (metric, label) in [(Metric::Battery, "BATTERY"), (Metric::Radar, "RADAR")] {
+        assert!(
+            body.contains(&std::format!(
+                r#""tile":"value","id":{VALUE},"arg":{},"label":"{label}""#,
+                metric as u8
+            )),
+            "{label}: {body}"
+        );
+    }
     assert!(body.ends_with("]}]}"), "{body}");
 }
 

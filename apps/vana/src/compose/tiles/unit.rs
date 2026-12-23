@@ -21,12 +21,12 @@ impl Tile for Unit {
             .collect()
     }
 
-    fn prepare(metric: Metric, placed: &Placed, at: &Scaled, _: &dyn Data, out: &mut Canvas) {
+    fn prepare(metric: Metric, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
         let face = at.face(FACES[usize::from(placed.form)]);
         let rect = placed.rect;
         out.fit(
             &[face],
-            metric.unit().as_bytes(),
+            data.unit_metric(metric).as_bytes(),
             usize::from(rect.width()),
             usize::from(rect.left),
             usize::from(rect.bottom),

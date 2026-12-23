@@ -4,8 +4,8 @@
 //! one, ride control and `RIDE STATUS`/`HISTORY` address the medium the rider's
 //! ride uses, while `INIT`, `CLEAR` and `EXPORT` keep addressing the internal
 //! journal, so existing tools never act on bulk media by accident.
-use super::Runtime;
 use super::pace::Touched;
+use super::{Bell, Runtime};
 use core::fmt::Write;
 use device_api::ble_transport::Selection;
 use device_api::bulk::ReadWrite;
@@ -96,6 +96,25 @@ impl Runtime {
             }
             return self.phone_command(operation, argument, output);
         }
+        if domain == Some("BELL") {
+            let bell = operation.map_or(Some(Bell::Ring), Bell::named);
+            let (None, None, None, Some(bell)) = (named, argument, bound, bell) else {
+                return "INVALID";
+            };
+            self.ring_bell(bell, now);
+            return "OK";
+        }
+        if domain == Some("FIND") {
+            return match (named, operation, argument, bound) {
+                (None, None, None, None) if self.find_start(now) => "OK",
+                (None, None, None, None) => "BUSY",
+                (None, Some("STOP"), None, None) => {
+                    self.find_stop();
+                    "OK"
+                }
+                _ => "INVALID",
+            };
+        }
         if domain == Some("RADAR") {
             if named.is_some() || argument.is_some() || bound.is_some() {
                 return "INVALID";
@@ -133,6 +152,18 @@ impl Runtime {
             }
             return self.option_command(operation, argument, now, output);
         }
+        if domain == Some("CHARGES") {
+            if named.is_some() || operation.is_some() {
+                return "INVALID";
+            }
+            return self.charges_command(output);
+        }
+        if domain == Some("TRIP") {
+            if named.is_some() {
+                return "INVALID";
+            }
+            return self.trip_command(operation, argument, output);
+        }
         if domain == Some("BIKE") {
             if named.is_some() || bound.is_some() || more {
                 return "INVALID";
@@ -152,6 +183,21 @@ impl Runtime {
                     Ok(()) => "OK",
                     Err(_) => "OUTPUT",
                 }
+            }
+            (Some("RIDE"), Some("LEAN"), None) if named.is_none() => {
+                match self.lean_report(output) {
+                    Ok(()) => "OK",
+                    Err(_) => "OUTPUT",
+                }
+            }
+            (Some("RIDE"), Some("ROAD"), None) if named.is_none() => {
+                match self.road_report(output) {
+                    Ok(()) => "OK",
+                    Err(_) => "OUTPUT",
+                }
+            }
+            (Some("RIDE"), Some("SPIN"), argument) if named.is_none() => {
+                self.spin_command(argument, now, output)
             }
             (Some("RIDE"), Some("TIMING"), None) => {
                 self.timing.report(output);

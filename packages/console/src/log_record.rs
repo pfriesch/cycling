@@ -2,8 +2,8 @@
 use serde::Serialize;
 
 pub const RECORD_BYTES: usize = 384;
-/// Seven slots keep the queue within the C606 main stack region budget.
-pub const QUEUE_SLOTS: usize = 7;
+/// Four slots keep the queue within the C606 main stack region budget.
+pub const QUEUE_SLOTS: usize = 4;
 
 #[derive(Clone, Copy)]
 pub struct Line {
@@ -123,7 +123,7 @@ mod tests {
         let l = q.pop().unwrap();
         let s = core::str::from_utf8(l.as_bytes()).unwrap();
         assert!(s.contains("\"seq\":10"));
-        assert!(s.contains("\"lost\":3"));
+        assert!(s.contains(&std::format!("\"lost\":{}", 10 - QUEUE_SLOTS)));
     }
     #[test]
     fn encoder_escapes_and_never_emits_partial_record() {

@@ -44,6 +44,7 @@ use device_api::power::Power;
 use device_api::storage::OwnedFlash;
 use firmware_services::why;
 use firmware_shell::shell::{Drawn, Screen, Shell};
+use vana_domain::ride::climb::STEP_MM;
 use vana_domain::ride::log::{Sample, Status};
 use vana_domain::sensors::ant::device_type;
 use vana_draw::chrome::{Toast, Tone};
@@ -110,25 +111,38 @@ impl Runtime {
         self.after_view(presented, frame, now);
     }
 
-    /// Fill the map again where the map page's tree placed it, while it
-    /// shows.
+    /// Fill the map again where the tree of the page shown placed it.
     fn refresh_map(&mut self, radar: bool, now: u64) {
-        let Some(shown) = self
-            .composition
-            .laids()
-            .get(ScreenId::RideMap)
-            .and_then(|laid| laid.box_of(MAP))
+        let laids = self.composition.laids();
+        let Some(shown) = [ScreenId::RideMap, ScreenId::RideClimbMap]
+            .into_iter()
+            .find_map(|id| laids.get(id)?.box_of(MAP))
         else {
             return;
         };
-        let light = self.light();
+        let forecast = super::lookahead::forecast_of(&self.lookahead);
+        let steeps = if forecast.usable() {
+            let steps = (0..forecast.len).map(|index| forecast.steepness(index));
+            map::Steeps::of(steps, (STEP_MM / 1000) as u16)
+        } else {
+            map::Steeps::NONE
+        };
+        let style = self.style();
+        let north_up =
+            self.app_settings().orientation == crate::app::preferences::Orientation::NorthUp;
+        let plain_water = !self.app_settings().water;
         super::course::refresh_map(
             &mut self.track,
             now,
             self.readings.live.speed_mm_s,
-            radar,
-            map::ground(&self.device.scaled, shown),
-            light,
+            super::course::MapLook {
+                radar,
+                style,
+                ground: map::ground(&self.device.scaled, shown),
+                steeps,
+                north_up,
+                plain_water,
+            },
             self.micros_clock,
         );
     }
@@ -263,6 +277,7 @@ impl Runtime {
             self.navigation
                 .show(Toast::new(text.as_str(), Tone::Good), BATTERY_TOAST_MS, now);
         }
+        self.follow_climb();
         // A page the rider turned off, or the workout page once its workout
         // is gone, gives way to the main page.
         if !self.ride_pages().contains(self.navigation.ride_page()) {
@@ -276,6 +291,7 @@ impl Runtime {
         let gps = position.snapshot(now);
         let radar_paired = ant.channel(device_type::RADAR, now).is_some();
         self.navigation.expire_toast(now);
+        self.setup_saved(now);
         match page {
             Page::Home | Page::Sensors => self.refresh_sensor_menu(ant, now),
             Page::History => {
@@ -295,8 +311,22 @@ impl Runtime {
                     }
                 }
             }
-            // Keep the screen lit while riding; a finished ride may dim and idle off.
-            Page::Ride if self.recorder_busy() => system.activity(now),
+            Page::Battery => {
+                self.battery_view.update(
+                    self.battery_log.log(),
+                    self.readings.live.battery_percent,
+                    self.readings.battery_life.minutes_left(now),
+                    self.preferences.options.zone,
+                );
+            }
+            // Keep the screen lit while riding, unless the rider navigates by
+            // ear; a finished ride may dim and idle off.
+            Page::Ride if self.recorder_busy() && !self.by_ear() => system.activity(now),
+            Page::Setup if self.recorder_busy() => {
+                self.refresh_setup();
+                system.activity(now);
+            }
+            Page::Setup => self.refresh_setup(),
             _ => {}
         }
         Due {

@@ -309,7 +309,7 @@ mod tests {
             table.join("\n"),
             "\
 1 Ant: scanning observe, discoveries observe, request request(refreshes), capabilities observe, scan observe, send_status observe(keyed), take_diagnostic_packet take, channel derived, availability observe, channels observe, take_packet take
-2 Ble: request request(refreshes), control observe, discoveries observe, availability observe, snapshot observe, take_packet take, take_battery take
+2 Ble: request request(refreshes), control observe, discoveries observe, availability observe, snapshot observe, take_packet take, take_battery take, take_notification take
 3 Read: info observe, read media(read) [out], clock request(refreshes), recover request(refreshes)
 4 ReadWrite: owned_info request, owned_read media(read) [out], owned_write media(write) [input], entropy take
 5 Console: outside, a byte pipe for the composition's terminal task; its lines enter the world as commands
@@ -320,9 +320,9 @@ mod tests {
 10 Positioning: availability observe, snapshot observe
 11 Power: availability observe, battery observe, brightness sink
 12 PowerControl: capabilities observe, status observe, request request(refreshes), request_after request(refreshes)
-13 Sensors: startup_status observe, startup_reason observe, snapshot observe, light observe, identity_status observe, query_identity request(refreshes), fitted observe
+13 Sensors: startup_status observe, startup_reason observe, snapshot observe, light observe, identity_status observe, query_identity request(refreshes), fitted observe, take_motion take
 14 AccessPoint: start request(refreshes, redact), stop request(refreshes), state observe, reach observe, entropy take(redact)
-15 Server: listen request(refreshes, repeats), request observe(redact), read take(refreshes) [out], room observe, write sink(refreshes) [input], finish request(refreshes), link take, answer_traces request(refreshes), announce request(refreshes, repeats), bond take(redact)
+15 Server: listen request(refreshes, repeats), request observe(redact), read take(refreshes) [out], room observe, write sink(refreshes) [input], finish request(refreshes), link take, answer_traces request(refreshes), announce request(refreshes, repeats), bond take(redact), guide request(refreshes)
 16 Sound: patterns observe, snapshot observe, play request(refreshes), stop request(refreshes)
 17 OwnedFlash: availability observe(keys = Region::ALL), geometry observe(keys = Region::ALL), read media(read) [out], program media(write) [input], erase media(erase)
 18 Wifi: request request(refreshes, redact), control observe, discoveries observe, state observe, online observe, stats observe, rssi observe"

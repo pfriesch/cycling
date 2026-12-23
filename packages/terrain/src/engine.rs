@@ -13,6 +13,7 @@ use crate::pack::{Error, HEADER_BYTES, Header, Source, TileKey};
 pub use crate::predict::{BEHIND_SAMPLES, End, MAX_SAMPLES, SAMPLE_M};
 use crate::predict::{Need, Prediction, predict};
 use crate::roads::Road;
+use crate::route::{Planner, Progress};
 
 /// Movement that sets a new heading: under it, GPS noise dominates.
 const HEADING_MOVE_M: f32 = 15.0;
@@ -249,6 +250,16 @@ impl<'a> Lookahead<'a> {
         self.heading.map(|(bearing, _)| bearing)
     }
 
+    /// One step of `planner`'s route over this pack, sharing the tile cache.
+    /// The two take turns badly, as a tile half read for one is dropped for
+    /// the other: step only the planner until its route is done.
+    pub fn plan(&mut self, planner: &mut Planner<'_>, source: &mut impl Source) -> Progress {
+        let Pack::Ready(header) = self.pack else {
+            return planner.progress();
+        };
+        planner.step(source, &header, &mut self.cache)
+    }
+
     /// A new fix. Fixes that do not change do nothing.
     pub fn fix(&mut self, fix: Fix) {
         if self
@@ -263,7 +274,7 @@ impl<'a> Lookahead<'a> {
             lat: fix.lat,
             lon: fix.lon,
         };
-        let lon_um = lon_scale_um(fix.lat);
+        let lon_um = geo::lon_scale_um(fix.lat);
         let back = self.history[..self.history_len]
             .iter()
             .rev()
@@ -493,9 +504,4 @@ impl<'a> Lookahead<'a> {
         self.ahead.end_m = prediction.end_m;
         self.ahead.confidence = matched.map_or(0, |_| prediction.confidence);
     }
-}
-
-/// Micrometres per micro-degree of longitude at `lat` micro-degrees.
-fn lon_scale_um(lat: i32) -> u32 {
-    (geo::LAT_UM * libm::cosf((lat as f32 * 1e-6).to_radians())) as u32
 }

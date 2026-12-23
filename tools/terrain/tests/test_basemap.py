@@ -1,5 +1,7 @@
 """Base-map feature extraction, tiling and pack v4 rules on synthetic input."""
 
+import itertools
+
 import numpy as np
 import pytest
 
@@ -159,3 +161,41 @@ def test_an_area_container_keeps_each_pack_and_its_bounds():
         areas.read_container(bytes(corrupt))
     with pytest.raises(ValueError):
         areas.encode_container([])
+
+
+def square(x, y, side):
+    return [(x, y), (x + side, y), (x + side, y + side), (x, y + side)]
+
+
+def test_a_tile_over_its_points_drops_the_smallest_buildings_and_no_road():
+    tile = basemap.MapTile(16, 0, 0)
+    tile.areas = [(basemap.AREA_BUILDING, [square(0, 0, 1_000 + side)]) for side in range(1_000)]
+    tile.areas.append((basemap.AREA_WATER, [square(0, 0, 600)]))
+    tile.lines = [(basemap.ROAD_PATH, [(0, y), (500, y)]) for y in range(100)]
+    basemap.generalise(tile)
+    points = sum(len(r) for _, rings in tile.areas for r in rings) + sum(len(line) for _, line in tile.lines)
+    assert basemap.TILE_POINTS - 4 < points <= basemap.TILE_POINTS
+    assert len(tile.lines) == 100
+    assert tile.areas[-1][0] == basemap.AREA_WATER
+    assert min(rings[0][1][0] for cls, rings in tile.areas if cls == basemap.AREA_BUILDING) > 1_500
+
+
+def test_the_blocks_of_a_street_become_one_line():
+    blocks = [(basemap.ROAD_RESIDENTIAL, [(x, 0), (x + 100, 0)]) for x in (200, 0, 100)]
+    other = (basemap.ROAD_PRIMARY, [(300, 0), (300, 900)])
+    assert sorted(basemap._join_lines([*blocks, other])) == [other, (basemap.ROAD_RESIDENTIAL, [(0, 0), (300, 0)])]
+
+
+def test_a_loop_of_streets_keeps_its_shape():
+    corners = [(0, 0), (9_000, 0), (9_000, 9_000), (0, 9_000), (0, 0)]
+    sides = [(basemap.ROAD_RESIDENTIAL, list(side)) for side in itertools.pairwise(corners)]
+    [(_, loop)] = basemap._join_lines(sides)
+    assert loop[0] == loop[-1] and set(loop) == set(corners)
+
+
+def test_an_area_keeps_the_rings_the_device_fills():
+    holes = [square(5_000 * i, 5_000, 600 + i) for i in range(1, 21)]
+    tile = basemap.MapTile(13, 0, 0, areas=[(basemap.AREA_WOOD, [square(0, 0, 65_000), *holes])])
+    basemap.generalise(tile)
+    [(_, rings)] = tile.areas
+    assert len(rings) == basemap.AREA_RINGS and holes[0] not in rings and holes[-1] in rings

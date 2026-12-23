@@ -71,7 +71,9 @@ fn pace(seen: &Seen) -> Pace {
         | Page::Done
         | Page::Phone
         | Page::History
-        | Page::Bikes => true,
+        | Page::Bikes
+        | Page::Battery
+        | Page::Setup => true,
         Page::Boot | Page::Format => false,
     };
     if still && !seen.busy {
@@ -132,7 +134,7 @@ impl Runtime {
             .filter_map(|recorder| recorder.sample_due_ms())
             .min()
             .map(|sample| sample.min(self.readings.odometer.due_ms()));
-        let radar = (self.navigation.page() == Page::Ride)
+        let radar = (self.navigation.page() == Page::Ride || self.bells_open())
             .then(|| self.readings.radar_warning.due_ms())
             .flatten();
         recording.into_iter().chain(radar).min()
@@ -147,6 +149,7 @@ impl Runtime {
         self.navigation.touches().down()
             || self.power.view().is_some()
             || self.cues.busy()
+            || self.find.on()
             || self.phone.busy()
             || self.discovery.searching()
             || system.frame_wanted(now)
@@ -219,7 +222,7 @@ impl<M: ReadWrite + ?Sized> ReadWrite for Touched<'_, M> {
 mod tests {
     use super::*;
 
-    const STILL_PAGES: [Page; 8] = [
+    const STILL_PAGES: [Page; 10] = [
         Page::Home,
         Page::Sensors,
         Page::Ride,
@@ -228,6 +231,8 @@ mod tests {
         Page::Done,
         Page::History,
         Page::Bikes,
+        Page::Battery,
+        Page::Setup,
     ];
     const BUSY_PAGES: [Page; 1] = [Page::Boot];
 

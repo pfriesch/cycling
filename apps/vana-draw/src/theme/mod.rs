@@ -1,15 +1,21 @@
-//! The two looks as data: one `Theme` shape with a night instance and a
-//! day instance, and one `LAYOUT` of gaps, radii and faces that both share.
+//! The looks as data: one `Theme` shape with an instance for each [`Style`]
+//! (night, day or red, with more contrast, with a colour-blind palette), and
+//! one `LAYOUT` of gaps, radii and faces that all share.
 //! A kit tile reads every colour from the theme in force (`Data::theme`)
 //! and every gap, radius and face from `LAYOUT`, and never names one
-//! itself, so both looks run one code path and solve to the same boxes.
+//! itself, so every look runs one code path and solve to the same boxes.
 mod dark;
 mod layout;
 mod light;
+mod style;
+mod themes;
 
 pub use dark::DARK;
 pub use layout::LAYOUT;
 pub use light::LIGHT;
+pub(crate) use style::COUNT;
+pub use style::{Base, Palette, Style};
+pub(crate) use themes::build;
 
 use firmware_shell::rendering::font::FaceRole;
 

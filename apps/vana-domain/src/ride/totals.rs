@@ -63,6 +63,20 @@ pub fn altitude_dm(pressure_centi_pa: u32) -> i32 {
     low + ((i64::from(high - low) * into) / i64::from(TABLE_STEP_CENTI_PA)) as i32
 }
 
+/// The pressure at a standard-atmosphere altitude: `altitude_dm` undone.
+pub fn pressure_centi_pa(altitude_dm: i32) -> u32 {
+    let top = ALTITUDE_DM.len() - 1;
+    let altitude = altitude_dm.clamp(ALTITUDE_DM[0], ALTITUDE_DM[top]);
+    let index = ALTITUDE_DM
+        .partition_point(|&step| step <= altitude)
+        .clamp(1, top)
+        - 1;
+    let (low, high) = (ALTITUDE_DM[index], ALTITUDE_DM[index + 1]);
+    let step = i64::from(TABLE_STEP_CENTI_PA);
+    let into = i64::from(altitude - low) * step / i64::from(high - low);
+    TABLE_TOP_CENTI_PA - index as u32 * TABLE_STEP_CENTI_PA - into as u32
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "none"), derive(Debug))]
 enum Trend {
@@ -113,6 +127,8 @@ pub struct Totals {
     /// Cadence tenths while pedalling; coasting zeros are excluded.
     cadence: Mean,
     altitude_dm: Option<i32>,
+    /// What the altimeter setting adds to the standard atmosphere's altitude.
+    correction_dm: i32,
     /// Smoothed altitude times `ALTITUDE_SMOOTHING`, keeping its fraction.
     smoothed: i32,
     /// The last turning point, or the start, of the altitude trace.
@@ -142,12 +158,24 @@ impl Totals {
             max_heart: None,
             cadence: Mean::new(),
             altitude_dm: None,
+            correction_dm: 0,
             smoothed: 0,
             anchor_dm: 0,
             trend: Trend::Level,
             ascent_dm: 0,
             descent_dm: 0,
         }
+    }
+
+    /// Totals of a ride whose altitude is read with this altimeter setting.
+    pub const fn corrected(correction_dm: i32) -> Self {
+        let mut totals = Self::new();
+        totals.correction_dm = correction_dm;
+        totals
+    }
+
+    pub fn correction_dm(&self) -> i32 {
+        self.correction_dm
     }
 
     /// Account one recorded step of `elapsed_ms` that covered `distance_mm`.
@@ -183,7 +211,7 @@ impl Totals {
             self.cadence.add(u64::from(cadence));
         }
         if let Some(pressure) = pressure_centi_pa {
-            self.climb(altitude_dm(pressure));
+            self.climb(altitude_dm(pressure) + self.correction_dm);
         }
     }
 
@@ -566,6 +594,12 @@ mod tests {
     fn altitude_follows_the_standard_atmosphere() {
         // Linear interpolation is within half a metre near sea level.
         assert!(altitude_dm(SEA_LEVEL).abs() <= 5);
+        for altitude in (-6_900..91_000).step_by(97) {
+            let back = altitude_dm(pressure_centi_pa(altitude));
+            assert!((back - altitude).abs() <= 1, "{altitude} {back}");
+        }
+        assert_eq!(pressure_centi_pa(i32::MIN), TABLE_TOP_CENTI_PA);
+        assert_eq!(pressure_centi_pa(i32::MAX), 3_000_000);
         // 89 874.6 Pa is 1000 m in the standard atmosphere.
         assert!((altitude_dm(8_987_460) - 10_000).abs() <= 10);
         // 79 495.2 Pa is 2000 m.

@@ -1,5 +1,5 @@
 use super::Runtime;
-use super::preferences::Theme;
+use super::looks::Theme;
 use crate::compose::input::{self, Action, Focus, SheetAct};
 use crate::compose::registry::LEVEL;
 use crate::screens::sheet::{self, Facts, SENSORS};
@@ -18,7 +18,9 @@ impl Runtime {
     }
 
     pub(super) fn open_sheet(&mut self) {
-        self.composition.laids_mut().open_sheet(self.device);
+        let controls = self.preferences.options.controls;
+        let laids = self.composition.laids_mut();
+        laids.open_sheet(self.device, controls.large, controls.buttons_only);
     }
 
     pub(super) fn close_sheet(&mut self) {
@@ -60,15 +62,17 @@ impl Runtime {
     }
 
     pub(super) fn sheet_act(&mut self, act: SheetAct, ant: &mut impl Ant, now: u64) {
-        let level = self.preferences.display.brightness;
+        let level = self.level().0 / STEP * STEP;
         match act {
             SheetAct::Close => self.close_sheet(),
             SheetAct::Dimmer => self.set_level(level.saturating_sub(STEP), now),
             SheetAct::Brighter => self.set_level(level.saturating_add(STEP), now),
-            SheetAct::Level => {}
+            // Only a press runs the bar: a finger drags it.
+            SheetAct::Level if level >= HIGHEST => self.set_level(LOWEST, now),
+            SheetAct::Level => self.set_level(level + STEP, now),
             SheetAct::DayNight => {
                 let mut options = self.preferences.options;
-                options.theme = if self.light() {
+                options.looks.theme = if self.style().is_day() {
                     Theme::Night
                 } else {
                     Theme::Day
@@ -83,6 +87,19 @@ impl Runtime {
             SheetAct::Phone => {
                 self.close_sheet();
                 self.open_phone_page();
+            }
+            SheetAct::Settings => {
+                self.close_sheet();
+                self.open_setup();
+            }
+            SheetAct::Bells => {
+                self.close_sheet();
+                self.open_bells();
+            }
+            SheetAct::AudioNav => {
+                let mut options = self.preferences.options;
+                options.audio_nav = !options.audio_nav;
+                self.set_options(options, now);
             }
             SheetAct::History if self.ride.recording() => {}
             SheetAct::History => {
@@ -104,6 +121,12 @@ impl Runtime {
 
     fn set_level(&mut self, level: u8, now: u64) {
         let level = level.clamp(LOWEST, HIGHEST);
+        // Setting the level takes it over from the light.
+        if self.preferences.options.looks.auto_brightness {
+            let mut options = self.preferences.options;
+            options.looks.auto_brightness = false;
+            self.set_options(options, now);
+        }
         if self.preferences.display.brightness != level {
             let mut display = self.preferences.display;
             display.brightness = level;
@@ -112,12 +135,19 @@ impl Runtime {
     }
 
     pub(super) fn sheet_facts(&self, now: u64) -> Option<Facts> {
+        let (level, follows) = self.level();
         self.sheet_open().then(|| Facts {
-            level: self.preferences.display.brightness,
-            light: self.light(),
+            level,
+            follows,
+            style: self.style(),
+            auto_theme: matches!(
+                self.preferences.options.looks.theme,
+                Theme::Auto | Theme::AutoRed
+            ),
             sensors: self.glance(now).iter().take(SENSORS).copied().collect(),
             phone: self.phone_row(),
             recording: self.ride.recording(),
+            audio_nav: self.preferences.options.audio_nav,
         })
     }
 }

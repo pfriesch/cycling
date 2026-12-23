@@ -22,5 +22,6 @@
 "vana::screens::workout::fill::<*>" = 8912
 "vana::screens::ride::climb_frame" = 4208
 "<firmware_shell::storage::Store<*> as firmware_shell::storage::Settings>::load" = 5792
-"<embassy_executor::raw::TaskStorage<c606_firmware::drivers::bluetooth::__start_task::__start_task_inner_function::{closure#0}>>::poll" = 7328
+"<embassy_executor::raw::TaskStorage<c606_firmware::drivers::bluetooth::__start_task::__start_task_inner_function::{closure#0}>>::poll" = 8848
+"*trouble_host::new*" = 6848
 "*" = 5520

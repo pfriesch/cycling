@@ -1,5 +1,5 @@
 //! A ride page's top line: the recording dot and the ride's time on the
-//! left, the satellite in the colour of the fix and the battery glyph in
+//! left; the time of day, the satellite in the colour of the fix and the battery glyph in
 //! the colour of its level on the right.
 use super::px;
 use crate::compose::data::{Data, Metric, Reads};
@@ -152,6 +152,8 @@ impl Tile for TopLine {
             + px(at, space.gap)
             + time
             + px(at, space.gap)
+            + at.face(LAYOUT.face.line).fit_width(b"12:59")
+            + px(at, space.gap)
             + satellite
             + px(at, space.tight)
             + battery;
@@ -186,7 +188,7 @@ impl Tile for TopLine {
         Metric::Elapsed.write(data.metric(Metric::Elapsed), &mut time);
         let base = middle + line.cap as usize / 2;
         let at_time = left + dot + px(at, space.gap);
-        out.fit(
+        let ride = out.fit(
             &[line],
             time.as_bytes(),
             right - at_time,
@@ -203,12 +205,28 @@ impl Tile for TopLine {
         }
         let icon = at.art.symbol(Symbol::Satellite);
         let ink = icon.ink(0, 0);
+        let satellite = x.saturating_sub(ink.width());
         out.shape(Shape::Icon {
             icon: StaticIcon(icon),
             left: x.saturating_sub(ink.left + ink.width()),
             top: middle.saturating_sub(ink.top + ink.height() / 2),
             color: gps_color(theme, status.gps),
         });
+        // A long ride beside a low battery's percentage leaves the clock no
+        // room; the ride's own time is the one that stays.
+        let clock = satellite.saturating_sub(px(at, space.gap));
+        let room = clock.saturating_sub(ride.columns().end + px(at, space.gap));
+        if line.fit_width(data.clock().as_bytes()) <= room {
+            out.fit(
+                &[line],
+                data.clock().as_bytes(),
+                room,
+                clock,
+                base,
+                Align::Right,
+                theme.text,
+            );
+        }
     }
 }
 

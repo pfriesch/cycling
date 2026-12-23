@@ -5,7 +5,7 @@
 //! | Header | 32 B | magic `VT`, version 1, flags, row, col, nodes u16, edges u16, vertices u32, lon µm per µdeg u32, reserved, CRC32 (computed with itself zeroed), reserved |
 //! | Nodes | 8 B | x, y (µdeg from the tile's south-west corner), z, first adjacency index |
 //! | Adjacency | 2 B | edge << 1, plus 1 when the edge ends at the node |
-//! | Edges | 16 B | from node, to node, first vertex u32, vertices u16, class, flags, road group, reserved |
+//! | Edges | 16 B | from node, to node, first vertex u32, vertices u16, class, flags, road group, surface, reserved |
 //! | Vertices | 6 B | x, y, z: the edge's interior points, from `from` to `to` |
 //!
 //! Elevation `z` is fifths of a metre above -500 m. Nodes are sorted by (y, x). A
@@ -48,6 +48,19 @@ pub mod flag {
     pub const TUNNEL: u8 = 32;
 }
 
+/// What a road is made of. 0 is a road nobody mapped the surface of, and
+/// every road of a pack built before surfaces were stored.
+pub mod surface {
+    /// Asphalt, concrete, paving stones.
+    pub const SMOOTH: u8 = 1;
+    /// Setts, cobbles, planks.
+    pub const ROUGH: u8 = 2;
+    /// Gravel and compacted tracks.
+    pub const GRAVEL: u8 = 3;
+    /// Dirt, grass, sand.
+    pub const LOOSE: u8 = 4;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Node {
     pub x: u16,
@@ -64,6 +77,8 @@ pub struct Edge {
     pub class: u8,
     pub flags: u8,
     pub group: u16,
+    /// A [`surface`] code; 0 or one this firmware does not know is unknown.
+    pub surface: u8,
 }
 
 impl Edge {
@@ -185,7 +200,8 @@ impl<'a> Tile<'a> {
     }
 
     /// Edges at `node`: (edge, true when the edge ends here).
-    pub fn incident(&self, node: u16) -> impl Iterator<Item = (u16, bool)> + '_ {
+    pub fn incident(&self, node: u16) -> impl Iterator<Item = (u16, bool)> + use<'a> {
+        let tile = *self;
         let index = usize::from(node);
         let start = self.adjacency_start(index);
         let end = if index + 1 < self.nodes {
@@ -194,7 +210,7 @@ impl<'a> Tile<'a> {
             2 * self.edges
         };
         (start..end.max(start)).map(move |entry| {
-            let value = self.adjacency_entry(entry);
+            let value = tile.adjacency_entry(entry);
             (value >> 1, value & 1 == 1)
         })
     }
@@ -210,6 +226,7 @@ impl<'a> Tile<'a> {
             class: b[at + 10],
             flags: b[at + 11],
             group: u16_at(b, at + 12),
+            surface: b[at + 14],
         }
     }
 

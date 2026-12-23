@@ -6,6 +6,7 @@
 //! crate's property tests through that crate's `testing` feature.
 
 use crate::ride::log::{Altitude, LapStart, Sample};
+use crate::sensors::pedals::{Balance, Legs, Pedals, Smoothness, Stroke};
 use device_api::bulk::{self, Error as MediaError, OwnedInfo, ReadWrite, SECTOR_SIZE};
 use firmware_services::{files, volume};
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ pub const PRODUCT: crate::Product = crate::Product {
 /// Ride-shaped draws on the shared generator.
 pub trait Draw {
     fn lap(&mut self) -> LapStart;
+    fn pedals(&mut self) -> Pedals;
     fn sample(&mut self) -> Sample;
 }
 
@@ -34,6 +36,23 @@ impl Draw for Rng {
             LapStart::Step,
             LapStart::DistanceStep,
         ])
+    }
+
+    fn pedals(&mut self) -> Pedals {
+        let legs = Legs::new(
+            self.option(|rng| rng.range(0, 200) as u8),
+            self.option(|rng| rng.range(0, 200) as u8),
+        );
+        let both = Smoothness::Combined(self.range(0, 200) as u8);
+        Pedals {
+            balance: self.option(Self::byte).and_then(Balance::from_code),
+            stroke: self.pick(&[
+                None,
+                legs.map(Stroke::Effectiveness),
+                legs.map(|legs| Stroke::Smoothness(Smoothness::Legs(legs))),
+                Some(Stroke::Smoothness(both)),
+            ]),
+        }
     }
 
     /// Any reading a sensor or the GPS can report, at any active time.
@@ -62,6 +81,24 @@ impl Draw for Rng {
                     .option(|rng| (rng.range(1, 3) as u8, rng.range(1, 13) as u8))
                     .and_then(|(front, rear)| crate::sensors::shifting::Counts::new(front, rear)),
             },
+            pedals: self.pedals(),
+            surroundings: crate::ride::log::Surroundings {
+                light: self.option(|rng| rng.range(0, 0xfffe) as u16),
+                temperature: self
+                    .option(|rng| crate::ride::log::Temperature::from_centi_c(rng.next() as i16)),
+                vehicles: self.option(|rng| rng.range(0, 8) as u8),
+            },
+            handling: crate::ride::cornering::Handling {
+                lean_deg: self.option(|rng| (rng.range(0, 121) as i16 - 60) as i8),
+                accel_cg: self.option(|rng| (rng.range(0, 254) as i16 - 128) as i8),
+            },
+            road: self
+                .option(|rng| crate::ride::road::Reading {
+                    surface: crate::ride::road::Surface::from_code(rng.range(0, 5) as u8),
+                    roughness_cg: Some(rng.range(0, 200) as u16),
+                    pothole_cg: (rng.range(0, 4) == 0).then(|| rng.range(120, 500) as u16),
+                })
+                .and_then(crate::ride::road::Stored::of),
         }
     }
 }

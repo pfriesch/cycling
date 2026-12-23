@@ -225,7 +225,7 @@ fn ending_a_ride_needs_a_pause_then_an_answer_to_end_ride() {
     }
 
     // Recording, TopLeft laps and never asks to end the ride.
-    for at in [3800, 4200] {
+    for at in [5800, 6200] {
         runtime.input_received(press(Role::Back), at, at, &mut radio);
         tick(&mut runtime, &mut journal, &mut radio, at);
         assert!(runtime.navigation.page() == Page::Ride);
@@ -237,17 +237,17 @@ fn ending_a_ride_needs_a_pause_then_an_answer_to_end_ride() {
         "the second lap is debounced"
     );
 
-    pause(&mut runtime, &mut journal, &mut radio, 4600);
+    pause(&mut runtime, &mut journal, &mut radio, 6600);
     for (at, ask, back) in [
-        (5000, Role::Back, Role::Back),
-        (5800, Role::Move, Role::Move),
+        (7000, Role::Back, Role::Back),
+        (7800, Role::Move, Role::Move),
     ] {
         runtime.input_received(press(ask), at, at, &mut radio);
         assert!(runtime.navigation.page() == Page::EndRide);
         runtime.input_received(press(back), at + 400, at + 400, &mut radio);
         assert!(runtime.navigation.page() == Page::Ride);
     }
-    runtime.input_received(press(Role::Back), 6600, 6600, &mut radio);
+    runtime.input_received(press(Role::Back), 8600, 8600, &mut radio);
     tick(&mut runtime, &mut journal, &mut radio, 60_000);
     assert!(runtime.navigation.page() == Page::EndRide);
     assert_eq!(runtime.ride.internal().status(), Status::Paused);
@@ -617,20 +617,24 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
     assert_eq!(runtime.navigation.ride_page(), RidePage::Climb);
     runtime.input_received(press(Role::Move), 4200, 4200, &mut radio);
     assert_eq!(runtime.navigation.ride_page(), RidePage::Map);
-    runtime.input_received(press(Role::Move), 4600, 4600, &mut radio);
+    runtime.input_received(press(Role::Move), 7000, 7000, &mut radio);
     assert!(
         !runtime.navigation.pause_hidden(),
         "back to the paused screen"
     );
     // Paging on goes round every page again, starting at the first.
     let mut seen = std::vec::Vec::new();
-    for _ in 0..4 {
+    for _ in 0..10 {
         runtime.next_ride_page();
         let navigation = &runtime.navigation;
         seen.push(navigation.pause_hidden().then_some(navigation.ride_page()));
     }
-    let pages = RidePage::ALL.map(Some);
-    assert_eq!(seen[..3], pages, "every page");
+    let pages = [RidePage::Main, RidePage::Climb, RidePage::Map].map(Some);
+    assert_eq!(
+        seen[..3],
+        pages,
+        "every page with something to show: no workout, lap or mapped climb"
+    );
     assert_eq!(seen[3], None, "then the paused screen");
     // A swipe back from the paused screen shows the last page.
     runtime.navigation.go(To::RidePage(RidePage::Main));
@@ -841,7 +845,7 @@ fn climb_on_the_map(runtime: &mut Runtime, foot: f64) {
     let arena = std::vec![0u8; crate::app::TERRAIN_ARENA_BYTES].leak();
     let map_arena = std::vec![0u8; crate::app::MAP_ARENA_BYTES].leak();
     let map = std::boxed::Box::leak(std::boxed::Box::new(crate::app::MapCache::new(map_arena)));
-    let terrain = std::boxed::Box::new(crate::app::Terrain::new(arena, Some(map)));
+    let terrain = std::boxed::Box::new(crate::app::Terrain::new(arena, Some(map), None));
     runtime.attach_terrain(std::boxed::Box::leak(terrain));
     let road = move |m: f64| (m - foot).clamp(0.0, 1000.0) * 0.05;
     map_says(runtime, 1, road);
@@ -1731,6 +1735,7 @@ pub(super) fn tick_with(
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );

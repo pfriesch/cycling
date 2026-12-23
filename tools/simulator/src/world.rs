@@ -31,9 +31,15 @@ pub struct World {
     pub vehicles: Vec<Vehicle>,
     /// Barometric pressure follows elevation when set; a route with elevation sets it.
     pub elevation_m: Option<f64>,
+    /// How far the weather moves the pressure from the standard atmosphere.
+    pub weather_pa: f64,
+    /// How much the weather cools the 20 °C air.
+    pub cooler_c: f64,
     /// The barometer stops reporting while set.
     pub barometer_lost: bool,
     pub ambient_light: Option<u16>,
+    /// The onboard motion sensor; without one nothing is reported.
+    pub motion: Option<crate::motion::MotionSensor>,
     /// Where the rider is, by distance along this route.
     pub route: Option<Route>,
 }
@@ -63,13 +69,14 @@ impl World {
             .map_or(0.0, |route| route.course(self.distance_m))
     }
 
-    /// Standard-atmosphere pressure at the current elevation, in centipascals.
+    /// Standard-atmosphere pressure at the current elevation, as the weather
+    /// moves it, in centipascals.
     pub fn pressure_centi_pa(&self) -> Option<u32> {
         if self.barometer_lost {
             return None;
         }
         let elevation = self.elevation_m?;
         let pascal = 101_325.0 * (1.0 - 2.255_77e-5 * elevation).powf(5.255_88);
-        Some((pascal * 100.0) as u32)
+        Some(((pascal + self.weather_pa) * 100.0) as u32)
     }
 }

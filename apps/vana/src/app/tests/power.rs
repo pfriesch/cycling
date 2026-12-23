@@ -2,7 +2,7 @@
 use super::presentation::Screen;
 use super::*;
 use crate::app::navigation::To;
-use crate::app::power::{FAREWELL_MS, Sheet};
+use crate::app::power::{Context, FAREWELL_MS, Sheet};
 use crate::screens::power::Sheet as View;
 use crate::screens::workout::Page;
 use device_api::power::{Operation, PowerControl, State, Status as PowerStatus};
@@ -98,6 +98,7 @@ fn tick_with(
             network_time: Default::default(),
             input,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -389,6 +390,7 @@ fn sensor_data_and_usb_power_keep_vana_on() {
             network_time: Default::default(),
             input: &Plugged,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -716,6 +718,7 @@ fn a_profile_edit_that_cannot_be_saved_is_reported_before_turning_off() {
 struct Notifying {
     snapshot: device_api::ble_transport::Snapshot,
     packets: std::collections::VecDeque<device_api::ble_transport::Packet>,
+    notification: Option<device_api::connectivity::Text<32>>,
 }
 impl device_api::ble_transport::Ble for Notifying {
     fn request(
@@ -733,6 +736,9 @@ impl device_api::ble_transport::Ble for Notifying {
     fn take_battery(&mut self) -> Option<device_api::ble_transport::BatteryLevel> {
         None
     }
+    fn take_notification(&mut self) -> Option<device_api::connectivity::Text<32>> {
+        self.notification.take()
+    }
     fn availability(&self) -> Availability {
         Availability::Ready
     }
@@ -742,6 +748,37 @@ impl device_api::ble_transport::Ble for Notifying {
     fn take_packet(&mut self) -> Option<device_api::ble_transport::Packet> {
         self.packets.pop_front()
     }
+}
+
+#[test]
+fn a_phone_notification_message_becomes_a_toast() {
+    let mut journal = Journal::erased();
+    let mut radio = Radio::new();
+    let mut runtime = booted(Profile::HeartRate);
+    let mut ble = Notifying {
+        snapshot: device_api::ble_transport::Snapshot::default(),
+        packets: std::collections::VecDeque::new(),
+        notification: Some(device_api::connectivity::Text::new(b"ALERT").unwrap()),
+    };
+    runtime.tick(
+        &mut journal,
+        &mut MustNotWrite,
+        2_000,
+        &mut radio,
+        &mut ble,
+        Observations {
+            position: &Absent,
+            network_time: Default::default(),
+            input: &Plugged,
+            physical: no_physical_sensors(),
+            light: Observation::Unavailable,
+            fitted: FITTED,
+        },
+    );
+    assert_eq!(
+        runtime.toast(2_000).map(|toast| toast.text().to_vec()),
+        Some(b"ALERT".to_vec())
+    );
 }
 
 #[test]
@@ -775,6 +812,7 @@ fn a_ble_cadence_sensor_reports_its_first_live_data() {
             packet(2, 2_000, [2, 2, 0, 0, 8]),
         ]
         .into(),
+        notification: None,
     };
     runtime.tick(
         &mut journal,
@@ -787,6 +825,7 @@ fn a_ble_cadence_sensor_reports_its_first_live_data() {
             network_time: Default::default(),
             input: &Absent,
             physical: no_physical_sensors(),
+            light: Observation::Unavailable,
             fitted: FITTED,
         },
     );
@@ -943,4 +982,65 @@ fn a_device_that_cannot_turn_off_offers_no_turn_off() {
         "idle never turns it off"
     );
     assert_eq!(runtime.power.sheet, Sheet::Closed);
+}
+
+/// Minutes from `from` on that `context` keeps the idle policy from being due.
+fn held_minutes(power: &mut crate::app::power::Power, context: impl Fn(u64) -> Context) -> u64 {
+    let sample = vana_domain::ride::log::Sample::default();
+    let mut active = 0;
+    for second in 0..3 * 3600 {
+        let now = second * 1_000;
+        power.observe(now, &sample, context(now), Observation::Unavailable);
+        if power.quiet_ms(now) == 0 {
+            active = second;
+        }
+    }
+    active / 60
+}
+
+fn still(_: u64) -> Context {
+    Context {
+        live_sensors: false,
+        searching: false,
+        acceleration: Observation::Unavailable,
+    }
+}
+
+#[test]
+fn a_search_holds_auto_off_only_while_it_runs() {
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, still), 0);
+    let mut power = crate::app::power::Power::new();
+    let search = |now| Context {
+        searching: now < 20 * 60_000,
+        ..still(now)
+    };
+    assert_eq!(held_minutes(&mut power, search), 19);
+}
+
+#[test]
+fn shaking_holds_auto_off_for_an_hour_and_a_unit_at_rest_not_at_all() {
+    let shaken = |tilt: i16| {
+        move |now: u64| Context {
+            acceleration: Observation::Fresh {
+                value: device_api::sensors::Motion {
+                    axes: [
+                        if now.is_multiple_of(2_000) {
+                            tilt
+                        } else {
+                            -tilt
+                        },
+                        0,
+                        4_096,
+                    ],
+                },
+                received_ms: now,
+            },
+            ..still(now)
+        }
+    };
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, shaken(900)), 59);
+    let mut power = crate::app::power::Power::new();
+    assert_eq!(held_minutes(&mut power, shaken(3)), 0);
 }

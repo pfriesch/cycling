@@ -1,5 +1,5 @@
 //! Sensor data intake and the live ride sample built from it.
-use super::{Observations, Runtime};
+use super::{Observations, Runtime, sensing};
 use device_api::ant::{Ant, CHANNEL_CAPACITY, LinkState, PACKET_CAPACITY, Packet};
 use device_api::ble_transport::Ble;
 use device_api::gps::FixState;
@@ -10,14 +10,16 @@ use firmware_services::network_time;
 use firmware_services::why;
 use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
+use vana_domain::ride::cornering::Handling;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
-use vana_domain::ride::log::{Gears, Sample, Status};
+use vana_domain::ride::log::{Gears, Sample, Status, Surroundings, Temperature};
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
-use vana_domain::sensors::radar::{Radar, Warning};
-use vana_domain::sensors::shifting::{Report, Shifting};
+use vana_domain::sensors::pedals::{Pedals, Technique};
+use vana_domain::sensors::radar::{self, Radar, Warning};
+use vana_domain::sensors::shifting::{ButtonEvent, ButtonWatch, Counts, Report, Shifting};
 
 /// Decoded readings older than this no longer describe the rider.
 const READING_FRESH_MS: u64 = 3000;
@@ -103,6 +105,7 @@ pub(super) struct Readings {
     gradient: Gradient,
     pub(super) heart: Option<Timed<HeartRate>>,
     pub(super) power: Option<Timed<Power>>,
+    technique: Option<Timed<Technique>>,
     /// Crank cadence from the cadence-only sensor and from the combined one.
     crank: Cadence,
     combined_crank: Cadence,
@@ -111,9 +114,14 @@ pub(super) struct Readings {
     pub(super) power_3s_watts: Option<u16>,
     pub(super) radar: Radar,
     pub(super) radar_warning: Warning,
+    /// Ambient barometer temperature, in hundredths of a degree Celsius.
+    pub(super) temperature_centi_c: Option<i16>,
     /// Gears and the shifting battery, and which of the two shifting
     /// profiles reported them: only that one's restart forgets them.
     shifting: Option<(Decoded, Timed<Shifting>)>,
+    /// The D-Fly channels' last events, and the presses not yet acted on.
+    buttons: ButtonWatch,
+    pub(super) hood: heapless::Vec<ButtonEvent, 8>,
     epochs: [Option<Epoch>; Decoded::ALL.len()],
     pub(super) battery: BatteryWatch,
     /// Time left at the rate the charge has been falling.
@@ -137,13 +145,17 @@ state!(Readings {
     gradient,
     heart,
     power,
+    technique,
     crank,
     combined_crank,
     power_3s,
     power_3s_watts,
     radar,
     radar_warning,
+    temperature_centi_c,
     shifting,
+    buttons,
+    hood,
     epochs,
     battery,
     battery_life,
@@ -280,13 +292,17 @@ impl Readings {
             gradient: Gradient::new(),
             heart: None,
             power: None,
+            technique: None,
             crank: Cadence::new(),
             combined_crank: Cadence::new(),
             power_3s: Power3s::new(),
             power_3s_watts: None,
             radar: Radar::new(),
             radar_warning: Warning::new(),
+            temperature_centi_c: None,
             shifting: None,
+            buttons: ButtonWatch::new(),
+            hood: heapless::Vec::new(),
             epochs: [const { None }; Decoded::ALL.len()],
             battery: BatteryWatch::new(),
             battery_life: vana_domain::ride::battery_life::BatteryLife::new(),
@@ -298,12 +314,18 @@ impl Readings {
         match decoded {
             Decoded::Radar => self.radar.reset(),
             Decoded::Heart => self.heart = None,
-            Decoded::Power => self.power = None,
+            Decoded::Power => {
+                self.power = None;
+                self.technique = None;
+            }
             Decoded::Crank => self.crank.reset(),
             Decoded::Combined => self.combined_crank.reset(),
             Decoded::Shifting | Decoded::Di2 => {
                 if self.shifting.is_some_and(|(from, _)| from == decoded) {
                     self.shifting = None;
+                }
+                if decoded == Decoded::Di2 {
+                    self.buttons.reset();
                 }
             }
         }
@@ -314,6 +336,14 @@ impl Readings {
         self.shifting
             .filter(|(_, shifting)| now.saturating_sub(shifting.received_ms) <= READING_FRESH_MS)
             .map(|(_, shifting)| shifting.value)
+    }
+
+    /// The power meter's torque effectiveness and smoothness while fresh.
+    pub(super) fn technique(&self, now: u64) -> Technique {
+        self.technique
+            .filter(|technique| now.saturating_sub(technique.received_ms) <= READING_FRESH_MS)
+            .map(|technique| technique.value)
+            .unwrap_or_default()
     }
 
     /// The ANT+ cadence sensor's cadence in tenths of rpm: the cadence-only
@@ -376,6 +406,8 @@ impl Readings {
             Decoded::Power => {
                 if let Some(value) = Power::decode(packet.data) {
                     self.power = Some(Timed { value, received_ms });
+                } else if let Some(value) = Technique::decode(packet.data) {
+                    self.technique = Some(Timed { value, received_ms });
                 }
             }
             Decoded::Crank | Decoded::Combined => {
@@ -388,11 +420,15 @@ impl Readings {
                 }
             }
             Decoded::Shifting | Decoded::Di2 => {
-                // A D-Fly button page is decoded, but it is neither a gear
-                // nor a battery report, so it must not keep those fresh.
-                if let Some(report) = Report::decode(kind, packet.data)
-                    && !matches!(report, Report::Buttons(_))
-                {
+                let report = Report::decode(kind, packet.data);
+                // A D-Fly button page is neither a gear nor a battery
+                // report, so it must not keep those fresh.
+                if let Some(Report::Buttons(buttons)) = report {
+                    for event in self.buttons.note(buttons).iter() {
+                        // Full only after eight presses in one pass.
+                        let _ = self.hood.push(event);
+                    }
+                } else if let Some(report) = report {
                     let mut value = self
                         .shifting
                         .filter(|(from, _)| *from == decoded)
@@ -585,6 +621,7 @@ impl Runtime {
             {
                 self.links.note_page(&self.preferences.sensors, &packet);
                 self.hear_calibration(&packet, now);
+                self.sensing.hear_wheel(&packet);
                 self.readings.receive(packet);
             }
         }
@@ -654,12 +691,14 @@ impl Runtime {
             Motion::Measured(_, speed) => Some(speed),
             _ => None,
         };
-        let pressure = match observations.physical.pressure {
-            Observation::Fresh { value, .. } if observations.fitted.barometer => {
-                Some(value.pressure_centi_pa)
-            }
-            _ => None,
+        let (pressure, temperature) = match observations.physical.pressure {
+            Observation::Fresh { value, .. } if observations.fitted.barometer => (
+                Some(value.pressure_centi_pa),
+                Some(value.temperature_centi_c),
+            ),
+            _ => (None, None),
         };
+        self.readings.temperature_centi_c = temperature;
         let readings = &mut self.readings;
         let step = readings.odometer.step(now, speed_mm_s);
         if step.is_some() {
@@ -697,9 +736,33 @@ impl Runtime {
             gradient_tenths: readings.gradient.tenths(),
             altitude: None,
             lap: None,
-            gears: readings
-                .shifting(now)
-                .map_or(Gears::NONE, |shifting| shifting.gears()),
+            gears: readings.shifting(now).map_or(Gears::NONE, |shifting| {
+                let mut gears = shifting.gears();
+                if gears.counts.is_none() {
+                    let app = self.preferences.app;
+                    gears.counts = Some(Counts {
+                        front: app.chainrings,
+                        rear: app.sprockets,
+                    });
+                }
+                gears
+            }),
+            pedals: Pedals {
+                balance: power.and_then(|power| power.balance),
+                stroke: readings.technique(now).stroke(now / 1000),
+            },
+            surroundings: Surroundings {
+                light: match observations.light {
+                    Observation::Fresh { value, .. } if observations.fitted.light => {
+                        Some(value.0.min(u16::MAX - 1))
+                    }
+                    _ => None,
+                },
+                temperature: temperature.map(Temperature::from_centi_c),
+                vehicles: vehicles(readings.radar.snapshot(now)),
+            },
+            handling: Handling::NONE,
+            road: None,
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;
@@ -722,12 +785,26 @@ impl Runtime {
                 self.workout_events(now);
             }
         }
+        if step.is_some() {
+            self.sense_second(sensing::Second {
+                now,
+                speed_mm_s,
+                fix: reported,
+            });
+        }
+        (sample.handling, sample.road) = self.sensed_motion();
         sample.altitude = self.ride.recorded_altitude(pressure);
         self.readings.power_3s_watts = self.readings.power_3s.update(now, sample.power_watts);
         self.readings.live = sample;
         self.readings.reported = reported;
         sample
     }
+}
+
+/// How many vehicles a working radar tracks. A page with an undefined threat
+/// value is not an all clear, so it counts as no reading.
+fn vehicles(radar: radar::Snapshot) -> Option<u8> {
+    (radar.status == radar::Status::Ready).then(|| radar.targets.iter().flatten().count() as u8)
 }
 
 fn utc_ms(clock: network_time::Snapshot, receiver: Option<u64>) -> Option<u64> {

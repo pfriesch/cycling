@@ -1,12 +1,12 @@
 //! One of Ride done's numbers: the number with its unit after it, and what
-//! it is under them, in sentence case. Which number a slot shows follows
-//! the screen's picture (`done::Picture::stats`).
+//! it is under them, in sentence case. The distance leads and needs no
+//! caption.
 use super::specs;
 use crate::compose::data::Data;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
 use crate::screens::done::Stat;
-use firmware_shell::rendering::font::{Face, FaceRole};
+use firmware_shell::rendering::font::FaceRole;
 use vana_draw::canvas::Canvas;
 use vana_draw::chrome::Align;
 use vana_draw::scaled::Scaled;
@@ -15,11 +15,13 @@ use vana_draw::theme::LAYOUT;
 
 pub struct StatTile;
 
-const HERO: [(FaceRole, FaceRole); 2] = [
-    (LAYOUT.face.digits_mid, LAYOUT.face.label),
-    (LAYOUT.face.digits_small, LAYOUT.face.note),
+type Looks = [(FaceRole, FaceRole); 2];
+
+const HERO: Looks = [
+    (LAYOUT.face.hero, LAYOUT.face.heading),
+    (LAYOUT.face.hero_narrow, LAYOUT.face.label),
 ];
-const PAIR: [(FaceRole, FaceRole); 2] = [
+const PAIR: Looks = [
     (LAYOUT.face.digits_small, LAYOUT.face.note),
     (LAYOUT.face.heading, LAYOUT.face.note),
 ];
@@ -27,10 +29,10 @@ const PAIR: [(FaceRole, FaceRole); 2] = [
 #[derive(Debug)]
 pub struct Spec {
     pub name: &'static str,
-    pub slot: usize,
+    pub stat: Stat,
     /// The number's face and its unit's, biggest first; the last is the
-    /// fallback a narrow screen, as beside a radar, gets.
-    pub looks: [(FaceRole, FaceRole); 2],
+    /// fallback a narrow screen gets.
+    pub looks: Looks,
 }
 
 impl Spec {
@@ -42,18 +44,20 @@ impl Spec {
 specs! {
     /// A number of Ride done. Ids: done 64–127.
     pub enum Slot: Spec {
-        First = 64 => Spec { name: "FIRST", slot: 0, looks: HERO },
-        Second = 65 => Spec { name: "SECOND", slot: 1, looks: PAIR },
-        Third = 66 => Spec { name: "THIRD", slot: 2, looks: PAIR },
+        Distance = 64 => Spec { name: "DISTANCE", stat: Stat::Distance, looks: HERO },
+        Moving = 65 => Spec { name: "MOVING", stat: Stat::Moving, looks: PAIR },
+        Climbed = 66 => Spec { name: "CLIMBED", stat: Stat::Climbed, looks: PAIR },
+        Np = 67 => Spec { name: "NP", stat: Stat::Np, looks: PAIR },
+        Heart = 68 => Spec { name: "HEART", stat: Stat::Heart, looks: PAIR },
     }
 }
 
-fn widest(face: &Face, texts: &[&str]) -> usize {
-    texts
-        .iter()
-        .map(|text| face.fit_width(text.as_bytes()))
-        .max()
-        .unwrap_or(0)
+/// The rows of the caption under a number, its gap included.
+fn caption_rows(stat: Stat, at: &Scaled) -> usize {
+    if stat.caption().is_empty() {
+        return 0;
+    }
+    super::px(at, LAYOUT.space.tight) + at.face(LAYOUT.face.note).fit_height()
 }
 
 impl Tile for StatTile {
@@ -61,27 +65,27 @@ impl Tile for StatTile {
     const NAME: &'static str = "stat";
 
     fn forms(slot: Slot, at: &Scaled) -> Forms {
-        let gap = super::px(at, LAYOUT.space.gap);
+        let spec = slot.spec();
         let tight = super::px(at, LAYOUT.space.tight);
-        let pad = super::px(at, LAYOUT.space.pad);
-        let note = at.face(LAYOUT.face.note);
-        let looks = slot.spec().looks.map(|(digits, unit)| {
+        let (number, said) = spec.stat.widest();
+        let looks = spec.looks.map(|(digits, unit)| {
             let (digits, unit) = (at.face(digits), at.face(unit));
+            let words = digits.fit_width(number.as_bytes()) + tight;
             Form {
-                width: (widest(digits, &Stat::WIDEST) + tight + widest(unit, &Stat::UNITS)) as u16,
-                height: (digits.fit_height() + gap + note.fit_height() + pad) as u16,
+                width: (words + unit.fit_width(said.as_bytes())) as u16,
+                height: (digits.fit_height() + caption_rows(spec.stat, at)) as u16,
                 shapes: 0,
-                runs: 3,
+                runs: 2 + u8::from(!spec.stat.caption().is_empty()),
             }
         });
         forms(&looks)
     }
 
     fn prepare(slot: Slot, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some(done) = data.done() else {
+        if data.done().is_none() {
             return;
-        };
-        let stat = done.picture().stats()[slot.spec().slot];
+        }
+        let stat = slot.spec().stat;
         let theme = data.theme();
         let (digits, unit_face) = slot.spec().looks[usize::from(placed.form)];
         let (digits, unit_face, note) = (
@@ -90,15 +94,23 @@ impl Tile for StatTile {
             at.face(LAYOUT.face.note),
         );
         let rect = placed.rect.rect();
+        // A ride past 99.9 km steps down a face rather than cut.
+        let (narrower, _) = slot.spec().looks[slot.spec().looks.len() - 1];
+        let narrower = at.face(narrower);
         let mut number = Text::<8>::new();
-        let unit = stat.write(data.metric(stat.metric()), &mut number);
+        let unit = stat.write_units(data.metric(stat.metric()), data.units(), &mut number);
         let base = rect.top + digits.fit_height();
         let color = theme.tone(stat.tone());
         let room = rect.width().saturating_sub(
             super::px(at, LAYOUT.space.tight) + unit_face.fit_width(unit.as_bytes()),
         );
         let run = out.fit(
-            &[digits],
+            &[
+                digits,
+                narrower,
+                at.face(LAYOUT.face.digits_small),
+                at.face(LAYOUT.face.summary),
+            ],
             number.as_bytes(),
             room,
             rect.left,
@@ -114,14 +126,21 @@ impl Tile for StatTile {
             after,
             base,
             Align::Left,
-            color,
+            if stat == Stat::Distance {
+                theme.sub
+            } else {
+                color
+            },
         );
+        if stat.caption().is_empty() {
+            return;
+        }
         out.fit(
             &[note],
             stat.caption().as_bytes(),
             rect.width(),
             rect.left,
-            rect.bottom - super::px(at, LAYOUT.space.pad),
+            rect.bottom,
             Align::Left,
             theme.sub,
         );

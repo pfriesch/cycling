@@ -1,12 +1,15 @@
 use super::Runtime;
+use super::looks::{self, Controls, Looks};
 use super::mode::DisplayMode;
 use crate::clock::Zone;
+use crate::screens::ride::RidePage;
 use device_api::display::Display;
 use device_api::input::InputSource;
 use device_api::power::Power;
 use device_api::storage::OwnedFlash;
 use firmware_shell::preferences::{AppPreferences, Settings, Source};
 use firmware_shell::shell::Shell;
+use terrain::route::{Preferences as Routing, Surface, Traffic};
 use vana_domain::kept::RETRY_MS;
 use vana_domain::ride::laps::AutoLap;
 use vana_domain::ride::rider::{self, Rider};
@@ -14,7 +17,7 @@ use vana_domain::ride::wheel_size::PLAUSIBLE_MM;
 use vana_domain::ride::zones::TrainingProfile;
 use vana_domain::sensors::saved::{FIELD_CAPACITY, Saved};
 
-const VERSION: u8 = 17;
+const VERSION: u8 = 21;
 /// The circumference assumed until one is set or learned.
 pub const DEFAULT_WHEEL_MM: u16 = vana_domain::ride::metrics::WHEEL_MM as u16;
 const PROFILE_LENGTH: usize = 5;
@@ -26,11 +29,33 @@ const DRIVETRAIN_REAR: usize = 13;
 const DRIVETRAIN_LENGTH: usize = DRIVETRAIN_FRONT + DRIVETRAIN_REAR;
 const OPTIONS_LENGTH: usize =
     2 + ALERTS_LENGTH + 1 + ZONE_LENGTH + WHEEL_LENGTH + rider::LENGTH + 1 + DRIVETRAIN_LENGTH;
-const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH;
+const SETTINGS_LENGTH: usize = 19;
+const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH + SETTINGS_LENGTH;
+// A full sensor list still fits what the shell stores.
+const _: () = assert!(RECORD_CAPACITY <= firmware_shell::preferences::APP_CAPACITY);
 /// Edits settle this long before a flash write, so a run of presses saves once.
 const DEBOUNCE_MS: u64 = 2_000;
 const AUTO_PAUSE: u8 = 1 << 0;
 const SOUNDS: u8 = 1 << 1;
+/// Zero in every record older builds wrote, so those read as off.
+const AUDIO_NAV: u8 = 1 << 6;
+/// The first of the bits that turn a ride page off, one each in
+/// `RidePage::OPTIONAL`'s order. A record from before there were any has
+/// them clear, so every page shows.
+const PAGES_OFF_SHIFT: u32 = 2;
+const PAGES_OFF: u8 = ((1 << RidePage::OPTIONAL.len()) - 1) << PAGES_OFF_SHIFT;
+/// The shift coach's toasts are off. A record from before the coach has it
+/// clear, so the coach speaks.
+const SHIFT_COACH_OFF: u8 = 1 << 7;
+// Every bit has one owner, so no flags byte is foreign.
+const _: () = assert!(
+    AUTO_PAUSE as u32
+        + SOUNDS as u32
+        + PAGES_OFF as u32
+        + AUDIO_NAV as u32
+        + SHIFT_COACH_OFF as u32
+        == 0xff
+);
 /// The longest automatic lap a record may hold.
 pub const AUTO_LAP_MAX_KM: u8 = 100;
 const AUTO_LAP_AT_START: u8 = 255;
@@ -132,32 +157,6 @@ impl Drivetrain {
 /// decode and check them. All off but the radar.
 pub const ALERTS_DEFAULT: [u8; ALERTS_LENGTH] = [0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-/// Which look the screens have: Night, the dark palette as painted, or Day,
-/// the same screens with luminance inverted (`vana_draw::look`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Theme {
-    Day,
-    #[default]
-    Night,
-}
-
-impl Theme {
-    const fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0 => Some(Self::Night),
-            1 => Some(Self::Day),
-            _ => None,
-        }
-    }
-
-    const fn byte(self) -> u8 {
-        match self {
-            Self::Night => 0,
-            Self::Day => 1,
-        }
-    }
-}
-
 /// The wheel circumference speed and distance are measured with, and who
 /// chose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,6 +217,402 @@ const fn auto_lap_from_byte(byte: u8) -> Option<AutoLap> {
     }
 }
 
+/// Which language the rider reads. Only English is rendered today; the
+/// record holds where translations will branch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    English,
+}
+
+impl Language {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::English => 0,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::English),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Units {
+    #[default]
+    Metric,
+    Imperial,
+}
+
+impl Units {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Metric => 0,
+            Self::Imperial => 1,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Metric),
+            1 => Some(Self::Imperial),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Clock {
+    #[default]
+    TwelveHour,
+    TwentyFourHour,
+}
+
+impl Clock {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::TwelveHour => 0,
+            Self::TwentyFourHour => 1,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::TwelveHour),
+            1 => Some(Self::TwentyFourHour),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Temperature {
+    #[default]
+    Celsius,
+    Fahrenheit,
+}
+
+impl Temperature {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Celsius => 0,
+            Self::Fahrenheit => 1,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Celsius),
+            1 => Some(Self::Fahrenheit),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Orientation {
+    #[default]
+    HeadingUp,
+    NorthUp,
+}
+
+impl Orientation {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::HeadingUp => 0,
+            Self::NorthUp => 1,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::HeadingUp),
+            1 => Some(Self::NorthUp),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CueStyle {
+    #[default]
+    Full,
+    Minimal,
+}
+
+impl CueStyle {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Full => 0,
+            Self::Minimal => 1,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Full),
+            1 => Some(Self::Minimal),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModeColor {
+    #[default]
+    Blue,
+    Green,
+    Orange,
+    Purple,
+    Red,
+}
+
+impl ModeColor {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Blue => 0,
+            Self::Green => 1,
+            Self::Orange => 2,
+            Self::Purple => 3,
+            Self::Red => 4,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Blue),
+            1 => Some(Self::Green),
+            2 => Some(Self::Orange),
+            3 => Some(Self::Purple),
+            4 => Some(Self::Red),
+            _ => None,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Green => "green",
+            Self::Orange => "orange",
+            Self::Purple => "purple",
+            Self::Red => "red",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModeIcon {
+    #[default]
+    Road,
+    Mountain,
+    Trail,
+    Indoor,
+    Commute,
+}
+
+impl ModeIcon {
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Road => 0,
+            Self::Mountain => 1,
+            Self::Trail => 2,
+            Self::Indoor => 3,
+            Self::Commute => 4,
+        }
+    }
+
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Road),
+            1 => Some(Self::Mountain),
+            2 => Some(Self::Trail),
+            3 => Some(Self::Indoor),
+            4 => Some(Self::Commute),
+            _ => None,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Road => "road",
+            Self::Mountain => "mountain",
+            Self::Trail => "trail",
+            Self::Indoor => "indoor",
+            Self::Commute => "commute",
+        }
+    }
+}
+
+/// The map-water byte: bit 0 is the water, bits 1 to 4 the routing. The
+/// record of a full sensor list fills the shell's area, so the routing has no bytes
+/// of its own; its defaults are all zero, as every record before it reads.
+const fn map_byte(water: bool, routing: Routing) -> u8 {
+    let surface = match routing.surface {
+        Surface::Paved => 0,
+        Surface::Gravel => 1,
+        Surface::Any => 2,
+    };
+    let any_traffic = matches!(routing.traffic, Traffic::Any);
+    water as u8 | surface << 1 | (any_traffic as u8) << 3 | (routing.cycleways as u8) << 4
+}
+
+const fn map_from_byte(byte: u8) -> Option<(bool, Routing)> {
+    if byte >> 5 != 0 {
+        return None;
+    }
+    let routing = Routing {
+        surface: match byte >> 1 & 0b11 {
+            0 => Surface::Paved,
+            1 => Surface::Gravel,
+            2 => Surface::Any,
+            _ => return None,
+        },
+        traffic: match byte & 1 << 3 {
+            0 => Traffic::Quiet,
+            _ => Traffic::Any,
+        },
+        cycleways: byte & 1 << 4 != 0,
+    };
+    Some((byte & 1 != 0, routing))
+}
+
+/// The companion app's settings: what the rider picks on the phone and the
+/// bike stores and reports. The existing ride options (theme, display mode,
+/// wheel, rider and alerts) stay in `Options`, where their editors are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppSettings {
+    pub language: Language,
+    pub units: Units,
+    pub clock: Clock,
+    pub temperature: Temperature,
+    pub orientation: Orientation,
+    pub cues: CueStyle,
+    /// The map paints water; false leaves water as background.
+    pub water: bool,
+    /// Drivetrain gear counts used when a shifting sensor has not reported
+    /// its own.
+    pub chainrings: u8,
+    pub sprockets: u8,
+    /// The active app-side riding mode, kept so the bike remembers the choice.
+    pub mode_name: [u8; 8],
+    pub mode_color: ModeColor,
+    pub mode_icon: ModeIcon,
+    /// Which roads a planned route prefers.
+    pub routing: Routing,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AppSettings {
+    pub const fn new() -> Self {
+        Self {
+            language: Language::English,
+            units: Units::Metric,
+            clock: Clock::TwelveHour,
+            temperature: Temperature::Celsius,
+            orientation: Orientation::HeadingUp,
+            cues: CueStyle::Full,
+            water: true,
+            chainrings: 2,
+            sprockets: 12,
+            mode_name: [0; 8],
+            mode_color: ModeColor::Blue,
+            mode_icon: ModeIcon::Road,
+            routing: Routing {
+                surface: Surface::Paved,
+                traffic: Traffic::Quiet,
+                cycleways: false,
+            },
+        }
+    }
+
+    pub fn mode_name(&self) -> &str {
+        let len = self
+            .mode_name
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(self.mode_name.len());
+        core::str::from_utf8(&self.mode_name[..len]).unwrap_or("")
+    }
+
+    pub fn set_mode_name(&mut self, name: &str) -> bool {
+        let bytes = name.as_bytes();
+        if bytes.len() > self.mode_name.len() || bytes.contains(&0) {
+            return false;
+        }
+        self.mode_name = [0; 8];
+        self.mode_name[..bytes.len()].copy_from_slice(bytes);
+        true
+    }
+
+    fn encode(self) -> [u8; SETTINGS_LENGTH] {
+        let mut out = [0; SETTINGS_LENGTH];
+        out[..9].copy_from_slice(&[
+            self.language.byte(),
+            self.units.byte(),
+            self.clock.byte(),
+            self.temperature.byte(),
+            self.orientation.byte(),
+            self.cues.byte(),
+            map_byte(self.water, self.routing),
+            self.chainrings,
+            self.sprockets,
+        ]);
+        out[9..17].copy_from_slice(&self.mode_name);
+        out[17] = self.mode_color.byte();
+        out[18] = self.mode_icon.byte();
+        out
+    }
+
+    fn decode(bytes: &[u8; SETTINGS_LENGTH]) -> Option<Self> {
+        let [
+            language,
+            units,
+            clock,
+            temperature,
+            orientation,
+            cues,
+            map,
+            chainrings,
+            sprockets,
+        ] = bytes[..9].try_into().ok()?;
+        if !(1..=3).contains(&chainrings) || !(1..=13).contains(&sprockets) {
+            return None;
+        }
+        let mut mode_name = [0; 8];
+        mode_name.copy_from_slice(&bytes[9..17]);
+        let mode_name_len = mode_name.iter().position(|byte| *byte == 0).unwrap_or(8);
+        if mode_name[mode_name_len..].iter().any(|byte| *byte != 0)
+            || core::str::from_utf8(&mode_name[..mode_name_len]).is_err()
+        {
+            return None;
+        }
+        let (water, routing) = map_from_byte(map)?;
+        Some(Self {
+            language: Language::from_byte(language)?,
+            units: Units::from_byte(units)?,
+            clock: Clock::from_byte(clock)?,
+            temperature: Temperature::from_byte(temperature)?,
+            orientation: Orientation::from_byte(orientation)?,
+            cues: CueStyle::from_byte(cues)?,
+            water,
+            chainrings,
+            sprockets,
+            mode_name,
+            mode_color: ModeColor::from_byte(bytes[17])?,
+            mode_icon: ModeIcon::from_byte(bytes[18])?,
+            routing,
+        })
+    }
+}
+
 /// Ride, display and sound choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -225,8 +620,13 @@ pub struct Options {
     pub auto_pause: bool,
     /// Ride cues and battery warnings sound; safety alerts always do.
     pub sounds: bool,
+    /// The shift coach says when to shift, as a toast on the ride pages.
+    pub shift_coach: bool,
+    /// Navigate by ear: while a ride follows a course the screen rests
+    /// dark, and its turns sound with `sounds` off too.
+    pub audio_nav: bool,
     pub auto_lap: AutoLap,
-    pub theme: Theme,
+    pub looks: Looks,
     pub zone: Zone,
     pub wheel: Wheel,
     /// Weight, age and sex, for heart-rate calories and W/kg.
@@ -234,7 +634,46 @@ pub struct Options {
     /// Ride alert settings, carried for `ride::alerts`.
     pub alerts: [u8; ALERTS_LENGTH],
     pub mode: DisplayMode,
+    /// Speed, heart rate, power and radar in a strip on every ride page.
+    pub strip: bool,
+    pub controls: Controls,
     pub drivetrain: Drivetrain,
+    pub pages_off: PagesOff,
+}
+
+/// The ride pages the rider turned off, in `RidePage::bit`s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PagesOff(u16);
+
+impl PagesOff {
+    pub const NONE: Self = Self(0);
+
+    pub const fn contains(self, page: RidePage) -> bool {
+        self.0 & page.bit() != 0
+    }
+
+    /// Turn `page` on or off; the main and the workout page stay on.
+    pub fn set(&mut self, page: RidePage, off: bool) {
+        if !RidePage::OPTIONAL.contains(&page) {
+            return;
+        }
+        self.0 = self.0 & !page.bit() | if off { page.bit() } else { 0 };
+    }
+
+    fn flags(self) -> u8 {
+        (RidePage::OPTIONAL.iter().enumerate())
+            .filter(|(_, page)| self.contains(**page))
+            .fold(0, |bits, (at, _)| bits | 1 << at)
+            << PAGES_OFF_SHIFT
+    }
+
+    fn from_flags(flags: u8) -> Self {
+        let mut off = Self::NONE;
+        for (at, page) in RidePage::OPTIONAL.into_iter().enumerate() {
+            off.set(page, flags >> PAGES_OFF_SHIFT & 1 << at != 0);
+        }
+        off
+    }
 }
 
 impl Default for Options {
@@ -248,36 +687,51 @@ impl Options {
         Self {
             auto_pause: true,
             sounds: true,
+            shift_coach: true,
+            audio_nav: false,
             auto_lap: AutoLap::Every(5),
-            theme: Theme::Night,
+            looks: Looks::new(),
             zone: Zone::Chile,
             wheel: Wheel::new(),
             rider: Rider::new(),
             alerts: ALERTS_DEFAULT,
             mode: DisplayMode::new(),
+            strip: false,
+            controls: Controls {
+                large: false,
+                dwell: false,
+                buttons_only: false,
+            },
             drivetrain: Drivetrain::new(),
+            pages_off: PagesOff::NONE,
         }
     }
 
     fn encode(self) -> [u8; OPTIONS_LENGTH] {
-        let mut flags = 0;
+        let mut flags = self.pages_off.flags();
         if self.auto_pause {
             flags |= AUTO_PAUSE;
         }
         if self.sounds {
             flags |= SOUNDS;
         }
+        if !self.shift_coach {
+            flags |= SHIFT_COACH_OFF;
+        }
+        if self.audio_nav {
+            flags |= AUDIO_NAV;
+        }
         let mut bytes = [0; OPTIONS_LENGTH];
         let mut at = 0;
         for field in [
             &[flags, auto_lap_byte(self.auto_lap)][..],
             &self.alerts,
-            &[self.theme.byte()],
+            &[self.looks.byte()],
             &self.zone.encode(),
             &self.wheel.encode(),
             &self.rider.encode(),
             &self.drivetrain.encode(),
-            &[self.mode.byte()],
+            &[looks::mode_byte(self.mode, self.strip, self.controls)],
         ] {
             bytes[at..at + field.len()].copy_from_slice(field);
             at += field.len();
@@ -288,9 +742,6 @@ impl Options {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; OPTIONS_LENGTH] = bytes.try_into().ok()?;
         let (&[flags, auto_lap], rest) = bytes.split_first_chunk()?;
-        if flags & !(AUTO_PAUSE | SOUNDS) != 0 {
-            return None;
-        }
         let (&alerts, rest) = rest.split_first_chunk::<ALERTS_LENGTH>()?;
         let (&theme, rest) = rest.split_first()?;
         let (&zone, rest) = rest.split_first_chunk()?;
@@ -301,17 +752,23 @@ impl Options {
         if !rest.is_empty() {
             return None;
         }
+        let (mode, strip, controls) = looks::from_mode_byte(mode)?;
         Some(Self {
             auto_pause: flags & AUTO_PAUSE != 0,
             sounds: flags & SOUNDS != 0,
+            shift_coach: flags & SHIFT_COACH_OFF == 0,
+            audio_nav: flags & AUDIO_NAV != 0,
             auto_lap: auto_lap_from_byte(auto_lap)?,
-            theme: Theme::from_byte(theme)?,
+            looks: Looks::from_byte(theme)?,
             zone: Zone::decode(zone)?,
             wheel: Wheel::decode(wheel)?,
             rider: Rider::decode(rider)?,
             alerts,
-            mode: DisplayMode::from_byte(mode)?,
+            mode,
+            strip,
+            controls,
             drivetrain: Drivetrain::decode(drivetrain)?,
+            pages_off: PagesOff::from_flags(flags),
         })
     }
 }
@@ -322,6 +779,7 @@ pub struct Record {
     pub profile: TrainingProfile,
     pub sensors: Saved,
     pub options: Options,
+    pub app: AppSettings,
 }
 
 /// What the stored record held when VANA read it.
@@ -378,6 +836,7 @@ pub fn encode(record: &Record) -> heapless::Vec<u8, RECORD_CAPACITY> {
     let _ = bytes.extend_from_slice(&[VERSION, ftp_low, ftp_high, lthr_low, lthr_high]);
     let _ = bytes.extend_from_slice(&record.sensors.encode());
     let _ = bytes.extend_from_slice(&record.options.encode());
+    let _ = bytes.extend_from_slice(&record.app.encode());
     bytes
 }
 
@@ -400,11 +859,16 @@ fn decode_current(bytes: &[u8]) -> Option<Record> {
         u16::from_le_bytes([*ftp_low, *ftp_high]),
         u16::from_le_bytes([*lthr_low, *lthr_high]),
     )?;
-    let (sensors, options) = Saved::decode(rest).ok()?;
+    let (sensors, rest) = Saved::decode(rest).ok()?;
+    let (options, app) = rest.split_at_checked(OPTIONS_LENGTH)?;
+    let app: &[u8; SETTINGS_LENGTH] = app.try_into().ok()?;
+    let app = AppSettings::decode(app)?;
+    let options = Options::decode(options)?;
     Some(Record {
         profile,
         sensors,
-        options: Options::decode(options)?,
+        options,
+        app,
     })
 }
 
@@ -441,6 +905,8 @@ pub(super) struct Preferences {
     /// Saved ANT sensors as last selected, in tile order.
     pub(super) sensors: Saved,
     pub(super) options: Options,
+    /// Phone-synced app and navigation settings.
+    pub(super) app: AppSettings,
     /// The shell's backlight choices, as last seen or edited.
     pub(super) display: DisplayChoice,
     display_edit: Option<DisplayEdit>,
@@ -457,6 +923,7 @@ state!(Preferences {
     profile,
     sensors,
     options,
+    app,
     display,
     display_edit,
     stored,
@@ -478,6 +945,7 @@ impl Preferences {
             profile: TrainingProfile::DEFAULT,
             sensors: Saved::new(),
             options: Options::new(),
+            app: AppSettings::new(),
             display: DisplayChoice::new(),
             display_edit: None,
             stored: Stored::Missing,
@@ -499,6 +967,7 @@ impl Preferences {
             profile: record.profile,
             sensors: record.sensors,
             options: record.options,
+            app: record.app,
             stored,
             changed_at: (stored == Stored::Outdated).then_some(0),
             ..Self::default()
@@ -554,12 +1023,25 @@ impl Preferences {
         }
     }
 
+    /// Use these app settings from now on and save them once edits settle.
+    pub(super) fn set_app(&mut self, app: AppSettings, now: u64) {
+        if app == self.app && self.changed_at.is_none() {
+            return;
+        }
+        self.app = app;
+        if !self.locked() {
+            self.changed_at = Some(now);
+            self.edit = self.edit.wrapping_add(1);
+        }
+    }
+
     /// The record as it would be saved now.
     pub(super) fn record(&self) -> Record {
         Record {
             profile: self.profile,
             sensors: self.sensors,
             options: self.options,
+            app: self.app,
         }
     }
 
@@ -605,6 +1087,16 @@ impl Runtime {
     /// Use these options from now on; they are saved once edits settle.
     pub(super) fn set_options(&mut self, options: Options, now: u64) {
         self.preferences.set_options(options, now);
+    }
+
+    /// The companion app's settings, from the preferences record.
+    pub fn app_settings(&self) -> AppSettings {
+        self.preferences.app
+    }
+
+    /// Use these app settings from now on; they are saved once edits settle.
+    pub fn set_app_settings(&mut self, app: AppSettings, now: u64) {
+        self.preferences.set_app(app, now);
     }
 
     /// Ask the shell for these backlight choices: they apply at once and
@@ -717,16 +1209,12 @@ impl Runtime {
     pub fn training_profile(&self) -> TrainingProfile {
         self.preferences.profile
     }
-
-    /// Whether the screens take the light look now.
-    pub fn light(&self) -> bool {
-        self.preferences.options.theme == Theme::Day
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::looks::{PALETTES, Theme};
 
     fn sensor(device_type: u8, device_number: u16) -> device_api::ant::Identity {
         device_api::ant::Identity {
@@ -741,6 +1229,7 @@ mod tests {
             profile,
             sensors,
             options,
+            app: AppSettings::default(),
         }
     }
 
@@ -752,8 +1241,9 @@ mod tests {
         assert_eq!(
             encode(&defaults).as_slice(),
             [
-                17, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+                21, 2, 1, 170, 0, 0, 0b11, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 12, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0,
             ]
         );
         assert_eq!(decode(&encode(&defaults)), (defaults, Stored::Current));
@@ -767,8 +1257,14 @@ mod tests {
         let options = Options {
             auto_pause: false,
             sounds: true,
+            shift_coach: false,
+            audio_nav: true,
+            pages_off: PagesOff(RidePage::Lap.bit() | RidePage::Map.bit()),
             auto_lap: AutoLap::Every(10),
-            theme: Theme::Day,
+            looks: Looks {
+                theme: Theme::Day,
+                ..Looks::new()
+            },
             zone: Zone::utc(-3),
             wheel: Wheel {
                 mm: Some(2105),
@@ -777,6 +1273,12 @@ mod tests {
             rider: Rider::decode([72, 41, 2]).unwrap(),
             alerts: [50, 180, 100, 0, 0x2c, 1, 70, 30, 0],
             mode: DisplayMode::from_byte(1).unwrap(),
+            strip: true,
+            controls: Controls {
+                large: true,
+                dwell: false,
+                buttons_only: false,
+            },
             drivetrain: Drivetrain::new(),
         };
         let chosen = record(profile, sensors, options);
@@ -784,9 +1286,78 @@ mod tests {
         assert_eq!(
             bytes.as_slice(),
             [
-                17, 2, 1, 170, 0, 2, 120, 0x34, 0x12, 1, 1, 40, 7, 0, 5, 0, 0b10, 10, 50, 180, 100,
-                0, 0x2c, 1, 70, 30, 0, 1, 1, 0xf4, 0x39, 0x08, 1, 72, 41, 2, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 1
+                21,
+                2,
+                1,
+                170,
+                0,
+                2,
+                120,
+                0x34,
+                0x12,
+                1,
+                1,
+                40,
+                7,
+                0,
+                5,
+                0,
+                0b1111_0010,
+                10,
+                50,
+                180,
+                100,
+                0,
+                0x2c,
+                1,
+                70,
+                30,
+                0,
+                1,
+                1,
+                0xf4,
+                0x39,
+                0x08,
+                1,
+                72,
+                41,
+                2,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0b111,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                2,
+                12,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
             ]
         );
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
@@ -797,9 +1368,61 @@ mod tests {
         }
         let full = record(profile, full, options);
         let bytes = encode(&full);
-        assert_eq!(bytes.len(), 93);
+        assert_eq!(bytes.len(), 112);
         assert!(AppPreferences::new(&bytes).is_some());
         assert_eq!(decode(&bytes), (full, Stored::Current));
+    }
+
+    #[test]
+    fn the_companion_settings_round_trip_and_unknown_bytes_are_damage() {
+        let mut chosen = Record {
+            app: AppSettings {
+                language: Language::English,
+                units: Units::Imperial,
+                clock: Clock::TwentyFourHour,
+                temperature: Temperature::Fahrenheit,
+                orientation: Orientation::NorthUp,
+                cues: CueStyle::Minimal,
+                water: false,
+                chainrings: 3,
+                sprockets: 11,
+                mode_name: [0; 8],
+                mode_color: ModeColor::Orange,
+                mode_icon: ModeIcon::Trail,
+                routing: Routing {
+                    surface: Surface::Gravel,
+                    traffic: Traffic::Any,
+                    cycleways: true,
+                },
+            },
+            ..Default::default()
+        };
+        chosen.app.set_mode_name("Gravel");
+        let bytes = encode(&chosen);
+        assert_eq!(decode(&bytes), (chosen, Stored::Current));
+        let at = bytes.len() - SETTINGS_LENGTH;
+        for (offset, bad) in [
+            (0, 1),
+            (1, 2),
+            (2, 2),
+            (3, 2),
+            (4, 2),
+            (5, 2),
+            (6, 0b110),
+            (6, 1 << 5),
+            (7, 0),
+            (7, 4),
+            (8, 0),
+            (8, 14),
+        ] {
+            let mut damaged = bytes.to_vec();
+            damaged[at + offset] = bad;
+            assert_eq!(
+                decode(&damaged),
+                (Record::default(), Stored::Foreign),
+                "byte {offset} = {bad}"
+            );
+        }
     }
 
     #[test]
@@ -807,11 +1430,12 @@ mod tests {
         let mut chosen = Record::default();
         chosen.options.mode = DisplayMode::from_byte(1).unwrap();
         let bytes = encode(&chosen);
-        assert_eq!(bytes[bytes.len() - 1], 1);
+        let mode_at = bytes.len() - SETTINGS_LENGTH - 1;
+        assert_eq!(bytes[mode_at], 1);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
-        for row in [2, 9, 255] {
+        for row in [32, 64, 255] {
             let mut damaged = bytes.to_vec();
-            *damaged.last_mut().unwrap() = row;
+            damaged[mode_at] = row;
             assert_eq!(
                 decode(&damaged),
                 (Record::default(), Stored::Foreign),
@@ -826,7 +1450,8 @@ mod tests {
         let mut chosen = Record::default();
         chosen.options.rider = Rider::decode([72, 41, 2]).unwrap();
         let bytes = encode(&chosen);
-        assert_eq!(bytes[bytes.len() - 20..bytes.len() - 17], [72, 41, 2]);
+        let at = bytes.len() - SETTINGS_LENGTH - 20;
+        assert_eq!(bytes[at..at + 3], [72, 41, 2]);
         assert_eq!(decode(&bytes), (chosen, Stored::Current));
         for tail in [
             [29, 41, 2],
@@ -836,7 +1461,6 @@ mod tests {
             [72, 41, 3],
         ] {
             let mut damaged = bytes.to_vec();
-            let at = damaged.len() - 20;
             damaged[at..at + 3].copy_from_slice(&tail);
             assert_eq!(
                 decode(&damaged),
@@ -854,7 +1478,7 @@ mod tests {
             manual: false,
         };
         let bytes = encode(&learned);
-        let wheel_at = bytes.len() - 23;
+        let wheel_at = bytes.len() - SETTINGS_LENGTH - 23;
         assert_eq!(&bytes[wheel_at..wheel_at + 3], [0x98, 0x08, 0]);
         assert_eq!(decode(&bytes), (learned, Stored::Current));
         assert_eq!(learned.options.wheel.size_mm(), 2200);
@@ -977,7 +1601,6 @@ mod tests {
             assert_eq!(decode(older), (defaults, Stored::Outdated), "{older:?}");
         }
         assert_eq!(Options::default().encode()[0], AUTO_PAUSE | SOUNDS);
-        const FLAGS: usize = 0;
         const AUTO_LAP: usize = 1;
         const THEME: usize = 2 + ALERTS_LENGTH;
         const ZONE: usize = THEME + 1;
@@ -995,15 +1618,15 @@ mod tests {
         for (case, profile, options) in [
             ("one byte short", FTP, good[..OPTIONS_LENGTH - 1].to_vec()),
             ("one byte long", FTP, [&good[..], &[0]].concat()),
-            ("unknown flag", FTP, with(FLAGS, good[FLAGS] | 1 << 2)),
             ("lap too long", FTP, with(AUTO_LAP, AUTO_LAP_FIRST_UNUSED)),
-            ("unknown theme", FTP, with(THEME, 2)),
+            ("unknown theme", FTP, with(THEME, 5)),
+            ("unknown palette", FTP, with(THEME, 3 << 4)),
             ("unknown zone", FTP, with(ZONE, 2)),
             ("implausible wheel", FTP, with(WHEEL, 0xdb)),
             ("unknown wheel source", FTP, with(WHEEL_MANUAL, 2)),
             ("rider weight out of range", FTP, with(RIDER, 29)),
             ("rider age out of range", FTP, with(RIDER + 1, 100)),
-            ("unknown display mode", FTP, with(MODE, 2)),
+            ("unknown display mode", FTP, with(MODE, 1 << 5)),
             ("impossible FTP", [0, 0], good.to_vec()),
         ] {
             let damaged = [&[VERSION, profile[0], profile[1], 170, 0, 0][..], &options].concat();
@@ -1084,12 +1707,26 @@ mod tests {
         let options = Options {
             auto_pause: rng.one_in(2),
             sounds: rng.one_in(2),
+            shift_coach: rng.one_in(2),
+            audio_nav: rng.one_in(2),
+            pages_off: PagesOff::from_flags(rng.byte()),
             auto_lap: match rng.below(4) {
                 0 => AutoLap::Off,
                 1 => AutoLap::AtStart,
                 _ => AutoLap::Every(rng.range(1, u64::from(AUTO_LAP_MAX_KM)) as u8),
             },
-            theme: rng.pick(&[Theme::Day, Theme::Night]),
+            looks: Looks {
+                theme: rng.pick(&Theme::ALL),
+                contrast: rng.one_in(2),
+                palette: rng.pick(&PALETTES),
+                auto_brightness: rng.one_in(2),
+            },
+            strip: rng.one_in(2),
+            controls: Controls {
+                large: rng.one_in(2),
+                dwell: rng.one_in(2),
+                buttons_only: rng.one_in(2),
+            },
             alerts: core::array::from_fn(|_| rng.byte()),
             wheel: Wheel {
                 mm: rng.one_in(2).then(|| rng.range(1_500, 2_400) as u16),

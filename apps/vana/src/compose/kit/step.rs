@@ -1,18 +1,18 @@
-//! A line of the workout step: the target range, high over low with a rule
-//! in the target's zone colour between them; the reading the target checks
-//! as the page's hero, its unit over power's `3s` beside it; the time left
-//! in the step; or the next step, its zone as a square before it.
+//! A line of the workout step: its name, how many of the block's repeats
+//! are done and the target it asks for; the reading the target checks as
+//! the page's hero, with whether it is on target; the time left beside
+//! another reading; or the next step, its zone as a square before it.
 use super::{px, specs};
-use crate::compose::data::{Data, Reads};
+use crate::compose::data::{Data, Metric as Reading, Reads};
 use crate::compose::input::Action;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
 use crate::screens::ride::Training;
 use crate::screens::ride::workout::{clock, km, unit};
 use core::fmt::Write;
-use firmware_shell::rendering::font::{Face, FaceRole};
+use firmware_shell::rendering::font::{Face, FaceRole, SPILL};
 use vana_domain::workout::model::{Intensity, Length, Metric};
-use vana_domain::workout::player::{Left, TestReadout};
+use vana_domain::workout::player::{Compliance, Left, TestReadout};
 use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::{Align, Rect};
 use vana_draw::scaled::Scaled;
@@ -23,7 +23,7 @@ pub struct StepTile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shows {
-    Range,
+    Title,
     Reading,
     Left,
     Next,
@@ -44,14 +44,13 @@ impl Spec {
 specs! {
     /// A line of the workout step. Ids: Workout 64–127.
     pub enum Step: Spec {
-        Range = 64 => Spec { name: "RANGE", shows: Shows::Range },
+        Title = 64 => Spec { name: "TITLE", shows: Shows::Title },
         Reading = 65 => Spec { name: "READING", shows: Shows::Reading },
         Left = 66 => Spec { name: "LEFT", shows: Shows::Left },
         Next = 67 => Spec { name: "NEXT", shows: Shows::Next },
     }
 }
 
-const RANGE_SLOT: &[u8] = b"888";
 /// The hero's slot in its own face, then in each face a longer reading
 /// steps down to: one digit more a step, so a sprint drops a face whole
 /// rather than cut.
@@ -66,20 +65,56 @@ const HERO_FACES: [FaceRole; 4] = [
 ];
 /// The hero's looks, best first.
 const HERO_LOOKS: usize = HERO_FACES.len() - 1;
-const POWER_NOTE: &[u8] = b"3s";
-const FINISH: &[u8] = b"FINISH";
+const ON_TARGET: &[u8] = b"ON TARGET";
+const DONE: &[u8] = b"Workout done";
+/// The longest words over the step's time.
+const LAP_TO_START: &[u8] = b"LAP TO START";
+
+/// The step's name in sentence case.
+const fn name(intensity: Intensity) -> &'static str {
+    match intensity {
+        Intensity::Warmup => "Warm up",
+        Intensity::Work => "Work",
+        Intensity::Recovery => "Recover",
+        Intensity::Cooldown => "Cool down",
+        Intensity::Test => "Test",
+    }
+}
+
+/// The unit over the hero, `W 3S` for the smoothed power.
+const fn said(metric: Metric) -> &'static [u8] {
+    match metric {
+        Metric::Power => b"W 3S",
+        metric => unit(metric),
+    }
+}
+
+/// The reading beside the time left: heart rate, or power while the step
+/// already checks heart rate.
+const fn beside(metric: Metric) -> (Reading, &'static [u8]) {
+    match metric {
+        Metric::Heart => (Reading::Power, b"PWR 3S W"),
+        Metric::Power | Metric::Cadence => (Reading::Heart, b"HEART BPM"),
+    }
+}
+
+fn tone(metric: Metric, theme: &Theme) -> u16 {
+    match metric {
+        Metric::Power => theme.power,
+        Metric::Heart => theme.heart,
+        Metric::Cadence => theme.cadence,
+    }
+}
+
+fn checked(training: &Training) -> Metric {
+    (training.now.band).map_or(Metric::Power, |band| band.metric)
+}
 
 /// Look `form`'s face for the hero and the faces a longer reading steps
 /// down to.
 fn hero_faces(form: usize, at: &Scaled) -> [&'static Face; 3] {
     let last = HERO_FACES.len() - 1;
     [0, 1, 2].map(|step| at.face(HERO_FACES[(form + step).min(last)]))
-}
-
-fn power_column(at: &Scaled) -> usize {
-    at.face(LAYOUT.face.label)
-        .fit_width(unit(Metric::Power))
-        .max(at.face(LAYOUT.face.note).fit_width(POWER_NOTE))
 }
 
 impl Tile for StepTile {
@@ -92,19 +127,20 @@ impl Tile for StepTile {
 
     fn forms(step: Step, at: &Scaled) -> Forms {
         let space = &LAYOUT.space;
-        let gutter = px(at, space.gutter);
+        let gutters = 2 * px(at, space.gutter);
         let gap = px(at, space.gap);
-        let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+        let (label, tag) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.tag));
         match step.spec().shows {
-            Shows::Range => {
-                let digits = at.face(LAYOUT.face.heading);
+            Shows::Title => {
+                // Beside a radar on a small panel both step down a face.
+                let note = at.face(LAYOUT.face.note);
+                let words = note
+                    .fit_width(b"Recover 8/8")
+                    .max(note.fit_width(name(Intensity::Cooldown).as_bytes()));
                 forms(&[Form {
-                    width: (gutter + digits.fit_width(RANGE_SLOT)) as u16,
-                    height: (digits.fit_height()
-                        + 2 * gap
-                        + px(at, space.mark)
-                        + digits.cap as usize) as u16,
-                    shapes: 1,
+                    width: (gutters + words + gap + note.fit_width(b"888-888 W")) as u16,
+                    height: label.fit_height() as u16,
+                    shapes: 0,
                     runs: 2,
                 }])
             }
@@ -114,11 +150,11 @@ impl Tile for StepTile {
                     let number = faces
                         .iter()
                         .zip(HERO_SLOTS)
-                        .map(|(face, slot)| face.fit_width(slot))
+                        .map(|(face, slot)| face.width(slot))
                         .max()
                         .unwrap_or(0);
                     Form {
-                        width: (number + gap + power_column(at) + gutter) as u16,
+                        width: (gutters + number + tag.ink_width(ON_TARGET)) as u16,
                         height: faces[0].fit_height() as u16,
                         shapes: 0,
                         runs: 3,
@@ -127,31 +163,31 @@ impl Tile for StepTile {
                 .collect(),
             Shows::Left => {
                 let digits = at.face(LAYOUT.face.digits);
+                let small = at.face(LAYOUT.face.digits_small);
+                let time = tag.fit_width(LAP_TO_START).max(small.fit_width(LEFT_SLOT));
+                let reading = tag.fit_width(b"HEART BPM").max(small.fit_width(b"888"));
                 forms(&[Form {
-                    width: (2 * gutter
-                        + digits.fit_width(LEFT_SLOT)
-                        + gap
-                        + label.fit_width(b"LEFT")) as u16,
-                    height: digits.fit_height() as u16,
+                    width: (gutters + time + gap + reading) as u16,
+                    height: (tag.fit_height() + gap + digits.fit_height()) as u16,
                     shapes: 0,
-                    runs: 2,
+                    runs: 4,
                 }])
             }
             Shows::Next => {
-                let digits = at.face(LAYOUT.face.line);
+                let note = at.face(LAYOUT.face.note);
                 let name = Intensity::ALL
                     .iter()
-                    .map(|intensity| label.fit_width(intensity.short_label().as_bytes()))
+                    .map(|&intensity| note.fit_width(name(intensity).as_bytes()))
                     .max()
                     .unwrap_or(0);
                 forms(&[Form {
-                    width: (2 * gutter
-                        + note.fit_width(b"NEXT")
+                    width: (gutters
+                        + tag.fit_width(b"NEXT")
                         + 3 * gap
                         + px(at, space.dot)
-                        + digits.fit_width(NEXT_SLOT)
+                        + label.fit_width(NEXT_SLOT)
                         + name) as u16,
-                    height: digits.fit_height().max(label.fit_height()) as u16,
+                    height: label.fit_height() as u16,
                     shapes: 1,
                     runs: 3,
                 }])
@@ -167,172 +203,191 @@ impl Tile for StepTile {
         let Some(training) = data.training() else {
             return;
         };
+        let gutter = px(at, LAYOUT.space.gutter);
         let rect = placed.rect.rect();
+        let rect = Rect {
+            left: rect.left + gutter,
+            right: rect.right - gutter,
+            ..rect
+        };
         let theme = data.theme();
         match step.spec().shows {
-            Shows::Range if !training.done => range(training, rect, at, theme, out),
-            Shows::Reading => reading(training, placed, at, theme, out),
-            Shows::Left => left(training, rect, at, theme, out),
-            Shows::Next if !training.done => next(training, rect, at, theme, out),
-            Shows::Range | Shows::Next => {}
-        }
-    }
-}
-
-fn range(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut Canvas) {
-    let now = &training.now;
-    let mut high = Text::<12>::new();
-    let mut low = Text::<12>::new();
-    let (rule, under): (u16, &[u8]) = match (now.ramp_watts, now.band, now.test) {
-        (Some(watts), Some(_), _) => {
-            let _ = write!(low, "{watts}");
-            (theme.zone(training.zone), b"")
-        }
-        (None, Some(band), _) => {
-            if band.low != band.high {
-                let _ = write!(high, "{}", band.high);
+            Shows::Title => title(training, rect, at, theme, out),
+            Shows::Reading => {
+                let faces = hero_faces(usize::from(placed.form), at);
+                reading(training, rect, faces, at, theme, out);
             }
-            let _ = write!(low, "{}", band.low);
-            (theme.zone(training.zone), b"")
+            Shows::Left => left(training, rect, at, data, out),
+            Shows::Next if !training.done => next(training, rect, at, theme, out),
+            Shows::Next => {}
         }
-        (_, None, Some(test)) => {
-            let (watts, what): (u16, &[u8]) = match test {
-                TestReadout::Average(watts) => (watts, b"AVG"),
-                TestReadout::BestMinute(watts) => (watts, b"BEST"),
-            };
-            let _ = write!(high, "{watts}");
-            (theme.off, what)
-        }
-        (_, None, None) => return,
-    };
-    let space = &LAYOUT.space;
-    let digits = at.face(LAYOUT.face.heading);
-    let left = rect.left + px(at, space.gutter);
-    let width = rect.right.saturating_sub(left);
-    let faces = [digits, at.face(LAYOUT.face.label)];
-    let gap = px(at, space.gap);
-    let rule_bottom = rect.bottom - digits.cap as usize - gap;
-    let rule_top = rule_bottom - px(at, space.mark);
-    out.shape(Shape::Bar {
-        rect: Rect {
-            left,
-            right: left + digits.fit_width(RANGE_SLOT).min(width),
-            top: rule_top,
-            bottom: rule_bottom,
-        },
-        radius: px(at, LAYOUT.radius.bar),
-        color: rule,
-    });
-    let hi_base = rule_top - gap;
-    out.fit(
-        &faces,
-        high.as_bytes(),
-        width,
-        left,
-        hi_base,
-        Align::Left,
-        theme.text,
-    );
-    if under.is_empty() {
-        out.fit(
-            &faces,
-            low.as_bytes(),
-            width,
-            left,
-            rect.bottom,
-            Align::Left,
-            theme.text,
-        );
-    } else {
-        let label = at.face(LAYOUT.face.label);
-        out.fit(
-            &[label],
-            under,
-            width,
-            left,
-            rect.bottom,
-            Align::Left,
-            theme.sub,
-        );
     }
 }
 
-fn reading(training: &Training, placed: &Placed, at: &Scaled, theme: &Theme, out: &mut Canvas) {
-    let rect = placed.rect.rect();
+/// What the step asks for: its range, a ramp's stage, or a test's running
+/// number.
+fn target(training: &Training) -> (Text<24>, bool) {
     let now = &training.now;
-    let metric = now.band.map_or(Metric::Power, |band| band.metric);
-    let space = &LAYOUT.space;
-    let right = rect.right - px(at, space.gutter);
-    let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
-    let power = metric == Metric::Power;
-    let column =
-        label
-            .fit_width(unit(metric))
-            .max(if power { note.fit_width(POWER_NOTE) } else { 0 });
-    let column_left = right - column;
-    let tone = |metric| match metric {
-        Metric::Power => theme.power,
-        Metric::Heart => theme.heart,
-        Metric::Cadence => theme.cadence,
+    let mut text = Text::new();
+    let _ = match (now.ramp_watts, now.band, now.test) {
+        (Some(watts), Some(_), _) => write!(text, "{watts} W"),
+        (None, Some(band), _) => {
+            let unit = match band.metric {
+                Metric::Power => "W",
+                Metric::Heart => "bpm",
+                Metric::Cadence => "rpm",
+            };
+            if band.low == band.high {
+                write!(text, "{} {unit}", band.low)
+            } else {
+                write!(text, "{}-{} {unit}", band.low, band.high)
+            }
+        }
+        (_, None, Some(TestReadout::Average(watts))) => write!(text, "Avg {watts} W"),
+        (_, None, Some(TestReadout::BestMinute(watts))) => write!(text, "Best {watts} W"),
+        (_, None, None) => Ok(()),
     };
-    let base = rect.bottom;
-    let mut unit_base = base;
-    if power {
-        out.fit(
-            &[note],
-            POWER_NOTE,
-            column,
-            column_left,
-            base,
-            Align::Left,
-            theme.sub,
-        );
-        unit_base = base - note.fit_height() - px(at, space.tight);
-    }
-    out.fit(
-        &[label],
-        unit(metric),
-        column,
-        column_left,
-        unit_base,
-        Align::Left,
-        tone(metric),
-    );
-    let mut value = Text::<12>::new();
-    let _ = match now.reading {
-        Some(reading) => write!(value, "{reading}"),
-        None => value.push_str("--"),
-    };
-    let faces = hero_faces(usize::from(placed.form), at);
-    let hero_right = column_left - px(at, space.gap);
-    out.fit(
-        &faces,
-        value.as_bytes(),
-        hero_right.saturating_sub(rect.left),
-        hero_right,
-        base,
-        Align::Right,
-        tone(metric),
-    );
+    (text, now.band.is_none())
 }
 
-fn left(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut Canvas) {
-    let space = &LAYOUT.space;
-    let left = rect.left + px(at, space.gutter);
-    let right = rect.right - px(at, space.gutter);
-    let label = at.face(LAYOUT.face.label);
+fn title(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut Canvas) {
+    let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+    let base = rect.bottom;
     if training.done {
+        let width = rect.width();
         out.fit(
             &[label],
-            b"WORKOUT DONE",
-            right - left,
-            left,
-            rect.bottom,
+            DONE,
+            width,
+            rect.left,
+            base,
             Align::Left,
             theme.text,
         );
         return;
     }
+    let (asks, plain) = target(training);
+    let color = if plain {
+        theme.sub
+    } else {
+        tone(checked(training), theme)
+    };
+    let mut room = rect.width();
+    if !asks.as_str().is_empty() {
+        let text = asks.as_bytes();
+        let run = out.fit(
+            &[label, note],
+            text,
+            room,
+            rect.right,
+            base,
+            Align::Right,
+            color,
+        );
+        room = run
+            .left
+            .saturating_sub(rect.left + px(at, LAYOUT.space.gap));
+    }
+    let played = &training.now.played;
+    let name = name(played.step.intensity);
+    let mut words = Text::<24>::new();
+    if played.of > 1 {
+        let repeat = played.repetition + 1;
+        let _ = write!(words, "{name} {repeat} of {}", played.of);
+        if label.fit_width(words.as_bytes()) > room {
+            words = Text::new();
+            let _ = write!(words, "{name} {repeat}/{}", played.of);
+        }
+    } else {
+        let _ = words.push_str(name);
+    }
+    out.fit(
+        &[label, note, at.face(LAYOUT.face.tag)],
+        words.as_bytes(),
+        room,
+        rect.left,
+        base,
+        Align::Left,
+        theme.text,
+    );
+}
+
+fn reading(
+    training: &Training,
+    rect: Rect,
+    faces: [&'static Face; 3],
+    at: &Scaled,
+    theme: &Theme,
+    out: &mut Canvas,
+) {
+    let now = &training.now;
+    let metric = checked(training);
+    let tag = at.face(LAYOUT.face.tag);
+    let column = tag.fit_width(ON_TARGET);
+    let mut value = Text::<12>::new();
+    let _ = match now.reading {
+        Some(reading) => write!(value, "{reading}"),
+        None => value.push_str("--"),
+    };
+    let run = out.fit(
+        &faces,
+        value.as_bytes(),
+        (rect.width() + SPILL).saturating_sub(tag.ink_width(ON_TARGET)),
+        rect.left,
+        rect.bottom,
+        Align::Left,
+        tone(metric, theme),
+    );
+    // The unit's capitals start level with the digits.
+    let digits = usize::from(run.line.face().cap);
+    let unit_base = rect.bottom - digits + usize::from(tag.cap);
+    let mut say = |text: &[u8], base, color| {
+        out.fit(&[tag], text, column, rect.right, base, Align::Right, color);
+    };
+    say(said(metric), unit_base, theme.sub);
+    match now.compliance.filter(|_| !training.done) {
+        Some(Compliance::In) => say(ON_TARGET, rect.bottom, theme.good),
+        Some(Compliance::Under) => say(b"TOO LOW", rect.bottom, theme.warn),
+        Some(Compliance::Over) => say(b"TOO HIGH", rect.bottom, theme.warn),
+        None => {}
+    }
+}
+
+fn left(training: &Training, rect: Rect, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    let theme = data.theme();
+    let tag = at.face(LAYOUT.face.tag);
+    let digits = [
+        at.face(LAYOUT.face.digits),
+        at.face(LAYOUT.face.digits_mid),
+        at.face(LAYOUT.face.digits_small),
+    ];
+    let title_base = rect.top + tag.fit_height();
+    let base = rect.bottom;
+
+    let metric = checked(training);
+    let (reading, name) = beside(metric);
+    let mut value = Text::<12>::new();
+    reading.write(data.metric(reading), &mut value);
+    let color = match reading {
+        Reading::Power => theme.power,
+        _ => theme.heart,
+    };
+    let room = tag.fit_width(name).max(digits[0].fit_width(b"888"));
+    let right = rect.right;
+    out.fit(&[tag], name, room, right, title_base, Align::Right, color);
+    let run = out.fit(
+        &digits,
+        value.as_bytes(),
+        room,
+        right,
+        base,
+        Align::Right,
+        color,
+    );
+    if training.done {
+        return;
+    }
+
     let now = &training.now;
     let mut value = Text::<12>::new();
     let words: &[u8] = match now.left {
@@ -350,50 +405,36 @@ fn left(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut C
                 .next
                 .is_some_and(|next| next.step.intensity == Intensity::Test);
             if starts_test {
-                b"LAP TO START"
+                LAP_TO_START
             } else {
                 b"LAP TO END"
             }
         }
     };
-    let words_width = label.fit_width(words);
-    let digits = [
-        at.face(LAYOUT.face.digits),
-        at.face(LAYOUT.face.digits_small),
-    ];
-    let gap = px(at, space.gap);
-    let run = out.fit(
+    let room = run
+        .left
+        .saturating_sub(rect.left + px(at, LAYOUT.space.gap));
+    let x = rect.left;
+    out.fit(&[tag], words, room, x, title_base, Align::Left, theme.sub);
+    out.fit(
         &digits,
         value.as_bytes(),
-        (right - left).saturating_sub(gap + words_width),
-        left,
-        rect.bottom,
+        room,
+        x,
+        base,
         Align::Left,
         theme.text,
-    );
-    let after = run.left + run.line.face().ink_width(run.line.text()) + gap;
-    out.fit(
-        &[label, at.face(LAYOUT.face.note)],
-        words,
-        right.saturating_sub(after),
-        after,
-        rect.bottom,
-        Align::Left,
-        theme.sub,
     );
 }
 
 fn next(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut Canvas) {
     let space = &LAYOUT.space;
     let gap = px(at, space.gap);
-    let (left, right) = (
-        rect.left + px(at, space.gutter),
-        rect.right - px(at, space.gutter),
-    );
-    let (label, note) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.note));
+    let (left, right) = (rect.left, rect.right);
+    let (label, tag) = (at.face(LAYOUT.face.label), at.face(LAYOUT.face.tag));
     let base = rect.bottom;
     let said = out.fit(
-        &[note],
+        &[tag],
         b"NEXT",
         right - left,
         left,
@@ -401,11 +442,11 @@ fn next(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut C
         Align::Left,
         theme.sub,
     );
-    let mut x = said.left + note.ink_width(b"NEXT") + gap;
+    let mut x = said.left + tag.ink_width(b"NEXT") + gap;
     let Some(played) = training.now.next else {
         out.fit(
             &[label],
-            FINISH,
+            b"Finish",
             right.saturating_sub(x),
             x,
             base,
@@ -428,21 +469,16 @@ fn next(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut C
     });
     x += dot + gap;
     let mut value = Text::<12>::new();
-    let unit: &str = match played.step.length {
-        Length::Time(secs) => {
-            clock(&mut value, u32::from(secs));
-            ""
-        }
+    match played.step.length {
+        Length::Time(secs) => clock(&mut value, u32::from(secs)),
         Length::Distance(metres) => {
-            let _ = write!(value, "{}.{}", metres / 1000, metres % 1000 / 100);
-            "KM "
+            let _ = write!(value, "{}.{} km", metres / 1000, metres % 1000 / 100);
         }
-        Length::Open => "",
-    };
+        Length::Open => {}
+    }
     if !value.as_bytes().is_empty() {
-        let digits = at.face(LAYOUT.face.line);
         let run = out.fit(
-            &[digits],
+            &[label],
             value.as_bytes(),
             right.saturating_sub(x),
             x,
@@ -450,22 +486,20 @@ fn next(training: &Training, rect: Rect, at: &Scaled, theme: &Theme, out: &mut C
             Align::Left,
             theme.text,
         );
-        x = run.left + digits.ink_width(run.line.text()) + gap;
+        x = run.left + label.ink_width(run.line.text()) + gap;
     }
-    let intensity = played.step.intensity;
-    let room = right.saturating_sub(x);
-    let mut name = Text::<24>::new();
-    for words in [intensity.label(), intensity.short_label()] {
-        name = Text::new();
-        let _ = write!(name, "{unit}{words}");
-        if label.fit_width(name.as_bytes()) <= room {
-            break;
-        }
-    }
+    // Beside a radar on a small panel two words may not fit: the first says
+    // enough.
+    let whole = name(played.step.intensity);
+    let words = if tag.fit_width(whole.as_bytes()) <= right.saturating_sub(x) {
+        whole
+    } else {
+        whole.split(' ').next().unwrap_or(whole)
+    };
     out.fit(
-        &[label, note],
-        name.as_bytes(),
-        room,
+        &[label, at.face(LAYOUT.face.note), tag],
+        words.as_bytes(),
+        right.saturating_sub(x),
         x,
         base,
         Align::Left,

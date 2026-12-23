@@ -351,8 +351,8 @@ fn a_page_names_what_brought_it_up_and_the_readings_it_shows() {
     assert_eq!(
         last_two,
         [
-            "ride/climb  (after button 1 code 1; shows time,power,hr,cad,grade)",
-            "ride/map  (after button 1 code 1; shows dist)"
+            "ride/climb  (after button 1 code 1; shows time,power,hr,grade)",
+            "ride/map  (after button 1 code 1; shows time,speed,power)"
         ],
         "{pages:?}"
     );
@@ -439,9 +439,7 @@ fn a_page_a_harness_press_brought_up_names_the_press() {
         .unwrap()
         .to_string();
     assert!(
-        page.ends_with(
-            "ride/climb  (after synthetic button 1 code 1; shows time,power,hr,cad,grade)"
-        ),
+        page.ends_with("ride/climb  (after synthetic button 1 code 1; shows time,power,hr,grade)"),
         "{page}"
     );
 }
@@ -517,7 +515,9 @@ fn power_shows_dashes_while_the_meter_is_out() {
         Some("recording")
     );
     let shown = seen.shown.map(|(_, shown)| shown).unwrap_or_default();
-    assert_eq!(field(&shown, "speed"), Some("30.0"));
+    // The wheel's event times step by 1/1024 s, so 30 km/h reads within 0.1.
+    let speed: f64 = field(&shown, "speed").unwrap().parse().unwrap();
+    assert!((speed - 30.0).abs() < 0.11, "{speed}");
     assert_eq!(field(&shown, "power"), Some("--"));
     assert_eq!(
         sim.screen().field("PWR 3S W").as_deref(),
@@ -526,7 +526,7 @@ fn power_shows_dashes_while_the_meter_is_out() {
     );
     assert_eq!(field(&shown, "hr"), Some("--"));
     assert_eq!(
-        sim.screen().field("HEART BPM").as_deref(),
+        sim.screen().field("HEART").as_deref(),
         Some("--"),
         "hr on screen"
     );

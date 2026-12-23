@@ -1,8 +1,10 @@
 mod climb_ahead;
+mod display_modes;
 mod harness;
 mod idle_frames;
 mod light_look;
 mod pace;
+mod pages;
 mod redraw_probe;
 mod responsive;
 mod screens_api;

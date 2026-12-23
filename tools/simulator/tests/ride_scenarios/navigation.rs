@@ -36,7 +36,7 @@ fn start_following(sim: &mut Sim) {
 }
 
 const CHIP: core::ops::Range<usize> = 72..100;
-const BANNER: core::ops::Range<usize> = 22..104;
+const BANNER: core::ops::Range<usize> = 22..50;
 
 fn sign_text(sim: &Sim, rows: core::ops::Range<usize>) -> Vec<String> {
     sim.screen()
@@ -74,7 +74,7 @@ fn readings_at(sim: &Sim) -> Vec<(u16, usize, usize)> {
         .frame()
         .read()
         .into_iter()
-        .filter(|run| run.y >= BANNER.end)
+        .filter(|run| run.y >= 58)
         .filter(|run| [SPEED, POWER, HEART, CADENCE].contains(&run.color) || run.text == "KM")
         .map(|run| (run.color, run.x, run.y))
         .collect()
@@ -104,7 +104,7 @@ fn a_turn_banner_moves_no_reading_and_leaves_the_top_line() {
     let at_rest = readings_at(&sim);
     assert_eq!(at_rest.len(), 6, "{at_rest:?}");
 
-    let soon = ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 6_850.0);
+    let soon = ride_until_only(&mut sim, "turn_soon_left", &LEFT_SOON, 6_850.0);
     assert!((6_690.0..6_710.0).contains(&soon), "{soon}");
     ride_until_sign(&mut sim, BANNER, &["120", "M"], 6_900.0);
     assert_eq!(readings_at(&sim), at_rest, "the banner moves no reading");
@@ -114,7 +114,7 @@ fn a_turn_banner_moves_no_reading_and_leaves_the_top_line() {
     );
     sim.checkpoint("ride-turns");
 
-    let now = ride_until_only(&mut sim, "turn_now", &TURN_NOW, 7_000.0);
+    let now = ride_until_only(&mut sim, "turn_now_left", &LEFT_NOW, 7_000.0);
     assert!((6_960.0..6_980.0).contains(&now), "{now}");
     ride_to(&mut sim, 7_100.0);
     assert_eq!(readings_at(&sim), at_rest, "nor does it leaving");
@@ -132,12 +132,12 @@ fn a_missed_turn_turns_the_sign_amber_until_the_rider_rejoins() {
     let mut sim = on_course(&course, &route);
     sim.ride_at(26.1, 205.0, 141.0, 84.0);
     start_following(&mut sim);
-    ride_until_only(&mut sim, "turn_soon", &TURN_SOON, 2_000.0);
-    ride_until_only(&mut sim, "turn_now", &TURN_NOW, 2_000.0);
+    ride_until_only(&mut sim, "turn_soon_right", &RIGHT_SOON, 2_000.0);
+    ride_until_only(&mut sim, "turn_now_right", &RIGHT_NOW, 2_000.0);
 
     let off = ride_until_only(&mut sim, "off_course", &OFF_COURSE, 2_120.0);
     assert!((2_070.0..2_090.0).contains(&off), "40 m off for 5 s: {off}");
-    ride_until_sign(&mut sim, BANNER, &["140", "M", "TURN BACK"], 2_160.0);
+    ride_until_sign(&mut sim, BANNER, &["140", "M  TURN BACK"], 2_160.0);
     sim.checkpoint("ride-offcourse");
 
     let again = ride_until_only(&mut sim, "off_course", &OFF_COURSE, 2_240.0);
@@ -191,7 +191,7 @@ fn starting_against_the_course_says_turn_around_until_riding_its_way() {
         "turn around is silent: {heard:?}"
     );
     sim.checkpoint("start-turn-around");
-    sim.tap(120, 60);
+    sim.tap(120, 40);
     expect_map(&sim);
     assert_eq!(map_badge(&sim), ["TURN", "AROUND"]);
     sim.checkpoint("start-turn-around-map");
@@ -210,14 +210,14 @@ fn tapping_the_banner_opens_the_map() {
         Some("ride/main"),
         "a loaded course keeps the map in the cycle"
     );
-    ride_until_cue(&mut sim, "turn_soon", 6_900.0);
+    ride_until_cue(&mut sim, "turn_soon_right", 6_900.0);
     sim.tap(120, 200);
     assert_eq!(
         sim.ride_page_name().as_deref(),
         Some("ride/main"),
         "not on the sign"
     );
-    sim.tap(120, 60);
+    sim.tap(120, 40);
     expect_map(&sim);
     sim.checkpoint("the banner tapped opens the map");
 }
