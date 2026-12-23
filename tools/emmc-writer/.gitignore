@@ -1,0 +1,6 @@
+work/
+__pycache__/
+tests/gate_test
+tests/gate_test_full
+*.elf
+*.bin
