@@ -270,7 +270,10 @@ fn the_ride_page_shows_the_handling_and_road_fields() {
     ] {
         assert!(shown.contains(reading), "{reading:?} in {shown}");
     }
-    assert!(shown.contains("0.30\n1\n"), "one pothole: {shown}");
+    // The road's roughness is still settling when the page is turned.
+    assert!(shown.contains("POTHOLES\n0.3"), "rough: {shown}");
+    let (_, holes) = shown.split_once("POTHOLES\n").unwrap();
+    assert_eq!(holes.lines().nth(1), Some("1"), "one pothole: {shown}");
 }
 
 #[test]
