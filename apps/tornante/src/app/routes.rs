@@ -48,9 +48,11 @@ impl Runtime {
         self.courses().map_or(&[], |library| library.entries())
     }
 
-    /// "No route" and each route kept.
-    pub(super) fn route_rows(&self) -> usize {
-        1 + self.kept_routes().len()
+    /// The focused row and how many there are: "No route" and each route
+    /// kept. The phone may have deleted a route since `row` took the focus.
+    pub(super) fn route_focus(&self, row: usize) -> (usize, usize) {
+        let rows = 1 + self.kept_routes().len();
+        (row.min(rows - 1), rows)
     }
 
     pub(super) fn routes(&self) -> [Option<Route>; COURSES] {
@@ -82,7 +84,8 @@ impl Runtime {
 
     /// Load the route chosen and start the ride.
     pub(super) fn service_routes(&mut self, media: &mut impl ReadWrite, now: u64) {
-        if !self.routes_open() {
+        // The terminal starts rides too.
+        if !self.routes_open() || self.recorder_busy() {
             self.starting = None;
             return;
         }
@@ -95,8 +98,9 @@ impl Runtime {
         };
         self.starting = Some(Starting { plan, chosen: None });
         self.display.redraw();
-        // The upload builds its course where the loaded one is.
-        if self.phone_uploading() {
+        // The upload builds its course where the loaded one is. The ride
+        // that starts without a route refuses it.
+        if route.is_some() && self.phone_uploading() {
             return self.navigation.toast("PHONE UPLOADING", Tone::Warn, now);
         }
         let selected = self.select_course(media, route, now);
@@ -107,7 +111,7 @@ impl Runtime {
             }
             // A card that takes no write never keeps the rider from riding.
             if let Some(track) = self.track.as_deref_mut() {
-                track.course.clear();
+                track.kept.unload(track.course);
                 course_changed(track, media);
             }
         }

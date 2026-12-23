@@ -790,7 +790,7 @@ component Companion
     close("edit-rider")
   action gpxPicked(v: string)
     pickedGpx = v
-    if v != ""
+    if v != "" and not library.full
       send loadingRoute = loadCourse(v)
   action routeSettled
     pickedGpx = ""
@@ -1858,9 +1858,9 @@ component Companion
                       footer
                         text match failure(loadingRoute) { case some(f) => f.message, case none => match failure(clearingRoute) { case some(f) => f.message, case none => match failure(droppedRoute) { case some(f) => f.message, case none => library.summary } } } testId="course-error"
                     section
-                      button press=chooseGpx disabled=(not deviceReady or pending(loadingRoute) or library.full) testId="choose-gpx"
+                      button press=chooseGpx disabled=(not deviceReady or pending(loadingRoute) or pending(library) or failed(library) or library.full) testId="choose-gpx"
                         text (pending(loadingRoute) ? "Sending GPX…" : "Import GPX Route")
-                      if course.loaded and not library.known
+                      if course.loaded and not library.known and not pending(library) and not failed(library)
                         button press=clearRouteNow disabled=pending(clearingRoute) destructive=true testId="clear-course"
                           text "Clear Route"
                       footer

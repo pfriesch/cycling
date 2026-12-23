@@ -74,3 +74,16 @@ fn back_starts_nothing() {
     assert!(sim.on_home(), "{}", sim.screen().text());
     assert_eq!(sim.ride_state(), "ready");
 }
+
+#[test]
+fn a_ride_started_from_the_terminal_leaves_the_page_and_keeps_the_route() {
+    let mut sim = with_two_routes();
+    sim.press_home_start();
+    assert!(sim.choosing_route());
+    let (status, reply) = sim.command("RIDE START");
+    assert!(matches!(status, "OK" | "ACCEPTED"), "{status} {reply}");
+    sim.advance(seconds(2));
+    assert_eq!(sim.tornante_page(), "ride");
+    assert_eq!(sim.ride_state(), "recording");
+    assert!(kept(&mut sim).contains("active=2 "));
+}

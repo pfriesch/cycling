@@ -406,7 +406,8 @@ one loaded, which has the focus. MOVE steps; ACT or a tap loads the choice and
 starts the ride, so riding the same route again is two presses. BACK goes Home
 and starts nothing. "No route" keeps the courses, and starts the ride even
 when the card takes no write. A route that does not load says ROUTE NOT
-LOADED and stays on the page. With none kept, the ride starts at once.
+LOADED and stays on the page, and so does one chosen while the phone sends
+another; "No route" then starts the ride, which refuses the upload. With none kept, the ride starts at once.
 
 Riding along the course in its direction, within 25 m of it for a few
 fixes, follows it: FOLLOWING COURSE and the rising cue.

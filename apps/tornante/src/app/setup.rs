@@ -362,7 +362,7 @@ impl Runtime {
             Level::Helpers(row) => (row, HELPERS),
             Level::Pacer(row) => (row, PARTNERS.len()),
             Level::Altitude(row) => (row, ALTITUDES.len()),
-            Level::Route(row) => (row, self.route_rows()),
+            Level::Route(row) => self.route_focus(row),
             Level::Field { choice, .. } => (choice, CHOICES.len()),
             Level::Ride => return,
         };
@@ -618,6 +618,7 @@ impl Runtime {
                 | Level::Helpers(_)
                 | Level::Pacer(_)
                 | Level::Altitude(_)
+                | Level::Route(_)
         );
         if pages && self.ride.recording() {
             self.navigation.go(To::Ride);
@@ -774,9 +775,9 @@ impl Runtime {
             }
             Level::Route(focus) => {
                 shown.title = Title::Route;
-                let focus = focus.min(self.route_rows() - 1);
+                let (focus, count) = self.route_focus(focus);
                 shown.routes = self.routes();
-                let window = (0..self.route_rows()).skip(self.first(focus)).take(rows);
+                let window = (0..count).skip(self.first(focus)).take(rows);
                 for (row, index) in shown.rows.iter_mut().zip(window) {
                     let note = match index.checked_sub(1) {
                         None if shown.routes.iter().flatten().any(|route| route.loaded) => {

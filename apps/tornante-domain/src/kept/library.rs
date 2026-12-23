@@ -702,6 +702,14 @@ impl Kept {
         result.map_err(Refusal::Store)
     }
 
+    /// Load no course until the card is read again, for a card that would
+    /// not take the choice.
+    pub fn unload(&mut self, course: &mut Course) {
+        course.clear();
+        self.library.active = 0;
+        self.store = Store::Kept;
+    }
+
     /// Remove the course `id`; removing the active one empties `course`.
     pub fn remove(
         &mut self,

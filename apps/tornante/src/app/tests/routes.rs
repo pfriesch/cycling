@@ -110,6 +110,16 @@ fn a_card_that_fails_keeps_a_route_on_the_page_but_no_route_still_rides() {
     rider.press(Role::Act);
     rider.runtime.service_routes(&mut blank, rider.now);
     assert_eq!(rider.page(), Page::Ride);
+    let track = rider.runtime.track.as_deref().unwrap();
+    assert_eq!(
+        track.kept.store,
+        tornante_domain::kept::library::Store::Kept
+    );
+    assert_eq!(
+        rider.active(),
+        None,
+        "nothing reads the route back mid-ride"
+    );
     assert!(rider.points().is_empty(), "no course is followed");
 }
 
@@ -129,4 +139,42 @@ fn a_route_waits_out_a_phone_upload() {
     assert_eq!(rider.active(), None);
     let (status, body) = rider.answer();
     assert_eq!(status, 201, "{body}");
+}
+
+#[test]
+fn no_route_rides_at_once_and_ends_a_phone_upload() {
+    let mut rider = Upload::at_home_with(&["Lakeside"]);
+    rider.press(Role::Act);
+    let gpx = loop_gpx("Cerro", 400);
+    rider.begin(Method::Put, "/api/courses", "", gpx.as_bytes(), 64);
+    while !rider.runtime.phone_uploading() {
+        rider.step();
+    }
+    rider.press(Role::Act);
+    rider.runtime.service_routes(&mut rider.files, rider.now);
+    assert_eq!(rider.page(), Page::Ride);
+    for _ in 0..50 {
+        rider.step();
+        rider.runtime.service_course(&mut rider.files, rider.now);
+    }
+    assert!(!rider.runtime.phone_uploading());
+    assert_eq!(rider.active(), None);
+    assert!(rider.points().is_empty(), "no course is followed");
+    assert_eq!(rider.runtime.courses().unwrap().entries().len(), 1);
+}
+
+#[test]
+fn a_route_deleted_by_the_phone_leaves_the_focus_on_the_last_one() {
+    let mut rider = Upload::at_home_with(&["Lakeside", "Cerro"]);
+    rider.press(Role::Act);
+    rider.press(Role::Move);
+    rider.press(Role::Move);
+    let last = rider.runtime.courses().unwrap().entries()[1].id;
+    let path = std::format!("/api/courses/{last}");
+    assert_eq!(rider.request(Method::Delete, &path, "", b"", 1).0, 204);
+    rider.press(Role::Act);
+    rider.runtime.service_routes(&mut rider.files, rider.now);
+    assert_eq!(rider.page(), Page::Ride);
+    let first = rider.runtime.courses().unwrap().entries()[0].id;
+    assert_eq!(rider.active(), Some(first));
 }
