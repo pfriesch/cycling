@@ -26,6 +26,7 @@ mod phone_traces;
 mod power;
 mod presentation;
 mod recording;
+mod routes;
 mod saved_sensors;
 mod screens;
 mod sensor_links;

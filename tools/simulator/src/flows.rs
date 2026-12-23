@@ -189,9 +189,18 @@ impl Sim {
         }
     }
 
+    /// Start a ride, on the loaded course where the device keeps any.
     pub fn start_ride(&mut self) {
         self.press_home_start();
+        if self.choosing_route() {
+            self.press(Role::Act);
+        }
         self.wait_for("RECORDING", seconds(2)).unwrap();
+    }
+
+    /// Whether the device asks which route to ride.
+    pub fn choosing_route(&self) -> bool {
+        self.tornante_page() == "setup" && self.screen().contains("No route")
     }
 
     /// The page Tornante shows, such as "ride_done".

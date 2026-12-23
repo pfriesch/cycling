@@ -17,6 +17,7 @@ mod pairing;
 mod pass;
 mod places;
 mod profile;
+mod routes;
 mod screens;
 mod sensor;
 mod settings;
@@ -462,6 +463,11 @@ impl Tornante {
             "fit" => self.send("GET", &format!("/api/activities/{}.fit", arg(args, 0)), "", 0, FIT_TIMEOUT_MS),
             "status" => self.get("/api/status"),
             "course" => self.get("/api/course"),
+            "routes" => self.get("/api/courses"),
+            "dropRoute" => {
+                let id = args.first().and_then(Value::as_number).unwrap_or_default() as u32;
+                self.send("DELETE", &format!("/api/courses/{id}"), "", 0, 15_000)
+            }
             "places" => self.get("/api/places"),
             "savePlace" => self.save_place(args),
             "deletePlace" => self.delete_place(args),
@@ -614,6 +620,8 @@ impl Tornante {
             }
             "status" => return self.status_settle(outcome).map(Answer::Now),
             "course" => return self.course_settle(outcome).map(Answer::Now),
+            "routes" => self.raw(outcome).and_then(|raw| routes::parse(&raw)).map_err(DataError::Unavailable)?.to_value(),
+            "dropRoute" => self.raw(outcome).and_then(|raw| routes::dropped(&raw)).map_err(DataError::Unavailable)?.to_value(),
             "clearCourse" => return self.clear_course_settle(outcome).map(Answer::Now),
             "clearRides" => return self.clear_rides_settle(outcome).map(Answer::Now),
             "profile" => return self.profile_settle(outcome).map(Answer::Now),

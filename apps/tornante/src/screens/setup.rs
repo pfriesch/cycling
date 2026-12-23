@@ -1,10 +1,13 @@
 //! What the settings show: what there is to set, the display's and the
 //! controls' choices, the ride pages with what each is set to, or the
-//! readings a field of the Ride page can take. `app::setup` fills it.
+//! readings a field of the Ride page can take; and the routes to choose from
+//! as a ride starts. `app::setup` fills it.
 use crate::compose::builtin::ScreenId;
 use crate::compose::data::Metric;
 use crate::compose::kit::field::Field;
 use crate::compose::kit::lead::Lead;
+use tornante_domain::kept::library::{COURSES, Entry};
+use tornante_domain::ride::course::NAME;
 
 /// Rows the list shows at a time.
 pub const ROWS: usize = 6;
@@ -26,6 +29,8 @@ pub enum Title {
     Helpers,
     Pacer,
     Altitude,
+    /// The route a ride about to start takes.
+    Route,
 }
 
 /// What stands at a row's right.
@@ -46,6 +51,43 @@ pub enum Note {
     Speed(u16),
     LastRide,
     Metres(i32),
+    /// The row is the route at this index of `Setup::routes`.
+    Route(u8),
+}
+
+/// A kept route as the list shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Route {
+    name: [u8; NAME],
+    name_len: u8,
+    pub distance_m: u32,
+    /// Metres climbed, 0 where the file has no elevations.
+    pub ascent_m: u32,
+    /// The course loaded now.
+    pub loaded: bool,
+}
+
+impl Route {
+    pub fn of(entry: &Entry, loaded: bool) -> Self {
+        Self::new(entry.name(), entry.distance_m, entry.ascent_m, loaded)
+    }
+
+    pub fn new(name: &str, distance_m: u32, ascent_m: u32, loaded: bool) -> Self {
+        let mut bytes = [0; NAME];
+        let len = name.len().min(NAME);
+        bytes[..len].copy_from_slice(&name.as_bytes()[..len]);
+        Self {
+            name: bytes,
+            name_len: len as u8,
+            distance_m,
+            ascent_m,
+            loaded,
+        }
+    }
+
+    pub fn name(&self) -> &[u8] {
+        &self.name[..usize::from(self.name_len)]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +105,8 @@ pub struct Setup {
     pub rows: [Option<Row>; ROWS],
     /// The list shows `LARGE_ROWS`.
     pub large: bool,
+    /// The routes kept, which `Note::Route` rows name.
+    pub routes: [Option<Route>; COURSES],
 }
 
 impl Setup {
@@ -71,6 +115,7 @@ impl Setup {
         place: (0, 0),
         rows: [None; ROWS],
         large: false,
+        routes: [None; COURSES],
     };
 
     pub(crate) fn screen(&self) -> ScreenId {

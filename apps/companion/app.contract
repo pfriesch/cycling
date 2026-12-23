@@ -162,6 +162,21 @@ shape Course
   points: number
   store: string
 
+// A route the bike computer keeps; `active` is the one loaded.
+shape Route
+  id: number
+  name: string
+  detail: string
+  active: bool
+
+// `known` is false on a firmware that keeps one course and no library.
+shape Routes
+  known: bool
+  full: bool
+  summary: string
+  note: string
+  routes: Route[]
+
 shape Chart
   key: string
   label: string
@@ -485,6 +500,7 @@ component Companion
   resource profile = profile() as shape Profile
   resource status = status() when deviceReady as shape Status
   resource course = course() when (deviceReady and top(nav).name == "courses") as shape Course
+  resource library = routes() when (deviceReady and top(nav).name == "courses") as shape Routes
   resource history = history() when nav.tab == "analysis" as shape History
   resource stats = stats(range) with time.epochAtZero when nav.tab == "analysis" as shape Stats
   resource calendar = calendar(month) with time.epochAtZero when (nav.tab == "analysis" and top(nav).name == "calendar") as shape Calendar
@@ -499,8 +515,9 @@ component Companion
   resource climbPlans = climbs() when (deviceReady and top(nav).name == "climbs") as shape ClimbPlans
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
-  mutation loadingRoute as shape Outcome refreshes course then routeSettled
+  mutation loadingRoute as shape Outcome refreshes course, library then routeSettled
   mutation clearingRoute as shape Outcome refreshes course
+  mutation droppedRoute as shape Outcome refreshes course, library
   mutation clearedRides as shape Outcome refreshes status
   mutation savedRider as shape Profile refreshes profile then riderSaved
   mutation savedBike as shape Profile refreshes profile then bikeSaved
@@ -547,6 +564,8 @@ component Companion
   state range = "4w"
   state month = 0
   state pickedGpx = ""
+  state dropping = 0
+  state dropName = ""
   state editingField = ""
   state draft = ""
   state bikeName = ""
@@ -777,6 +796,13 @@ component Companion
     pickedGpx = ""
   action clearRouteNow
     send clearingRoute = clearCourse()
+  action askDrop(id: number, name: string)
+    dropping = id
+    dropName = name
+    showModal("drop-route")
+  action dropNow
+    if dropping > 0 and not pending(droppedRoute)
+      send droppedRoute = dropRoute(dropping)
   action clearRidesNow
     send clearedRides = clearRides()
   action saveBikeNow
@@ -794,6 +820,7 @@ component Companion
     showOpenFilePicker("open-file")
   action reloadCourse
     refresh course
+    refresh library
   action openPage
     nav = push(nav, "/device/page")
   action openSettings
@@ -1787,13 +1814,32 @@ component Companion
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Routes & Navigation" role="heading" aria-level=2
                   list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="courses-list"
-                    refresh=reloadCourse refreshing=(pending(course) or pending(loadingRoute))
+                    refresh=reloadCourse refreshing=(pending(course) or pending(library) or pending(loadingRoute))
                     section
                       header
-                        text "Course on the Bike Computer"
+                        text "Routes on the Bike Computer"
                       if not deviceReady
                         row
                           text "Connect the bike computer to load a route." color="-exact-secondary-label"
+                      else if pending(library) and not current(library)
+                        row
+                          progress aria-label="Reading the routes"
+                      else if failed(library)
+                        row
+                          text match failure(library) { case some(f) => f.message, case none => "Could not read the routes." } color="tornante.red" testId="routes-error"
+                      else if library.known
+                        if library.routes.length == 0
+                          row
+                            text (library.note != "" ? library.note : "No routes yet.") color="-exact-secondary-label" testId="no-routes"
+                        for r in library.routes key=`${r.id}`
+                          row gap=8 align-items="center" testId=`route-${r.id}`
+                            column flex=1 min-width=0 gap=2
+                              text r.name testId=`route-${r.id}-name`
+                              text r.detail font="-exact-subheadline" color="-exact-secondary-label" testId=`route-${r.id}-detail`
+                            if r.active
+                              text "Loaded" font="-exact-footnote" color="tornante.accent" testId=`route-${r.id}-loaded`
+                            button press=askDrop(r.id, r.name) disabled=(pending(droppedRoute) or pending(loadingRoute)) aria-label=`Delete ${r.name}` testId=`route-${r.id}-delete`
+                              text "Delete" color="tornante.red"
                       else if pending(course)
                         row
                           progress aria-label="Reading the course"
@@ -1810,21 +1856,27 @@ component Companion
                         row
                           text (course.store == "damaged" ? "The stored course cannot be read. Load another to replace it." : "No course loaded.") color="-exact-secondary-label" testId="course-empty"
                       footer
-                        text match failure(loadingRoute) { case some(f) => f.message, case none => match failure(clearingRoute) { case some(f) => f.message, case none => "" } } testId="course-error"
+                        text match failure(loadingRoute) { case some(f) => f.message, case none => match failure(clearingRoute) { case some(f) => f.message, case none => match failure(droppedRoute) { case some(f) => f.message, case none => library.summary } } } testId="course-error"
                     section
-                      button press=chooseGpx disabled=(not deviceReady or pending(loadingRoute)) testId="choose-gpx"
+                      button press=chooseGpx disabled=(not deviceReady or pending(loadingRoute) or library.full) testId="choose-gpx"
                         text (pending(loadingRoute) ? "Sending GPX…" : "Import GPX Route")
-                      if course.loaded
+                      if course.loaded and not library.known
                         button press=clearRouteNow disabled=pending(clearingRoute) destructive=true testId="clear-course"
                           text "Clear Route"
                       footer
-                        text "The route is sent to the bike computer and ready for navigation when you start a ride."
+                        text (library.full ? "The bike computer is full. Delete a route to import another." : library.known ? "The bike computer asks which route to ride when you start a ride." : "The route is sent to the bike computer and ready for navigation when you start a ride.") testId="routes-note"
                     section
                       row
                         text "Quick Navigation" flex=1
                         text "Load a route to follow" color="-exact-secondary-label"
                       footer
                         text "Offline re-routing and map downloads need matching C606 firmware."
+                  dialog id="drop-route" role="alertdialog" aria-label=`Delete “${dropName}”?`
+                    text "The route is deleted from the bike computer." testId="drop-route-text"
+                    button press=dropNow destructive=true commandfor="drop-route" command="close" testId="drop-route-confirm"
+                      text "Delete"
+                    button commandfor="drop-route" command="close" testId="drop-route-cancel"
+                      text "Cancel"
                 else if e.name == "storage"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Storage" role="heading" aria-level=2

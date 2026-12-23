@@ -201,7 +201,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
             domain(verb, line, &mut words)?
         }
         "BIKE" | "CHARGES" | "FIND" | "TRIP" => domain(verb, line, &mut words)?,
-        "BELL" => domain(verb, line, &mut words)?,
+        "BELL" | "COURSE" => domain(verb, line, &mut words)?,
         "ANT" => match words.next() {
             None => Command::Ant,
             Some("SCAN") => {

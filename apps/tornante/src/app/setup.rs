@@ -6,7 +6,8 @@
 //! pages and its bike: those stay shut while one records, and the display
 //! and the controls stay open, since night falls and rain starts on rides.
 //! The Bell page is the same list, with the bells to ring, and opens on a
-//! ride too: ringing one there goes back to the ride.
+//! ride too: ringing one there goes back to the ride. The Route page is the
+//! same list again: the routes kept, asked as a ride starts (`super::routes`).
 use super::looks::{PALETTES, Theme};
 use super::navigation::To;
 use super::overrides::{Change, NAMED, Saved};
@@ -156,6 +157,8 @@ enum Level {
     Helpers(usize),
     Pacer(usize),
     Altitude(usize),
+    /// The route to ride, with the focused row.
+    Route(usize),
 }
 
 impl Level {
@@ -222,6 +225,7 @@ impl Setup {
             Level::Helpers(_) => 7,
             Level::Pacer(_) => 8,
             Level::Altitude(_) => 9,
+            Level::Route(_) => 10,
         }
     }
 }
@@ -281,6 +285,17 @@ impl Runtime {
         self.refresh_setup();
     }
 
+    /// Ask which route to ride, the focus on row `focus`.
+    pub(super) fn open_routes(&mut self, focus: usize) {
+        self.setup.level = Level::Route(focus);
+        self.navigation.go(To::Page(Page::Setup));
+        self.refresh_setup();
+    }
+
+    pub(super) fn routes_open(&self) -> bool {
+        self.navigation.page() == Page::Setup && matches!(self.setup.level, Level::Route(_))
+    }
+
     pub(super) fn bells_open(&self) -> bool {
         self.navigation.page() == Page::Setup && self.setup.level == Level::Bells
     }
@@ -296,6 +311,7 @@ impl Runtime {
     pub(super) fn setup_back(&mut self) {
         match self.setup.level {
             Level::Bells => self.leave_bells(),
+            Level::Route(_) => self.leave_routes(),
             Level::Top if self.ride.recording() => self.navigation.go(To::Ride),
             Level::Top => self.navigation.go(To::Home),
             Level::Pages | Level::Display | Level::Controls => self.setup.level = Level::Top,
@@ -346,6 +362,7 @@ impl Runtime {
             Level::Helpers(row) => (row, HELPERS),
             Level::Pacer(row) => (row, PARTNERS.len()),
             Level::Altitude(row) => (row, ALTITUDES.len()),
+            Level::Route(row) => (row, self.route_rows()),
             Level::Field { choice, .. } => (choice, CHOICES.len()),
             Level::Ride => return,
         };
@@ -362,7 +379,9 @@ impl Runtime {
             Level::Field { choice, .. } => *choice = focus,
             Level::Bells => self.setup.bell = focus,
             Level::Top => self.setup.entry = focus,
-            Level::Helpers(row) | Level::Pacer(row) | Level::Altitude(row) => *row = focus,
+            Level::Helpers(row) | Level::Pacer(row) | Level::Altitude(row) | Level::Route(row) => {
+                *row = focus
+            }
             Level::Pages | Level::Display | Level::Controls | Level::Ride => {
                 self.setup.page = focus;
             }
@@ -382,6 +401,7 @@ impl Runtime {
             Level::Helpers(_) if acts => self.set_helper(focus),
             Level::Pacer(_) if acts => self.choose_partner(PARTNERS[focus].1),
             Level::Altitude(_) if acts => self.change_altitude(ALTITUDES[focus].1, now),
+            Level::Route(_) if acts => self.choose_route(focus),
             _ => {}
         }
         self.refresh_setup();
@@ -748,6 +768,26 @@ impl Runtime {
                     *row = Some(Row {
                         name,
                         note: metres.map_or(Note::None, Note::Metres),
+                        focused: index == focus,
+                    });
+                }
+            }
+            Level::Route(focus) => {
+                shown.title = Title::Route;
+                let focus = focus.min(self.route_rows() - 1);
+                shown.routes = self.routes();
+                let window = (0..self.route_rows()).skip(self.first(focus)).take(rows);
+                for (row, index) in shown.rows.iter_mut().zip(window) {
+                    let note = match index.checked_sub(1) {
+                        None if shown.routes.iter().flatten().any(|route| route.loaded) => {
+                            Note::None
+                        }
+                        None => Note::Chosen,
+                        Some(route) => Note::Route(route as u8),
+                    };
+                    *row = Some(Row {
+                        name: "No route",
+                        note,
                         focused: index == focus,
                     });
                 }

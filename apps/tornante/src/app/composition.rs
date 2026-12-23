@@ -412,9 +412,6 @@ impl<A: Ant> Owners for Carried<'_, A> {
     fn start(&mut self, plan: Plan) {
         let runtime = &mut *self.runtime;
         runtime.timing.press(self.received);
-        match plan {
-            Plan::Today => runtime.ride_workout(self.held, self.received, self.now),
-            Plan::Free => runtime.ride_press(Role::Act, self.held, self.received, self.now),
-        }
+        runtime.start_from_home(plan, self.held, self.received, self.now);
     }
 }

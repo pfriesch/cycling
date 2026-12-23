@@ -8,7 +8,8 @@ use crate::compose::kit::lead::{Lead, LeadTile};
 use crate::compose::kit::px;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
-use crate::screens::setup::{CHOICES, Note, ROWS, Title};
+use crate::screens::home::distance;
+use crate::screens::setup::{CHOICES, Note, ROWS, Route, Title};
 use core::fmt::Write;
 use firmware_shell::rendering::font::Face;
 use tornante_draw::canvas::{Canvas, Shape};
@@ -111,6 +112,7 @@ impl Tile for SetupTitle {
             Title::Helpers => title.push_str("Helpers"),
             Title::Pacer => title.push_str("Pacer"),
             Title::Altitude => title.push_str("Altitude"),
+            Title::Route => title.push_str("Route"),
         };
         let side_ink = match head {
             Head::List => {
@@ -191,10 +193,20 @@ fn note(note: Note, theme: &Theme) -> (Text<12>, u16) {
         Note::On => ("On", theme.good),
         Note::Off => ("Off", theme.sub),
         Note::Auto => ("Auto", theme.sub),
-        Note::None | Note::Chosen => ("", theme.sub),
+        Note::None | Note::Chosen | Note::Route(_) => ("", theme.sub),
     };
     let _ = words.push_str(fixed);
     (words, ink)
+}
+
+/// "42 km, 610 m up"; the distance alone without elevations.
+fn length(route: &Route) -> Text<24> {
+    let mut words = Text::new();
+    let _ = words.push_str(distance(route.distance_m).as_str());
+    if route.ascent_m > 0 {
+        let _ = write!(words, ", {} m up", route.ascent_m);
+    }
+    words
 }
 
 impl Tile for SetupRow {
@@ -220,11 +232,15 @@ impl Tile for SetupRow {
     }
 
     fn prepare(slot: Slot, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let row = data
-            .setup()
-            .and_then(|setup| setup.rows[usize::from(slot.0)]);
-        let Some(row) = row else {
+        let Some(setup) = data.setup() else {
             return;
+        };
+        let Some(row) = setup.rows[usize::from(slot.0)] else {
+            return;
+        };
+        let route = match row.note {
+            Note::Route(index) => setup.routes[usize::from(index)].as_ref(),
+            _ => None,
         };
         let theme = data.theme();
         let space = &LAYOUT.space;
@@ -259,7 +275,7 @@ impl Tile for SetupRow {
         let middle = usize::midpoint(card.top, card.bottom);
         let right = card.right - gutter;
         let mut end = right;
-        if row.note == Note::Chosen {
+        if row.note == Note::Chosen || route.is_some_and(|route| route.loaded) {
             let check = at.art.symbol(Symbol::Check);
             let ink = check.ink(0, 0);
             end = right - ink.width();
@@ -286,15 +302,27 @@ impl Tile for SetupRow {
         }
         let label = at.face(LAYOUT.face.label);
         let left = card.left + gutter;
-        out.fit(
-            &[label],
-            row.name.as_bytes(),
-            end.saturating_sub(left),
-            left,
-            middle + usize::from(label.cap) / 2,
-            Align::Left,
-            theme.text,
-        );
+        let width = end.saturating_sub(left);
+        let (name, base) = match route {
+            None => (row.name.as_bytes(), middle + usize::from(label.cap) / 2),
+            Some(route) => {
+                let face = at.face(LAYOUT.face.note);
+                let gap = px(at, space.gap);
+                let caps = usize::from(label.cap) + gap + usize::from(face.cap);
+                let top = middle - caps / 2;
+                out.fit(
+                    &[face],
+                    length(route).as_bytes(),
+                    width,
+                    left,
+                    top + caps,
+                    Align::Left,
+                    theme.sub,
+                );
+                (route.name(), top + usize::from(label.cap))
+            }
+        };
+        out.fit(&[label], name, width, left, base, Align::Left, theme.text);
     }
 
     fn action(slot: Slot) -> Option<Action> {

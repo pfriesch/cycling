@@ -11,6 +11,8 @@ use tornante_domain::sensors::ant::device_type::HEART_RATE;
 use tornante_domain::workout::model::Name;
 use tornante_domain::workout::today;
 
+mod library;
+
 const HEART_72: [u8; 8] = [0, 0, 0, 0, 0, 0, 1, 72];
 /// Like the device's exchange buffer.
 const ROOM: usize = 4096;
@@ -534,19 +536,19 @@ fn a_session_does_not_open_during_a_ride() {
 
 /// A phone session with a memory card whose FILES store is formatted, and
 /// room for a course.
-struct Upload {
-    runtime: Runtime,
+pub(super) struct Upload {
+    pub(super) runtime: Runtime,
     journal: Journal,
     transport: Transport,
     radio: Radio2,
-    files: tornante_domain::testing::Region,
+    pub(super) files: tornante_domain::testing::Region,
     /// The sensors of the ride it saved, for a ride to start.
-    sensors: super::Radio,
-    now: u64,
+    pub(super) sensors: super::Radio,
+    pub(super) now: u64,
 }
 
 impl Upload {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut journal = Journal::erased();
         let (mut runtime, sensors, now) = saved_ride(&mut journal);
         attach(&mut runtime);
@@ -565,7 +567,7 @@ impl Upload {
         upload
     }
 
-    fn step(&mut self) {
+    pub(super) fn step(&mut self) {
         self.now += 20;
         self.runtime.serve_phone(
             &mut self.transport,
@@ -590,7 +592,7 @@ impl Upload {
         self.request(method, "/api/course", "", body, piece)
     }
 
-    fn request(
+    pub(super) fn request(
         &mut self,
         method: Method,
         path: &str,
@@ -598,11 +600,29 @@ impl Upload {
         body: &[u8],
         piece: usize,
     ) -> (u16, String) {
+        self.begin(method, path, query, body, piece);
+        self.answer()
+    }
+
+    /// Start sending a request, as `request` does, without serving it.
+    pub(super) fn begin(
+        &mut self,
+        method: Method,
+        path: &str,
+        query: &str,
+        body: &[u8],
+        piece: usize,
+    ) {
         let token = self.token();
         self.transport.upload(method, path, &token, body, piece);
         if let Some(request) = self.transport.request.as_mut() {
             request.query.push_str(query).unwrap();
         }
+    }
+
+    /// Serve the request in flight to its end: the status and the response
+    /// body.
+    pub(super) fn answer(&mut self) -> (u16, String) {
         let mut response = Vec::new();
         for _ in 0..200_000 {
             self.step();
@@ -622,28 +642,42 @@ impl Upload {
     }
 
     /// Points of the course in memory.
-    fn points(&self) -> Vec<tornante_domain::ride::course::Point> {
+    pub(super) fn points(&self) -> Vec<tornante_domain::ride::course::Point> {
         self.runtime
             .course()
             .map_or(Vec::new(), |course| course.points().to_vec())
     }
 
-    /// Points of the stored course, read as a restart would.
+    /// The files of the library's active course on the card.
+    fn active_files(&mut self) -> Option<tornante_domain::kept::course::Files> {
+        let library = tornante_domain::kept::library::read(&mut self.files).unwrap();
+        library.active().map(|entry| entry.files)
+    }
+
+    /// Points of the active course, read as a restart would.
     fn stored(&mut self) -> Vec<tornante_domain::ride::course::Point> {
         let mut course = std::boxed::Box::new(tornante_domain::ride::course::Course::empty());
-        tornante_domain::kept::course::load(&mut self.files, &mut course).unwrap();
+        if let Some(files) = self.active_files() {
+            tornante_domain::kept::course::load(&mut self.files, files, &mut course).unwrap();
+        }
         course.points().to_vec()
     }
 
-    /// The turns stored beside the stored course, if its own.
+    /// The turns stored beside the active course, if its own.
     fn stored_turns(&mut self) -> Option<usize> {
         use tornante_domain::kept::course::{load, load_turns};
         use tornante_domain::ride::course;
+        let files = self.active_files()?;
         let mut course = std::boxed::Box::new(course::Course::empty());
-        load(&mut self.files, &mut course).unwrap();
+        load(&mut self.files, files, &mut course).unwrap();
         let mut turns = std::vec![crate::app::Turn::default(); crate::app::COURSE_TURNS];
-        let found = load_turns(&mut self.files, course::key(&course), &mut turns).unwrap();
+        let found = load_turns(&mut self.files, files, course::key(&course), &mut turns).unwrap();
         found.map(|found| found.count)
+    }
+
+    /// `GET /api/courses`.
+    fn courses(&mut self) -> String {
+        self.request(Method::Get, "/api/courses", "", b"", 1).1
     }
 }
 
@@ -660,7 +694,7 @@ fn attach_course_room(runtime: &mut Runtime) {
 }
 
 /// A GPX loop of `points` fixes, about 10 m apart, about Santiago.
-fn loop_gpx(name: &str, points: usize) -> String {
+pub(super) fn loop_gpx(name: &str, points: usize) -> String {
     let mut gpx = std::format!(
         "<?xml version=\"1.0\"?>\n<gpx version=\"1.1\"><trk><name>{name}</name><trkseg>\n"
     );
@@ -895,6 +929,51 @@ fn a_ride_that_starts_during_a_course_upload_refuses_it() {
         );
     }
     assert_eq!(phone.points(), stored, "the stored course is back");
+}
+
+/// A course sent while a ride records is read to its end and refused, and
+/// the course the ride follows stays in memory.
+#[test]
+fn a_course_sent_during_a_ride_is_refused_and_the_ride_keeps_its_course() {
+    let mut phone = Upload::new();
+    let first = loop_gpx("First", 50);
+    assert_eq!(phone.send(Method::Put, first.as_bytes(), 512).0, 200);
+    phone.runtime.close_phone();
+    phone.step();
+    phone.runtime.hold_bond(Some(BOND));
+    phone.transport.link = PhoneLink::Connected;
+    phone.step();
+    let start = phone.now;
+    phone
+        .runtime
+        .navigation
+        .go(To::Page(crate::screens::workout::Page::Ride));
+    phone
+        .runtime
+        .input_received(press(Role::Act), start, start, &mut phone.sensors);
+    tick(
+        &mut phone.runtime,
+        &mut phone.journal,
+        &mut phone.sensors,
+        start,
+    );
+    assert!(phone.runtime.recorder_busy());
+    let stored = phone.points();
+    assert_eq!(stored.len(), 50);
+    let second = loop_gpx("Second", 300);
+    for path in ["/api/course", "/api/courses"] {
+        let (status, body) = phone.request(Method::Put, path, "", second.as_bytes(), 64);
+        assert_eq!(
+            (status, body.as_str()),
+            (503, r#"{"error":"ride"}"#),
+            "{path}"
+        );
+        assert!(
+            phone.transport.body.is_empty(),
+            "{path}: the whole file was read"
+        );
+        assert_eq!(phone.points(), stored, "{path}: the ride's course stays");
+    }
 }
 
 #[test]

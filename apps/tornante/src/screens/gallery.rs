@@ -307,7 +307,7 @@ const PAGES: &[(&str, &str, Fill)] = &[
                     row("Map", Note::On, false),
                     row("Workout", Note::Auto, false),
                 ],
-                large: false,
+                ..Setup::EMPTY
             },
         );
     }),
@@ -362,6 +362,8 @@ const PAGES: &[(&str, &str, Fill)] = &[
             },
         );
     }),
+    ("routes", "choose", |v| routes(v, false)),
+    ("routes", "large", |v| routes(v, true)),
     ("setup", "ride", |v| {
         use super::setup::{Setup, Title};
         v.power_meter = true;
@@ -390,7 +392,7 @@ const PAGES: &[(&str, &str, Fill)] = &[
                 title: Title::Field(2),
                 place: (0, 0),
                 rows: core::array::from_fn(row),
-                large: false,
+                ..Setup::EMPTY
             },
         );
     }),
@@ -608,6 +610,41 @@ fn done(v: &mut View<'static>, time: &tornante_domain::ride::zones::ZoneTime) {
         .expect("a picture");
     done.place(rect, &[], &v.device.scaled);
     v.show_done(leak(done));
+}
+
+/// The routes to choose from as a ride starts, the loaded one focused.
+fn routes(view: &mut View<'static>, large: bool) {
+    use super::setup::{Note, Route, Row, Setup, Title};
+    let row = |note, focused| {
+        Some(Row {
+            name: "No route",
+            note,
+            focused,
+        })
+    };
+    setup(
+        view,
+        Setup {
+            title: Title::Route,
+            rows: [
+                row(Note::None, false),
+                row(Note::Route(0), false),
+                row(Note::Route(1), true),
+                row(Note::Route(2), false),
+                None,
+                None,
+            ],
+            large,
+            routes: [
+                Some(Route::new("LAKE LOOP", 42_300, 310, false)),
+                Some(Route::new("GRUNEWALD - HAVELCHAUSSEE", 61_800, 640, true)),
+                Some(Route::new("COFFEE", 8_400, 0, false)),
+                None,
+                None,
+            ],
+            ..Setup::EMPTY
+        },
+    );
 }
 
 fn setup(view: &mut View<'static>, setup: super::setup::Setup) {

@@ -44,15 +44,20 @@ impl Course {
 
     /// "62 km", or "8.4 km" under ten.
     pub fn length(&self) -> Text<8> {
-        let mut text = Text::new();
-        let _ = if self.length_m < 9_950 {
-            let tenths = (self.length_m + 50) / 100;
-            write!(text, "{}.{} km", tenths / 10, tenths % 10)
-        } else {
-            write!(text, "{} km", (self.length_m + 500) / 1000)
-        };
-        text
+        distance(self.length_m)
     }
+}
+
+/// "62 km", or "8.4 km" under ten.
+pub fn distance(metres: u32) -> Text<8> {
+    let mut text = Text::new();
+    let _ = if metres < 9_950 {
+        let tenths = (metres + 50) / 100;
+        write!(text, "{}.{} km", tenths / 10, tenths % 10)
+    } else {
+        write!(text, "{} km", (metres + 500) / 1000)
+    };
+    text
 }
 
 /// The workout planned for today.

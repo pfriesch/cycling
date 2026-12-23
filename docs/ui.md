@@ -116,7 +116,8 @@ hard and in its power zone's colour. "Just ride" sits under it. With nothing
 planned, one big Ride button. Home opens on the card or on Ride every time,
 with a ring 2 px outside it; MOVE steps to "Just ride" and then the widget,
 and ACT or a tap runs what has the focus. The card starts the workout, and
-Ride and "Just ride" start a ride with none, though one stays planned.
+Ride and "Just ride" start a ride with none, though one stays planned. While
+routes are kept, each first asks [which route to ride](ux-flows.md#course).
 There is no Ready page and no fix to wait for. Rolling off on Home starts
 nothing. BACK asks to turn off, and a refused turn-off shows as a toast.
 

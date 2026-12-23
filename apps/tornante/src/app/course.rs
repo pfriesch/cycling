@@ -1,5 +1,6 @@
-//! An upload empties the course while it streams in, so one that fails or is
-//! cut off reads the stored course back.
+//! The loaded course is the library's active one (`kept::library`). An
+//! upload empties it while it streams in, so one that fails, is cut off or
+//! is not made active reads the active course back.
 use super::Runtime;
 use super::cues::Cue;
 pub use crate::screens::ride::MapFrame;
@@ -10,7 +11,7 @@ use firmware_services::why;
 use terrain::route::{Progress, Summary};
 use terrain::{MapKey, PackId};
 use tornante_domain::kept;
-use tornante_domain::kept::course::{Kept, Seen};
+use tornante_domain::kept::library::{Entry, Kept, Library, New, Refusal, Seen};
 use tornante_domain::ride::breadcrumb::rebuild::Rebuild;
 use tornante_domain::ride::breadcrumb::{Breadcrumb, Fix};
 use tornante_domain::ride::course::follow::{Follower, Input};
@@ -383,6 +384,29 @@ impl Runtime {
             .filter(|course| !course.is_empty())
     }
 
+    /// The courses kept and which one is active, as last read or changed;
+    /// none without room for a course in memory.
+    pub fn courses(&self) -> Option<&Library> {
+        self.track.as_deref().map(|track| track.kept.library())
+    }
+
+    /// Make the kept course `id`, or none, the loaded course, which a ride
+    /// follows from then on.
+    pub fn select_course(
+        &mut self,
+        media: &mut impl ReadWrite,
+        id: Option<u32>,
+        now: u64,
+    ) -> Result<(), Refusal> {
+        let Some(track) = self.track.as_deref_mut() else {
+            return Err(Refusal::Store(kept::StoreError::Unavailable));
+        };
+        let result = track.kept.select(media, track.course, id, now);
+        course_changed(track, media);
+        self.display.redraw();
+        result
+    }
+
     /// Without a track the map says NO TRACK and no course loads.
     pub fn attach_track(&mut self, track: &'static mut RideTrack) {
         self.track = Some(track);
@@ -674,8 +698,10 @@ fn reroute_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
 
 fn apply_course(track: &mut RideTrack, media: &mut impl ReadWrite, reroute: bool) {
     let course = &*track.course;
-    let mut read =
-        |turns: &mut [Turn]| match kept::course::load_turns(media, course::key(course), turns) {
+    let files = track.kept.active_files();
+    let mut read = |turns: &mut [Turn]| {
+        let files = files?;
+        match kept::course::load_turns(media, files, course::key(course), turns) {
             Ok(Some(stored)) => {
                 log::info!(
                     target: "sdk.course",
@@ -693,7 +719,8 @@ fn apply_course(track: &mut RideTrack, media: &mut impl ReadWrite, reroute: bool
                 log::warn!(target: "sdk.course", "turns_not_read error={error:?}");
                 None
             }
-        };
+        }
+    };
     if reroute {
         track.follower.handle(Input::Reroute {
             points: course.points(),
@@ -715,31 +742,44 @@ fn place_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
     }
 }
 
-/// Store the turns `found` while the course uploaded beside it, or,
-/// with none to trust, remove what is there.
-pub(super) fn save_turns(
+/// Add the course uploaded into memory to the library, with the turns
+/// `found` as it uploaded (none to trust stores none). Made active, it is
+/// the loaded course; otherwise the active course is read back.
+pub(super) fn keep_upload(
     track: &mut RideTrack,
     media: &mut impl ReadWrite,
     found: Option<stored::Found>,
-) {
-    let key = course::key(track.course);
-    let result = match found {
-        Some(found) => {
-            log::info!(
-                target: "phone",
-                "TORNANTE_PHONE course_turns count={} full={} reach={}",
-                found.count,
-                found.full,
-                found.reach
-            );
-            let turns = &track.follower.upload_room()[..found.count];
-            kept::course::save_turns(media, key, turns, found.full)
-        }
-        None => kept::course::delete_turns(media),
-    };
-    if let Err(error) = result {
-        log::warn!(target: "phone", "TORNANTE_PHONE course_turns_not_saved error={error:?}");
+    new: New,
+    now: u64,
+) -> Result<Entry, Refusal> {
+    let turns = found.map(|found| {
+        log::info!(
+            target: "phone",
+            "TORNANTE_PHONE course_turns count={} full={} reach={}",
+            found.count,
+            found.full,
+            found.reach
+        );
+        (&track.follower.upload_room()[..found.count], found.full)
+    });
+    let entry = track.kept.add(media, track.course, turns, new, now)?;
+    course_changed(track, media);
+    Ok(entry)
+}
+
+/// Remove the kept course `id`; removing the active one leaves no course
+/// loaded.
+pub(super) fn remove_kept(
+    track: &mut RideTrack,
+    media: &mut impl ReadWrite,
+    id: u32,
+) -> Result<Entry, Refusal> {
+    let loaded = !track.course.is_empty();
+    let entry = track.kept.remove(media, track.course, id)?;
+    if loaded && track.course.is_empty() {
+        course_changed(track, media);
     }
+    Ok(entry)
 }
 
 /// The course to build from an upload, and what finds its turns into
