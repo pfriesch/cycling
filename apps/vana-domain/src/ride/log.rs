@@ -650,7 +650,7 @@ pub struct Summary {
     pub distance_mm: Option<u64>,
     pub gps_samples: u32,
     pub heart_average: Option<u16>,
-    pub cadence_average: Option<u16>,
+    pub cadence_average_tenths: Option<u16>,
     // Wide enough for a ride as long as the bulk log (thousands of hours).
     heart_sum: u64,
     heart_count: u32,
@@ -707,7 +707,7 @@ impl Summary {
         bytes[5] = u8::from(self.first_utc_ms.is_some())
             | u8::from(self.distance_mm.is_some()) << 1
             | u8::from(self.heart_average.is_some()) << 2
-            | u8::from(self.cadence_average.is_some()) << 3
+            | u8::from(self.cadence_average_tenths.is_some()) << 3
             | u8::from(self.recovered) << 5
             | u8::from(self.full) << 6
             | u8::from(self.gap) << 7;
@@ -715,7 +715,7 @@ impl Summary {
         put_u64(bytes, 16, self.first_utc_ms.unwrap_or(0));
         put_u64(bytes, 24, self.distance_mm.unwrap_or(0));
         put_u16(bytes, 32, self.heart_average.unwrap_or(0));
-        put_u16(bytes, 34, self.cadence_average.unwrap_or(0));
+        put_u16(bytes, 34, self.cadence_average_tenths.unwrap_or(0));
         put_u32(bytes, 40, self.gps_samples);
         put_u32(bytes, 44, self.heart_count);
         put_u32(bytes, 48, self.cadence_count);
@@ -744,7 +744,7 @@ impl Summary {
             distance_mm: has(1).then(|| get_u64(bytes, 24)),
             gps_samples: get_u32(bytes, 40),
             heart_average: has(2).then(|| get_u16(bytes, 32)),
-            cadence_average: has(3).then(|| get_u16(bytes, 34)),
+            cadence_average_tenths: has(3).then(|| get_u16(bytes, 34)),
             heart_sum: get_u64(bytes, 56),
             heart_count: get_u32(bytes, 44),
             cadence_sum: get_u64(bytes, 64),
@@ -761,7 +761,7 @@ impl Summary {
             (count != 0).then(|| (sum / u64::from(count)).min(u64::from(u16::MAX)) as u16)
         };
         self.heart_average = average(self.heart_sum, self.heart_count);
-        self.cadence_average = average(self.cadence_sum, self.cadence_count);
+        self.cadence_average_tenths = average(self.cadence_sum, self.cadence_count);
     }
 }
 
@@ -1613,7 +1613,7 @@ mod tests {
         assert_eq!(live.distance_mm, Some(12_345));
         assert_eq!(live.gps_samples, 1);
         assert_eq!(live.heart_average, Some(72));
-        assert_eq!(live.cadence_average, Some(615));
+        assert_eq!(live.cadence_average_tenths, Some(615));
         assert_eq!(live.first_utc_ms, Some(1_789_000_000_005));
     }
 
