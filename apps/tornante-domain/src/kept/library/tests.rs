@@ -529,3 +529,137 @@ fn sources_name_themselves_for_the_phone() {
     assert_eq!(entry.name(), "COURSE 2");
     assert_eq!(upload.name(), "COURSE 2");
 }
+
+#[test]
+fn outlines_are_read_one_per_service_call() {
+    let mut region = formatted();
+    let first = added(&mut region, 1, Replace::Nothing, false);
+    let second = added(&mut region, 2, Replace::Nothing, false);
+    let (mut kept, mut memory) = reloaded(&mut region);
+    let seen = Seen {
+        ready: true,
+        uploading: false,
+    };
+    assert_eq!(kept.outline(first.key), None);
+    assert_eq!(kept.outline(second.key), None);
+    let out = kept.service(seen, &mut region, &mut memory, 0);
+    assert!(out.outlined && !out.read, "only an outline arrived");
+    let reached = [first, second].map(|entry| kept.outline(entry.key).is_some());
+    assert_eq!(reached.iter().filter(|&&known| known).count(), 1);
+    let missing = if reached[0] { second } else { first };
+    let out = kept.service(seen, &mut region, &mut memory, 0);
+    assert!(out.outlined && !out.read);
+    let outline = kept.outline(missing.key).unwrap();
+    assert!(outline.points().len() >= 2);
+    let out = kept.service(seen, &mut region, &mut memory, 0);
+    assert!(!out.outlined && !out.read, "nothing left to read");
+}
+
+#[test]
+fn replacing_or_removing_a_route_never_shows_another_s_outline() {
+    let mut region = formatted();
+    let a = added(&mut region, 1, Replace::Nothing, false);
+    let b = added(&mut region, 2, Replace::Nothing, false);
+    let (mut kept, mut memory) = reloaded(&mut region);
+    let seen = Seen {
+        ready: true,
+        uploading: false,
+    };
+    for _ in 0..2 {
+        assert!(kept.service(seen, &mut region, &mut memory, 0).outlined);
+    }
+    let outline_a = kept.outline(a.key).unwrap();
+    let outline_b = kept.outline(b.key).unwrap();
+    assert_ne!(outline_a, outline_b);
+
+    let mut upload = course("NEW", 9);
+    let c = kept
+        .add(
+            &mut region,
+            &mut upload,
+            None,
+            new(Replace::Course(a.id), false),
+            0,
+        )
+        .unwrap();
+    assert_ne!(c.key, a.key);
+    assert_eq!(kept.outline(a.key), None);
+    assert_eq!(kept.outline(c.key), None, "the replacement is not read yet");
+    assert_eq!(kept.outline(b.key), Some(outline_b));
+    assert!(kept.service(seen, &mut region, &mut memory, 0).outlined);
+    let outline_c = kept.outline(c.key).unwrap();
+    assert_ne!(outline_c, outline_a);
+    assert_eq!(kept.outline(b.key), Some(outline_b));
+
+    kept.remove(&mut region, &mut memory, c.id).unwrap();
+    assert_eq!(kept.outline(c.key), None);
+    assert_eq!(kept.outline(b.key), Some(outline_b));
+}
+
+#[test]
+fn a_damaged_course_file_gives_no_outline_and_is_not_read_again() {
+    let mut region = formatted();
+    let entry = added(&mut region, 1, Replace::Nothing, true);
+    let (mut kept, mut memory) = reloaded(&mut region);
+    let seen = Seen {
+        ready: true,
+        uploading: false,
+    };
+    let bytes = file(&mut region, "course-1.dat").unwrap();
+    put(&mut region, "course-1.dat", b"VCRS damaged");
+    let out = kept.service(seen, &mut region, &mut memory, 0);
+    assert!(!out.outlined && !out.read);
+    assert_eq!(kept.outline(entry.key), None);
+    put(&mut region, "course-1.dat", &bytes);
+    let out = kept.service(seen, &mut region, &mut memory, 0);
+    assert!(!out.outlined && !out.read, "the failure is remembered");
+    assert_eq!(kept.outline(entry.key), None);
+}
+
+struct Flaky<'a> {
+    region: &'a mut Region,
+    fail: bool,
+}
+
+impl ReadWrite for Flaky<'_> {
+    fn entropy(&mut self) -> u64 {
+        0
+    }
+    fn owned_info(&mut self) -> Result<OwnedInfo, MediaError> {
+        self.region.owned_info()
+    }
+    fn owned_read(&mut self, index: u64, out: &mut [u8]) -> Result<(), MediaError> {
+        if self.fail {
+            Err(MediaError::Failed)
+        } else {
+            self.region.owned_read(index, out)
+        }
+    }
+    fn owned_write(&mut self, index: u64, input: &[u8]) -> Result<(), MediaError> {
+        self.region.owned_write(index, input)
+    }
+}
+
+#[test]
+fn a_media_failure_waits_before_reading_the_outline_again() {
+    let mut region = formatted();
+    let entry = added(&mut region, 1, Replace::Nothing, true);
+    let (mut kept, mut memory) = reloaded(&mut region);
+    let seen = Seen {
+        ready: true,
+        uploading: false,
+    };
+    let mut media = Flaky {
+        region: &mut region,
+        fail: true,
+    };
+    let out = kept.service(seen, &mut media, &mut memory, 0);
+    assert!(!out.outlined && !out.read);
+    media.fail = false;
+    let out = kept.service(seen, &mut media, &mut memory, RETRY_MS - 1);
+    assert!(!out.outlined, "not due yet");
+    assert_eq!(kept.outline(entry.key), None);
+    let out = kept.service(seen, &mut media, &mut memory, RETRY_MS);
+    assert!(out.outlined && !out.read);
+    assert!(kept.outline(entry.key).is_some());
+}

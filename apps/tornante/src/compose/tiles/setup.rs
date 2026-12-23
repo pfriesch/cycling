@@ -12,7 +12,7 @@ use crate::screens::home::distance;
 use crate::screens::setup::{CHOICES, Note, ROWS, Route, Title};
 use core::fmt::Write;
 use firmware_shell::rendering::font::Face;
-use tornante_draw::canvas::{Canvas, Shape};
+use tornante_draw::canvas::{Canvas, Shape, Trace};
 use tornante_draw::chrome::{Align, Rect};
 use tornante_draw::icons::{StaticIcon, Symbol};
 use tornante_draw::scaled::Scaled;
@@ -274,14 +274,34 @@ impl Tile for SetupRow {
         }
         let middle = usize::midpoint(card.top, card.bottom);
         let right = card.right - gutter;
-        let mut end = right;
+        let thumb_left = route.and_then(|route| route.outline).map(|outline| {
+            let margin = px(at, space.tight);
+            let side = card.height().saturating_sub(2 * margin).max(1);
+            let top = card.top + card.height().saturating_sub(side) / 2;
+            let rect = Rect {
+                left: right.saturating_sub(side),
+                right,
+                top,
+                bottom: top + side,
+            };
+            // The theme has no route colour; text reads on every raised card.
+            if let Some(trace) = Trace::new(rect, theme.text, outline.points()) {
+                out.trace(trace);
+            }
+            rect.left
+        });
+        let right_edge = match thumb_left {
+            Some(left) => left.saturating_sub(px(at, space.gap)),
+            None => right,
+        };
+        let mut end = right_edge;
         if row.note == Note::Chosen || route.is_some_and(|route| route.loaded) {
             let check = at.art.symbol(Symbol::Check);
             let ink = check.ink(0, 0);
-            end = right - ink.width();
+            end = right_edge.saturating_sub(ink.width());
             out.shape(Shape::Icon {
                 icon: StaticIcon(check),
-                left: end - ink.left,
+                left: end.saturating_sub(ink.left),
                 top: middle - ink.top - ink.height() / 2,
                 color: theme.good,
             });

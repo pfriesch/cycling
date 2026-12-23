@@ -403,8 +403,9 @@ library is its first course, loaded as before.
 Starting a ride never asks for a route. Home's route row, over the start,
 names the course loaded with its length, or says Choose a route, or No routes
 yet when none is kept. ACT or a tap on it opens the Route page: "No route",
-then each course with its distance and climb, a check mark on the one loaded,
-which has the focus. MOVE steps; ACT or a tap loads the choice and goes back
+then each course with its distance and climb and a small north-up outline of
+its shape at the right, a check mark left of it on the one loaded, which has
+the focus. A course whose shape has not been read shows no outline. MOVE steps; ACT or a tap loads the choice and goes back
 Home; BACK changes nothing. "No route" keeps the courses. On a ride, Route in
 the swipe-down sheet opens the same page and goes back to the ride with ROUTE
 LOADED, or COURSE OFF for no route. A course chosen on a ride is followed once

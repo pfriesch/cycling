@@ -166,3 +166,43 @@ fn a_route_deleted_by_the_phone_leaves_the_focus_on_the_last_one() {
     rider.load();
     assert_eq!(rider.active(), Some(rider.id(0)));
 }
+
+#[test]
+fn a_route_s_outline_arrives_on_its_row_and_redraws_the_page() {
+    let mut rider = Upload::new();
+    rider.ready_bulk();
+    let gpx = loop_gpx("Lakeside", 40);
+    let (status, body) = rider.request(Method::Put, "/api/courses", "", gpx.as_bytes(), 512);
+    assert_eq!(status, 201, "{body}");
+    rider.runtime.navigation.go(To::Page(Page::Home));
+    rider.runtime.compose_shown();
+    rider.open_routes();
+    assert_eq!(rider.page(), Page::Setup);
+    let shown = rider.runtime.setup.shown();
+    let row = shown
+        .rows
+        .iter()
+        .flatten()
+        .find(|row| matches!(row.note, Note::Route(_)));
+    let note = row.expect("a route row").note;
+    let Note::Route(index) = note else {
+        panic!("not a route row: {note:?}");
+    };
+    assert!(
+        shown.routes[usize::from(index)].unwrap().outline.is_none(),
+        "not read yet"
+    );
+    rider.runtime.display = crate::app::presentation::Display::Active { next_frame_ms: 123 };
+    rider.runtime.service_course(&mut rider.files, rider.now);
+    match rider.runtime.display {
+        crate::app::presentation::Display::Active { next_frame_ms } => {
+            assert_eq!(next_frame_ms, 0, "the page redraws");
+        }
+        _ => panic!("display not active"),
+    }
+    let outline = rider.runtime.setup.shown().routes[usize::from(index)]
+        .unwrap()
+        .outline
+        .expect("the outline is on the row");
+    assert!(outline.points().len() >= 2);
+}

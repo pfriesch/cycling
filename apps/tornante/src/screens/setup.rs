@@ -7,6 +7,7 @@ use crate::compose::kit::field::Field;
 use crate::compose::kit::lead::Lead;
 use tornante_domain::kept::library::{COURSES, Entry};
 use tornante_domain::ride::course::NAME;
+use tornante_domain::ride::course::outline::Outline;
 
 /// Rows the list shows at a time.
 pub const ROWS: usize = 6;
@@ -64,14 +65,28 @@ pub struct Route {
     pub ascent_m: u32,
     /// The course loaded now.
     pub loaded: bool,
+    /// The route's shape, once its file has been read.
+    pub outline: Option<Outline>,
 }
 
 impl Route {
-    pub fn of(entry: &Entry, loaded: bool) -> Self {
-        Self::new(entry.name(), entry.distance_m, entry.ascent_m, loaded)
+    pub fn of(entry: &Entry, loaded: bool, outline: Option<Outline>) -> Self {
+        Self::new(
+            entry.name(),
+            entry.distance_m,
+            entry.ascent_m,
+            loaded,
+            outline,
+        )
     }
 
-    pub fn new(name: &str, distance_m: u32, ascent_m: u32, loaded: bool) -> Self {
+    pub fn new(
+        name: &str,
+        distance_m: u32,
+        ascent_m: u32,
+        loaded: bool,
+        outline: Option<Outline>,
+    ) -> Self {
         let mut bytes = [0; NAME];
         let len = name.len().min(NAME);
         bytes[..len].copy_from_slice(&name.as_bytes()[..len]);
@@ -81,6 +96,7 @@ impl Route {
             distance_m,
             ascent_m,
             loaded,
+            outline,
         }
     }
 

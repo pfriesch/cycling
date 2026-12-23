@@ -364,7 +364,9 @@ mod tests {
 
     /// Show `player` on `view`'s workout page, as the app does.
     fn show(view: &mut View, player: &Player) {
-        view.training = Some(Training::of(player, &view.profile));
+        let training =
+            std::boxed::Box::leak(std::boxed::Box::new(Training::of(player, &view.profile)));
+        view.training = Some(training);
         view.compose_main();
         let laid = view.laids.unwrap().get(ScreenId::RideWorkout).unwrap();
         let rect = plotted(laid.box_of(CHART).unwrap(), &view.device.scaled);

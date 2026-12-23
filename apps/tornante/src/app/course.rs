@@ -362,18 +362,23 @@ impl Runtime {
             ready: self.ride.bulk().status().usable(),
             uploading: self.phone_uploading(),
         };
-        let Some(track) = self.track.as_deref_mut() else {
-            return;
+        let (read, outlined) = {
+            let Some(track) = self.track.as_deref_mut() else {
+                return;
+            };
+            let out = track.kept.service(seen, media, &mut *track.course, now);
+            if out.read {
+                course_changed(track, media);
+            }
+            (out.read, out.outlined)
         };
-        if !track
-            .kept
-            .service(seen, media, &mut *track.course, now)
-            .read
-        {
-            return;
+        if outlined && self.routes_open() {
+            self.refresh_setup();
+            self.display.redraw();
         }
-        course_changed(track, media);
-        self.display.redraw();
+        if read {
+            self.display.redraw();
+        }
     }
 
     /// The loaded course, while one is.

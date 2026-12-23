@@ -30,10 +30,7 @@ pub const fn flags(course: bool, radar: bool, workout: bool, arrived: bool) -> F
 
 /// The flags `view` shows the page under.
 pub fn flags_of(view: &View) -> Flags {
-    let workout = view
-        .training
-        .as_ref()
-        .is_some_and(|training| !training.done);
+    let workout = view.training.is_some_and(|training| !training.done);
     let arrived = view.course && view.nav == tornante_domain::ride::course::nav::Sign::Arrived;
     flags(view.course, view.radar_paired, workout, arrived)
 }

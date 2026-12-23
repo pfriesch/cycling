@@ -3,6 +3,7 @@
 //! atomic commit. [`super::library`] decides which course is in which files.
 use super::StoreError;
 use super::file::{error, open, write};
+use crate::ride::course::outline::Outline;
 use crate::ride::course::stored::{self, Stored};
 use crate::ride::course::turns::Turn;
 use crate::ride::course::{Course, DecodeError, Summary, decode, encode, summarize};
@@ -101,6 +102,21 @@ pub fn load(
 pub fn summary(media: &mut impl ReadWrite, files: Files) -> Result<Option<Summary>, StoreError> {
     read_file(media, &files.course(), |length, read| {
         summarize(length, read)
+    })?
+    .map(decoded)
+    .transpose()
+}
+
+/// The shape of the course in `files` for a thumbnail, read without holding
+/// its points and resampled at `distance_m` along it; `None` when there is
+/// none.
+pub fn outline(
+    media: &mut impl ReadWrite,
+    files: Files,
+    distance_m: u32,
+) -> Result<Option<Outline>, StoreError> {
+    read_file(media, &files.course(), |length, read| {
+        crate::ride::course::outline::read(length, read, distance_m)
     })?
     .map(decoded)
     .transpose()

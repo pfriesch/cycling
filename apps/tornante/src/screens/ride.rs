@@ -783,6 +783,7 @@ mod tests {
     use crate::compose::builtin::{Laid, ScreenId};
     use crate::compose::node::Flags;
     use crate::screens::workout::Page;
+    use std::boxed::Box;
 
     /// `view` solved and drawn, as the runtime shows its page.
     pub(super) fn prepared(mut view: View<'static>) -> View<'static> {
@@ -830,7 +831,10 @@ mod tests {
                 view.paused_secs = 359_999;
                 view.active_secs = 359_999;
                 let sample = tornante_domain::ride::log::Sample::default();
-                view.totals.add(1000, 999_999_999, &sample, None);
+                let totals: &'static mut tornante_domain::ride::totals::Totals =
+                    Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
+                totals.add(1000, 999_999_999, &sample, None);
+                view.totals = totals;
                 let mut view = prepared(view);
                 let scene = view.prepare();
                 scene.check_layout();
@@ -897,7 +901,10 @@ mod tests {
         view.ride_page = page.unwrap_or_default();
         view.radar_paired = true;
         view.active_secs = 5_025;
-        view.totals.add(1000, 12_345_000, &Sample::default(), None);
+        let totals: &'static mut tornante_domain::ride::totals::Totals =
+            Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
+        totals.add(1000, 12_345_000, &Sample::default(), None);
+        view.totals = totals;
         view.sample = sample;
         view.power_3s = sample.power_watts;
         let crumbs = Box::leak(Box::new([

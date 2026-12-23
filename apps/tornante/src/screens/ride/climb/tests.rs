@@ -77,8 +77,10 @@ impl Ride {
         view.style = tornante_draw::theme::Style::lit(light);
         view.ride_page = crate::screens::ride::RidePage::Climb;
         let sample = view.sample;
-        view.totals
-            .add(1000, ride.odometer_mm, &sample, Some(95_000));
+        let totals: &'static mut tornante_domain::ride::totals::Totals =
+            Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
+        totals.add(1000, ride.odometer_mm, &sample, Some(95_000));
+        view.totals = totals;
         view.show_climb(Lent {
             climbs: &ride.climbs,
             climbing: ride.climbs.climbing(),

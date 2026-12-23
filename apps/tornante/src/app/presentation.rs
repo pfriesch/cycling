@@ -325,7 +325,7 @@ impl Runtime {
         let readout = self.shown.readout();
         let (climbing, paused_secs) = (readout.climbing, readout.paused_secs);
         let outlook = readout.outlook;
-        view.totals = readout.totals;
+        view.totals = &readout.totals;
         view.trip = &self.shown.trip;
         view.zone_time = &readout.zone_time;
         view.profile = self.preferences.profile;
@@ -333,7 +333,7 @@ impl Runtime {
         view.style = style;
         view.resting = navigation.touches().dwelt(now).unwrap_or(0);
         if page == Page::Ride {
-            view.training = readout.training;
+            view.training = readout.training.as_ref();
             if view.ride_page == RidePage::Workout {
                 let laid = self.composition.laids().get(ScreenId::RideWorkout);
                 let rect = laid.and_then(|laid| laid.box_of(CHART));

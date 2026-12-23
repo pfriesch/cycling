@@ -15,6 +15,7 @@ use tornante_domain::ride::climb_ahead::{self, Forecast, Pinned};
 use tornante_domain::ride::course::nav::{Distance, Glyph, Sign};
 use tornante_domain::ride::laps::Laps;
 use tornante_domain::ride::log::{Sample, Status};
+use tornante_domain::ride::totals::Totals;
 use tornante_domain::sensors::ant::device_type;
 use tornante_domain::sensors::radar;
 use tornante_domain::workout::fixtures::{FTP_TWENTY, VO2_MAX};
@@ -166,7 +167,7 @@ const PAGES: &[(&str, &str, Fill)] = &[
         ride(v, RidePage::Main, Status::Recording);
         v.power_3s = None;
         v.sample.power_watts = None;
-        v.totals = Default::default();
+        v.totals = leak(Totals::new());
     }),
     ("ride-workout", "ftp-twenty", |v| {
         ride(v, RidePage::Workout, Status::Recording);
@@ -227,7 +228,7 @@ const PAGES: &[(&str, &str, Fill)] = &[
     }),
     ("ride-done", "no-power", |v| {
         done(v, &Default::default());
-        v.totals = Default::default();
+        v.totals = leak(Totals::new());
     }),
     ("ride-done", "zones", |v| {
         let time = tornante_domain::ride::zones::ZoneTime {
@@ -447,6 +448,14 @@ fn leak<T>(value: T) -> &'static T {
     std::boxed::Box::leak(std::boxed::Box::new(value))
 }
 
+fn totals_with(fill: impl FnOnce(&mut Totals)) -> &'static Totals {
+    leak({
+        let mut totals = Totals::new();
+        fill(&mut totals);
+        totals
+    })
+}
+
 fn home(view: &mut View<'static>) {
     view.page = Page::Home;
     view.set_home(Home {
@@ -509,7 +518,7 @@ fn ride(view: &mut View<'static>, page: RidePage, state: Status) {
         speed_mm_s: Some(7_800),
         ..view.sample
     };
-    view.totals.add(1000, 42_600_000, &average, Some(95_000));
+    view.totals = totals_with(|totals| totals.add(1000, 42_600_000, &average, Some(95_000)));
 }
 
 fn turn(metres: u32) -> Sign {
@@ -533,9 +542,9 @@ fn course_climb(view: &mut View<'static>, page: RidePage, on: u64) {
     let mut pinned: Option<Pinned> = None;
     climb_ahead::follow(&mut pinned, Some(&forecast), 20_000_000);
     let sample = view.sample;
-    view.totals = Default::default();
-    view.totals
-        .add(1000, 20_000_000 + on * 1000, &sample, Some(95_000));
+    view.totals = totals_with(|totals| {
+        totals.add(1000, 20_000_000 + on * 1000, &sample, Some(95_000));
+    });
     view.show_climb(ClimbLent {
         pinned: leak(pinned).as_ref(),
         outlook: Outlook {
@@ -548,7 +557,7 @@ fn course_climb(view: &mut View<'static>, page: RidePage, on: u64) {
 
 fn workout(v: &mut View<'static>, player: Player) {
     let player = leak(player);
-    v.training = Some(super::ride::Training::of(player, &v.profile));
+    v.training = Some(leak(super::ride::Training::of(player, &v.profile)));
     v.compose_main();
     let laid = v.composed().expect("the workout page has a tree");
     let rect = crate::compose::kit::chart::plotted(
@@ -616,6 +625,7 @@ fn done(v: &mut View<'static>, time: &tornante_domain::ride::zones::ZoneTime) {
 /// The routes to choose from, the loaded one focused.
 fn routes(view: &mut View<'static>, large: bool) {
     use super::setup::{Note, Route, Row, Setup, Title};
+    use tornante_domain::ride::course::outline::Outline;
     let row = |note, focused| {
         Some(Row {
             name: "No route",
@@ -637,9 +647,42 @@ fn routes(view: &mut View<'static>, large: bool) {
             ],
             large,
             routes: [
-                Some(Route::new("LAKE LOOP", 42_300, 310, false)),
-                Some(Route::new("GRUNEWALD - HAVELCHAUSSEE", 61_800, 640, true)),
-                Some(Route::new("COFFEE", 8_400, 0, false)),
+                Some(Route::new(
+                    "LAKE LOOP",
+                    42_300,
+                    310,
+                    false,
+                    Outline::new(&[
+                        (40, 60),
+                        (180, 30),
+                        (245, 110),
+                        (220, 210),
+                        (90, 235),
+                        (20, 160),
+                        (40, 60),
+                    ]),
+                )),
+                Some(Route::new(
+                    "GRUNEWALD - HAVELCHAUSSEE",
+                    61_800,
+                    640,
+                    true,
+                    Outline::new(&[
+                        (20, 220),
+                        (70, 120),
+                        (120, 160),
+                        (160, 40),
+                        (210, 90),
+                        (245, 30),
+                    ]),
+                )),
+                Some(Route::new(
+                    "COFFEE",
+                    8_400,
+                    0,
+                    false,
+                    Outline::new(&[(60, 200), (120, 80), (210, 100), (160, 220)]),
+                )),
                 None,
                 None,
             ],

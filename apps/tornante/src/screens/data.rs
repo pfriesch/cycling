@@ -13,7 +13,7 @@ impl Data for View<'_> {
     }
 
     fn metric(&self, metric: Metric) -> Option<i32> {
-        let totals = &self.totals;
+        let totals = self.totals;
         let sample = &self.sample;
         let int = |value: u64| i32::try_from(value).unwrap_or(i32::MAX);
         match metric {
@@ -373,7 +373,7 @@ impl Data for View<'_> {
     }
 
     fn training(&self) -> Option<&Training> {
-        self.training.as_ref()
+        self.training
     }
 
     fn recording(&self) -> bool {
@@ -442,7 +442,7 @@ impl Data for View<'_> {
 
     fn target(&self, effort: Effort) -> Option<[OnGauge; 2]> {
         use tornante_domain::workout::model::Metric as Asked;
-        let training = self.training.as_ref().filter(|training| !training.done)?;
+        let training = self.training.filter(|training| !training.done)?;
         let band = training.now.band?;
         let asked = match band.metric {
             Asked::Power => Effort::Power,

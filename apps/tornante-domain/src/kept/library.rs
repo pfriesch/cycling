@@ -57,6 +57,7 @@
 use super::course::{self as stored, Files};
 use super::{RETRY_MS, StoreError, file};
 use crate::ride::another_version;
+use crate::ride::course::outline::Outline;
 use crate::ride::course::turns::Turn;
 use crate::ride::course::{self, Course, NAME, Point, Summary, name_byte};
 use device_api::bulk::{ReadWrite, SECTOR_SIZE};
@@ -563,6 +564,22 @@ impl Store {
     }
 }
 
+/// One route's outline in RAM, tagged with the course file's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OutlineSlot {
+    key: u32,
+    state: OutlineState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutlineState {
+    Ready(Outline),
+    /// The file did not give one; a media failure may be retried.
+    Failed {
+        retry_at: Option<u64>,
+    },
+}
+
 /// The library as last read or written, and whether the loaded course is
 /// its active one.
 #[derive(Clone, Copy, Debug, Default)]
@@ -572,6 +589,9 @@ pub struct Kept {
     retry_at: u64,
     /// The bulk medium was usable at the last service.
     card_ready: bool,
+    /// Route outlines, derived from the course files and kept out of the
+    /// library, which callers copy on the stack.
+    outlines: [Option<OutlineSlot>; COURSES],
 }
 
 state!(Kept {
@@ -591,11 +611,104 @@ pub struct Seen {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Out {
     pub read: bool,
+    /// A route outline arrived; the loaded course and library are unchanged.
+    pub outlined: bool,
 }
 
 impl Kept {
     pub fn library(&self) -> &Library {
         &self.library
+    }
+
+    /// The outline of the kept course `key`, once its file has been read.
+    pub fn outline(&self, key: u32) -> Option<Outline> {
+        self.outlines
+            .iter()
+            .flatten()
+            .find(|slot| slot.key == key)
+            .and_then(|slot| match slot.state {
+                OutlineState::Ready(outline) => Some(outline),
+                OutlineState::Failed { .. } => None,
+            })
+    }
+
+    /// Drop outlines of courses the library no longer lists.
+    fn prune_outlines(&mut self) {
+        let library = &self.library;
+        for slot in self.outlines.iter_mut() {
+            if let Some(old) = slot
+                && library.entries().iter().all(|entry| entry.key != old.key)
+            {
+                *slot = None;
+            }
+        }
+    }
+
+    fn store_outline(&mut self, key: u32, state: OutlineState) {
+        if let Some(slot) = self
+            .outlines
+            .iter_mut()
+            .flatten()
+            .find(|slot| slot.key == key)
+        {
+            slot.state = state;
+            return;
+        }
+        if let Some(slot) = self.outlines.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(OutlineSlot { key, state });
+        }
+    }
+
+    /// Read at most one missing outline, returning whether one arrived.
+    fn fill_outline(&mut self, media: &mut impl ReadWrite, now: u64) -> bool {
+        let mut next = None;
+        for entry in self.library.entries() {
+            let slot = self
+                .outlines
+                .iter()
+                .flatten()
+                .find(|slot| slot.key == entry.key);
+            let due = match slot {
+                Some(slot) => match slot.state {
+                    OutlineState::Ready(_) => false,
+                    OutlineState::Failed { retry_at } => retry_at.is_some_and(|at| now >= at),
+                },
+                None => true,
+            };
+            if due {
+                next = Some((entry.key, entry.files, entry.distance_m));
+                break;
+            }
+        }
+        let Some((key, files, distance_m)) = next else {
+            return false;
+        };
+        match stored::outline(media, files, distance_m) {
+            Ok(Some(outline)) => {
+                self.store_outline(key, OutlineState::Ready(outline));
+                true
+            }
+            Ok(None) => {
+                self.store_outline(key, OutlineState::Failed { retry_at: None });
+                false
+            }
+            Err(error @ StoreError::Media) => {
+                log::warn!(target: "sdk.course", "outline_failed key={key} error={error:?}");
+                let retry_at = now.saturating_add(RETRY_MS);
+                self.store_outline(
+                    key,
+                    OutlineState::Failed {
+                        retry_at: Some(retry_at),
+                    },
+                );
+                false
+            }
+            Err(error) => {
+                log::warn!(target: "sdk.course", "outline_failed key={key} error={error:?}");
+                self.store_outline(key, OutlineState::Failed { retry_at: None });
+                false
+            }
+        }
     }
 
     /// The files of the active course, whose turns the loaded course reads.
@@ -624,6 +737,7 @@ impl Kept {
     fn load(&mut self, media: &mut impl ReadWrite, course: &mut Course) -> Result<(), StoreError> {
         course.clear();
         self.library = Library::new();
+        self.prune_outlines();
         self.library = read(media)?;
         self.load_active(media, course)
     }
@@ -659,12 +773,24 @@ impl Kept {
             self.store = Store::Unread;
         }
         self.card_ready = ready;
-        if self.store != Store::Unread || uploading || now < self.retry_at {
-            return Out::default();
+        if self.store == Store::Unread {
+            if uploading || now < self.retry_at {
+                return Out::default();
+            }
+            let result = self.load(media, course);
+            self.took(result, now);
+            return Out {
+                read: true,
+                outlined: false,
+            };
         }
-        let result = self.load(media, course);
-        self.took(result, now);
-        Out { read: true }
+        if ready && !uploading && self.store == Store::Kept && self.fill_outline(media, now) {
+            return Out {
+                read: false,
+                outlined: true,
+            };
+        }
+        Out::default()
     }
 
     /// Add the course built in `course` (see [`add`]). When it is not the
@@ -679,6 +805,7 @@ impl Kept {
     ) -> Result<Entry, Refusal> {
         let (library, entry) = add(media, course, turns, new)?;
         self.library = library;
+        self.prune_outlines();
         let result = match library.active == entry.id {
             true => Ok(()),
             false => self.load_active(media, course),
@@ -711,6 +838,7 @@ impl Kept {
     ) -> Result<Entry, Refusal> {
         let (library, entry, was_active) = remove(media, id)?;
         self.library = library;
+        self.prune_outlines();
         if was_active {
             course.clear();
             self.store = Store::Kept;

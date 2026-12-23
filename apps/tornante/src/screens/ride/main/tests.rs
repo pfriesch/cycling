@@ -89,7 +89,11 @@ fn view(case: Case, device: &'static Device, flags: Flags, light: bool) -> View<
         gradient_tenths: case.grade_tenths,
         ..Sample::default()
     };
-    view.totals.add(1000, case.distance_mm, &sample, None);
+    let totals: &'static mut tornante_domain::ride::totals::Totals = std::boxed::Box::leak(
+        std::boxed::Box::new(tornante_domain::ride::totals::Totals::new()),
+    );
+    totals.add(1000, case.distance_mm, &sample, None);
+    view.totals = totals;
     view.sample = sample;
     view.power_3s = case.watts;
     view.power_meter = true;

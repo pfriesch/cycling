@@ -593,7 +593,8 @@ pub struct View<'a> {
     pub reveal: u16,
     pub toast: Option<Toast>,
     bar: StatusBar,
-    pub totals: Totals,
+    /// The ride's totals; lent, as `trip` is.
+    pub totals: &'a Totals,
     /// What the ride helpers show, lent: they are too much for the stack.
     pub trip: &'a super::trip::Trip,
     pub ride_page: RidePage,
@@ -611,8 +612,8 @@ pub struct View<'a> {
     /// Zone colours and gauges prepared for this frame.
     pub(super) marks: Marks,
     /// The workout chosen or running, for the workout page and the target
-    /// band on the main page.
-    pub training: Option<ride::Training>,
+    /// band on the main page; lent so it stays off the stack.
+    pub training: Option<&'a ride::Training>,
     pub format: super::format::Shows,
     pub page: Page,
     /// The focused Home card.
@@ -690,7 +691,7 @@ impl<'a> View<'a> {
             reveal: 0,
             toast: None,
             bar: StatusBar::default(),
-            totals: Totals::default(),
+            totals: &const { Totals::new() },
             trip: &super::trip::Trip::NONE,
             ride_page: RidePage::Main,
             laids: None,
@@ -1676,10 +1677,13 @@ mod tests {
                 });
                 view.gps = Gps::Searching;
                 let mut zone_time = ZoneTime::new();
+                let totals: &'static mut Totals =
+                    std::boxed::Box::leak(std::boxed::Box::new(Totals::new()));
                 for _ in 0..600 {
-                    view.totals.add(1000, 8333, &sample, None);
+                    totals.add(1000, 8333, &sample, None);
                     zone_time.add(1000, &sample, &view.profile);
                 }
+                view.totals = totals;
                 view.zone_time = &zone_time;
                 for (slot, (range_mm, threat)) in [
                     (40_000, radar::Threat::Approach),
@@ -1760,10 +1764,13 @@ mod tests {
             view.active_secs = 3725;
             view.paused_secs = 42;
             let mut zone_time = ZoneTime::new();
+            let totals: &'static mut Totals =
+                std::boxed::Box::leak(std::boxed::Box::new(Totals::new()));
             for _ in 0..600 {
-                view.totals.add(1000, 8333, &sample, None);
+                totals.add(1000, 8333, &sample, None);
                 zone_time.add(1000, &sample, &view.profile);
             }
+            view.totals = totals;
             view.zone_time = std::boxed::Box::leak(std::boxed::Box::new(zone_time));
             view
         };

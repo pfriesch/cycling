@@ -1053,6 +1053,10 @@ impl Ride {
         &mut self.bulk
     }
 
+    pub fn bulk_media_mut(&mut self) -> &mut BulkState {
+        &mut self.bulk_media
+    }
+
     pub fn set_request(&mut self, request: Request, on: Medium) {
         self.request = request;
         self.request_on = on;

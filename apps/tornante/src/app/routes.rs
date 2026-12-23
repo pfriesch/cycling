@@ -42,7 +42,11 @@ impl Runtime {
         core::array::from_fn(|index| {
             let entry = self.kept_routes().get(index)?;
             let loaded = loaded.is_some_and(|loaded| loaded.id == entry.id);
-            Some(Route::of(entry, loaded))
+            let outline = self
+                .track
+                .as_deref()
+                .and_then(|track| track.kept.outline(entry.key));
+            Some(Route::of(entry, loaded, outline))
         })
     }
 

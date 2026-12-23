@@ -220,11 +220,192 @@ impl Shape {
     }
 }
 
-type Part<'a> = (&'a [Shape], &'a [Run]);
+/// Points a trace keeps.
+pub const TRACE_POINTS: usize = 32;
+/// The trace's stroke half width and antialias reach, in quarter pixels.
+const TRACE_HALF: i32 = 3;
+const TRACE_REACH: i32 = TRACE_HALF + 2;
 
-fn paint((shapes, runs): Part<'_>, row: &mut Row) {
+/// A polyline in `rect`, its points in the unit square: x east, y south,
+/// `0` to `255`. Painted anti-aliased in `color` over what lies beneath.
+/// Points are kept at 6 bits a coordinate, well inside a line's own width
+/// on a thumbnail, so the view that holds five of them stays on its stack
+/// budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Trace {
+    rect: Rect,
+    color: u16,
+    len: u8,
+    /// [`TRACE_POINTS`] points of 12 bits, x then y.
+    points: [u8; TRACE_POINTS * 12 / 8],
+}
+
+impl Trace {
+    /// A trace through `points`; none without two points, with more than
+    /// [`TRACE_POINTS`], or in an empty box.
+    pub fn new(rect: Rect, color: u16, points: &[(u8, u8)]) -> Option<Self> {
+        if !(2..=TRACE_POINTS).contains(&points.len()) || rect.width() == 0 || rect.height() == 0 {
+            return None;
+        }
+        let mut trace = Self {
+            rect,
+            color,
+            len: points.len() as u8,
+            points: [0; TRACE_POINTS * 12 / 8],
+        };
+        for (index, &(u, v)) in points.iter().enumerate() {
+            trace.pack(index, u, v);
+        }
+        Some(trace)
+    }
+
+    fn pack(&mut self, index: usize, u: u8, v: u8) {
+        let quantize = |value: u8| ((u16::from(value) * 63 + 127) / 255) as u32;
+        let value = quantize(u) | quantize(v) << 6;
+        let bit = index * 12;
+        let byte = bit / 8;
+        let shift = bit % 8;
+        let mut word = u32::from(self.points[byte]);
+        if let Some(&high) = self.points.get(byte + 1) {
+            word |= u32::from(high) << 8;
+        }
+        let mask = 0xfff << shift;
+        let word = (word & !mask) | value << shift;
+        self.points[byte] = (word & 0xff) as u8;
+        if let Some(high) = self.points.get_mut(byte + 1) {
+            *high = (word >> 8) as u8;
+        }
+    }
+
+    /// The box it can cover, stroke included.
+    pub fn bounds(&self) -> Rect {
+        Rect {
+            left: self.rect.left.saturating_sub(2),
+            top: self.rect.top.saturating_sub(2),
+            right: self.rect.right + 2,
+            bottom: self.rect.bottom + 2,
+        }
+    }
+
+    /// Point `index` in quarter pixels of the panel.
+    fn at(&self, index: usize) -> (i32, i32) {
+        let bit = index * 12;
+        let byte = bit / 8;
+        let shift = bit % 8;
+        let mut word = u32::from(self.points[byte]) >> shift;
+        if let Some(&high) = self.points.get(byte + 1) {
+            word |= u32::from(high) << (8 - shift);
+        }
+        let u = (word & 0x3f) as i32;
+        let v = ((word >> 6) & 0x3f) as i32;
+        let x = 4 * self.rect.left as i32 + 2 + u * 4 * (self.rect.width() as i32 - 1) / 63;
+        let y = 4 * self.rect.top as i32 + 2 + v * 4 * (self.rect.height() as i32 - 1) / 63;
+        (x, y)
+    }
+
+    fn paint(&self, row: &mut Row) {
+        let y = row.y();
+        let bounds = self.bounds();
+        if y < bounds.top || y >= bounds.bottom {
+            return;
+        }
+        let y4 = 4 * y as i32 + 2;
+        let ink = row.ink(self.color);
+        for index in 0..usize::from(self.len) - 1 {
+            let (ax, ay) = self.at(index);
+            let (bx, by) = self.at(index + 1);
+            let (lo_y, hi_y) = if ay < by { (ay, by) } else { (by, ay) };
+            if y4 + TRACE_REACH < lo_y || y4 - TRACE_REACH > hi_y {
+                continue;
+            }
+            let (lo_x, hi_x) = if ax < bx { (ax, bx) } else { (bx, ax) };
+            let (left, right) = pixel_columns(lo_x - TRACE_REACH, hi_x + TRACE_REACH);
+            if left >= right {
+                continue;
+            }
+            row.each_over(left..right, |x, under| {
+                let px4 = 4 * x as i32 + 2;
+                match segment_coverage(ax, ay, bx, by, px4, y4) {
+                    0 => None,
+                    coverage => Some(blend(ink, under, coverage)),
+                }
+            });
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    fn pixel(&self, look: Look, x: usize, y: usize, under: Shown) -> Option<Shown> {
+        let bounds = self.bounds();
+        if !bounds.contains(x, y) {
+            return None;
+        }
+        let (px4, py4) = (4 * x as i32 + 2, 4 * y as i32 + 2);
+        let ink = look.ink(self.color);
+        let mut color = under;
+        let mut painted = false;
+        for index in 0..usize::from(self.len) - 1 {
+            let (ax, ay) = self.at(index);
+            let (bx, by) = self.at(index + 1);
+            match segment_coverage(ax, ay, bx, by, px4, py4) {
+                0 => {}
+                coverage => {
+                    color = blend(ink, color, coverage);
+                    painted = true;
+                }
+            }
+        }
+        painted.then_some(color)
+    }
+}
+
+/// Pixel columns whose centres lie between quarter-pixel columns `min` and
+/// `max`.
+fn pixel_columns(min: i32, max: i32) -> (usize, usize) {
+    let left = (min + 1).div_euclid(4).max(0) as usize;
+    let right = ((max - 2).div_euclid(4) + 1).max(0) as usize;
+    (left, right.max(left))
+}
+
+/// Coverage 0..=15 of the segment from `a` to `b` at a pixel centre, all in
+/// quarter pixels.
+fn segment_coverage(ax: i32, ay: i32, bx: i32, by: i32, px: i32, py: i32) -> u8 {
+    const INNER2: i32 = (TRACE_HALF - 2) * (TRACE_HALF - 2);
+    const OUTER2: i32 = TRACE_REACH * TRACE_REACH;
+    let (dx, dy) = (bx - ax, by - ay);
+    let len2 = dx * dx + dy * dy;
+    let (qx, qy) = if len2 == 0 {
+        (ax, ay)
+    } else {
+        let (vx, vy) = (px - ax, py - ay);
+        let dot = vx * dx + vy * dy;
+        if dot <= 0 {
+            (ax, ay)
+        } else if dot >= len2 {
+            (bx, by)
+        } else {
+            let t = dot * 256 / len2;
+            (ax + dx * t / 256, ay + dy * t / 256)
+        }
+    };
+    let (ex, ey) = (px - qx, py - qy);
+    let d2 = ex * ex + ey * ey;
+    if d2 <= INNER2 {
+        15
+    } else if d2 >= OUTER2 {
+        0
+    } else {
+        ((OUTER2 - d2) * 15 / (OUTER2 - INNER2)) as u8
+    }
+}
+
+type Part<'a> = (&'a [Shape], &'a [Trace], &'a [Run]);
+
+fn paint((shapes, traces, runs): Part<'_>, row: &mut Row) {
     for shape in shapes {
         shape.paint(row);
+    }
+    for trace in traces {
+        trace.paint(row);
     }
     for run in runs {
         run.paint(row);
@@ -232,10 +413,21 @@ fn paint((shapes, runs): Part<'_>, row: &mut Row) {
 }
 
 #[cfg(any(test, feature = "testing"))]
-fn pixel((shapes, runs): Part<'_>, look: Look, x: usize, y: usize, background: Shown) -> Shown {
+fn pixel(
+    (shapes, traces, runs): Part<'_>,
+    look: Look,
+    x: usize,
+    y: usize,
+    background: Shown,
+) -> Shown {
     let mut color = background;
     for shape in shapes {
         if let Some(pixel) = shape.pixel(look, x, y, color) {
+            color = pixel;
+        }
+    }
+    for trace in traces {
+        if let Some(pixel) = trace.pixel(look, x, y, color) {
             color = pixel;
         }
     }
@@ -282,14 +474,15 @@ const fn fitted(rect: Rect, radius: usize) -> usize {
     if radius < half { radius } else { half }
 }
 
-/// Runs and shapes in paint order: shapes first, then text over them.
+/// Runs and shapes in paint order: shapes first, then traces, then text over them.
 #[derive(Clone, Default, Hash)]
 pub struct Canvas {
     pub shapes: Vec<Shape, 29>,
+    pub traces: Vec<Trace, 5>,
     pub runs: Vec<Run, 28>,
-    cover: Option<(u8, u8)>,
-    /// Shapes and runs that found the canvas full: the layout check fails a
-    /// frame that lost any, where firmware quietly paints without them.
+    cover: Option<(u8, u8, u8)>,
+    /// Shapes, traces and runs that found the canvas full: the layout check
+    /// fails a frame that lost any, where firmware quietly paints without them.
     #[cfg(any(test, feature = "invariants"))]
     dropped: usize,
 }
@@ -297,6 +490,7 @@ pub struct Canvas {
 impl Canvas {
     pub const EMPTY: Self = Self {
         shapes: Vec::new(),
+        traces: Vec::new(),
         runs: Vec::new(),
         cover: None,
         #[cfg(any(test, feature = "invariants"))]
@@ -306,22 +500,35 @@ impl Canvas {
     pub fn start_cover(&mut self, (shapes, runs): (usize, usize)) {
         self.shapes.truncate(self.shapes.capacity() - shapes);
         self.runs.truncate(self.runs.capacity() - runs);
-        self.cover = Some((self.shapes.len() as u8, self.runs.len() as u8));
+        self.cover = Some((
+            self.shapes.len() as u8,
+            self.traces.len() as u8,
+            self.runs.len() as u8,
+        ));
     }
 
     fn split(&self) -> (Part<'_>, Part<'_>) {
-        let (shapes, runs) = self
-            .cover
-            .map_or((self.shapes.len(), self.runs.len()), |(s, r)| {
-                (usize::from(s), usize::from(r))
-            });
+        let (shapes, traces, runs) = self.cover.map_or(
+            (self.shapes.len(), self.traces.len(), self.runs.len()),
+            |(s, t, r)| (usize::from(s), usize::from(t), usize::from(r)),
+        );
         let (under_shapes, over_shapes) = self.shapes.split_at(shapes);
+        let (under_traces, over_traces) = self.traces.split_at(traces);
         let (under_runs, over_runs) = self.runs.split_at(runs);
-        ((under_shapes, under_runs), (over_shapes, over_runs))
+        (
+            (under_shapes, under_traces, under_runs),
+            (over_shapes, over_traces, over_runs),
+        )
     }
 
     pub fn shape(&mut self, shape: Shape) {
         if self.shapes.push(shape).is_err() {
+            self.drop_one();
+        }
+    }
+
+    pub fn trace(&mut self, trace: Trace) {
+        if self.traces.push(trace).is_err() {
             self.drop_one();
         }
     }
@@ -342,13 +549,13 @@ impl Canvas {
     #[cfg(not(any(test, feature = "invariants")))]
     fn drop_one(&mut self) {}
 
-    /// Fail a canvas that lost a shape or a run to its capacity.
+    /// Fail a canvas that lost a shape, trace or run to its capacity.
     #[cfg(any(test, feature = "invariants"))]
     #[track_caller]
     pub fn assert_kept(&self, what: impl core::fmt::Display) {
         assert!(
             self.dropped == 0,
-            "{what}: {} shapes or runs found the canvas full",
+            "{what}: {} shapes, traces or runs found the canvas full",
             self.dropped
         );
     }
@@ -403,6 +610,10 @@ impl Canvas {
             let bounds = shape.bounds();
             parts.add(bounds.top..bounds.bottom, shape);
         }
+        for trace in &self.traces {
+            let bounds = trace.bounds();
+            parts.add(bounds.top..bounds.bottom, trace);
+        }
         for run in &self.runs {
             parts.add(run.top..run.bottom(), run);
         }
@@ -425,6 +636,10 @@ impl Canvas {
             let bounds = shape.bounds();
             shown(bounds.top, bounds.bottom)
         });
+        self.traces.retain(|trace| {
+            let bounds = trace.bounds();
+            shown(bounds.top, bounds.bottom)
+        });
         self.runs.retain(|run| shown(run.top, run.bottom()));
     }
 
@@ -434,6 +649,10 @@ impl Canvas {
         let shown = |top: usize, bottom: usize| top < rows.start || rows.end < bottom;
         self.shapes.retain(|shape| {
             let bounds = shape.bounds();
+            shown(bounds.top, bounds.bottom)
+        });
+        self.traces.retain(|trace| {
+            let bounds = trace.bounds();
             shown(bounds.top, bounds.bottom)
         });
         self.runs.retain(|run| shown(run.top, run.bottom()));
@@ -448,12 +667,20 @@ impl Canvas {
             let bounds = shape.bounds();
             bounds.top < rows.start || rows.end < bounds.bottom
         });
+        self.traces.retain(|trace| {
+            let bounds = trace.bounds();
+            bounds.top < rows.start || rows.end < bounds.bottom
+        });
     }
 
     fn spans(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let shapes = self.shapes.iter().map(|shape| shape.bounds());
         let shapes = shapes.map(|bounds| (bounds.top, bounds.bottom));
-        shapes.chain(self.runs.iter().map(|run| (run.top, run.bottom())))
+        let traces = self.traces.iter().map(|trace| trace.bounds());
+        let traces = traces.map(|bounds| (bounds.top, bounds.bottom));
+        shapes
+            .chain(traces)
+            .chain(self.runs.iter().map(|run| (run.top, run.bottom())))
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -517,6 +744,17 @@ impl Canvas {
                 assert_apart_at(at, &both, bounds, what);
             }
         }
+        for trace in &self.traces {
+            let b = trace.bounds();
+            let inside = b.left >= bounds.left
+                && b.top >= bounds.top
+                && b.right <= bounds.right
+                && b.bottom <= bounds.bottom;
+            assert!(inside, "{what}: a trace leaves {bounds:?}");
+            let mut both = std::vec![(std::string::String::from("trace"), b)];
+            both.extend(texts.iter().cloned());
+            assert_apart_at(at, &both, bounds, what);
+        }
         assert_shown(&texts, want, what);
     }
 }
@@ -533,6 +771,7 @@ mod tests {
     use super::*;
     use crate::chrome::{BLACK, POWER, WHITE};
     use crate::look::look;
+    use crate::theme::Style;
 
     #[test]
     fn shape_edges_blend_over_the_shapes_beneath() {
@@ -602,5 +841,82 @@ mod tests {
             }
         }
         assert!(edges > 8, "the disc and the cap have edges");
+    }
+
+    #[test]
+    fn a_trace_paints_like_its_pixels_and_a_cover_hides_it() {
+        let rect = Rect {
+            left: 12,
+            top: 10,
+            right: 72,
+            bottom: 70,
+        };
+        let points = [(0, 128), (60, 20), (140, 210), (255, 255)];
+        let trace = Trace::new(rect, WHITE, &points).unwrap();
+        let mut canvas = Canvas::default();
+        canvas.trace(trace);
+        let night = look(Style::NIGHT);
+        let bg = Shown(0);
+        let bounds = trace.bounds();
+        let mut ink = 0;
+        for y in 0..80 {
+            let mut pixels = [0u16; 80];
+            canvas.paint(&mut Row::new(y, &mut pixels).looked(night));
+            for (x, &pixel) in pixels.iter().enumerate() {
+                let painted = Shown(pixel);
+                assert_eq!(painted, canvas.pixel(night, x, y, bg), "({x}, {y})");
+                if painted != bg {
+                    ink += 1;
+                }
+            }
+        }
+        assert!(ink > 80, "the trace draws");
+
+        let mut covered = Canvas::default();
+        covered.trace(trace);
+        covered.start_cover((1, 0));
+        covered.shape(Shape::Panel {
+            rect,
+            radius: 0,
+            color: POWER,
+        });
+        let cover = night;
+        let panel = cover.ink(POWER);
+        for y in bounds.top..bounds.bottom {
+            let mut pixels = [0u16; 80];
+            let mut base = Row::new(y, &mut pixels);
+            let mut row = base.looked(cover);
+            covered.paint(&mut row);
+            covered.paint_cover(&mut row);
+            for (x, &pixel) in pixels
+                .iter()
+                .enumerate()
+                .take(bounds.right.min(80))
+                .skip(bounds.left)
+            {
+                if rect.contains(x, y) {
+                    assert_eq!(Shown(pixel), panel, "covered at ({x}, {y})");
+                    assert_eq!(covered.cover_pixel(cover, x, y, bg), panel);
+                }
+            }
+        }
+        // A trace after the cover belongs to it.
+        let mut over = Canvas::default();
+        over.start_cover((0, 0));
+        over.trace(trace);
+        for y in bounds.top..bounds.bottom {
+            let mut pixels = [0u16; 80];
+            over.paint(&mut Row::new(y, &mut pixels).looked(cover));
+            assert!(pixels.iter().all(|&pixel| pixel == 0), "not under");
+            let mut pixels = [0u16; 80];
+            over.paint_cover(&mut Row::new(y, &mut pixels).looked(cover));
+            for (x, &pixel) in pixels.iter().enumerate() {
+                assert_eq!(
+                    Shown(pixel),
+                    over.cover_pixel(cover, x, y, bg),
+                    "({x}, {y})"
+                );
+            }
+        }
     }
 }

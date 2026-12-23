@@ -289,6 +289,29 @@ pub(super) fn attach(runtime: &mut Runtime) {
     ));
 }
 
+fn tick_bulk(
+    runtime: &mut Runtime,
+    journal: &mut Journal,
+    bulk: &mut impl device_api::bulk::ReadWrite,
+    now: u64,
+) {
+    runtime.tick(
+        journal,
+        bulk,
+        now,
+        &mut Radio::new(),
+        &mut Absent,
+        Observations {
+            position: &Absent,
+            network_time: Default::default(),
+            input: &Absent,
+            physical: no_physical_sensors(),
+            light: Observation::Unavailable,
+            fitted: FITTED,
+        },
+    );
+}
+
 pub(super) fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     head.lines()
         .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
@@ -565,6 +588,39 @@ impl Upload {
         };
         upload.step();
         upload
+    }
+
+    /// Drive the ride recorder onto an initialized bulk card, as on a card
+    /// that can take rides.
+    pub(super) fn ready_bulk(&mut self) {
+        use tornante_domain::ride::bulk::BulkState;
+        use tornante_domain::ride::log::Status;
+        use tornante_domain::ride::medium::Medium;
+        use tornante_domain::ride::recorder::Recorder;
+        *self.runtime.ride.bulk_mut() = Recorder::new(Medium::Bulk);
+        *self.runtime.ride.bulk_media_mut() = BulkState::new();
+        let mut bulk = tornante_domain::testing::Region::default();
+        while self.runtime.ride.bulk().status() == Status::Scanning {
+            let now = self.now;
+            tick_bulk(&mut self.runtime, &mut self.journal, &mut bulk, now);
+        }
+        if self.runtime.ride.bulk().status() == Status::NeedsInit {
+            let mut out = String::new();
+            let now = self.now;
+            let accepted = self.runtime.command(
+                "RIDE BULK INIT",
+                &mut self.journal,
+                &mut bulk,
+                now,
+                &mut out,
+            );
+            assert_eq!(accepted, "ACCEPTED", "{out}");
+            while self.runtime.ride.bulk().status() != Status::Ready {
+                let now = self.now;
+                tick_bulk(&mut self.runtime, &mut self.journal, &mut bulk, now);
+            }
+        }
+        assert!(self.runtime.ride.bulk().status().usable());
     }
 
     pub(super) fn step(&mut self) {

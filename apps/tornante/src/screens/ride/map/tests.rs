@@ -1,6 +1,7 @@
 use super::*;
 use crate::screens::ride::RidePage;
 use crate::screens::workout::{Page, View};
+use std::boxed::Box;
 use tornante_domain::ride::breadcrumb::{Breadcrumb, Reported};
 use tornante_domain::ride::course::nav::Distance;
 use tornante_domain::ride::course::route_leg::{self, RouteLeg};
@@ -716,7 +717,10 @@ fn page<'a>(map: Option<Filled<'a>>) -> View<'a> {
     let mut view = View::new(Page::Ride, 0, None);
     view.ride_page = RidePage::Map;
     view.show_map(map);
-    view.totals.add(1000, 8_333_000, &Default::default(), None);
+    let totals: &'static mut tornante_domain::ride::totals::Totals =
+        Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
+    totals.add(1000, 8_333_000, &Default::default(), None);
+    view.totals = totals;
     view.compose_main();
     view.prepare();
     view
