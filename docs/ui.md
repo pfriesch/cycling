@@ -396,7 +396,7 @@ two roles' buttons are nearest the same corner does not build.
 | Stop | `RAISED`, white icon | End the ride: asks first (BACK) |
 | Back | `RAISED`, white icon | No, go back (BACK) |
 | Trash | `RED`, white icon | Throw a ride away or forget a sensor: beside MOVE it asks first, beside ACT it answers (or asks, on a sensor's page) |
-| Target | `GREEN`, black icon | Zero a power meter (ACT) |
+| Target | `GREEN`, black icon | Zero a power meter or check a speed sensor's wheel (ACT) |
 
 END RIDE? uses two of them at once: Back and Check. A boot's
 FORMAT STORAGE? ([volumes](mmc-volumes.md#format)) puts Trash beside ACT.
@@ -479,8 +479,8 @@ FORGET? is a question, phone style, like the other confirmations.
   tone with its unit, then two chips: its battery as the top line's glyph,
   filled by the status it reports in that status's tone (none when it
   reports none), and a dot and its state, or how the last zero went on a
-  power meter. "ID 1234 · ANT+" in `NOTE` and `sub` closes it. Forget sits
-  over MOVE and, on a power meter, Zero over ACT; on any other sensor
+  power meter and the wheel check on a speed sensor. "ID 1234 · ANT+" in `NOTE` and `sub` closes it. Forget sits
+  over MOVE and, on a power meter, Zero over ACT, on a speed sensor, Spin; on any other sensor
   Forget takes the whole row. FORGET? asks with a trash disc, says which
   sensor, and puts Back over MOVE and Forget over ACT. Each button is the
   kit's `item`, whose chevron is in `sub` as the header's is; a tap on one

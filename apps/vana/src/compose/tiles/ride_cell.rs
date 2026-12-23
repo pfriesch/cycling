@@ -27,12 +27,13 @@ pub struct Celled {
     pub centre: bool,
 }
 
-/// A cell keeps six bits for its metric, so it shows the first 64.
-const METRICS: usize = 64;
+/// The metrics a cell can name: its byte keeps six bits for one. A later
+/// metric shows in a ride-grid field instead.
+pub const METRICS: u8 = 64;
 
 impl Celled {
     pub const fn byte(self) -> u8 {
-        assert!((self.metric.id() as usize) < METRICS);
+        assert!(self.metric.id() < METRICS, "no cell shows this metric");
         self.metric.id() | (self.large as u8) << 6 | (self.centre as u8) << 7
     }
 
@@ -196,7 +197,7 @@ mod tests {
         }
         for device in ALL {
             let at = &device.scaled;
-            for metric in Metric::ALL.into_iter().take(METRICS) {
+            for metric in Metric::ALL.into_iter().take(usize::from(METRICS)) {
                 for large in [false, true] {
                     let celled = Celled {
                         metric,

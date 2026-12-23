@@ -809,6 +809,10 @@ const UNDRAWN: &[(ScreenId, &str)] = &[
         "needs a saved power meter the menu opened",
     ),
     (
+        ScreenId::SpeedSensor,
+        "needs a saved speed sensor the menu opened",
+    ),
+    (
         ScreenId::ForgetSensor,
         "needs a saved sensor the menu opened",
     ),

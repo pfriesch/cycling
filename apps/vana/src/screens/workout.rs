@@ -640,6 +640,17 @@ pub struct View<'a> {
     pub temperature_centi_c: Option<i16>,
     /// The rider's temperature unit.
     pub temperature: crate::app::Temperature,
+    pub handled: Handled,
+}
+
+/// The motion sensor's readings the ride fields show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Handled {
+    pub now: vana_domain::ride::cornering::Handling,
+    pub max_lean_deg: u8,
+    pub max_brake_cg: u8,
+    pub roughness_cg: Option<u16>,
+    pub potholes: u16,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -705,6 +716,7 @@ impl<'a> View<'a> {
             units: crate::app::Units::Metric,
             temperature_centi_c: None,
             temperature: crate::app::Temperature::Celsius,
+            handled: Handled::default(),
         }
     }
     /// Solve the built-ins for this view, as the runtime's composition does.

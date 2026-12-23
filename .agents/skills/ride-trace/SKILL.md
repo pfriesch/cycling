@@ -154,7 +154,8 @@ its session token (`t=(not shown)`). ANT+ packets read as words (`power#1234 pow
 Two checks before you trust a reading or a page change:
 
 - **Could the rider see it?** VANA emits a `shown` line once a second on
-  every ride page (main, climb, map, back, stats, lap and paused), and it
+  every ride page (main, climb, map, custom, custom2, custom3, custom4,
+  custom5, custom6, back, stats, lap and paused), and it
   always holds the main page's readings, whatever page was up. Its values are
   the readings the page's numbers show, never glided, with power as the 3 s
   average. A reading reaches the screen on the next frame, so confirm a

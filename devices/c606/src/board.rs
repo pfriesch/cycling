@@ -679,6 +679,9 @@ impl device_api::sensors::Sensors for Sensors {
     fn snapshot(&self, now: u64) -> device_api::sensors::Snapshot {
         crate::capabilities::sensors::snapshot(now)
     }
+    fn take_motion(&mut self) -> Option<device_api::sensors::MotionSample> {
+        crate::capabilities::sensors::take_motion()
+    }
     fn light(&self, now: u64) -> device_api::observation::Observation<device_api::sensors::Light> {
         crate::capabilities::sensors::light(now)
     }

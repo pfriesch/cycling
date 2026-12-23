@@ -1,5 +1,5 @@
 //! Sensor data intake and the live ride sample built from it.
-use super::{Observations, Runtime};
+use super::{Observations, Runtime, sensing};
 use device_api::ant::{Ant, CHANNEL_CAPACITY, LinkState, PACKET_CAPACITY, Packet};
 use device_api::ble_transport::Ble;
 use device_api::gps::FixState;
@@ -10,14 +10,15 @@ use firmware_services::network_time;
 use firmware_services::why;
 use vana_domain::ride::auto::{Motion, Source};
 use vana_domain::ride::breadcrumb::Reported;
+use vana_domain::ride::cornering::Handling;
 use vana_domain::ride::gps_speed::{GpsSpeed, Ground};
-use vana_domain::ride::log::{Gears, Sample, Status};
+use vana_domain::ride::log::{Gears, Sample, Status, Surroundings, Temperature};
 use vana_domain::ride::metrics::{Cadence, Gradient, Odometer, Power3s, Speed};
 use vana_domain::ride::wheel_size::{self, Calibrator};
 use vana_domain::sensors::ant::{Crank, Epoch, HeartRate, Power, device_type};
 use vana_domain::sensors::ble_profile::{self, Profile};
 use vana_domain::sensors::pedals::{Pedals, Technique};
-use vana_domain::sensors::radar::{Radar, Warning};
+use vana_domain::sensors::radar::{self, Radar, Warning};
 use vana_domain::sensors::shifting::{ButtonEvent, ButtonWatch, Counts, Report, Shifting};
 
 /// Decoded readings older than this no longer describe the rider.
@@ -620,6 +621,7 @@ impl Runtime {
             {
                 self.links.note_page(&self.preferences.sensors, &packet);
                 self.hear_calibration(&packet, now);
+                self.sensing.hear_wheel(&packet);
                 self.readings.receive(packet);
             }
         }
@@ -749,6 +751,18 @@ impl Runtime {
                 balance: power.and_then(|power| power.balance),
                 stroke: readings.technique(now).stroke(now / 1000),
             },
+            surroundings: Surroundings {
+                light: match observations.light {
+                    Observation::Fresh { value, .. } if observations.fitted.light => {
+                        Some(value.0.min(u16::MAX - 1))
+                    }
+                    _ => None,
+                },
+                temperature: temperature.map(Temperature::from_centi_c),
+                vehicles: vehicles(readings.radar.snapshot(now)),
+            },
+            handling: Handling::NONE,
+            road: None,
         };
         if let Some(step) = step {
             let profile = self.preferences.profile;
@@ -771,12 +785,26 @@ impl Runtime {
                 self.workout_events(now);
             }
         }
+        if step.is_some() {
+            self.sense_second(sensing::Second {
+                now,
+                speed_mm_s,
+                fix: reported,
+            });
+        }
+        (sample.handling, sample.road) = self.sensed_motion();
         sample.altitude = self.ride.recorded_altitude(pressure);
         self.readings.power_3s_watts = self.readings.power_3s.update(now, sample.power_watts);
         self.readings.live = sample;
         self.readings.reported = reported;
         sample
     }
+}
+
+/// How many vehicles a working radar tracks. A page with an undefined threat
+/// value is not an all clear, so it counts as no reading.
+fn vehicles(radar: radar::Snapshot) -> Option<u8> {
+    (radar.status == radar::Status::Ready).then(|| radar.targets.iter().flatten().count() as u8)
 }
 
 fn utc_ms(clock: network_time::Snapshot, receiver: Option<u64>) -> Option<u64> {

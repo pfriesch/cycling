@@ -793,7 +793,11 @@ impl Runtime {
                 added
             }
             Action::Forget(peer) => self.links.forget(&mut saved, peer, now),
-            Action::Scan | Action::StopScan | Action::Calibrate(_) | Action::Ride => false,
+            Action::Scan
+            | Action::StopScan
+            | Action::Calibrate(_)
+            | Action::CheckWheel(_)
+            | Action::Ride => false,
         };
         if changed {
             self.preferences.set_sensors(saved, now);
@@ -844,6 +848,7 @@ impl Runtime {
         );
         let note = self.calibration.note();
         self.menu.set_calibration(self.calibrated.zip(note));
+        self.menu.set_wheel_check(self.wheel_note());
     }
 
     /// Sensors saved for automatic connection, in tile order.

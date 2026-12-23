@@ -179,33 +179,9 @@ fn a_second_lap_press_within_three_seconds_is_ignored() {
 }
 
 fn fit_lap_triggers(bytes: &[u8]) -> Vec<u8> {
-    let size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    let mut definitions = std::collections::BTreeMap::new();
-    let mut triggers = Vec::new();
-    let mut at = 14;
-    while at < 14 + size {
-        let header = bytes[at];
-        at += 1;
-        let local = header & 0xf;
-        if header & 0x40 != 0 {
-            let global = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
-            let count = usize::from(bytes[at + 4]);
-            let fields: Vec<(u8, usize)> = (0..count)
-                .map(|i| (bytes[at + 5 + 3 * i], usize::from(bytes[at + 6 + 3 * i])))
-                .collect();
-            at += 5 + 3 * count;
-            definitions.insert(local, (global, fields));
-            continue;
-        }
-        let (global, fields) = &definitions[&local];
-        for &(number, field_size) in fields {
-            if *global == 19 && number == 24 {
-                triggers.push(bytes[at]);
-            }
-            at += field_size;
-        }
-    }
-    triggers
+    (fit_messages(bytes, 19).iter())
+        .map(|lap| lap[&24] as u8)
+        .collect()
 }
 
 #[test]

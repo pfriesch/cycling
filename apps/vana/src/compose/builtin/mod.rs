@@ -93,6 +93,7 @@ pub enum ScreenId {
     RideCustom4,
     RideCustom5,
     RideCustom6,
+    SpeedSensor,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -156,6 +157,7 @@ impl ScreenId {
         Self::RideCustom4,
         Self::RideCustom5,
         Self::RideCustom6,
+        Self::SpeedSensor,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -229,6 +231,7 @@ impl ScreenId {
                 | Self::SensorsNearby
                 | Self::SensorDetail
                 | Self::PowerMeter
+                | Self::SpeedSensor
                 | Self::ForgetSensor
                 | Self::RidePaused
                 | Self::RideEnd
@@ -326,6 +329,8 @@ impl ScreenId {
             Self::SensorDetail => sensors::DETAIL,
 
             Self::PowerMeter => sensors::POWER_METER,
+
+            Self::SpeedSensor => sensors::SPEED_SENSOR,
 
             Self::ForgetSensor => sensors::FORGET,
 

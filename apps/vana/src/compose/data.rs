@@ -410,6 +410,18 @@ pub enum Metric {
     WindSpeed,
     /// Km/h of its gusts.
     WindGust,
+    /// Degrees the bike leans, either way.
+    Lean,
+    /// The furthest lean of the ride, either way.
+    MaxLean,
+    /// Hundredths of a g along the road; braking is negative.
+    Acceleration,
+    /// The hardest braking of the ride, in hundredths of a g.
+    MaxBraking,
+    /// How rough the road is, in hundredths of a g at 20 km/h.
+    Roughness,
+    /// Potholes crossed this ride.
+    Potholes,
 }
 
 /// The C706-style data-item categories.
@@ -429,6 +441,8 @@ pub enum Category {
     Radar,
     Workout,
     Training,
+    Handling,
+    Road,
 }
 
 // A metric's id is its place in the list: the phone and stored screens keep it.
@@ -441,7 +455,7 @@ const _: () = {
 };
 
 impl Metric {
-    pub const COUNT: usize = 93;
+    pub const COUNT: usize = 99;
 
     pub const ALL: [Self; Self::COUNT] = [
         Self::Cadence,
@@ -537,6 +551,12 @@ impl Metric {
         Self::Crosswind,
         Self::WindSpeed,
         Self::WindGust,
+        Self::Lean,
+        Self::MaxLean,
+        Self::Acceleration,
+        Self::MaxBraking,
+        Self::Roughness,
+        Self::Potholes,
     ];
 
     pub const fn from_id(id: u8) -> Option<Self> {
@@ -647,6 +667,12 @@ impl Metric {
             Self::Crosswind => "CROSSWIND",
             Self::WindSpeed => "WIND",
             Self::WindGust => "GUSTS",
+            Self::Lean => "LEAN",
+            Self::MaxLean => "MAX LEAN",
+            Self::Acceleration => "ACCEL",
+            Self::MaxBraking => "MAX BRAKE",
+            Self::Roughness => "ROUGHNESS",
+            Self::Potholes => "POTHOLES",
         }
     }
 
@@ -736,6 +762,10 @@ impl Metric {
             | Self::StressPerHour
             | Self::StressPerKm
             | Self::StressPerKg => Category::Training,
+            Self::Lean | Self::MaxLean | Self::Acceleration | Self::MaxBraking => {
+                Category::Handling
+            }
+            Self::Roughness | Self::Potholes => Category::Road,
         }
     }
 
@@ -829,6 +859,8 @@ impl Metric {
             Self::MaxPowerFtpPercent => "%",
             Self::StressPerKg => "TSS/KG",
             Self::PowerZone => "ZONE",
+            Self::Lean | Self::MaxLean => "DEG",
+            Self::Acceleration | Self::MaxBraking | Self::Roughness => "G",
             Self::Elapsed
             | Self::Grade
             | Self::AvgGrade
@@ -837,6 +869,7 @@ impl Metric {
             | Self::Paused
             | Self::FrontGear
             | Self::RearGear
+            | Self::Potholes
             | Self::Sunrise
             | Self::Sunset
             | Self::SunsetIn
@@ -958,7 +991,13 @@ impl Metric {
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
             | Self::StressPerKg
-            | Self::PowerZone => WHITE,
+            | Self::PowerZone
+            | Self::Lean
+            | Self::MaxLean
+            | Self::Acceleration
+            | Self::MaxBraking
+            | Self::Roughness
+            | Self::Potholes => WHITE,
             Self::NormalizedPower
             | Self::AvgPower
             | Self::Power
@@ -1064,6 +1103,10 @@ impl Metric {
             Self::PowerPerHeart | Self::MaxPowerFtpPercent => (0, 999),
             Self::KcalPerKg | Self::DistancePerKcal | Self::StressPerKg => (0, 99_999),
             Self::PowerZone => (0, 9),
+            Self::Lean | Self::MaxLean => (0, 90),
+            Self::Acceleration => (-128, 127),
+            Self::MaxBraking => (0, 128),
+            Self::Roughness | Self::Potholes => (0, 999),
         }
     }
 
@@ -1175,7 +1218,6 @@ impl Metric {
                 signed(out, value)
             }
             Self::PacerTime => signed_clock(out, value),
-            Self::Intensity | Self::PowerPerHeart => hundredths(out, unsigned),
             Self::Wkg | Self::MaxWkg | Self::NpWkg => match value {
                 Some(wkg) => {
                     let _ = write!(out, "{}.{}", wkg / 10, wkg % 10);
@@ -1190,6 +1232,15 @@ impl Metric {
                     let _ = out.push_str("--");
                 }
             },
+            Self::Intensity | Self::PowerPerHeart | Self::MaxBraking | Self::Roughness => {
+                hundredths(out, unsigned)
+            }
+            Self::Acceleration => {
+                if value.is_some_and(|value| value < 0) {
+                    let _ = out.push_str("-");
+                }
+                hundredths(out, value.map(i32::unsigned_abs));
+            }
             Self::Kcal => thousands(out, unsigned),
             Self::Sunrise | Self::Sunset | Self::LastLight => minutes_of_day(out, unsigned),
             Self::SunsetIn | Self::LastLightIn => remaining_minutes(out, unsigned),
@@ -1247,7 +1298,10 @@ impl Metric {
             | Self::DistancePerKcal
             | Self::MaxPowerFtpPercent
             | Self::StressPerKg
-            | Self::PowerZone => whole(out),
+            | Self::PowerZone
+            | Self::Lean
+            | Self::MaxLean
+            | Self::Potholes => whole(out),
             // The title says which way it blows.
             Self::Headwind | Self::Crosswind => ride::whole(out, value.map(i32::abs)),
         }

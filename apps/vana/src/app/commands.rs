@@ -184,6 +184,21 @@ impl Runtime {
                     Err(_) => "OUTPUT",
                 }
             }
+            (Some("RIDE"), Some("LEAN"), None) if named.is_none() => {
+                match self.lean_report(output) {
+                    Ok(()) => "OK",
+                    Err(_) => "OUTPUT",
+                }
+            }
+            (Some("RIDE"), Some("ROAD"), None) if named.is_none() => {
+                match self.road_report(output) {
+                    Ok(()) => "OK",
+                    Err(_) => "OUTPUT",
+                }
+            }
+            (Some("RIDE"), Some("SPIN"), argument) if named.is_none() => {
+                self.spin_command(argument, now, output)
+            }
             (Some("RIDE"), Some("TIMING"), None) => {
                 self.timing.report(output);
                 "OK"

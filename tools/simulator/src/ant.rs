@@ -39,7 +39,7 @@ pub const SEARCH_TIMEOUT_MS: u64 = 10_000;
 /// Time an open channel takes to acquire a sensor that is in range.
 const ACQUIRE_MS: u64 = 700;
 /// Wheel circumference VANA assumes, and a simulated wheel has unless set.
-const WHEEL_MM: f64 = 2136.0;
+pub(crate) const WHEEL_MM: f64 = 2136.0;
 
 /// Time a power meter takes to answer a zero request once the companion has
 /// delivered it. Chosen to be visible on screen, not measured on a real one.

@@ -56,6 +56,7 @@ mod readings;
 mod recording;
 mod ride_control;
 mod seen;
+mod sensing;
 mod setup;
 mod sheet;
 mod storage;
@@ -121,6 +122,7 @@ pub struct Runtime {
     /// The power meter `calibration` answers for.
     calibrated: Option<device_api::ant::Identity>,
     readings: readings::Readings,
+    sensing: sensing::Sensing,
     sensors: Client,
     ride: vana_domain::ride::current::Ride,
     sync: sync::Sync,
@@ -212,6 +214,9 @@ impl firmware_services::why::State for Runtime {
         out.owner("calibration", &self.calibration);
         out.field("calibrated", &self.calibrated);
         out.owner("readings", &self.readings);
+        out.owner("cornering", &self.sensing.cornering);
+        out.owner("road", &self.sensing.road);
+        out.owner("sensing", &self.sensing);
         out.owner("ble", &self.sensors);
         out.owner("ride", &self.ride);
         out.owner("sync", &self.sync);
@@ -271,6 +276,7 @@ impl Runtime {
             di2_asked_ms: None,
             calibrated: None,
             readings: readings::Readings::new(),
+            sensing: sensing::Sensing::new(),
             sensors: Client::new(Profile::Unset),
             ride: vana_domain::ride::current::Ride::new(),
             sync: sync::Sync::new(),
@@ -566,6 +572,7 @@ impl Runtime {
         self.tick_phone_page();
         self.receive_ant(ant, now);
         self.service_calibration(ant, now);
+        self.service_wheel_check(now);
         self.ask_di2_for_counts(ant, now);
         self.receive_ble(ble);
         self.service_hood(now);

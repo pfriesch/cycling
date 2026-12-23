@@ -31,6 +31,7 @@ mod setup;
 mod sheet;
 mod shifting;
 mod state;
+mod surroundings;
 mod sync;
 mod touch;
 

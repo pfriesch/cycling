@@ -619,6 +619,7 @@ fn traced_pass(
     if power.ready {
         let position = world.position(trace, now);
         let (physical, light, fitted) = world.sensed(trace, now);
+        world.feel(trace, sdk);
         let online = device::drivers::wifi::online();
         offer_times(sdk, &position, now);
         let network_time = firmware_services::network_time::snapshot(now, 0, online);

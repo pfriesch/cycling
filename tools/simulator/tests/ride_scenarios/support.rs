@@ -215,14 +215,21 @@ pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap
         if header & 0x40 != 0 {
             let number = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]);
             let count = usize::from(bytes[at + 4]);
+            let developed = header & 0x20 != 0;
             at += 5;
-            let fields = (0..count)
+            let mut fields: Vec<_> = (0..count)
                 .map(|i| {
                     let f = &bytes[at + 3 * i..];
                     (f[0], usize::from(f[1]), f[2])
                 })
                 .collect();
             at += 3 * count;
+            if developed {
+                // Developer fields follow the rest; skipped, as strings are.
+                let count = usize::from(bytes[at]);
+                fields.extend((0..count).map(|i| (0, usize::from(bytes[at + 2 + 3 * i]), 0x07)));
+                at += 1 + 3 * count;
+            }
             definitions.insert(local, (number, fields));
             continue;
         }
@@ -231,7 +238,8 @@ pub fn fit_messages(bytes: &[u8], global: u16) -> Vec<std::collections::BTreeMap
         for &(field, size, base) in fields {
             let raw = &bytes[at..at + size];
             at += size;
-            if base == 0x07 {
+            // Strings and byte arrays are no number.
+            if matches!(base, 0x07 | 0x0d) {
                 continue;
             }
             let mut wide = [0u8; 8];

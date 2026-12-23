@@ -86,6 +86,15 @@ a zero request with calibration ID 0x10 and their own offset page. VANA does not
 decode that answer, so such a meter shows CALIBRATION FAILED after ten seconds
 even when it zeroed.
 
+A saved speed sensor's page has the same cues for its wheel check. ACT starts
+it, and stops one that runs. LIFT AND SPIN WHEEL waits up to a minute for the
+spin, then HOLD THE BIKE STILL shows while the wheel runs down. The result is
+WHEEL SPINS FREE, WHEEL DRAGS, WHEEL SHAKES or DRAGS AND SHAKES; DOES NOT DRAG
+says the motion sensor told nothing of the shaking. WHEEL NOT SPUN, SENSOR LOST
+and STOPPED TOO SOON ask for another try, and NOT DURING A RIDE says a
+recording is open. The result stays until the next check and is never stored
+([what it can find](ride-recording.md#wheel-check)).
+
 ### Recording
 
 Starting switches straight to the ride pages, shows a RECORDING toast and
@@ -660,9 +669,10 @@ SENSORS.
 
 A sensor's page shows its state, battery and number with button cues: back
 beside BACK, and the trash beside ACT, or beside MOVE on a power meter, whose
-ACT zeroes it (see The ride). The trash asks FORGET SENSOR? with the sensor's
+ACT zeroes it, and on a speed sensor, whose ACT checks its wheel (see The
+ride). The trash asks FORGET SENSOR? with the sensor's
 name and number; ACT forgets it and returns to SENSORS, BACK returns to its
-page. MOVE does nothing on these pages but a power meter's. A forgotten
+page. MOVE does nothing on these pages but a power meter's and a speed sensor's. A forgotten
 sensor is never connected again until it is chosen on NEARBY.
 
 ### By ear
@@ -764,7 +774,7 @@ shortcut for navigation only; [UI](ui.md#input) gives the gestures.
 
 | Button | Home | Sensors | Ride |
 | --- | --- | --- | --- |
-| BottomRight (ACT) | Open the focused card | Open the focused row; on a sensor's page, zero a power meter or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
+| BottomRight (ACT) | Open the focused card | Open the focused row; on a sensor's page, zero a power meter, check a speed sensor's wheel or ask FORGET SENSOR?; answer a question | Pause, resume; on the NEW FTP sheet, save it |
 | BottomLeft (MOVE) | Focus the next card; held 1.5 s: mark the moment (MARK n) | Focus the next row (wraps); on a power meter's page, ask FORGET SENSOR? | Next page (wraps); while paused, the paused screen is one of the pages (a manual pause, or an automatic one without a course, opens on it; an automatic pause on a course opens on the ride page); held 1.5 s: mark the moment (MARK n), except on the workout page during a running step, where it extends the step (+1 MIN, +0.5 KM), and on the map while following a course, where it stops following (COURSE OFF) |
 | TopLeft (BACK / MARK) | Turn off, after the TURN OFF sheet confirms, on a device that can turn off | Back a page: SENSORS, then where Sensors opened from | LAP while recording, which during a workout also ends the step (next step); asks END RIDE? while paused; on the NEW FTP sheet, keep the old FTP |
 

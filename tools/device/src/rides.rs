@@ -249,6 +249,12 @@ const LAP_STARTS: [&str; 6] = [
     "position",
 ];
 
+const SURFACES: [&str; 4] = ["smooth", "rough", "cobbles", "gravel"];
+/// Slot bytes past the last sample, one a sample for each kind.
+const LEAN: usize = 240;
+const ACCEL: usize = 244;
+const ROAD: usize = 248;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Sample {
     active_ms: u64,
@@ -264,6 +270,13 @@ struct Sample {
     battery_percent: Option<u8>,
     altitude_m: Option<f64>,
     lap: Option<&'static str>,
+    /// Degrees, right positive.
+    lean_deg: Option<i16>,
+    /// Hundredths of a g along the road, braking negative.
+    accel_cg: Option<i16>,
+    surface: Option<&'static str>,
+    /// The jolt of a pothole crossed here, in g.
+    pothole_g: Option<f64>,
 }
 
 impl Sample {
@@ -281,6 +294,10 @@ impl Sample {
             "battery_percent": self.battery_percent,
             "altitude_m": self.altitude_m,
             "lap": self.lap,
+            "lean_deg": self.lean_deg,
+            "accel_cg": self.accel_cg,
+            "surface": self.surface,
+            "pothole_g": self.pothole_g,
         });
         if self.utc_derived {
             sample["utc_derived"] = json!(true);
@@ -348,6 +365,8 @@ fn decode_slot(data: &[u8]) -> std::result::Result<Option<Entry>, ()> {
             return Err(());
         }
         let altitude = le16(value, 46);
+        let past = |offset: usize| Some(data[offset + index]).filter(|&byte| byte != 0xff);
+        let road = past(ROAD);
         samples.push(Sample {
             active_ms: le64(value, 0),
             utc_ms: has(1).then(|| le64(value, 8)),
@@ -365,6 +384,12 @@ fn decode_slot(data: &[u8]) -> std::result::Result<Option<Entry>, ()> {
                 .then(|| (f64::from(altitude) / 5.0 - 500.0) * 10.0)
                 .map(|tenths| tenths.round() / 10.0),
             lap: LAP_STARTS.get(usize::from(value[37])).copied(),
+            lean_deg: past(LEAN).map(|byte| i16::from(byte) - 100),
+            accel_cg: past(ACCEL).map(|byte| i16::from(byte) - 128),
+            surface: road.and_then(|byte| SURFACES.get(usize::from(byte & 7)).copied()),
+            pothole_g: road
+                .filter(|byte| byte & 8 != 0)
+                .map(|byte| f64::from(byte >> 4) * 0.25),
         });
     }
     let active_ms = le64(data, 16);
@@ -494,6 +519,25 @@ impl Ride {
         )
     }
 
+    /// Where the ride crossed a pothole or came onto a surface that is not
+    /// smooth, in order.
+    fn hazards(&self) -> Vec<(&Sample, &'static str)> {
+        let mut hazards = Vec::new();
+        let mut on = "smooth";
+        for sample in &self.samples {
+            if sample.pothole_g.is_some() {
+                hazards.push((sample, "pothole"));
+            }
+            if let Some(surface) = sample.surface {
+                if surface != on && surface != "smooth" {
+                    hazards.push((sample, surface));
+                }
+                on = surface;
+            }
+        }
+        hazards
+    }
+
     fn json(&self) -> Value {
         json!({
             "ride_id": self.ride_id,
@@ -502,6 +546,13 @@ impl Ride {
             "terminal": self.terminal,
             "gap": self.gap,
             "records": self.records,
+            "hazards": self.hazards().iter().map(|(sample, kind)| json!({
+                "kind": kind,
+                "active_ms": sample.active_ms,
+                "latitude_e7": sample.latitude_e7,
+                "longitude_e7": sample.longitude_e7,
+                "pothole_g": sample.pothole_g.filter(|_| *kind == "pothole"),
+            })).collect::<Vec<_>>(),
             "samples": self.samples.iter().map(Sample::json).collect::<Vec<_>>(),
             "next_sequence": self.next_sequence,
             "active_ms": self.active_ms,
@@ -666,6 +717,20 @@ fn gpx(ride: &Ride) -> std::result::Result<String, &'static str> {
                 lap["started_by"].as_str().unwrap_or("")
             );
         }
+    }
+    for (sample, kind) in ride.hazards() {
+        let Some((lat, lon)) = sample.location() else {
+            continue;
+        };
+        let lon = if lon == 180.0 { -180.0 } else { lon };
+        out += &format!("<wpt lat=\"{lat:.7}\" lon=\"{lon:.7}\">");
+        if let Some(utc) = sample.utc_ms.filter(|&utc| representable(Some(utc))) {
+            out += &format!("<time>{}</time>", gpx_time(utc));
+        }
+        out += &format!(
+            "<name>{}</name><type>road</type></wpt>",
+            kind.to_uppercase()
+        );
     }
     out += &format!("<trk><name>Ride {}</name>", ride.ride_id);
     let mut points = 0;
