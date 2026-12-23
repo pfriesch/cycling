@@ -41,11 +41,11 @@
 //! does a bounded amount of media reads, reads at most `UPLOAD_READS` pieces
 //! of a body and never writes more output than the transport has room for.
 
+use super::Runtime;
 use super::commands::NotQueued;
 use super::course::{course_changed, save_turns, upload};
 use super::pace::Touched;
 use super::sync::Confirmed;
-use super::{Bell, Runtime};
 use core::fmt::Write;
 use device_api::ant::Ant;
 use device_api::bulk::ReadWrite;
@@ -72,6 +72,7 @@ use vana_domain::ride::storage::RideStorage;
 use vana_domain::workout::codec::{DecodeError, ENCODED_MAX};
 use vana_domain::workout::today::{self, LoadError, StoreError};
 
+mod bell;
 mod bond;
 pub(in crate::app) mod page;
 mod places;
@@ -1070,20 +1071,6 @@ impl Runtime {
             (Method::Options, _) => self.reply(id, 204, None),
             _ => self.reply(id, 404, Some(r#"{"error":"not_found"}"#)),
         }
-    }
-
-    /// `POST /api/bell?say=thanks` rings that bell; without `say`, the plain
-    /// one.
-    fn ring_from_phone(&mut self, request: &Request, now: u64) {
-        let bell = match query_value(&request.query, "say") {
-            Some(word) => Bell::named(word),
-            None => Some(Bell::Ring),
-        };
-        let Some(bell) = bell else {
-            return self.reply(request.id, 400, Some(r#"{"error":"say"}"#));
-        };
-        self.ring_bell(bell, now);
-        self.reply(request.id, 204, None);
     }
 
     fn set_time(&mut self, request: &Request, now: u64) {

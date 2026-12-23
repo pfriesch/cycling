@@ -28,7 +28,7 @@ fn out_east() -> Sim {
 /// Tap the row that reads `words`, MOVEd to where it is out of sight.
 #[track_caller]
 fn choose(sim: &mut Sim, words: &str) {
-    for _ in 0..40 {
+    for _ in 0..80 {
         if let Some(run) = sim.screen().run(words) {
             sim.tap(run.x as u16 + 4, run.y as u16 + 6);
             return sim.advance(seconds(1));
@@ -45,7 +45,8 @@ fn show_wind(sim: &mut Sim) {
     }
     sim.swipe((120, 4), (120, 160));
     sim.advance(seconds(1));
-    choose(sim, "Pages");
+    choose(sim, "Settings");
+    choose(sim, "Ride pages");
     // The page keeps its focused field, so each choice is one field on.
     for reading in ["Headwind", "Crosswind", "Wind", "Gusts"] {
         choose(sim, "Ride");

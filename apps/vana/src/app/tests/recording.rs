@@ -217,13 +217,7 @@ fn ending_a_ride_needs_a_pause_then_an_answer_to_end_ride() {
     for (at, page) in [
         (2200, RidePage::Climb),
         (2600, RidePage::Map),
-        (3000, RidePage::Custom),
-        (3400, RidePage::Custom2),
-        (3800, RidePage::Custom3),
-        (4200, RidePage::Custom4),
-        (4600, RidePage::Custom5),
-        (5000, RidePage::Custom6),
-        (5400, RidePage::Main),
+        (3000, RidePage::Main),
     ] {
         runtime.input_received(press(Role::Move), at, at, &mut radio);
         assert!(runtime.navigation.page() == Page::Ride);
@@ -623,18 +617,6 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
     assert_eq!(runtime.navigation.ride_page(), RidePage::Climb);
     runtime.input_received(press(Role::Move), 4200, 4200, &mut radio);
     assert_eq!(runtime.navigation.ride_page(), RidePage::Map);
-    runtime.input_received(press(Role::Move), 4600, 4600, &mut radio);
-    assert_eq!(runtime.navigation.ride_page(), RidePage::Custom);
-    for (at, page) in [
-        (5000, RidePage::Custom2),
-        (5400, RidePage::Custom3),
-        (5800, RidePage::Custom4),
-        (6200, RidePage::Custom5),
-        (6600, RidePage::Custom6),
-    ] {
-        runtime.input_received(press(Role::Move), at, at, &mut radio);
-        assert_eq!(runtime.navigation.ride_page(), page);
-    }
     runtime.input_received(press(Role::Move), 7000, 7000, &mut radio);
     assert!(
         !runtime.navigation.pause_hidden(),
@@ -667,7 +649,7 @@ fn the_paused_screen_comes_first_and_paging_returns_to_it() {
             runtime.navigation.pause_hidden(),
             runtime.navigation.ride_page()
         ),
-        (true, RidePage::Custom6)
+        (true, RidePage::Map)
     );
 }
 

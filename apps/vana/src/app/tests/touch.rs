@@ -103,8 +103,8 @@ fn swipes_change_ride_pages_and_touch_never_controls_the_ride() {
     touch(&mut runtime, &mut radio, &[(40, 150), (200, 150)], 4000);
     assert_eq!(
         runtime.navigation.ride_page(),
-        *RidePage::ALL.last().unwrap(),
-        "wraps"
+        RidePage::Map,
+        "wraps, past the rider's own pages still unmade"
     );
 
     // Taps anywhere, including where buttons sit, leave the ride alone.

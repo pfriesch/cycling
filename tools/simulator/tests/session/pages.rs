@@ -235,7 +235,7 @@ fn put_in_fields(sim: &mut Sim, choices: &[&str]) {
         tap(sim, "Ride");
         sim.press(Role::Move);
         sim.press(Role::Act);
-        for _ in 0..30 {
+        for _ in 0..60 {
             if sim.screen().contains(choice) {
                 break;
             }
@@ -263,7 +263,8 @@ fn a_spider_power_meter_fills_the_pedalling_fields() {
     });
     sim.swipe((120, 4), (120, 160));
     sim.advance(seconds(1));
-    tap(&mut sim, "Pages");
+    tap(&mut sim, "Settings");
+    tap(&mut sim, "Ride pages");
     put_in_fields(
         &mut sim,
         &["L/R balance", "Pedal smoothness", "Torque effect."],
@@ -285,7 +286,8 @@ fn the_rider_sets_the_helpers_and_rides_with_their_fields() {
     let mut sim = rider();
     sim.swipe((120, 4), (120, 160));
     sim.advance(seconds(1));
-    tap(&mut sim, "Pages");
+    tap(&mut sim, "Settings");
+    tap(&mut sim, "Ride pages");
     for _ in 0..12 {
         if sim.screen().contains("Helpers") {
             break;

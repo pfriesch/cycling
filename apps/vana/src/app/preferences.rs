@@ -31,6 +31,8 @@ const OPTIONS_LENGTH: usize =
     2 + ALERTS_LENGTH + 1 + ZONE_LENGTH + WHEEL_LENGTH + rider::LENGTH + 1 + DRIVETRAIN_LENGTH;
 const SETTINGS_LENGTH: usize = 19;
 const RECORD_CAPACITY: usize = PROFILE_LENGTH + FIELD_CAPACITY + OPTIONS_LENGTH + SETTINGS_LENGTH;
+// A full sensor list still fits what the shell stores.
+const _: () = assert!(RECORD_CAPACITY <= firmware_shell::preferences::APP_CAPACITY);
 /// Edits settle this long before a flash write, so a run of presses saves once.
 const DEBOUNCE_MS: u64 = 2_000;
 const AUTO_PAUSE: u8 = 1 << 0;
@@ -445,7 +447,7 @@ impl ModeIcon {
 }
 
 /// The map-water byte: bit 0 is the water, bits 1 to 4 the routing. The
-/// record of a full sensor list fills the store, so the routing has no bytes
+/// record of a full sensor list fills the shell's area, so the routing has no bytes
 /// of its own; its defaults are all zero, as every record before it reads.
 const fn map_byte(water: bool, routing: Routing) -> u8 {
     let surface = match routing.surface {

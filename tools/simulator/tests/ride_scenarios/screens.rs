@@ -1,4 +1,5 @@
 use super::*;
+use device_api::server::Method;
 
 /// The simulator's text reader matches light text on black, so it cannot read
 /// these screens; the checks are on the colours the light look must produce.
@@ -162,8 +163,23 @@ fn bare_runs_on_buttons_alone() {
 }
 
 #[test]
-fn the_custom_ride_page_is_reachable_and_shows_the_stats_default() {
+fn the_custom_ride_page_comes_round_once_the_phone_fills_it() {
     let mut sim = rider();
+    sim.connect_phone();
+    let (_, text) = sim.phone_request(Method::Get, "/api/screens", b"");
+    let screens: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let nodes = (screens["screens"].as_array().unwrap().iter())
+        .find(|screen| screen["name"] == "ride/main")
+        .and_then(|screen| screen["nodes"].as_str())
+        .unwrap();
+    let nodes: Vec<u8> = (0..nodes.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&nodes[at..at + 2], 16).unwrap())
+        .collect();
+    let path = format!("/api/screens/ride/custom?base={}", screens["revision"]);
+    let (status, reply) = sim.phone_request(Method::Put, &path, &nodes);
+    assert_eq!(status, 200, "{reply}");
+    sim.disconnect_phone();
     sim.pair(&["HEART RATE", "POWER METER", "SPEED/CAD"]);
     sim.start_ride();
     sim.ride_at(28.0, 210.0, 142.0, 88.0);

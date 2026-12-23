@@ -86,7 +86,7 @@ impl Settings {
     }
 
     fn step_to(&mut self, name: &str) {
-        for _ in 0..30 {
+        for _ in 0..60 {
             let rows = self.runtime.setup.shown().rows.iter().flatten();
             if rows.into_iter().any(|row| row.focused && row.name == name) {
                 return;
