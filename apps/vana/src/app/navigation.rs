@@ -48,6 +48,8 @@ pub(super) struct Navigation {
     last_report: [Option<u64>; 3],
     /// The finger on the screen, if any, and what it is bound to.
     touches: Touches,
+    /// How far the finger resting to confirm has got, as last drawn.
+    resting: Option<u8>,
     /// A confirmation or hint and when it expires.
     toast: Option<(Toast, u64)>,
     /// The recorder state the last frame announced.
@@ -72,6 +74,7 @@ state!(Navigation {
     first_frame,
     last_report,
     touches,
+    resting,
     toast,
     announced,
     paused_since,
@@ -90,6 +93,7 @@ impl Navigation {
             first_frame: None,
             last_report: [None; 3],
             touches: Touches::new(),
+            resting: None,
             toast: None,
             announced: Status::Ready,
             paused_since: None,
@@ -179,6 +183,11 @@ impl Navigation {
 
     pub(super) fn touches_mut(&mut self) -> &mut Touches {
         &mut self.touches
+    }
+
+    /// Note how far a resting finger has got; whether that changed.
+    pub(super) fn resting(&mut self, steps: Option<u8>) -> bool {
+        core::mem::replace(&mut self.resting, steps) != steps
     }
 
     pub(super) fn toast_shown(&self) -> Option<(Toast, u64)> {

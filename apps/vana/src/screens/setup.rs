@@ -1,5 +1,6 @@
-//! What the page settings show: the ride pages with what each is set to, or
-//! the readings a field of the Ride page can take. `app::setup` fills it.
+//! What the settings show: what there is to set, the display's and the
+//! controls' choices, the ride pages with what each is set to, or the
+//! readings a field of the Ride page can take. `app::setup` fills it.
 use crate::compose::builtin::ScreenId;
 use crate::compose::data::Metric;
 use crate::compose::kit::field::Field;
@@ -7,10 +8,15 @@ use crate::compose::kit::lead::Lead;
 
 /// Rows the list shows at a time.
 pub const ROWS: usize = 6;
+/// The taller rows large targets show instead.
+pub const LARGE_ROWS: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Title {
     #[default]
+    Settings,
+    Display,
+    Controls,
     Pages,
     /// The bells to ring.
     Bells,
@@ -24,6 +30,9 @@ pub enum Title {
 pub enum Note {
     None,
     Fields(u8),
+    Percent(u8),
+    /// A choice of several, or why the row is shut.
+    Word(&'static str),
     On,
     Off,
     /// The page comes and goes with what it shows.
@@ -45,19 +54,23 @@ pub struct Setup {
     /// The focused field of the Ride page, from 1, and how many it has.
     pub place: (u8, u8),
     pub rows: [Option<Row>; ROWS],
+    /// The list shows `LARGE_ROWS`.
+    pub large: bool,
 }
 
 impl Setup {
     pub const EMPTY: Self = Self {
-        title: Title::Pages,
+        title: Title::Settings,
         place: (0, 0),
         rows: [None; ROWS],
+        large: false,
     };
 
     pub(crate) fn screen(&self) -> ScreenId {
         match self.title {
             Title::Ride => ScreenId::SetupRide,
-            Title::Pages | Title::Bells | Title::Field(_) => ScreenId::SetupList,
+            _ if self.large => ScreenId::SetupListLarge,
+            _ => ScreenId::SetupList,
         }
     }
 }

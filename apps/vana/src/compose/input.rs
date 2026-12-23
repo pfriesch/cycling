@@ -61,7 +61,7 @@ pub enum SheetAct {
     Sensors,
     Phone,
     History,
-    Pages,
+    Settings,
     Bells,
     /// Navigation by ear, on or off.
     AudioNav,

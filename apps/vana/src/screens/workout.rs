@@ -3,6 +3,7 @@ use super::home::Home;
 use super::ride::{self, ClimbFrame, ClimbLent, Marks, RidePage};
 use super::sign;
 use crate::clock::Local;
+use crate::compose::kit::glance::Strip as Glance;
 use core::fmt::Write;
 use core::ops::Range;
 use vana_domain::ride::course::nav::Sign;
@@ -172,7 +173,12 @@ pub struct Scene<'v> {
     pub(super) radar: Option<ride::Radar>,
     cues: &'v [Cue],
     toast: Option<&'v Toast>,
+    /// The rows the glance strip has, over which a toast floats.
+    foot: usize,
+    glance: Option<Glance>,
     sign: Option<sign::Placed>,
+    sign_look: Look,
+    resting: super::resting::Resting,
     over: Option<super::sheet::Over<'v>>,
 }
 
@@ -223,6 +229,7 @@ impl Extra<'_> {
 struct WholePage<'v> {
     kind: Kind,
     look: Look,
+    sign_look: Look,
     radar: bool,
     cues: &'v [Cue],
     over: Option<super::sheet::Over<'v>>,
@@ -237,11 +244,12 @@ impl firmware_shell::shell::Picture for Scene<'_> {
         }
         self.paint_content(row);
         if let Some(sign) = &self.sign {
-            sign.paint(&mut row.plain());
+            sign.paint(&mut row.looked(self.sign_look));
         }
         if let Some(over) = &self.over {
             over.paint(row, self.canvas(), self.device);
         }
+        self.resting.paint(row, &self.device.scaled);
     }
 
     fn parts(&self, parts: &mut firmware_shell::shell::Parts) {
@@ -255,6 +263,7 @@ impl firmware_shell::shell::Picture for Scene<'_> {
             &WholePage {
                 kind: self.kind,
                 look: self.look,
+                sign_look: self.sign_look,
                 radar: self.radar.is_some(),
                 cues: self.cues,
                 over: self.over,
@@ -262,7 +271,11 @@ impl firmware_shell::shell::Picture for Scene<'_> {
         );
         let toast = vana_draw::chrome::toast_band(&self.device.scaled);
         parts.add(self.bar_rows(), &self.bar);
-        parts.add(toast.top..toast.bottom, &self.toast);
+        parts.add(toast.top - self.foot..toast.bottom - self.foot, &self.toast);
+        parts.add(self.resting.rows(&self.device.scaled), &self.resting);
+        if let Some(glance) = &self.glance {
+            parts.add(glance.rows(&self.device.scaled), glance);
+        }
         if let Some(sign) = &self.sign {
             let rect = sign.rect();
             parts.add(rect.top..rect.bottom, sign);
@@ -297,6 +310,9 @@ impl<'v> Scene<'v> {
                 }
             }
             Kind::Ride(page) => ride::paint(self, page, row),
+        }
+        if let Some(glance) = &self.glance {
+            glance.paint(&mut row.plain(), &self.device.scaled);
         }
         for cue in self.cues {
             cue.paint(row, self.device);
@@ -363,11 +379,14 @@ impl<'v> Scene<'v> {
 
     #[cfg(test)]
     pub(super) fn reference_pixel(&self, x: usize, y: usize) -> vana_draw::chrome::Shown {
+        if let Some(color) = self.resting.color(&self.device.scaled, x, y) {
+            return vana_draw::chrome::Shown(color);
+        }
         let color = self.reference_content(x, y);
         let color = self
             .sign
             .as_ref()
-            .and_then(|sign| sign.pixel(x, y, color))
+            .and_then(|sign| sign.pixel(self.sign_look, x, y, color))
             .unwrap_or(color);
         match &self.over {
             Some(over) => over.pixel(self.look(), x, y, color, self.canvas(), self.device),
@@ -403,6 +422,9 @@ impl<'v> Scene<'v> {
             },
             Kind::Ride(page) => ride::reference_pixel(self, page, x, y),
         };
+        if let Some(glance) = &self.glance {
+            color = glance.pixel(&self.device.scaled, x, y, color);
+        }
         for cue in self.cues {
             color = cue.pixel(look, x, y, color, self.device);
         }
@@ -595,7 +617,9 @@ pub struct View<'a> {
     pub time: Text<8>,
     /// The light look is in force: the QR panel is painted inverted so the
     /// look turns it back to dark modules on light.
-    pub light: bool,
+    pub style: vana_draw::theme::Style,
+    /// How far a finger resting to confirm has got, of `DWELL_STEPS`.
+    pub resting: u8,
     /// How long the ride has been paused.
     pub paused_secs: u32,
     /// The paused ride shows the paused screen rather than a ride page.
@@ -660,7 +684,8 @@ impl<'a> View<'a> {
             page,
             cursor: cursor as u8,
             time,
-            light: false,
+            style: vana_draw::theme::Style::NIGHT,
+            resting: 0,
             paused_secs: 0,
             pause_screen: false,
             unsaved: 0,
@@ -698,10 +723,37 @@ impl<'a> View<'a> {
         self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
     }
 
+    /// Put the glance strip under the ride page composed.
+    #[cfg(test)]
+    pub(crate) fn compose_glance(&mut self) {
+        if self.laids.is_none() {
+            self.compose_main();
+        }
+        let mut laids = self.laids.expect("composed").clone();
+        laids.set_strip(true);
+        let (id, panel) = (self.screen_id(), self.device.scaled.panel);
+        assert!(
+            laids.foot(id) > 0,
+            "no room for the strip under {id:?} on {panel:?}"
+        );
+        self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
+    }
+
     #[cfg(test)]
     pub(crate) fn pull_sheet(&mut self, facts: super::sheet::Facts) {
+        self.pull_sheet_for(facts, false, false);
+    }
+
+    /// `pull_sheet` for a rider with these controls.
+    #[cfg(test)]
+    pub(crate) fn pull_sheet_for(
+        &mut self,
+        facts: super::sheet::Facts,
+        large: bool,
+        buttons_only: bool,
+    ) {
         let mut laids = self.laids.expect("composed first").clone();
-        laids.open_sheet(self.device);
+        laids.open_sheet(self.device, large, buttons_only);
         laids.set_sheet_facts(facts);
         self.laids = Some(std::boxed::Box::leak(std::boxed::Box::new(laids)));
     }
@@ -919,10 +971,11 @@ impl<'a> View<'a> {
             _ => Kind::PageUnderBar,
         };
         let device = self.device;
+        let foot = self.composed().map_or(0, |laid| laid.foot());
         let radar = match kind {
             Kind::Ride(_) => self
                 .radar_paired
-                .then(|| ride::radar(&self.graphics.radar, &device.scaled)),
+                .then(|| ride::radar(&self.graphics.radar, &device.scaled, foot)),
             _ => None,
         };
         let themed =
@@ -930,7 +983,9 @@ impl<'a> View<'a> {
         Scene {
             device,
             kind,
-            look: vana_draw::look::look(self.light),
+            look: vana_draw::look::look(self.style),
+            sign_look: vana_draw::look::sign(self.style),
+            resting: super::resting::Resting::new(self.resting, self.style),
             theme: themed.then(|| crate::compose::data::Data::theme(self)),
             bar: (!sheet && !themed && !self.full_screen()).then_some(&self.bar),
             main_bar: self
@@ -942,6 +997,8 @@ impl<'a> View<'a> {
             radar,
             cues: if over.is_some() { &[] } else { &self.cues },
             toast: self.toast.as_ref().filter(|_| !sheet),
+            foot,
+            glance: (foot > 0 && matches!(kind, Kind::Ride(_))).then(|| Glance::new(foot, self)),
             sign: match kind {
                 Kind::Ride(page) => sign::on_page(
                     page,
@@ -976,8 +1033,9 @@ impl<'a> View<'a> {
         };
         let device = self.device;
         self.bar = StatusBar::placed(&self.time, self.gps, self.battery, mark, &device.scaled);
-        if device.scaled != vana_draw::scaled::BASE {
-            self.toast = self.toast.map(|toast| toast.on(device));
+        let foot = self.composed().map_or(0, |laid| laid.foot());
+        if device.scaled != vana_draw::scaled::BASE || foot > 0 {
+            self.toast = self.toast.map(|toast| toast.on(device).raised(foot));
         }
         self.cues = match self.composed() {
             Some(laid) => self.prepare_composed(laid),
@@ -1304,7 +1362,7 @@ mod tests {
             view.ride_page = RidePage::Main;
             view.course = true;
             view.nav = turn;
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             view.compose_main();
             view.prepare();
             rows(&view)
@@ -1366,7 +1424,9 @@ mod tests {
         };
         type Change<'c> = dyn for<'v> Fn(&mut View<'v>) + 'c;
         let cases: [(&str, &Change<'_>); 6] = [
-            ("the light look", &|view| view.light = true),
+            ("the light look", &|view| {
+                view.style = vana_draw::theme::Style::DAY
+            }),
             ("radar pairing", &|view| {
                 view.radar_paired = false;
                 view.prepare();
@@ -1431,7 +1491,7 @@ mod tests {
         use vana_domain::workout::fixtures::THRESHOLD;
         use vana_domain::workout::shape::Shape;
         let mut view = View::new(Page::Home, 0, Some(Local(1_000_000)));
-        view.light = light;
+        view.style = vana_draw::theme::Style::lit(light);
         view.set_home(Home {
             local: Some(Local(DAY_7_10_PM)),
             today: today.then(|| Today {
@@ -1550,7 +1610,7 @@ mod tests {
                 view.radar_paired = radar_paired;
                 view.course = course;
                 view.nav = nav;
-                view.light = light;
+                view.style = vana_draw::theme::Style::lit(light);
                 view.sample = sample;
                 // Gliding behind the numbers, so the gauges are drawn too.
                 view.graphics.power_3s = Some(255);
@@ -1605,7 +1665,7 @@ mod tests {
         }
         for light in [false, true] {
             let mut view = View::new(Page::Sensors, 1, None);
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             let menu = std::boxed::Box::leak(std::boxed::Box::default());
             crate::screens::sensors::Menu::open(menu);
             view.show_sensors(menu);
@@ -1615,7 +1675,7 @@ mod tests {
         }
         for light in [false, true] {
             let mut view = View::new(Page::Boot, 0, None);
-            view.light = light;
+            view.style = vana_draw::theme::Style::lit(light);
             view.compose_main();
             view.prepare();
             assert_paints_reference(&view, "boot");

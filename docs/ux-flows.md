@@ -144,18 +144,26 @@ clock, the fix and the battery.
 
 - **Ride** leads with 3 s power, filled with its zone, beside the ride's
   average. Without a saved power meter it leads with speed. Four more fields
-  follow; [the rider chooses them](#page-settings).
+  follow; [the rider chooses them](#settings).
 - **Lap** leads with this lap's average power and how
   it differs from the lap before, then its time and distance and the laps
   before it.
 - **Climb**, **Climb map** and **Map** are below.
 
-### Page settings
+### Settings
 
-Pages, in the swipe-down sheet, opens the settings. They stay shut while a
-ride is open, and a ride that starts closes them.
+Settings, in the swipe-down sheet, opens them. Display and Controls also open
+during a ride. Ride pages and Bikes stay shut while a ride is open and say
+After ride.
 
-- **Pages** lists the ride pages. ACT or a tap turns Climb, Climb map, Lap or
+- **Display** sets the theme (Night, Day, Red, Auto, Auto red), the
+  backlight (a level or Auto), high contrast, the colours (Standard,
+  Red-green, Blue-yellow) and the glance strip, the line of speed, heart
+  rate, power and radar at the foot of every ride page.
+- **Controls** sets large targets for gloves, hold to confirm, which makes
+  rain and brushes harmless, and buttons only.
+- ACT or a tap turns a row on or off or steps to its next choice, at once.
+- **Ride pages** lists the ride pages. ACT or a tap turns Climb, Climb map, Lap or
   Map on or off. Workout says Auto: it comes with a workout. Ride is always
   on, says how many fields it has, and opens Edit Ride.
 - **Edit Ride** shows the page with example readings and a ring round one
@@ -164,7 +172,7 @@ ride is open, and a ride that starts closes them.
   one, saves it and goes back to Edit Ride. A reading the field has no room
   for says CAN'T SHOW THAT.
 
-BACK goes one level up, and from Pages to Home. The settings are kept over a
+BACK goes one level up, and from Settings to Home or the ride. The settings are kept over a
 restart. A page the phone laid out in a way the C606 cannot edit says EDIT IN
 THE APP. How many fields Ride has is also changed in the app.
 From the terminal, `OPTION PAGE_CLIMB`, `PAGE_CLIMB_MAP`, `PAGE_LAP` and
@@ -698,6 +706,11 @@ shortcut for navigation only; [UI](ui.md#input) gives the gestures.
 | BottomRight (ACT) | End and save it | Home |
 | BottomLeft (MOVE) | Keep the ride, paused | Home |
 | TopLeft (BACK) | Keep the ride, paused | Home |
+
+With buttons only, MOVE held for 1.5 s opens the swipe-down sheet in place of
+marking, on Home and on the ride pages whose hold has no other job. MOVE then
+steps through the tiles, ACT runs one and BACK closes the sheet. Zooming and
+dragging the map need touch.
 
 The rider's mark writes the moment into the session trace, so whoever reads
 the trace later starts where the rider noticed something. MOVE held for 1.5 s

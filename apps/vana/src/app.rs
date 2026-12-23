@@ -28,6 +28,7 @@ pub(crate) mod intent;
 #[cfg(any(test, feature = "invariants"))]
 mod invariants;
 mod lookahead;
+mod looks;
 mod mark;
 mod mode;
 mod motion;
@@ -94,6 +95,8 @@ pub struct Observations<'a, P, I> {
     pub input: &'a I,
     /// Companion sensors, including barometric pressure.
     pub physical: Snapshot,
+    /// How bright it is around the device.
+    pub light: device_api::observation::Observation<device_api::sensors::Light>,
     /// The onboard sensors the device has fitted. Without a barometer,
     /// pressure is never read, so there is no grade.
     pub fitted: device_api::sensors::SensorSet,
@@ -148,6 +151,8 @@ pub struct Runtime {
     battery_view: crate::screens::battery::Battery,
     shift_coach: vana_domain::ride::shift_coach::Coach,
     setup: setup::Setup,
+    /// The light around the device, for the backlight and the theme.
+    surroundings: firmware_shell::backlight::Backlight,
     alerts: vana_domain::ride::alerts::Alerts,
     track: Option<&'static mut course::RideTrack>,
     /// The screens the rider changed. Until the device attaches their memory
@@ -271,6 +276,7 @@ impl Runtime {
             battery_view: crate::screens::battery::Battery::EMPTY,
             shift_coach: vana_domain::ride::shift_coach::Coach::new(),
             setup: setup::Setup::EMPTY,
+            surroundings: firmware_shell::backlight::Backlight::new(),
             alerts: vana_domain::ride::alerts::Alerts::new(),
             track: None,
             overrides: None,
@@ -336,10 +342,10 @@ impl Runtime {
     #[cfg(any(test, feature = "testing"))]
     pub fn set_light(&mut self, light: bool, now: u64) {
         let mut options = self.preferences.options;
-        options.theme = if light {
-            preferences::Theme::Day
+        options.looks.theme = if light {
+            looks::Theme::Day
         } else {
-            preferences::Theme::Night
+            looks::Theme::Night
         };
         self.set_options(options, now);
         self.display.redraw();

@@ -127,14 +127,14 @@ impl Runtime {
         } else {
             map::Steeps::NONE
         };
-        let light = self.light();
+        let style = self.style();
         super::course::refresh_map(
             &mut self.track,
             now,
             self.readings.live.speed_mm_s,
             super::course::MapLook {
                 radar,
-                light,
+                style,
                 ground: map::ground(&self.device.scaled, shown),
                 steeps,
             },

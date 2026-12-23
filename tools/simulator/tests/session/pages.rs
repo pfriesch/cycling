@@ -13,14 +13,14 @@ use shell_simulator::world::{Side, Vehicle};
 const HEART: u16 = 4242;
 const POWER: u16 = 1234;
 const SPEED: u16 = 777;
-const RADAR: u16 = 31;
+pub const RADAR: u16 = 31;
 
 /// A C606 with the Farellones map, every sensor paired, at the foot of G-21.
-fn rider() -> Sim {
+pub fn rider() -> Sim {
     rider_on(g21())
 }
 
-fn rider_on(route: Route) -> Sim {
+pub fn rider_on(route: Route) -> Sim {
     let mut sim = Sim::new();
     sim.fit_bulk(Presence::Ready);
     let mut sim = sim.boot();
@@ -38,7 +38,7 @@ fn rider_on(route: Route) -> Sim {
     sim
 }
 
-fn load_course(sim: &mut Sim) {
+pub fn load_course(sim: &mut Sim) {
     let gpx = g21_gpx();
     sim.connect_phone();
     let (status, body) = sim.phone_request(Method::Put, "/api/course", gpx.as_bytes());
@@ -47,14 +47,14 @@ fn load_course(sim: &mut Sim) {
     sim.advance(seconds(1));
 }
 
-fn ride_to(sim: &mut Sim, metres: f64) {
+pub fn ride_to(sim: &mut Sim, metres: f64) {
     while sim.world().distance_m < metres {
         sim.advance(seconds(1));
     }
 }
 
 #[track_caller]
-fn shows(sim: &Sim, words: &[&str]) {
+pub fn shows(sim: &Sim, words: &[&str]) {
     let screen = sim.screen();
     for word in words {
         assert!(
@@ -67,7 +67,7 @@ fn shows(sim: &Sim, words: &[&str]) {
 
 /// Lets a toast go, then brings up `page`.
 #[track_caller]
-fn page(sim: &mut Sim, name: &str) {
+pub fn page(sim: &mut Sim, name: &str) {
     sim.advance(seconds(4));
     sim.ride_page(name);
     sim.advance(seconds(1));
@@ -167,7 +167,7 @@ fn a_workout_shows_its_step_and_its_target() {
 
 /// Tap the row or tile that reads `words`.
 #[track_caller]
-fn tap(sim: &mut Sim, words: &str) {
+pub fn tap(sim: &mut Sim, words: &str) {
     let run = sim.screen().run(words);
     let run = run.unwrap_or_else(|| panic!("no {words}; screen:\n{}", sim.screen().text()));
     sim.tap(run.x as u16 + 4, run.y as u16 + 6);
@@ -180,8 +180,13 @@ fn the_rider_turns_a_page_off_and_changes_a_field_on_the_device() {
     sim.swipe((120, 4), (120, 160));
     sim.advance(seconds(1));
     sim.checkpoint("sheet");
-    tap(&mut sim, "Pages");
-    shows(&sim, &["Pages", "Ride", "Climb", "Lap", "Map"]);
+    tap(&mut sim, "Settings");
+    shows(
+        &sim,
+        &["Settings", "Display", "Controls", "Ride pages", "Bikes"],
+    );
+    tap(&mut sim, "Ride pages");
+    shows(&sim, &["Ride pages", "Ride", "Climb", "Lap", "Map"]);
     sim.checkpoint("settings pages");
     tap(&mut sim, "Lap");
     sim.checkpoint("settings lap off");

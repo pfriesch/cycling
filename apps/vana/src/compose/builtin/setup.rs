@@ -1,5 +1,6 @@
-//! The page settings: a list of six rows, which shows the ride pages or the
-//! readings a field can take, and the Ride page with its fields to change.
+//! The settings: a list of six rows, or of four tall ones for large
+//! targets, which shows what there is to set, the ride pages or the readings
+//! a field can take, and the Ride page with its fields to change.
 //! MOVE steps, ACT opens or changes, BACK goes up a level.
 use super::{Builtin, Nodes, ride_main};
 use crate::compose::input::{Action, Button, Buttons, ListAct, OnPage};
@@ -12,7 +13,7 @@ use crate::compose::registry::{
 };
 use crate::compose::tile::Arg;
 use crate::compose::tiles::setup::Head;
-use crate::screens::setup::ROWS;
+use crate::screens::setup::{LARGE_ROWS, ROWS};
 use vana_draw::theme::LAYOUT;
 
 const BACK: Option<Button> = Some(Button {
@@ -20,21 +21,30 @@ const BACK: Option<Button> = Some(Button {
     cue: None,
 });
 
-pub const LIST: &Builtin = &Builtin {
-    tree: || list(),
-    buttons: Buttons {
-        act: Some(Button {
-            action: Action::List(ListAct::Act),
-            cue: None,
-        }),
-        back: BACK,
-        move_: Some(Button {
-            action: Action::List(ListAct::Step),
-            cue: None,
-        }),
-        held: None,
-    },
+const LIST_BUTTONS: Buttons = Buttons {
+    act: Some(Button {
+        action: Action::List(ListAct::Act),
+        cue: None,
+    }),
+    back: BACK,
+    move_: Some(Button {
+        action: Action::List(ListAct::Step),
+        cue: None,
+    }),
+    held: None,
 };
+
+pub const LIST: &Builtin = &Builtin {
+    tree: || list(ROWS, Size::units(LAYOUT.space.item + LAYOUT.space.rule)),
+    buttons: LIST_BUTTONS,
+};
+
+pub const LARGE_LIST: &Builtin = &Builtin {
+    tree: || list(LARGE_ROWS, Size::units(LARGE_ROW)),
+    buttons: LIST_BUTTONS,
+};
+
+const LARGE_ROW: u8 = 70;
 
 pub const RIDE: &Builtin = &Builtin {
     tree: || editor(&ride_main::tree()),
@@ -44,13 +54,10 @@ pub const RIDE: &Builtin = &Builtin {
     },
 };
 
-fn list() -> Nodes {
-    let rows = (0..ROWS as u8).map(|slot| {
-        let height = LAYOUT.space.item + LAYOUT.space.rule;
-        Node::leaf(SETUP_ROW, slot, Size::units(height))
-    });
+fn list(count: usize, height: Size) -> Nodes {
+    let rows = (0..count as u8).map(|slot| Node::leaf(SETUP_ROW, slot, height));
     [
-        Node::col(3 + ROWS as u8, Size::grow(1)),
+        Node::col(3 + count as u8, Size::grow(1)),
         space(LAYOUT.space.tight),
         Node::leaf(SETUP_TITLE, Head::List as u8, Size::CONTENT),
     ]

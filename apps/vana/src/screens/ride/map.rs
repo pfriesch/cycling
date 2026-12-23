@@ -138,9 +138,9 @@ pub struct Track<'a> {
     pub pan: Point,
     /// A radar's strip takes the screen's left edge.
     pub radar: bool,
-    /// The light look is in force: the roads' colours are mapped once, as
+    /// The look in force: the roads' colours are mapped once, as
     /// the frame is filled.
-    pub light: bool,
+    pub style: vana_draw::theme::Style,
 }
 
 /// What a frame was filled from: refill it only when this changes, about
@@ -163,7 +163,7 @@ pub struct Key {
     reach: Reach,
     pan: (u32, u32),
     radar: bool,
-    light: bool,
+    style: vana_draw::theme::Style,
     roads: u32,
     base: u32,
 }
@@ -190,7 +190,7 @@ impl Track<'_> {
             reach: self.reach,
             pan: bits(self.pan),
             radar: self.radar,
-            light: self.light,
+            style: self.style,
             roads: 0,
             base: 0,
         }
@@ -901,7 +901,7 @@ fn draw(frame: &mut Frame, track: &Track, ground: &Ground, centre: Point, pose: 
     if frame.base.has_features() {
         frame.base.draw(&at, drawn, &mut frame.base_pixels);
     } else {
-        draw_roads(frame, &at, drawn, centre, look::look(track.light));
+        draw_roads(frame, &at, drawn, centre, look::look(track.style));
     }
     match place {
         Some(place) => {

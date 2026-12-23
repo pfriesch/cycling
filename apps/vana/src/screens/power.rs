@@ -126,7 +126,7 @@ mod tests {
     fn assert_paints_reference(sheet: Sheet, device: &Device) {
         let canvas = canvas(sheet, device);
         let panel = device.scaled.panel;
-        for look in [false, true].map(vana_draw::look::look) {
+        for look in vana_draw::theme::Style::ALL.map(vana_draw::look::look) {
             for y in 0..panel.height {
                 let mut pixels = std::vec![0x5555; panel.width];
                 Sheet::paint(

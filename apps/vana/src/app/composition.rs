@@ -67,8 +67,9 @@ impl Runtime {
         let shown = self.screen_id();
         let changed = super::overrides::shown(&self.overrides);
         let sheet = self.sheet_facts(now);
+        let strip = self.preferences.options.strip;
         let laids = self.composition.laids_mut();
-        if laids.update(flags, changed) {
+        if laids.update(flags, changed) | laids.set_strip(strip) {
             why!("compose.solve", flags);
         }
         laids.show(shown, self.device, changed);
@@ -83,8 +84,10 @@ impl Runtime {
         let flags = self.composition.main().flags();
         let shown = self.screen_id();
         let changed = super::overrides::shown(&self.overrides);
+        let strip = self.preferences.options.strip;
         let laids = self.composition.laids_mut();
         laids.update(flags, changed);
+        laids.set_strip(strip);
         laids.show(shown, self.device, changed);
     }
 

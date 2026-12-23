@@ -1,10 +1,13 @@
-//! The ride pages' settings on the device: which pages show, kept with the
-//! options, and what each field of the Ride page reads, kept as the phone's
-//! editor keeps it (`super::overrides`). The buttons do everything: MOVE
-//! steps, ACT opens or changes, BACK goes up a level. A choice saves at
-//! once. A ride keeps its pages: the settings stay shut while one records.
+//! The settings on the device: how the screens look, how they are worked,
+//! which ride pages show, all kept with the options, and what each field of
+//! the Ride page reads, kept as the phone's editor keeps it
+//! (`super::overrides`). The buttons do everything: MOVE steps, ACT opens or
+//! changes, BACK goes up a level. A choice saves at once. A ride keeps its
+//! pages and its bike: those stay shut while one records, and the display
+//! and the controls stay open, since night falls and rain starts on rides.
 //! The Bell page is the same list, with the bells to ring, and opens on a
 //! ride too: ringing one there goes back to the ride.
+use super::looks::{PALETTES, Theme};
 use super::navigation::To;
 use super::overrides::{Change, NAMED, Saved};
 use super::{Bell, Runtime};
@@ -13,10 +16,60 @@ use crate::compose::builtin::{self, Nodes, ScreenId};
 use crate::compose::input::{self, ListAct, Stop};
 use crate::compose::node::{MAX_NODES, Node};
 use crate::screens::ride::RidePage;
-use crate::screens::setup::{CHOICES, Choice, Note, ROWS, Row, Setup as Shown, Title};
+use crate::screens::setup::{CHOICES, Choice, LARGE_ROWS, Note, ROWS, Row, Setup as Shown, Title};
 use crate::screens::workout::Page;
 use firmware_services::why;
 use vana_draw::chrome::Tone;
+use vana_draw::theme::Palette;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    Pages,
+    Display,
+    Controls,
+    Bikes,
+}
+
+const ENTRIES: [(&str, Entry); 4] = [
+    ("Display", Entry::Display),
+    ("Controls", Entry::Controls),
+    ("Ride pages", Entry::Pages),
+    ("Bikes", Entry::Bikes),
+];
+
+impl Entry {
+    /// A ride keeps these as it began with them.
+    const fn waits(self) -> bool {
+        matches!(self, Self::Pages | Self::Bikes)
+    }
+}
+
+/// A choice ACT steps to its next value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choose {
+    Theme,
+    Backlight,
+    Contrast,
+    Colors,
+    Glance,
+    Large,
+    Dwell,
+    ButtonsOnly,
+}
+
+const DISPLAY: [(&str, Choose); 5] = [
+    ("Theme", Choose::Theme),
+    ("Backlight", Choose::Backlight),
+    ("High contrast", Choose::Contrast),
+    ("Colors", Choose::Colors),
+    ("Glance strip", Choose::Glance),
+];
+
+const CONTROLS: [(&str, Choose); 3] = [
+    ("Large targets", Choose::Large),
+    ("Hold to confirm", Choose::Dwell),
+    ("Buttons only", Choose::ButtonsOnly),
+];
 
 /// What a row of the list of pages is about.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,7 +79,7 @@ enum Listed {
     Workout,
 }
 
-const PAGES: [(&str, Listed); ROWS] = [
+const PAGES: [(&str, Listed); 6] = [
     ("Ride", Listed::Ride),
     ("Climb", Listed::Page(RidePage::Climb)),
     ("Climb map", Listed::Page(RidePage::ClimbMap)),
@@ -43,6 +96,9 @@ const _: () = assert!(Bell::ALL.len() <= ROWS, "every bell shows at once");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Level {
+    Top,
+    Display,
+    Controls,
     Pages,
     Bells,
     Ride,
@@ -55,7 +111,8 @@ enum Level {
 
 pub(super) struct Setup {
     level: Level,
-    /// The focused row of the list of pages.
+    /// The focused row of the list of settings, and of the one inside it.
+    entry: usize,
     page: usize,
     /// The focused row of the bells: the last one rung stays under ACT.
     bell: usize,
@@ -66,12 +123,18 @@ pub(super) struct Setup {
 
 impl Setup {
     pub(super) const EMPTY: Self = Self {
-        level: Level::Pages,
+        level: Level::Top,
+        entry: 0,
         page: 0,
         bell: 0,
         saving: false,
         shown: Shown::EMPTY,
     };
+
+    #[cfg(test)]
+    pub(super) fn show_pages(&mut self) {
+        self.level = Level::Pages;
+    }
 
     pub(super) fn shown(&self) -> &Shown {
         &self.shown
@@ -80,7 +143,8 @@ impl Setup {
     pub(super) fn screen(&self) -> ScreenId {
         match self.level {
             Level::Ride => ScreenId::SetupRide,
-            Level::Pages | Level::Bells | Level::Field { .. } => ScreenId::SetupList,
+            _ if self.shown.large => ScreenId::SetupListLarge,
+            _ => ScreenId::SetupList,
         }
     }
 
@@ -90,7 +154,10 @@ impl Setup {
             Level::Pages => 0,
             Level::Ride => 1,
             Level::Field { .. } => 2,
-            Level::Bells => 3,
+            Level::Top => 3,
+            Level::Display => 4,
+            Level::Controls => 5,
+            Level::Bells => 6,
         }
     }
 }
@@ -99,6 +166,7 @@ impl Setup {
 impl firmware_services::why::State for Setup {
     fn fields(&self, out: &mut firmware_services::why::Fields<'_>) {
         out.field("level", &self.level);
+        out.field("entry", &self.entry);
         out.field("page", &self.page);
         out.field("bell", &self.bell);
         out.field("saving", &self.saving);
@@ -137,8 +205,8 @@ pub(super) fn put(choice: &Choice, slot: Slot, nodes: &[Node]) -> Option<Slot> {
 
 impl Runtime {
     pub(super) fn open_setup(&mut self) {
-        self.setup.level = Level::Pages;
-        self.setup.page = 0;
+        self.setup.level = Level::Top;
+        self.setup.entry = 0;
         self.navigation.go(To::Page(Page::Setup));
         self.refresh_setup();
     }
@@ -164,7 +232,9 @@ impl Runtime {
     pub(super) fn setup_back(&mut self) {
         match self.setup.level {
             Level::Bells => self.leave_bells(),
-            Level::Pages => self.navigation.go(To::Home),
+            Level::Top if self.ride.recording() => self.navigation.go(To::Ride),
+            Level::Top => self.navigation.go(To::Home),
+            Level::Pages | Level::Display | Level::Controls => self.setup.level = Level::Top,
             Level::Ride => self.setup.level = Level::Pages,
             Level::Field { .. } => self.setup.level = Level::Ride,
         }
@@ -202,6 +272,9 @@ impl Runtime {
 
     pub(super) fn setup_list(&mut self, act: ListAct, now: u64) {
         let (focus, count) = match self.setup.level {
+            Level::Top => (self.setup.entry, ENTRIES.len()),
+            Level::Display => (self.setup.page, DISPLAY.len()),
+            Level::Controls => (self.setup.page, CONTROLS.len()),
             Level::Pages => (self.setup.page, SETTABLE),
             Level::Bells => (self.setup.bell, Bell::ALL.len()),
             Level::Field { choice, .. } => (choice, CHOICES.len()),
@@ -211,7 +284,7 @@ impl Runtime {
             ListAct::Step => ((focus + 1) % count, false),
             ListAct::Enter => (0, false),
             ListAct::Act => (focus, true),
-            ListAct::Tap(row) => (first(focus) + usize::from(row), true),
+            ListAct::Tap(row) => (self.first(focus) + usize::from(row), true),
         };
         if focus >= count {
             return;
@@ -219,9 +292,13 @@ impl Runtime {
         match &mut self.setup.level {
             Level::Field { choice, .. } => *choice = focus,
             Level::Bells => self.setup.bell = focus,
+            Level::Top => self.setup.entry = focus,
             _ => self.setup.page = focus,
         }
         match self.setup.level {
+            Level::Top if acts => self.enter(ENTRIES[focus].1, now),
+            Level::Display if acts => self.step_choice(DISPLAY[focus].1, now),
+            Level::Controls if acts => self.step_choice(CONTROLS[focus].1, now),
             Level::Pages if acts => self.set_page(PAGES[focus].1, now),
             Level::Bells if acts => {
                 self.ring_bell(Bell::ALL[focus], now);
@@ -233,6 +310,82 @@ impl Runtime {
             _ => {}
         }
         self.refresh_setup();
+    }
+
+    /// Rows the list shows at a time.
+    fn list_rows(&self) -> usize {
+        if self.preferences.options.controls.large {
+            LARGE_ROWS
+        } else {
+            ROWS
+        }
+    }
+
+    /// The first row a list shows with its row `focus` in sight.
+    fn first(&self, focus: usize) -> usize {
+        (focus + 1).saturating_sub(self.list_rows())
+    }
+
+    fn enter(&mut self, entry: Entry, now: u64) {
+        if entry.waits() && self.ride.recording() {
+            self.navigation.toast("AFTER THE RIDE", Tone::Info, now);
+            return;
+        }
+        self.setup.page = 0;
+        match entry {
+            Entry::Pages => self.setup.level = Level::Pages,
+            Entry::Display => self.setup.level = Level::Display,
+            Entry::Controls => self.setup.level = Level::Controls,
+            Entry::Bikes => self.navigation.go(To::Page(Page::Bikes)),
+        }
+    }
+
+    /// Step `option` to its next value.
+    fn step_choice(&mut self, option: Choose, now: u64) {
+        let mut options = self.preferences.options;
+        let (looks, controls) = (&mut options.looks, &mut options.controls);
+        match option {
+            Choose::Theme => looks.theme = after(&Theme::ALL, looks.theme),
+            Choose::Backlight => looks.auto_brightness = !looks.auto_brightness,
+            Choose::Contrast => looks.contrast = !looks.contrast,
+            Choose::Colors => looks.palette = after(&PALETTES, looks.palette),
+            Choose::Glance => options.strip = !options.strip,
+            Choose::Large => controls.large = !controls.large,
+            Choose::Dwell => controls.dwell = !controls.dwell,
+            Choose::ButtonsOnly => {
+                controls.buttons_only = !controls.buttons_only;
+                if controls.buttons_only {
+                    self.navigation.toast("HOLD PAGE FOR MENU", Tone::Info, now);
+                }
+            }
+        }
+        self.set_options(options, now);
+    }
+
+    fn value(&self, option: Choose) -> Note {
+        let options = &self.preferences.options;
+        let on = |on| if on { Note::On } else { Note::Off };
+        match option {
+            Choose::Theme => Note::Word(match options.looks.theme {
+                Theme::Night => "Night",
+                Theme::Day => "Day",
+                Theme::Red => "Red",
+                Theme::Auto => "Auto",
+                Theme::AutoRed => "Auto red",
+            }),
+            Choose::Backlight if options.looks.auto_brightness => Note::Word("Auto"),
+            Choose::Backlight => Note::Percent(self.preferences.display.brightness),
+            Choose::Contrast => on(options.looks.contrast),
+            Choose::Colors => Note::Word(match options.looks.palette {
+                Palette::Standard => "Standard",
+                Palette::RedGreen => "Red-green",
+                Palette::BlueYellow => "Blue-yellow",
+            }),
+            Choose::Glance => on(options.strip),
+            Choose::Large => on(options.controls.large),
+            Choose::Dwell => on(options.controls.dwell),
+            Choose::ButtonsOnly => on(options.controls.buttons_only),
+        }
     }
 
     fn set_page(&mut self, listed: Listed, now: u64) {
@@ -321,7 +474,11 @@ impl Runtime {
         if self.navigation.page() != Page::Setup {
             return;
         }
-        if self.ride.recording() && self.setup.level != Level::Bells {
+        let pages = matches!(
+            self.setup.level,
+            Level::Pages | Level::Ride | Level::Field { .. }
+        );
+        if pages && self.ride.recording() {
             self.navigation.go(To::Ride);
             return;
         }
@@ -335,10 +492,47 @@ impl Runtime {
             before.filter(|node| is_slot(node)).count() as u8
         };
         let mut shown = Shown::EMPTY;
+        shown.large = self.preferences.options.controls.large;
+        let rows = self.list_rows();
+        let from = self.first(self.setup.page);
+        let options = |list: &[(&'static str, Choose)], shown: &mut Shown| {
+            let window = list.iter().enumerate().skip(from).take(rows);
+            for (row, (index, &(name, option))) in shown.rows.iter_mut().zip(window) {
+                *row = Some(Row {
+                    name,
+                    note: self.value(option),
+                    focused: index == self.setup.page,
+                });
+            }
+        };
         match self.setup.level {
+            Level::Top => {
+                shown.title = Title::Settings;
+                for (index, (name, entry)) in ENTRIES.into_iter().enumerate() {
+                    let shut = entry.waits() && self.ride.recording();
+                    shown.rows[index] = Some(Row {
+                        name,
+                        note: if shut {
+                            Note::Word("After ride")
+                        } else {
+                            Note::None
+                        },
+                        focused: index == self.setup.entry,
+                    });
+                }
+            }
+            Level::Display => {
+                shown.title = Title::Display;
+                options(&DISPLAY, &mut shown);
+            }
+            Level::Controls => {
+                shown.title = Title::Controls;
+                options(&CONTROLS, &mut shown);
+            }
             Level::Pages => {
                 shown.title = Title::Pages;
-                for (index, (name, listed)) in PAGES.into_iter().enumerate() {
+                let window = PAGES.into_iter().enumerate().skip(from).take(rows);
+                for (row, (index, (name, listed))) in shown.rows.iter_mut().zip(window) {
                     let note = match listed {
                         Listed::Ride => Note::Fields(fields),
                         Listed::Workout => Note::Auto,
@@ -347,7 +541,7 @@ impl Runtime {
                         }
                         Listed::Page(_) => Note::On,
                     };
-                    shown.rows[index] = Some(Row {
+                    *row = Some(Row {
                         name,
                         note,
                         focused: index == self.setup.page,
@@ -356,8 +550,13 @@ impl Runtime {
             }
             Level::Bells => {
                 shown.title = Title::Bells;
-                for (index, bell) in Bell::ALL.into_iter().enumerate() {
-                    shown.rows[index] = Some(Row {
+                let window = Bell::ALL
+                    .into_iter()
+                    .enumerate()
+                    .skip(self.first(self.setup.bell))
+                    .take(rows);
+                for (row, (index, bell)) in shown.rows.iter_mut().zip(window) {
+                    *row = Some(Row {
                         name: bell.label(),
                         note: Note::None,
                         focused: index == self.setup.bell,
@@ -372,7 +571,11 @@ impl Runtime {
             Level::Field { node, choice } => {
                 shown.title = Title::Field(number(node));
                 let has = Slot::of(nodes[usize::from(node)]).and_then(chosen);
-                let window = CHOICES.iter().enumerate().skip(first(choice));
+                let window = CHOICES
+                    .iter()
+                    .enumerate()
+                    .skip(self.first(choice))
+                    .take(rows);
                 for (row, (index, offered)) in shown.rows.iter_mut().zip(window) {
                     *row = Some(Row {
                         name: offered.name,
@@ -390,7 +593,8 @@ impl Runtime {
     }
 }
 
-/// The first row a list shows with its row `focus` in sight.
-const fn first(focus: usize) -> usize {
-    (focus + 1).saturating_sub(ROWS)
+/// The value of `all` after `current`, wrapping.
+fn after<T: Copy + PartialEq>(all: &[T], current: T) -> T {
+    let at = all.iter().position(|value| *value == current).unwrap_or(0);
+    all[(at + 1) % all.len()]
 }

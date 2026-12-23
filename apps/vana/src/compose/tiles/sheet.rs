@@ -7,7 +7,7 @@ use vana_draw::canvas::{Canvas, Shape};
 use vana_draw::chrome::{Align, Rect};
 use vana_draw::icons::{Icon, Size, StaticIcon, Symbol};
 use vana_draw::scaled::Scaled;
-use vana_draw::theme::LAYOUT;
+use vana_draw::theme::{Base, LAYOUT};
 
 const BAR_RADIUS: usize = 14;
 const TILE_RADIUS: usize = 18;
@@ -42,6 +42,16 @@ fn icon_centred(
     icon.ink(left - ink.left, top - ink.top)
 }
 
+/// The focus, for a rider who steps through the tiles with MOVE.
+fn ring(placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+    out.shape(Shape::Frame {
+        rect: placed.rect.rect(),
+        radius: at.unit(TILE_RADIUS),
+        width: at.unit(usize::from(LAYOUT.space.ring)) as u8,
+        color: data.theme().text,
+    });
+}
+
 pub struct Level;
 
 impl Tile for Level {
@@ -53,7 +63,7 @@ impl Tile for Level {
             width: at.unit(120) as u16,
             height: at.unit(36) as u16,
             shapes: 3,
-            runs: 0,
+            runs: 1,
         }])
     }
 
@@ -77,6 +87,23 @@ impl Tile for Level {
         let large = at.art.symbol(Symbol::SunLarge);
         let width = large.ink(0, 0).width();
         icon_centred(out, large, (rect.right - pad - width, middle), theme.text);
+        if facts.follows {
+            let label = at.face(LAYOUT.face.label);
+            out.fit(
+                &[label],
+                b"Auto",
+                rect.width() / 2,
+                rect.center_x(),
+                middle + usize::from(label.cap) / 2,
+                Align::Center,
+                theme.text,
+            );
+        }
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
@@ -147,6 +174,11 @@ impl Tile for Sensors {
             Align::Left,
             theme.text,
         );
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
@@ -235,13 +267,17 @@ impl Tile for Phone {
         );
     }
 
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
+    }
+
     fn action((): ()) -> Option<Action> {
         Some(Action::Sheet(SheetAct::Phone))
     }
 }
 
-/// An entry that opens a page: its name and a chevron, dimmed while a ride
-/// keeps it shut.
+/// An entry that opens a page: its name and a chevron.
 fn entry_forms(name: &[u8], at: &Scaled) -> Forms {
     let chevron = at.art.symbol(Symbol::ChevronRight).ink(0, 0).width();
     let label = at.face(LAYOUT.face.label);
@@ -253,13 +289,8 @@ fn entry_forms(name: &[u8], at: &Scaled) -> Forms {
     }])
 }
 
-fn entry(name: &[u8], dim: bool, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+fn entry(name: &[u8], placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
     let theme = data.theme();
-    let (ink, sub) = if dim {
-        (theme.sub, theme.rule)
-    } else {
-        (theme.text, theme.sub)
-    };
     let rect = placed.rect.rect();
     out.shape(Shape::Panel {
         rect,
@@ -269,12 +300,12 @@ fn entry(name: &[u8], dim: bool, placed: &Placed, at: &Scaled, data: &dyn Data, 
     let middle = (rect.top + rect.bottom) / 2;
     let chevron = at.art.symbol(Symbol::ChevronRight);
     let right = rect.right - at.unit(PAD) - chevron.ink(0, 0).width();
-    icon_centred(out, chevron, (right, middle), sub);
+    icon_centred(out, chevron, (right, middle), theme.sub);
     let label = at.face(LAYOUT.face.label);
     let left = rect.left + at.unit(PAD);
     let base = middle + usize::from(label.cap) / 2;
     let room = right.saturating_sub(left);
-    out.fit(&[label], name, room, left, base, Align::Left, ink);
+    out.fit(&[label], name, room, left, base, Align::Left, theme.text);
 }
 
 pub struct History;
@@ -288,7 +319,12 @@ impl Tile for History {
     }
 
     fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        entry(b"Rides", false, placed, at, data, out);
+        entry(b"Rides", placed, at, data, out);
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
@@ -296,24 +332,27 @@ impl Tile for History {
     }
 }
 
-/// The ride pages' settings.
-pub struct Pages;
+pub struct Settings;
 
-impl Tile for Pages {
+impl Tile for Settings {
     type Arg = ();
-    const NAME: &'static str = "sheet pages";
+    const NAME: &'static str = "sheet settings";
 
     fn forms((): (), at: &Scaled) -> Forms {
-        entry_forms(b"Pages", at)
+        entry_forms(b"Settings", at)
     }
 
     fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let recording = data.sheet().is_some_and(|facts| facts.recording);
-        entry(b"Pages", recording, placed, at, data, out);
+        entry(b"Settings", placed, at, data, out);
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
-        Some(Action::Sheet(SheetAct::Pages))
+        Some(Action::Sheet(SheetAct::Settings))
     }
 }
 
@@ -329,7 +368,12 @@ impl Tile for Bells {
     }
 
     fn prepare((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        entry(b"Bell", false, placed, at, data, out);
+        entry(b"Bell", placed, at, data, out);
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {
@@ -390,6 +434,11 @@ impl Tile for AudioNav {
         );
     }
 
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
+    }
+
     fn action((): ()) -> Option<Action> {
         Some(Action::Sheet(SheetAct::AudioNav))
     }
@@ -421,11 +470,12 @@ impl Tile for DayNight {
             radius: at.unit(TILE_RADIUS),
             color: theme.raised,
         });
-        let (symbol, word): (_, &[u8]) = if facts.light {
-            (Symbol::Sun, b"Day")
-        } else {
-            (Symbol::Moon, b"Night")
+        let (symbol, word): (_, &[u8]) = match facts.style.base() {
+            Base::Day => (Symbol::Sun, b"Day"),
+            Base::Night => (Symbol::Moon, b"Night"),
+            Base::Red => (Symbol::Moon, b"Red"),
         };
+        let word = if facts.auto_theme { &b"Auto"[..] } else { word };
         let icon = at.art.symbol(symbol);
         let ink = icon.ink(0, 0);
         let note = at.face(LAYOUT.face.note);
@@ -443,6 +493,11 @@ impl Tile for DayNight {
             Align::Center,
             theme.sub,
         );
+    }
+
+    fn focused((): (), placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+        Self::prepare((), placed, at, data, out);
+        ring(placed, at, data, out);
     }
 
     fn action((): ()) -> Option<Action> {

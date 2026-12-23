@@ -1,14 +1,16 @@
 //! `OPTION` reports VANA's ride, display and sound options as `key=value`;
 //! `OPTION NAME VALUE` sets one, with NAME the key in capitals.
 use super::Runtime;
+use super::looks::Theme;
 use super::mode::DisplayMode;
-use super::preferences::{Options, Theme, Wheel};
+use super::preferences::{Options, Wheel};
 use crate::clock::Zone;
 use crate::screens::ride::RidePage;
 use core::fmt::Write;
 use vana_domain::ride::alerts::Settings;
 use vana_domain::ride::laps::AutoLap;
 use vana_domain::ride::wheel_size::PLAUSIBLE_MM;
+use vana_draw::theme::Palette;
 
 /// The backlight percents `OPTION BRIGHTNESS` takes, in steps of
 /// `BRIGHTNESS_STEP`.
@@ -84,10 +86,7 @@ impl Runtime {
             alerts.cadence_low_rpm,
             alerts.fuel_every_min,
             on(alerts.radar),
-            match options.theme {
-                Theme::Day => "day",
-                Theme::Night => "night",
-            },
+            theme_name(options.looks.theme),
         )?;
         for letter in options.mode.policy().name.chars() {
             output.write_char(letter.to_ascii_lowercase())?;
@@ -141,6 +140,18 @@ impl Runtime {
         if separator.is_empty() {
             output.write_str("-")?;
         }
+        let (looks, controls) = (options.looks, options.controls);
+        write!(
+            output,
+            " contrast={} colors={} auto_brightness={} glance={} large={} dwell={} buttons_only={}",
+            on(looks.contrast),
+            palette_name(looks.palette),
+            on(looks.auto_brightness),
+            on(options.strip),
+            on(controls.large),
+            on(controls.dwell),
+            on(controls.buttons_only),
+        )?;
         write!(
             output,
             " audio_nav={} stored={} persistence={}",
@@ -148,6 +159,24 @@ impl Runtime {
             self.preferences.stored.name(),
             self.preferences.persistence().name()
         )
+    }
+}
+
+const fn theme_name(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Night => "night",
+        Theme::Day => "day",
+        Theme::Red => "red",
+        Theme::Auto => "auto",
+        Theme::AutoRed => "auto_red",
+    }
+}
+
+const fn palette_name(palette: Palette) -> &'static str {
+    match palette {
+        Palette::Standard => "standard",
+        Palette::RedGreen => "red_green",
+        Palette::BlueYellow => "blue_yellow",
     }
 }
 
@@ -200,12 +229,21 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
                 .find(|mode| mode.policy().name == value)?;
         }
         "THEME" => {
-            options.theme = match value {
-                "DAY" => Theme::Day,
-                "NIGHT" => Theme::Night,
-                _ => return None,
-            }
+            options.looks.theme = Theme::ALL
+                .into_iter()
+                .find(|theme| theme_name(*theme).eq_ignore_ascii_case(value))?;
         }
+        "CONTRAST" => options.looks.contrast = flag()?,
+        "COLORS" => {
+            options.looks.palette = super::looks::PALETTES
+                .into_iter()
+                .find(|palette| palette_name(*palette).eq_ignore_ascii_case(value))?;
+        }
+        "AUTO_BRIGHTNESS" => options.looks.auto_brightness = flag()?,
+        "GLANCE" => options.strip = flag()?,
+        "LARGE" => options.controls.large = flag()?,
+        "DWELL" => options.controls.dwell = flag()?,
+        "BUTTONS_ONLY" => options.controls.buttons_only = flag()?,
         "BRIGHTNESS" => {
             let percent = value
                 .parse()

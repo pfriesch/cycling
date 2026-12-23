@@ -17,6 +17,7 @@ pub mod chart;
 pub mod digits;
 pub mod facts;
 pub mod field;
+pub mod glance;
 pub mod item;
 pub mod laps;
 pub mod lead;

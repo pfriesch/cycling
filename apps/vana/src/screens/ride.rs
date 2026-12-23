@@ -14,6 +14,7 @@
 //! `app::climb_page`).
 use super::workout::{Body, Graphics, Scene, View};
 use crate::compose::builtin::ScreenId;
+use crate::compose::data::Vehicle;
 use core::fmt::Write;
 use firmware_shell::rendering::font::{Align, Label, Line};
 use firmware_shell::shell::Parts;
@@ -86,14 +87,15 @@ pub const fn radar_columns(at: &Scaled) -> Rect {
     }
 }
 
-/// Where the radar strip's arrow, track and targets run on `at`.
-pub const fn strip(at: &Scaled) -> Strip {
+/// Where the radar strip's arrow, track and targets run on `at`, over the
+/// `foot` rows of the glance strip.
+pub const fn strip(at: &Scaled, foot: usize) -> Strip {
     let (content, radar) = (chrome::content(at), radar_columns(at));
     let radius = at.unit(5);
     Strip {
         arrow_top: content.top + at.unit(8),
         track_top: content.top + at.unit(22),
-        track_bottom: chrome::toast_band(at).top - 1 - radius - at.unit(NEAREST_UNITS),
+        track_bottom: chrome::toast_band(at).top - foot - 1 - radius - at.unit(NEAREST_UNITS),
         radius,
         centre: radar.left + at.unit(12),
         left: radar.left,
@@ -418,11 +420,12 @@ pub fn pixels(
     profile: &TrainingProfile,
     main: Option<&crate::compose::builtin::Laid>,
     device: &'static Device,
+    foot: usize,
 ) -> Pixels {
     let gliding = super::data::Gliding { graphics, profile };
     Pixels {
         glides: main.map_or([None; main::GLIDES], |main| main.glides(&gliding)),
-        markers: radar(&graphics.radar, &device.scaled).markers,
+        markers: radar(&graphics.radar, &device.scaled, foot).markers,
     }
 }
 
@@ -473,8 +476,18 @@ fn nearest(snapshot: &radar::Snapshot, strip: &Strip, at: &Scaled) -> Option<[La
     ])
 }
 
-pub(super) fn radar(snapshot: &radar::Snapshot, at: &Scaled) -> Radar {
-    let strip = strip(at);
+/// The nearest vehicle in `snapshot`, as the glance strip says it.
+pub(super) fn vehicle(snapshot: &radar::Snapshot) -> Vehicle {
+    let targets = snapshot.targets.iter().flatten();
+    let nearest = targets.clone().map(|target| target.range_mm).min();
+    nearest.map_or(Vehicle::None, |range| Vehicle::Behind {
+        metres: range.saturating_add(500) / 1000,
+        close: targets.copied().any(close),
+    })
+}
+
+pub(super) fn radar(snapshot: &radar::Snapshot, at: &Scaled, foot: usize) -> Radar {
+    let strip = strip(at, foot);
     Radar {
         track: track_color(snapshot.status),
         markers: snapshot
@@ -962,7 +975,7 @@ mod tests {
                 closing_speed_cm_s: 0,
             };
             let at = &vana_draw::scaled::BASE;
-            let strip = &strip(at);
+            let strip = &strip(at, 0);
             let bottom = usize::from(target_y(target, strip)) + strip.radius;
             assert!(bottom < chrome::TOAST.top, "{range_mm} mm");
             let mut snapshot = radar::Snapshot::default();
@@ -970,7 +983,7 @@ mod tests {
             for y in chrome::TOAST.top..chrome::HEIGHT {
                 for x in 0..RADAR_WIDTH {
                     assert_eq!(
-                        reference_radar_pixel(&radar(&snapshot, at), x, y),
+                        reference_radar_pixel(&radar(&snapshot, at, 0), x, y),
                         chrome::BLACK,
                         "({x}, {y})"
                     );

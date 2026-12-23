@@ -182,6 +182,18 @@ impl Screen {
         self.solve_in(Rect16::of(self.tree.at.screen()), flags, out);
     }
 
+    /// Lay the screen out in the panel less `foot` rows at its bottom; false
+    /// when it needs them.
+    pub fn solve_above<'a>(&'a self, foot: usize, flags: Flags, out: &mut Solved<'a>) -> bool {
+        let panel = Rect16::of(self.tree.at.screen());
+        let area = Rect16 {
+            bottom: panel.bottom - foot as u16,
+            ..panel
+        };
+        let cues = self.controls.cues();
+        solve::solve(&self.tree, area, flags, Balance::On, cues, out).is_ok()
+    }
+
     fn solve_in<'a>(&'a self, area: Rect16, flags: Flags, out: &mut Solved<'a>) {
         let cues = self.controls.cues();
         let solved = solve::solve(&self.tree, area, flags, Balance::On, cues, out);

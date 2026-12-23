@@ -3,6 +3,7 @@
 //! [`ScreenId`].
 use super::data::Data;
 use super::input::{self, Buttons, Controls, Focus, Stop};
+use super::kit::glance;
 use super::node::{Flags, MAX_NODES, Node, What};
 use super::parse::{Screen, Screens};
 use super::registry;
@@ -84,6 +85,8 @@ pub enum ScreenId {
     SetupList,
     SetupRide,
     Battery,
+    /// `SetupList` with large targets.
+    SetupListLarge,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -140,6 +143,7 @@ impl ScreenId {
         Self::SetupList,
         Self::SetupRide,
         Self::Battery,
+        Self::SetupListLarge,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -220,6 +224,7 @@ impl ScreenId {
                 | Self::RideLap
                 | Self::SetupList
                 | Self::SetupRide
+                | Self::SetupListLarge
         )
     }
 
@@ -303,6 +308,7 @@ impl ScreenId {
             Self::RideLap => ride_lap::BUILTIN,
             Self::SetupList => setup::LIST,
             Self::SetupRide => setup::RIDE,
+            Self::SetupListLarge => setup::LARGE_LIST,
         }
     }
 }
@@ -330,6 +336,10 @@ pub struct Laid {
     flags: Flags,
     leaves: heapless::Vec<Placed, MAX_LEAVES>,
     focus: Focus,
+    /// The rider wants the glance strip under a ride page.
+    strip: bool,
+    /// The rows it has: none where the page needs them.
+    foot: u16,
 }
 
 impl Laid {
@@ -342,7 +352,18 @@ impl Laid {
         flags: Flags,
         changed: Option<&Screen>,
     ) -> Option<Self> {
-        let builtin = id.builtin();
+        Self::of(id, id.builtin(), device, flags, changed)
+    }
+
+    /// `id` with `builtin` in place of its own.
+    #[inline(never)]
+    fn of(
+        id: ScreenId,
+        builtin: &Builtin,
+        device: &Device,
+        flags: Flags,
+        changed: Option<&Screen>,
+    ) -> Option<Self> {
         let screen = match changed {
             Some(screen) => screen.clone(),
             None => {
@@ -357,6 +378,8 @@ impl Laid {
             flags: id.flags(flags),
             leaves: heapless::Vec::new(),
             focus: Focus::default(),
+            strip: false,
+            foot: 0,
         };
         laid.solve();
         Some(laid)
@@ -375,12 +398,7 @@ impl Laid {
         if stale {
             self.screen = match changed {
                 Some(screen) => screen.clone(),
-                None => {
-                    let builtin = self.id.builtin();
-                    let controls = self.screen.controls().clone();
-                    let at = *self.screen.tree().at();
-                    Screen::builtin(self.id.key(), &(builtin.tree)(), at, controls)
-                }
+                None => self.shipped(),
             };
             self.changed = changed.is_some();
             self.focus = Focus::default();
@@ -390,17 +408,60 @@ impl Laid {
         true
     }
 
+    /// The screen as the firmware ships it, with the glance strip's room in
+    /// mind where the page needs that.
+    #[inline(never)]
+    fn shipped(&self) -> Screen {
+        let builtin = match self.id {
+            ScreenId::RideClimbMap if self.strip => ride_climb_map::OVER_STRIP,
+            id => id.builtin(),
+        };
+        let controls = self.screen.controls().clone();
+        let at = *self.screen.tree().at();
+        Screen::builtin(self.id.key(), &(builtin.tree)(), at, controls)
+    }
+
     #[inline(never)]
     fn solve(&mut self) {
         let mut solved = Solved::EMPTY;
-        self.screen.solve(self.flags, &mut solved);
+        let foot = self.screen.tree().at().unit(glance::UNITS);
+        let strips = self.strip && self.id.deck();
+        self.foot = 0;
+        if strips && self.screen.solve_above(foot, self.flags, &mut solved) {
+            self.foot = foot as u16;
+        } else {
+            solved = Solved::EMPTY;
+            self.screen.solve(self.flags, &mut solved);
+        }
         self.leaves = solved.leaves().iter().copied().collect();
     }
 
     pub fn solved(&self) -> Solved<'_> {
         let mut solved = Solved::EMPTY;
-        self.screen.solve(self.flags, &mut solved);
+        let foot = usize::from(self.foot);
+        if foot == 0 || !self.screen.solve_above(foot, self.flags, &mut solved) {
+            self.screen.solve(self.flags, &mut solved);
+        }
         solved
+    }
+
+    /// Show the glance strip under a ride page, or not; true when that
+    /// moved the tiles.
+    fn set_strip(&mut self, strip: bool) -> bool {
+        if self.strip == strip {
+            return false;
+        }
+        self.strip = strip;
+        if !self.changed && self.id == ScreenId::RideClimbMap {
+            self.screen = self.shipped();
+        }
+        self.solve();
+        self.id.deck()
+    }
+
+    /// The rows at the bottom the glance strip has.
+    pub fn foot(&self) -> usize {
+        usize::from(self.foot)
     }
 
     pub const fn id(&self) -> ScreenId {
@@ -508,6 +569,7 @@ pub struct Laids {
     /// spent.
     facts: crate::screens::sheet::Facts,
     open: Option<ScreenId>,
+    strip: bool,
     kept: [Focus; ScreenId::COUNT],
 }
 
@@ -522,6 +584,7 @@ impl Laids {
             sheet: None,
             facts: Default::default(),
             open: None,
+            strip: false,
             kept: [Focus::default(); ScreenId::COUNT],
         }
     }
@@ -537,6 +600,8 @@ impl Laids {
             flags,
             leaves: heapless::Vec::new(),
             focus: Focus::default(),
+            strip: false,
+            foot: 0,
         };
         main.solve();
         Self {
@@ -545,6 +610,7 @@ impl Laids {
             sheet: None,
             facts: Default::default(),
             open: None,
+            strip: false,
             kept: [Focus::default(); ScreenId::COUNT],
         }
     }
@@ -573,10 +639,27 @@ impl Laids {
         self.sheet.as_ref()
     }
 
-    pub fn open_sheet(&mut self, device: &Device) {
+    /// Open the sheet the way the rider's controls ask for it.
+    pub fn open_sheet(&mut self, device: &Device, large: bool, buttons_only: bool) {
         if self.sheet.is_none() {
-            self.sheet = Laid::new(ScreenId::ControlSheet, device, self.main.flags, None);
+            let builtin = control_sheet::with(large, buttons_only);
+            let id = ScreenId::ControlSheet;
+            self.sheet = Laid::of(id, builtin, device, self.main.flags, None);
         }
+    }
+
+    /// Show the glance strip under the ride pages, or not; true when that
+    /// moved any tiles.
+    pub fn set_strip(&mut self, strip: bool) -> bool {
+        self.strip = strip;
+        let main = self.main.set_strip(strip);
+        let shown = self.shown.as_mut().map(|laid| laid.set_strip(strip));
+        main || shown.unwrap_or(false)
+    }
+
+    /// The rows the glance strip has under ride page `id`.
+    pub fn foot(&self, id: ScreenId) -> usize {
+        self.get(id).map_or(0, Laid::foot)
     }
 
     pub fn close_sheet(&mut self) {
@@ -637,6 +720,9 @@ impl Laids {
                 Laid::new(id, device, self.main.flags, screen)
             }
         };
+        if let Some(laid) = &mut self.shown {
+            laid.set_strip(self.strip);
+        }
         if let Some(laid) = self
             .shown
             .as_mut()
