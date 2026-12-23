@@ -487,7 +487,7 @@ pub(crate) mod tests {
             characteristic: 0x2a37,
         });
         settings.ble_profile = 3;
-        let mut expected = [0u8; 298];
+        let mut expected = [0u8; 314];
         expected[..8].copy_from_slice(b"cycling\x0b");
         expected[8] = 77;
         expected[9..11].copy_from_slice(&[2, 1]);
