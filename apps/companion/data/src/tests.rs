@@ -726,6 +726,16 @@ fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
         &native,
         &ok(r#"{"store":"kept","loaded":true,"name":"Route","points":2,"distance_m":100}"#),
     );
+    let Ok(Answer::Later(clear)) =
+        bench
+            .tornante
+            .parse(&mut bench.store, "loadCourse", &args, reply)
+    else {
+        panic!()
+    };
+    let native: Json = serde_json::from_slice(&clear.body).unwrap();
+    assert_eq!(native["op"], "exchange");
+    let reply = bench.swift(&native, "HTTP/1.1 204 No Content\r\n\r\n");
     let answer = bench
         .tornante
         .parse(&mut bench.store, "loadCourse", &args, reply);
@@ -742,6 +752,89 @@ fn a_gpx_file_is_read_from_the_picker_and_put_on_the_bike_computer() {
     assert_eq!(bench.heard[0]["method"], "PUT");
     assert_eq!(bench.heard[0]["path"], "/api/course");
     assert_eq!(bench.heard[0]["body"], gpx);
+    assert_eq!(bench.heard[1]["method"], "DELETE");
+    assert_eq!(bench.heard[1]["path"], "/api/climbs");
+}
+
+fn load_gpx(bench: &mut Bench, gpx: &str, replies: &[&str]) -> Result<Answer, DataError> {
+    let args = [Value::str("doc:/1/route.gpx")];
+    let Ok(Answer::Later(read)) = bench.tornante.answer(&mut bench.store, "loadCourse", &args) else {
+        panic!()
+    };
+    assert!(read.storage.is_some(), "a storage read");
+    let stored = Outcome::Storage(
+        json!({ "base64": B64.encode(gpx) })
+            .to_string()
+            .into_bytes(),
+    );
+    let mut answer = bench
+        .tornante
+        .parse(&mut bench.store, "loadCourse", &args, stored);
+    let mut replies = replies.iter();
+    loop {
+        let Ok(Answer::Later(request)) = &answer else {
+            return answer;
+        };
+        let native: Json = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(native["op"], "exchange");
+        let reply = replies.next().expect("a reply for each request");
+        let outcome = bench.swift(&native, reply);
+        answer = bench
+            .tornante
+            .parse(&mut bench.store, "loadCourse", &args, outcome);
+    }
+}
+
+#[test]
+fn a_route_without_climbs_clears_the_old_climb_plan() {
+    let gpx = "<gpx><trk><trkseg><trkpt lat=\"48.1\" lon=\"11.5\"><ele>100</ele></trkpt><trkpt lat=\"48.1001\" lon=\"11.5\"><ele>100</ele></trkpt></trkseg></trk></gpx>";
+    let route = ok(r#"{"store":"kept","loaded":true,"name":"Flat","points":2,"distance_m":100}"#);
+    let mut bench = Bench::connected();
+    let answer = load_gpx(
+        &mut bench,
+        gpx,
+        &[&route, "HTTP/1.1 204 No Content\r\n\r\n"],
+    );
+    assert_eq!(
+        answer,
+        Ok(Answer::Now(Done { ok: true, text: "Route loaded".into() }.to_value()))
+    );
+    assert_eq!(bench.heard.len(), 2);
+    assert_eq!(bench.heard[0]["method"], "PUT");
+    assert_eq!(bench.heard[0]["path"], "/api/course");
+    assert_eq!(bench.heard[1]["method"], "DELETE");
+    assert_eq!(bench.heard[1]["path"], "/api/climbs");
+    let mut bench = Bench::connected();
+    let answer = load_gpx(
+        &mut bench,
+        gpx,
+        &[&route, "HTTP/1.1 500 Internal Server Error\r\n\r\n"],
+    );
+    assert_eq!(
+        answer,
+        Err(DataError::Unavailable(
+            "The bike computer could not clear the old climb plan.".into()
+        ))
+    );
+}
+
+#[test]
+fn an_older_bike_computer_without_climb_clear_still_loads_the_route() {
+    let gpx = "<gpx><trk><trkseg><trkpt lat=\"48.1\" lon=\"11.5\"><ele>100</ele></trkpt><trkpt lat=\"48.1001\" lon=\"11.5\"><ele>100</ele></trkpt></trkseg></trk></gpx>";
+    let route = ok(r#"{"store":"kept","loaded":true,"name":"Flat","points":2,"distance_m":100}"#);
+    for status in ["404 Not Found", "405 Method Not Allowed"] {
+        let clear = format!("HTTP/1.1 {status}\r\n\r\n");
+        let mut bench = Bench::connected();
+        let answer = load_gpx(&mut bench, gpx, &[&route, &clear]);
+        assert_eq!(
+            answer,
+            Ok(Answer::Now(Done { ok: true, text: "Route loaded".into() }.to_value())),
+            "{status}"
+        );
+        assert_eq!(bench.heard.len(), 2);
+        assert_eq!(bench.heard[1]["method"], "DELETE");
+        assert_eq!(bench.heard[1]["path"], "/api/climbs");
+    }
 }
 
 #[test]

@@ -290,15 +290,6 @@ impl Tornante {
                         reply.body,
                     )));
                 }
-                if job.climbs.is_empty() {
-                    return Ok(Answer::Now(
-                        Done {
-                            ok: true,
-                            text: "Route loaded".into(),
-                        }
-                        .to_value(),
-                    ));
-                }
                 self.course_job = Some(CourseJob {
                     stage: CourseStage::ClearClimbs,
                     climbs: job.climbs,
@@ -310,6 +301,9 @@ impl Tornante {
                 let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
                 let reply = device::response(&raw).map_err(DataError::Unavailable)?;
                 if !(200..300).contains(&reply.status) {
+                    if job.climbs.is_empty() && matches!(reply.status, 404 | 405) {
+                        return self.send_climb(job, 0);
+                    }
                     return Err(DataError::Unavailable(
                         "The bike computer could not clear the old climb plan.".into(),
                     ));
