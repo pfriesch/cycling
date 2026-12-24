@@ -862,6 +862,9 @@ pub async fn access_point_dhcp(stack: Stack<'static>) {
 
 #[embassy_executor::task]
 async fn verify(stack: Stack<'static>) {
+    // External RAM, like the phone server's: the task's state is internal
+    // RAM for good, and only this task and the network's touch them.
+    let mut buffers = crate::drivers::psram::zeroed(PROBE_RX + PROBE_TX + PROBE_RESPONSE);
     let mut successes = 0u32;
     let mut probe_failures = 0u8;
     let mut dhcp_failures = 0u8;
@@ -901,7 +904,11 @@ async fn verify(stack: Stack<'static>) {
         let generation = GENERATION.load(Ordering::Relaxed);
         Probe::Ready.store();
         log::info!(target: "wifi", "CYCLING_WIFI dhcp_ready");
-        let result = with_timeout(Duration::from_secs(15), probe(stack)).await;
+        let result = with_timeout(
+            Duration::from_secs(15),
+            probe(stack, buffers.as_deref_mut()),
+        )
+        .await;
         if suspended()
             || generation != GENERATION.load(Ordering::Relaxed)
             || Link::load() != Link::Associated
@@ -943,8 +950,14 @@ async fn verify(stack: Stack<'static>) {
     }
 }
 
-/// Returns the failure kind logged by `verify`.
-async fn probe(stack: Stack<'static>) -> Result<(), &'static str> {
+/// The probe's socket buffers, and the longest response it reads.
+const PROBE_RX: usize = 1024;
+const PROBE_TX: usize = 512;
+const PROBE_RESPONSE: usize = 4096;
+
+/// Returns the failure kind logged by `verify`. `buffers` holds `PROBE_RX`,
+/// `PROBE_TX` and `PROBE_RESPONSE` bytes.
+async fn probe(stack: Stack<'static>, buffers: Option<&mut [u8]>) -> Result<(), &'static str> {
     // `TEST n` injects these failures through FAULT.
     if FAULT.load(Ordering::Relaxed) == 1 {
         return Err("injected_dns");
@@ -957,9 +970,9 @@ async fn probe(stack: Stack<'static>) -> Result<(), &'static str> {
         return Err("injected_request");
     }
     let host = *addresses.first().ok_or("dns_empty")?;
-    let mut rx = [0; 1024];
-    let mut tx = [0; 512];
-    let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
+    let (rx, rest) = buffers.ok_or("memory")?.split_at_mut(PROBE_RX);
+    let (tx, response) = rest.split_at_mut(PROBE_TX);
+    let mut socket = TcpSocket::new(stack, rx, tx);
     socket.set_timeout(Some(Duration::from_secs(10)));
     socket.connect((host, 80)).await.map_err(|_| "connect")?;
     let mut request = firmware_services::network::PROBE_REQUEST;
@@ -970,7 +983,6 @@ async fn probe(stack: Stack<'static>) -> Result<(), &'static str> {
         }
         request = &request[n..];
     }
-    let mut response = [0u8; 4096];
     let mut used = 0;
     loop {
         if used == response.len() {
