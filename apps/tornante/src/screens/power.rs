@@ -40,8 +40,8 @@ impl Sheet {
     }
 
     /// The sheet laid out for one frame from its screen's tiles.
-    pub fn canvas(self, laid: &Laid) -> Canvas {
-        let mut canvas = Canvas::default();
+    pub fn canvas(self, laid: &Laid) -> Canvas<'static> {
+        let mut canvas: Canvas<'static> = Canvas::default();
         laid.prepare(&self, &mut canvas);
         canvas
     }
@@ -119,7 +119,7 @@ mod tests {
         Laid::new(sheet.screen(), device, Default::default(), None).expect("every sheet has a tree")
     }
 
-    fn canvas(sheet: Sheet, device: &Device) -> Canvas {
+    fn canvas(sheet: Sheet, device: &Device) -> Canvas<'_> {
         sheet.canvas(&laid(sheet, device))
     }
 

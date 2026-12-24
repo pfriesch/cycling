@@ -8,8 +8,8 @@ mod tests {
 
     #[test]
     fn a_zone_share_is_thousandths_of_the_ride() {
-        let mut view = View::new(Page::Ride, 0, None);
         let mut zone_time = ZoneTime::new();
+        let mut view = View::new(Page::Ride, 0, None);
         for (watts, minutes) in [(100, 1), (300, 3)] {
             let sample = Sample {
                 power_watts: Some(watts),

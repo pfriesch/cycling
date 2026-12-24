@@ -237,7 +237,7 @@ mod tests {
     use tornante_draw::scaled::BASE;
     use tornante_draw::theme::DARK;
 
-    fn drawn(level: Battery) -> (Canvas, usize) {
+    fn drawn(level: Battery) -> (Canvas<'static>, usize) {
         let mut out = Canvas::default();
         let left = battery(&mut out, &BASE, &DARK, level, (200, 12), DARK.bg);
         (out, left)

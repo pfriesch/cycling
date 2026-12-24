@@ -9,10 +9,11 @@ use crate::compose::kit::px;
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use crate::screens::home::distance;
-use crate::screens::setup::{CHOICES, Note, ROWS, Route, Title};
+use crate::screens::setup::{CHOICES, Note, ROWS, Route, Setup, Title};
 use core::fmt::Write;
 use firmware_shell::rendering::font::Face;
-use tornante_draw::canvas::{Canvas, Shape, Trace};
+use tornante_domain::ride::course::outline::Outline;
+use tornante_draw::canvas::{Canvas, Shape, TRACE_PAD, Trace};
 use tornante_draw::chrome::{Align, Rect};
 use tornante_draw::icons::{StaticIcon, Symbol};
 use tornante_draw::scaled::Scaled;
@@ -209,6 +210,112 @@ fn length(route: &Route) -> Text<24> {
     words
 }
 
+/// How far the route card stands inside its row.
+fn card_off(at: &Scaled) -> usize {
+    px(at, LAYOUT.space.ring) + px(at, LAYOUT.space.rule).max(1)
+}
+
+pub(crate) fn card_rect(placed: &Placed, at: &Scaled) -> Rect {
+    let rect = placed.rect.rect();
+    let gutter = px(at, LAYOUT.space.gutter);
+    let off = card_off(at);
+    Rect {
+        left: rect.left + gutter,
+        right: rect.right - gutter,
+        top: rect.top + off,
+        bottom: rect.bottom - off,
+    }
+}
+
+/// Where a route's thumbnail goes: the box it reserves and the drawing area
+/// for its normalised points.
+pub(crate) struct Thumbnail {
+    pub outer: Rect,
+    pub drawing: Rect,
+}
+
+/// The thumbnail box for `outline` on a row whose card is `card`, right
+/// aligned at the card's inner edge and vertically centred. The stroke and
+/// dot stay [`TRACE_PAD`] inside the box.
+pub(crate) fn thumbnail(card: Rect, at: &Scaled, outline: &Outline) -> Thumbnail {
+    let gutter = px(at, LAYOUT.space.gutter);
+    let right = card.right.saturating_sub(gutter);
+    let available = card.width().saturating_sub(2 * gutter).max(1);
+    let height = card.height().max(1);
+    let width = ((height * 14) / 10).min(available).max(1);
+    let inner_height = height.saturating_sub(2 * TRACE_PAD).max(1);
+    let inner_width = width.saturating_sub(2 * TRACE_PAD).max(1);
+    let (ex, ey) = outline.extents();
+    let (mut draw_width, mut draw_height) = if ex == 0 && ey == 0 {
+        (1, 1)
+    } else if ey == 0 {
+        (inner_width, 1)
+    } else if ex == 0 {
+        (1, inner_height)
+    } else {
+        let (ex, ey) = (u64::from(ex), u64::from(ey));
+        if ex * inner_height as u64 >= ey * inner_width as u64 {
+            let w = inner_width;
+            let h = ((ey * w as u64 + ex / 2) / ex) as usize;
+            (w, h)
+        } else {
+            let h = inner_height;
+            let w = ((ex * h as u64 + ey / 2) / ey) as usize;
+            (w, h)
+        }
+    };
+    draw_width = draw_width.clamp(1, inner_width);
+    draw_height = draw_height.clamp(1, inner_height);
+    let outer_width = draw_width + 2 * TRACE_PAD;
+    let outer_height = draw_height + 2 * TRACE_PAD;
+    let left = right.saturating_sub(outer_width);
+    let top = card.top + card.height().saturating_sub(outer_height) / 2;
+    let outer = Rect {
+        left,
+        right,
+        top,
+        bottom: top + outer_height,
+    };
+    let drawing = Rect {
+        left: left + TRACE_PAD,
+        top: top + TRACE_PAD,
+        right: left + TRACE_PAD + draw_width,
+        bottom: top + TRACE_PAD + draw_height,
+    };
+    Thumbnail { outer, drawing }
+}
+
+/// Add the trace of the route on row `slot`, borrowing its points from the
+/// setup page's data.
+pub(crate) fn add_trace<'a>(
+    placed: &Placed,
+    at: &Scaled,
+    slot: u8,
+    setup: &'a Setup,
+    theme: &Theme,
+    out: &mut Canvas<'a>,
+) {
+    let Some(row) = setup.rows.get(usize::from(slot)).copied().flatten() else {
+        return;
+    };
+    let Note::Route(index) = row.note else {
+        return;
+    };
+    let Some(outline) = setup
+        .routes
+        .get(usize::from(index))
+        .and_then(|route| route.as_ref())
+        .and_then(|route| route.outline.as_ref())
+    else {
+        return;
+    };
+    let thumb = thumbnail(card_rect(placed, at), at, outline);
+    // The theme has no route colour; text reads on every raised card.
+    if let Some(trace) = Trace::new(thumb.drawing, theme.text, outline.points()) {
+        out.trace(trace.with_dot(theme.good));
+    }
+}
+
 impl Tile for SetupRow {
     type Arg = Slot;
     const NAME: &'static str = "setup row";
@@ -247,13 +354,8 @@ impl Tile for SetupRow {
         let rect = placed.rect.rect();
         let (gutter, ring) = (px(at, space.gutter), px(at, space.ring));
         // The ring stands off the card, in the gap the rows leave.
-        let off = ring + px(at, space.rule).max(1);
-        let card = Rect {
-            left: rect.left + gutter,
-            right: rect.right - gutter,
-            top: rect.top + off,
-            bottom: rect.bottom - off,
-        };
+        let off = card_off(at);
+        let card = card_rect(placed, at);
         let radius = px(at, LAYOUT.radius.card);
         out.shape(Shape::Panel {
             rect: card,
@@ -274,24 +376,11 @@ impl Tile for SetupRow {
         }
         let middle = usize::midpoint(card.top, card.bottom);
         let right = card.right - gutter;
-        let thumb_left = route.and_then(|route| route.outline).map(|outline| {
-            let margin = px(at, space.tight);
-            let side = card.height().saturating_sub(2 * margin).max(1);
-            let top = card.top + card.height().saturating_sub(side) / 2;
-            let rect = Rect {
-                left: right.saturating_sub(side),
-                right,
-                top,
-                bottom: top + side,
-            };
-            // The theme has no route colour; text reads on every raised card.
-            if let Some(trace) = Trace::new(rect, theme.text, outline.points()) {
-                out.trace(trace);
-            }
-            rect.left
-        });
-        let right_edge = match thumb_left {
-            Some(left) => left.saturating_sub(px(at, space.gap)),
+        let thumb = route
+            .and_then(|route| route.outline.as_ref())
+            .map(|outline| thumbnail(card, at, outline));
+        let right_edge = match &thumb {
+            Some(thumb) => thumb.outer.left.saturating_sub(px(at, space.gap)),
             None => right,
         };
         let mut end = right_edge;
@@ -478,5 +567,180 @@ impl Tile for EditLead {
 
     fn action(_: Lead) -> Option<Action> {
         Some(Action::Page(OnPage::Item(0)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compose::solve::Rect16;
+    use crate::screens::setup::{LARGE_ROWS, Row};
+    use tornante_draw::canvas::{TRACE_DOT_RADIUS, trace_point};
+    use tornante_draw::theme::DARK;
+
+    struct Page(Setup);
+
+    impl Data for Page {
+        fn metric(&self, _: Metric) -> Option<i32> {
+            None
+        }
+
+        fn zone(&self, _: Effort) -> Option<u8> {
+            None
+        }
+
+        fn setup(&self) -> Option<&Setup> {
+            Some(&self.0)
+        }
+
+        fn theme(&self) -> &'static Theme {
+            &DARK
+        }
+    }
+
+    fn outline(extents: (u16, u16)) -> Outline {
+        Outline::with_extents(&[(0, 0), (128, 128), (255, 255)], extents).unwrap()
+    }
+
+    fn box_of(card: Rect, extents: (u16, u16)) -> Thumbnail {
+        let at = Scaled::of(240, 320);
+        thumbnail(card, &at, &outline(extents))
+    }
+
+    fn assert_aspect(thumb: &Thumbnail, extents: (u16, u16)) {
+        let (ex, ey) = (u64::from(extents.0), u64::from(extents.1));
+        let width = thumb.drawing.width() as u64;
+        let height = thumb.drawing.height() as u64;
+        assert!(
+            (width * ey).abs_diff(height * ex) <= ex.max(ey),
+            "{extents:?}: drawing {}x{} does not keep its aspect ({}x{})",
+            thumb.drawing.width(),
+            thumb.drawing.height(),
+            extents.0,
+            extents.1
+        );
+    }
+
+    #[test]
+    fn wide_tall_and_square_routes_get_their_own_boxes() {
+        let at = Scaled::of(240, 320);
+        let gutter = px(&at, LAYOUT.space.gutter);
+        let card = Rect {
+            left: 10,
+            right: 230,
+            top: 20,
+            bottom: 84,
+        };
+        let max_height = card.height();
+        let max_width = (max_height * 14) / 10;
+
+        let wide = box_of(card, (65535, 21845));
+        assert_eq!(wide.outer.right, card.right - gutter, "right aligned");
+        assert_eq!(wide.outer.left, wide.outer.right - wide.outer.width());
+        assert_eq!(wide.outer.width(), max_width, "wide fills 1.4 times tall");
+        assert!(wide.outer.height() <= max_height);
+        assert_eq!(
+            wide.outer.top,
+            card.top + card.height().saturating_sub(wide.outer.height()) / 2
+        );
+        assert_aspect(&wide, (65535, 21845));
+
+        let tall = box_of(card, (21845, 65535));
+        assert_eq!(tall.outer.right, card.right - gutter);
+        assert_eq!(tall.outer.height(), max_height, "tall as the card");
+        assert_eq!(tall.outer.top, card.top);
+        assert_eq!(tall.outer.bottom, card.bottom);
+        assert!(tall.outer.width() < tall.outer.height());
+        assert!(
+            tall.outer.left > card.left + gutter,
+            "leaves room for the name"
+        );
+        assert_aspect(&tall, (21845, 65535));
+
+        let square = box_of(card, (65535, 65535));
+        assert_eq!(square.outer.right, card.right - gutter);
+        assert_eq!(square.outer.height(), max_height);
+        assert_eq!(square.outer.width(), square.outer.height());
+        assert_aspect(&square, (65535, 65535));
+
+        let at = Scaled::of(240, 320);
+        let north = Outline::with_extents(&[(128, 0), (128, 255)], (0, 65535)).unwrap();
+        let north_south = thumbnail(card, &at, &north);
+        assert_eq!(north_south.outer.width(), 1 + 2 * TRACE_PAD, "stroke room");
+        assert_eq!(north_south.outer.height(), max_height);
+        assert_aspect(&north_south, (1, 65535));
+        let start = trace_point(north_south.drawing, north.points()[0]);
+        let reach = TRACE_DOT_RADIUS + 2;
+        assert!(start.0 - reach >= 4 * north_south.outer.left as i32);
+        assert!(start.0 + reach <= 4 * north_south.outer.right as i32);
+        assert!(start.1 - reach >= 4 * north_south.outer.top as i32);
+        assert!(start.1 + reach <= 4 * north_south.outer.bottom as i32);
+    }
+
+    #[test]
+    fn a_full_route_list_fits_the_canvas_in_both_row_sizes() {
+        let at = Scaled::of(240, 320);
+        let shape = outline((65535, 32768));
+        let route = Some(Route::new("Lake loop", 42_300, 310, true, Some(shape)));
+        for &(large, visible) in &[(false, ROWS), (true, LARGE_ROWS)] {
+            let mut rows = [None; ROWS];
+            for (index, row) in rows.iter_mut().enumerate() {
+                let note = if index == 0 {
+                    Note::None
+                } else {
+                    Note::Route((index - 1) as u8)
+                };
+                *row = Some(Row {
+                    name: "No route",
+                    note,
+                    focused: index == 1,
+                });
+            }
+            let page = Page(Setup {
+                title: Title::Route,
+                rows,
+                large,
+                routes: [route; 5],
+                ..Setup::EMPTY
+            });
+            let mut canvas = Canvas::default();
+            let title = Placed {
+                rect: Rect16::of(Rect {
+                    left: 0,
+                    top: 0,
+                    right: 240,
+                    bottom: at.unit(usize::from(LAYOUT.space.top_line)),
+                }),
+                node: 0,
+                form: 0,
+            };
+            SetupTitle::prepare(Head::List, &title, &at, &page, &mut canvas);
+            let row = Placed {
+                rect: Rect16::of(Rect {
+                    left: 0,
+                    top: 20,
+                    right: 240,
+                    bottom: 20
+                        + at.unit(usize::from(LAYOUT.space.item) + usize::from(LAYOUT.space.rule)),
+                }),
+                node: 0,
+                form: 0,
+            };
+            for slot in 0..visible {
+                SetupRow::prepare(Slot(slot as u8), &row, &at, &page, &mut canvas);
+                add_trace(
+                    &row,
+                    &at,
+                    slot as u8,
+                    page.setup().unwrap(),
+                    page.theme(),
+                    &mut canvas,
+                );
+            }
+            canvas.assert_kept("a full route list");
+            assert_eq!(canvas.traces.len(), visible - 1);
+            assert!(canvas.shapes.len() <= 29, "shapes stay in the canvas");
+            assert!(canvas.runs.len() <= 28, "runs stay in the canvas");
+        }
     }
 }

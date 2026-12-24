@@ -377,7 +377,7 @@ boundary keeps one colour.
 | Dot | 6 px page dots; an 8 px tone dot in toasts |
 | Icons | Anti-aliased, in one colour, blended over what lies behind like text. A sensor's icon takes its metric's colour where it names a saved sensor (`HEART`, `POWER`, `SPEED` for speed and speed/cadence, `CADENCE`) and `WHITE` for any other; Home's widget and the sheet draw a live one in its metric colour and one not yet live in `SECONDARY`, each with a status dot at the top-right, and NEARBY draws the sensors it lists in `SECONDARY`. The SVGs in `apps/tornante-draw/icons` are the source; see Icons below. |
 | Ring | An arc of a ring with round ends, running clockwise from 12 o'clock. Tornante's one shape for progress, charge and time left: the brand mark, the turn-off countdown, the charge and the power symbol. A ring that shows a share stands on a 25% track of its own colour. |
-| Trace | An anti-aliased polyline about 1.5 px wide through up to 32 points of a route's outline, north up and aspect kept, painted over its card and under text; a cover hides it. |
+| Trace | An anti-aliased polyline about 1.35 px wide through up to 64 points of a route's outline, north up and aspect kept, with each pixel blended once at its highest segment coverage; a disc about 4 px across in `GOOD` marks its start over the line. Painted over its card and under text; a cover hides it. |
 
 Shapes are anti-aliased coverage, blended over what lies behind them and
 painted one display row at a time. Never draw a 1 px outline as decoration.

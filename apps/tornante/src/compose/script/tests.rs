@@ -51,10 +51,10 @@ fn script(slot: u8) -> Node {
     Node::leaf(SCRIPT, slot, Size::CONTENT)
 }
 
-fn frame(screens: &Screens, data: &dyn Data) -> Canvas {
+fn frame(screens: &Screens, data: &dyn Data) -> Canvas<'static> {
     let mut solved = Solved::EMPTY;
     assert!(screens.solve(0, Flags::NONE, None, &mut solved));
-    let mut canvas = Canvas::EMPTY;
+    let mut canvas: Canvas<'static> = Canvas::EMPTY;
     solved.prepare(data, &mut canvas);
     canvas
 }
@@ -351,13 +351,13 @@ fn draw_once(
     form: Form,
     look: u32,
     data: &dyn Data,
-) -> (Result<(), Trap>, Canvas, Work) {
+) -> (Result<(), Trap>, Canvas<'static>, Work) {
     super::runtime(|floor| {
         // SAFETY: the script table is held for the whole closure.
         let module = unsafe { wamr::Module::load(wasm) }.unwrap();
         let mut instance = unsafe { wamr::Instance::new(&module, STACK, 1, floor) }.unwrap();
         let draw = instance.func(c"draw").unwrap();
-        let mut canvas = Canvas::EMPTY;
+        let mut canvas: Canvas<'static> = Canvas::EMPTY;
         let mut args = [look, u32::from(rect.width()), u32::from(rect.height())];
         let mut call = Call::new(&BASE, Job::draw(rect, &form, data, &mut canvas));
         let result = call.run(&mut instance, draw, &mut args);

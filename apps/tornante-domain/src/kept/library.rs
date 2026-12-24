@@ -686,14 +686,14 @@ impl Kept {
                 None => true,
             };
             if due {
-                next = Some((entry.key, entry.files, entry.distance_m));
+                next = Some((entry.key, entry.files));
                 break;
             }
         }
-        let Some((key, files, distance_m)) = next else {
+        let Some((key, files)) = next else {
             return false;
         };
-        match stored::outline(media, files, distance_m) {
+        match stored::outline(media, files) {
             Ok(Some(outline)) => {
                 self.store_outline(key, OutlineState::Ready(outline));
                 true

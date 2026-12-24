@@ -119,11 +119,11 @@ fn run(menu: &Menu, text: &str) -> Option<tornante_draw::canvas::Run> {
 }
 
 /// The page shown, drawn from its tree on the C606's panel.
-fn canvas(menu: &Menu) -> Canvas {
+fn canvas(menu: &Menu) -> Canvas<'_> {
     canvas_on(menu, &C606)
 }
 
-fn canvas_on(menu: &Menu, device: &'static Device) -> Canvas {
+fn canvas_on<'a>(menu: &'a Menu, device: &'static Device) -> Canvas<'a> {
     let mut view = menu.frame(device);
     view.prepare();
     view.canvas().clone()
