@@ -18,6 +18,7 @@
 //! degree with integers (later digits are dropped). A point whose latitude
 //! or longitude is missing, not a decimal or out of range refuses the whole
 //! file: it is damaged, and following part of it could lead anywhere.
+use super::name::Folder;
 use super::{Builder, Course, Follow, Point};
 
 /// Why a file gives no course.
@@ -342,6 +343,7 @@ pub struct Gpx {
     /// than `ENTITY`, ends it without its `;`.
     entity: Option<u8>,
     name: Word<{ super::NAME }>,
+    name_folder: Folder,
     refused: Option<Refusal>,
     builder: Builder,
     /// A track's first point, while a route read before it is kept.
@@ -378,6 +380,7 @@ impl Gpx {
             named: false,
             entity: None,
             name: Word::new(),
+            name_folder: Folder::new(),
             refused: None,
             builder: Builder::new(),
             first: None,
@@ -576,7 +579,8 @@ impl Gpx {
         };
     }
 
-    /// A byte of text: part of the course's name while inside it.
+    /// A byte of text: part of the course's name while inside it, folded as
+    /// it arrives; entities are dropped.
     fn name_byte(&mut self, byte: u8) {
         if !self.naming {
             return;
@@ -587,15 +591,8 @@ impl Gpx {
             (_, Some(n)) if n < ENTITY && !byte.is_ascii_whitespace() => self.entity = Some(n + 1),
             _ => {
                 self.entity = None;
-                let byte = byte.to_ascii_uppercase();
-                let blank = matches!(byte, b' ' | b'\t' | b'\r' | b'\n');
-                if blank && self.name.len == 0 {
-                    return;
-                }
-                // A long name is cut, not dropped.
-                if (blank || super::name_byte(byte)) && usize::from(self.name.len) < super::NAME {
-                    self.name.push(if blank { b' ' } else { byte });
-                }
+                let (folder, name) = (&mut self.name_folder, &mut self.name);
+                folder.push(byte, |byte| name.push(byte));
             }
         }
     }
@@ -696,6 +693,7 @@ impl Gpx {
             (b"name", _) if !self.in_point && !self.named && !empty => {
                 self.naming = true;
                 self.name = Word::new();
+                self.name_folder = Folder::new();
             }
             _ => {}
         }

@@ -41,6 +41,7 @@ use libm::sqrtf;
 
 pub mod follow;
 pub mod gpx;
+mod name;
 pub mod nav;
 pub mod outline;
 pub mod route_leg;
@@ -173,22 +174,23 @@ impl Course {
         self.name_len = 0;
     }
 
-    /// Take a name, keeping what a course name may hold, in capitals, with
-    /// single spaces.
+    /// Take a name in UTF-8, folded to what a course name may hold: `A-Z`,
+    /// `0-9`, space and `-._'`, at most `NAME` bytes, in capitals, with
+    /// accents written out, blanks as single spaces and a comma between two
+    /// digits as a point.
     pub fn set_name(&mut self, text: &[u8]) {
         self.name_len = 0;
+        let mut folder = name::Folder::new();
+        let mut len = 0usize;
         for &byte in text {
-            let byte = byte.to_ascii_uppercase();
-            let after_space = self.name_len == 0 || self.name[self.name_len as usize - 1] == b' ';
-            if (after_space && byte == b' ') || !name_byte(byte) || self.name_len as usize == NAME {
-                continue;
-            }
-            self.name[self.name_len as usize] = byte;
-            self.name_len += 1;
+            folder.push(byte, |byte| {
+                if let Some(slot) = self.name.get_mut(len) {
+                    *slot = byte;
+                    len += 1;
+                }
+            });
         }
-        while self.name_len > 0 && self.name[self.name_len as usize - 1] == b' ' {
-            self.name_len -= 1;
-        }
+        self.name_len = len as u32;
     }
 
     /// Metres along the course, start to end.

@@ -31,6 +31,22 @@ fn read_in_pieces(bytes: &[u8], rng: &mut Rng) -> (Result<(), Refusal>, Box<Cour
     (result, course)
 }
 
+/// A two-point track named with these raw bytes.
+fn gpx_named(name: &[u8]) -> Vec<u8> {
+    let mut bytes = b"<gpx><trk><name>".to_vec();
+    bytes.extend_from_slice(name);
+    bytes.extend_from_slice(
+        b"</name><trkseg><trkpt lat=\"1\" lon=\"1\"/><trkpt lat=\"1.01\" lon=\"1\"/></trkseg></trk></gpx>",
+    );
+    bytes
+}
+
+fn gpx_name(name: &[u8]) -> String {
+    let (result, course) = read(&gpx_named(name));
+    assert_eq!(result, Ok(()));
+    String::from(course.name())
+}
+
 fn point(lat: &str, lon: &str) -> Point {
     let e7 = |text: &str| {
         let mut decimal = Decimal::new();
@@ -96,6 +112,113 @@ fn an_empty_name_or_a_broken_entity_keeps_the_real_name() {
     let (result, course) = read(gpx.as_bytes());
     assert_eq!(result, Ok(()));
     assert_eq!(course.name(), "FISH LOOP");
+}
+
+#[test]
+fn a_gpx_name_folds_blanks_accents_and_commas() {
+    let cases: &[(&str, &str)] = &[
+        ("12,5 km\u{a0}Loop", "12.5 KM LOOP"),
+        ("Große Mühle, Öd", "GROSSE MUEHLE OED"),
+        ("Café Señor", "CAFE SENOR"),
+        ("Æther Œuvre Øresund", "AETHER OEUVRE ORESUND"),
+        ("Ångstrøm Łódź Đorđe", "ANGSTROM LODZ DORDE"),
+        ("It\u{2018}s \u{2019}ok\u{2019}", "IT'S 'OK'"),
+        ("u\u{308} 1,,2,3", "U 1 2.3"),
+    ];
+    for &(name, want) in cases {
+        assert_eq!(gpx_name(name.as_bytes()), want, "{name:?}");
+    }
+}
+
+#[test]
+fn a_gpx_name_drops_invalid_utf8() {
+    let cases: &[(&[u8], &str)] = &[
+        (b"Caf\xe9 Se\xc3\xb1or", "CAF SENOR"),
+        (b"Loop\xc3", "LOOP"),
+        (b"Lo\xc3\x28p", "LOP"),
+        (b"Ca\x80f\xe9", "CAF"),
+        (b"R\xe2\x82\xacde", "RDE"),
+        (b"\xc0\xaf\xed\xa0\x80\xf4\x90\x80\x80 ok", "OK"),
+    ];
+    for &(name, want) in cases {
+        assert_eq!(gpx_name(name), want, "{name:?}");
+    }
+}
+
+#[test]
+fn a_gpx_name_stops_at_24_bytes_without_splitting_a_fold() {
+    assert_eq!(
+        gpx_name(b"abcdefghijklmnopqrstuvwxyz"),
+        "ABCDEFGHIJKLMNOPQRSTUVWX"
+    );
+    assert_eq!(
+        gpx_name(format!("{}ä", "a".repeat(23)).as_bytes()),
+        "A".repeat(23)
+    );
+    assert_eq!(
+        gpx_name(format!("{}ä", "a".repeat(22)).as_bytes()),
+        format!("{}AE", "A".repeat(22))
+    );
+}
+
+#[test]
+fn folding_a_gpx_name_again_changes_nothing() {
+    for name in [
+        "12,5 km\u{a0}Loop",
+        "Große Mühle, Öd",
+        "Café Señor",
+        "Æther Œuvre Øresund Ångstrøm Łódź Đorđe",
+        "Loop \u{1F600} path",
+        "1,2 and 1, 2 and ,5 and 5,",
+    ] {
+        let once = gpx_name(name.as_bytes());
+        let twice = gpx_name(once.as_bytes());
+        assert_eq!(once, twice, "{name:?}");
+        let mut course = empty();
+        course.set_name(once.as_bytes());
+        assert_eq!(course.name(), once, "{name:?}");
+    }
+}
+
+#[test]
+fn any_byte_split_of_a_gpx_name_gives_the_same_name() {
+    let bytes = gpx_named("Gruße 12,5\u{a0}km Café Señor ẞ\u{2010}\u{2018}é,1".as_bytes());
+    let (result, whole) = read(&bytes);
+    assert_eq!(result, Ok(()));
+    for split in 0..=bytes.len() {
+        let mut course = empty();
+        let mut gpx = Gpx::new();
+        gpx.start(&mut course, &mut ());
+        gpx.feed(&bytes[..split], &mut course, &mut ());
+        gpx.feed(&bytes[split..], &mut course, &mut ());
+        assert_eq!(gpx.finish(&mut course, &mut ()), Ok(()), "split {split}");
+        assert_eq!(course.name(), whole.name(), "split {split}");
+    }
+    let mut course = empty();
+    let mut gpx = Gpx::new();
+    gpx.start(&mut course, &mut ());
+    for byte in &bytes {
+        gpx.feed(&[*byte], &mut course, &mut ());
+    }
+    assert_eq!(gpx.finish(&mut course, &mut ()), Ok(()));
+    assert_eq!(course.name(), whole.name());
+}
+
+#[test]
+fn a_gpx_name_in_invalid_utf8_reads_the_same_whatever_the_split() {
+    let bytes = gpx_named(b"Caf\xe9 Se\xc3\xb1or \xc3\x28 12,5\xc2\xa0km");
+    let (result, whole) = read(&bytes);
+    assert_eq!(result, Ok(()));
+    assert_eq!(whole.name(), "CAF SENOR 12.5 KM");
+    for split in 0..=bytes.len() {
+        let mut course = empty();
+        let mut gpx = Gpx::new();
+        gpx.start(&mut course, &mut ());
+        gpx.feed(&bytes[..split], &mut course, &mut ());
+        gpx.feed(&bytes[split..], &mut course, &mut ());
+        assert_eq!(gpx.finish(&mut course, &mut ()), Ok(()), "split {split}");
+        assert_eq!(course.name(), whole.name(), "split {split}");
+    }
 }
 
 #[test]

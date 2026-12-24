@@ -8,6 +8,8 @@ use crate::testing::Rng;
 use crate::testing::{Region, formatted, put};
 use firmware_services::{files, volume};
 use std::boxed::Box;
+use std::format;
+use std::string::String;
 use std::vec::Vec;
 
 pub(crate) fn empty() -> Box<Course> {
@@ -125,9 +127,114 @@ fn the_last_point_ends_the_course_even_close_to_the_one_before() {
 fn names_keep_capitals_digits_and_a_few_marks_and_are_cut() {
     let mut course = empty();
     course.set_name(b"  Cerro San Crist\xc3\xb3bal <loop> #2, v1.0 extra long tail");
-    assert_eq!(course.name(), "CERRO SAN CRISTBAL LOOP");
+    assert_eq!(course.name(), "CERRO SAN CRISTOBAL LOOP");
     course.set_name(b"r\xc3\xa9seau  ");
-    assert_eq!(course.name(), "RSEAU");
+    assert_eq!(course.name(), "RESEAU");
+}
+
+fn folded(text: &[u8]) -> String {
+    let mut course = empty();
+    course.set_name(text);
+    String::from(course.name())
+}
+
+#[test]
+fn names_fold_blanks_accents_comma_and_unicode_marks() {
+    let cases: &[(&str, &str)] = &[
+        ("12,5\u{a0}km Loop", "12.5 KM LOOP"),
+        ("Große Mühle, Öd", "GROSSE MUEHLE OED"),
+        ("Café Señor", "CAFE SENOR"),
+        ("A\u{2007}B\u{2009}C\u{202F}D", "A B C D"),
+        (
+            "Dash\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}End",
+            "DASH------END",
+        ),
+        ("It\u{2018}s \u{2019}ok\u{2019}", "IT'S 'OK'"),
+        ("Æther Œuvre Øresund", "AETHER OEUVRE ORESUND"),
+        ("Ångstrøm Łódź Đorđe", "ANGSTROM LODZ DORDE"),
+        ("ä ö ü ß Ä Ö Ü ẞ", "AE OE UE SS AE OE UE SS"),
+        ("ÀÁÂÃ ÇÑ ÿ čŠž", "AAAA CN Y CSZ"),
+        ("u\u{308} e\u{301}", "U E"),
+        ("Loop \u{1F600} path", "LOOP PATH"),
+        ("1,2 and 1, 2 and ,5 and 5,", "1.2 AND 1 2 AND 5 AND 5"),
+        ("1,,2 2,,3", "1 2 2 3"),
+        ("a,b  c,,d", "A B C D"),
+    ];
+    for &(text, want) in cases {
+        assert_eq!(folded(text.as_bytes()), want, "{text:?}");
+    }
+}
+
+#[test]
+fn names_drop_bytes_that_are_not_utf8() {
+    let cases: &[(&[u8], &str)] = &[
+        (b"Caf\xe9 Se\xc3\xb1or", "CAF SENOR"),
+        (b"Loop\xc3", "LOOP"),
+        (b"Lo\xc3\x28p", "LOP"),
+        (b"Ca\x80f\xe9", "CAF"),
+        (b"\xc0\xaf\xed\xa0\x80\xf4\x90\x80\x80 ok", "OK"),
+    ];
+    for &(text, want) in cases {
+        assert_eq!(folded(text), want, "{text:?}");
+    }
+}
+
+#[test]
+fn names_stop_at_the_name_length_without_splitting_a_fold() {
+    assert_eq!(
+        folded(b"abcdefghijklmnopqrstuvwxyz"),
+        "ABCDEFGHIJKLMNOPQRSTUVWX"
+    );
+    assert_eq!(
+        folded(format!("{}ä", "a".repeat(23)).as_bytes()),
+        "A".repeat(23)
+    );
+    assert_eq!(
+        folded(format!("{}ä", "a".repeat(22)).as_bytes()),
+        format!("{}AE", "A".repeat(22))
+    );
+    assert_eq!(
+        folded(format!("{} b", "a".repeat(23)).as_bytes()),
+        "A".repeat(23)
+    );
+}
+
+#[test]
+fn folding_a_folded_name_changes_nothing() {
+    let mut texts: Vec<String> = [
+        "12,5\u{a0}km Loop",
+        "Große Mühle, Öd",
+        "Café Señor",
+        "Æther Œuvre Øresund Ångstrøm Łódź Đorđe",
+        "Loop \u{1F600} path",
+        "1,2 and 1, 2 and ,5 and 5,",
+    ]
+    .iter()
+    .map(|text| String::from(*text))
+    .collect();
+    texts.push(format!("{}ä", "a".repeat(23)));
+    for text in texts {
+        let once = folded(text.as_bytes());
+        let twice = folded(once.as_bytes());
+        assert_eq!(once, twice, "{text:?}");
+    }
+}
+
+#[test]
+fn folding_a_name_in_any_split_gives_the_same() {
+    let text = "12,5\u{a0}km Größe Café Señor ẞ\u{2010}\u{2018}é,1".as_bytes();
+    let want = folded(text);
+    for split in 0..=text.len() {
+        let mut folder = super::name::Folder::new();
+        let mut out = Vec::new();
+        for &byte in &text[..split] {
+            folder.push(byte, |byte| out.push(byte));
+        }
+        for &byte in &text[split..] {
+            folder.push(byte, |byte| out.push(byte));
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), want, "split {split}");
+    }
 }
 
 #[test]
