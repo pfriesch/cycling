@@ -15,6 +15,7 @@ use tornante_domain::kept::library::{Entry, Kept, Library, New, Refusal, Seen};
 use tornante_domain::ride::breadcrumb::rebuild::Rebuild;
 use tornante_domain::ride::breadcrumb::{Breadcrumb, Fix};
 use tornante_domain::ride::course::follow::{Follower, Input};
+use tornante_domain::ride::course::heights::Heights;
 use tornante_domain::ride::course::nav::{Event, Navigation, Sign, Way};
 use tornante_domain::ride::course::route_leg::{self, RouteLeg};
 use tornante_domain::ride::course::stored::{self, Finder, Finding};
@@ -151,7 +152,7 @@ fn rejoin_at(
 /// The breadcrumb, the course it follows and the open ride they belong to.
 pub struct RideTrack {
     breadcrumb: Breadcrumb<'static>,
-    follower: Follower<'static>,
+    pub(super) follower: Follower<'static>,
     route_leg: RouteLeg,
     outing: Option<Outing>,
     map: MapCache<'static>,
@@ -159,9 +160,14 @@ pub struct RideTrack {
     drag_last: Option<(u16, u16)>,
     /// The loaded course and whether it matches the stored one.
     pub(super) course: &'static mut Course,
+    /// Its height profile, while it has one.
+    pub(super) heights: &'static mut Heights,
     /// Finds the turns of a course while it uploads.
     finder: &'static mut Finder,
     pub(super) kept: Kept,
+    /// The loaded route's own climbs, and whether they are the list shown.
+    pub(super) route_climbs: kept::climbs::Climbs,
+    pub(super) route_climbs_on: bool,
     resume: Resume,
     /// The route the look-ahead is planning for the course.
     route: Option<Route>,
@@ -185,6 +191,7 @@ impl firmware_services::why::State for RideTrack {
         out.owner("follow", &self.follower);
         out.owner("route_leg", &self.route_leg);
         out.owner("course", &*self.course);
+        out.owner("heights", &*self.heights);
         out.owner("course_kept", &self.kept);
     }
 }
@@ -209,6 +216,7 @@ impl RideTrack {
         map: &'static mut MapFrame,
         course: &'static mut Course,
         finder: &'static mut Finder,
+        heights: &'static mut Heights,
     ) -> Self {
         Self {
             breadcrumb: Breadcrumb::new(crumbs),
@@ -219,8 +227,11 @@ impl RideTrack {
             zoom: MapZoom::default(),
             drag_last: None,
             course,
+            heights,
             finder,
             kept: Kept::default(),
+            route_climbs: kept::climbs::Climbs::new(),
+            route_climbs_on: false,
             resume: Resume::None,
             route: None,
             routed: None,
@@ -368,6 +379,7 @@ impl Runtime {
             };
             let out = track.kept.service(seen, media, &mut *track.course, now);
             if out.read {
+                load_heights(track, media);
                 course_changed(track, media);
             }
             (out.read, out.outlined)
@@ -410,13 +422,16 @@ impl Runtime {
         if result.is_err() && !track.course.is_empty() {
             return result;
         }
+        load_heights(track, media);
         // Chosen anew, the course can be joined though the ride had arrived
         // or let go of one; a route planned for the last one is not for it.
         track.route = None;
         reroute_course(track, media);
         if let Some(terrain) = self.lookahead.as_deref_mut() {
             terrain.drop_plan();
+            terrain.route_selected();
         }
+        self.climb_cursor = 0;
         self.display.redraw();
         result
     }
@@ -649,6 +664,9 @@ impl Runtime {
         terrain.drop_plan();
         if found {
             state.routed = Some(summary);
+            if let Route::To(_) = route {
+                state.heights.clear();
+            }
             reroute_course(state, media);
         }
         if let Route::To(label) = route {
@@ -757,8 +775,9 @@ fn place_course(track: &mut RideTrack, media: &mut impl ReadWrite) {
 }
 
 /// Add the course uploaded into memory to the library, with the turns
-/// `found` as it uploaded (none to trust stores none). Made active, it is
-/// the loaded course; otherwise the active course is read back.
+/// `found` as it uploaded (none to trust stores none) and its height
+/// profile when it has one. Made active, it is the loaded course;
+/// otherwise the active course is read back.
 pub(super) fn keep_upload(
     track: &mut RideTrack,
     media: &mut impl ReadWrite,
@@ -776,7 +795,11 @@ pub(super) fn keep_upload(
         );
         (&track.follower.upload_room()[..found.count], found.full)
     });
-    let entry = track.kept.add(media, track.course, turns, new, now)?;
+    let heights = (!track.heights.is_empty()).then_some(&*track.heights);
+    let entry = track
+        .kept
+        .add(media, track.course, turns, heights, new, now)?;
+    load_heights(track, media);
     course_changed(track, media);
     Ok(entry)
 }
@@ -791,19 +814,55 @@ pub(super) fn remove_kept(
     let loaded = !track.course.is_empty();
     let entry = track.kept.remove(media, track.course, id)?;
     if loaded && track.course.is_empty() {
+        load_heights(track, media);
         course_changed(track, media);
     }
     Ok(entry)
 }
 
-/// The course to build from an upload, and what finds its turns into
-/// the turn list meanwhile.
-pub(super) fn upload(track: &mut RideTrack) -> (&mut Course, Finding<'_>) {
+/// Read the loaded course's height profile from the store, when there is a
+/// loaded course and its files, and find its climbs. Empty when there is
+/// none, or it does not decode.
+pub(super) fn load_heights(track: &mut RideTrack, media: &mut impl ReadWrite) {
+    track.heights.clear();
+    track.route_climbs.clear();
+    track.route_climbs_on = false;
+    if track.course.is_empty() {
+        return;
+    }
+    let Some(files) = track.kept.active_files() else {
+        return;
+    };
+    let key = course::key(track.course);
+    match kept::course::load_heights(media, files, key, track.heights) {
+        Ok(true) => {
+            log::info!(
+                target: "sdk.course",
+                "heights_stored length_mm={}",
+                track.heights.length_mm()
+            );
+            track.route_climbs = track.heights.climbs(track.course);
+            track.route_climbs_on = true;
+        }
+        Ok(false) => {
+            log::info!(target: "sdk.course", "heights_none");
+        }
+        Err(error) => {
+            log::warn!(target: "sdk.course", "heights_not_read error={error:?}");
+        }
+    }
+}
+
+/// The course to build from an upload, and the turn finder and height
+/// profile that follow it meanwhile.
+pub(super) fn upload<'a>(
+    track: &'a mut RideTrack,
+) -> (&'a mut Course, (Finding<'a>, &'a mut Heights)) {
     let finding = Finding {
         finder: track.finder,
         turns: track.follower.upload_room(),
     };
-    (track.course, finding)
+    (track.course, (finding, &mut *track.heights))
 }
 
 pub(super) fn crumbs<'a>(track: &'a Option<&'static mut RideTrack>) -> &'a [Crumb] {

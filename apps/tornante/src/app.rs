@@ -14,6 +14,7 @@ mod calibration;
 mod climb_page;
 mod shift_battery;
 pub use course::{Crumb, MapFrame, MapWork, RideTrack, TRACK_CRUMBS, Timed};
+pub use tornante_domain::ride::course::heights::Heights as CourseHeights;
 pub use tornante_domain::ride::course::stored::Finder as CourseFinder;
 pub use tornante_domain::ride::course::turns::{TURNS as COURSE_TURNS, Turn};
 pub use tornante_domain::ride::course::{Course, POINTS as COURSE_POINTS};
@@ -427,14 +428,27 @@ impl Runtime {
         self.display.redraw();
     }
 
-    /// Route to the next planned climb, cycling through the plan file.
+    /// The climbs the rider can plan to: the loaded route's own when it has
+    /// heights, else the uploaded climb plan.
+    pub fn climb_plan(&self) -> &tornante_domain::kept::climbs::Climbs {
+        match self.track.as_deref() {
+            Some(track) if track.route_climbs_on => &track.route_climbs,
+            _ => &self.climbs,
+        }
+    }
+
+    /// Route to the next planned climb, cycling through the plan shown.
     pub(super) fn select_next_climb(&mut self, now: u64) {
-        if !self.climbs_loaded {
+        let route = self
+            .track
+            .as_deref()
+            .is_some_and(|track| track.route_climbs_on);
+        if !route && !self.climbs_loaded {
             self.climbs_load_requested = true;
             self.display.redraw();
             return;
         }
-        let len = self.climbs.len();
+        let len = self.climb_plan().len();
         if len == 0 {
             self.navigation
                 .toast("NO CLIMB PLANS", tornante_draw::chrome::Tone::Info, now);
@@ -443,7 +457,7 @@ impl Runtime {
         }
         let index = self.climb_cursor % len;
         self.climb_cursor = (index + 1) % len;
-        if let Some(climb) = self.climbs.get(index) {
+        if let Some(climb) = self.climb_plan().get(index) {
             self.place_target = Some((climb.lat_e7, climb.lon_e7));
             self.navigation
                 .toast(climb.name(), tornante_draw::chrome::Tone::Info, now);

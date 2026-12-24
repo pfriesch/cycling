@@ -16,6 +16,7 @@
 //! `ANNOUNCE_MM` before its foot to `PAST_TOP_MM` after its top, so the page
 //! draws the whole climb and the rider moving along it.
 use crate::ride::climb::{Climbs, DROP_DM, END_TENTHS, Event, STEP_MM, Steepness, Summary};
+use crate::ride::course::heights::Heights;
 use terrain::{Ahead, End};
 
 /// Profile samples: 10 km at one per 20 m.
@@ -80,6 +81,13 @@ pub struct Forecast {
     /// A terrain pack and its tile cache are there; the climb page says when
     /// they are not.
     pub map: bool,
+    /// The route profile this was last filled from, and the step along it.
+    route_key: u32,
+    route_step: u32,
+    route_valid: bool,
+    /// The forecast came from the route, so the next terrain result is taken
+    /// even at the generation already held.
+    route_held: bool,
 }
 
 impl Default for Forecast {
@@ -99,6 +107,10 @@ impl Forecast {
         climbs: [None; CLIMBS],
         riding: false,
         map: false,
+        route_key: 0,
+        route_step: 0,
+        route_valid: false,
+        route_held: false,
     };
 }
 
@@ -111,13 +123,17 @@ impl Forecast {
         self.confidence = 0;
         self.climbs = [None; CLIMBS];
         self.riding = false;
+        self.route_valid = false;
+        self.route_held = false;
     }
 
     /// Take a new look-ahead result; false when it is the one already held.
     pub fn update(&mut self, ahead: &Ahead) -> bool {
-        if ahead.generation == self.generation {
+        if !self.route_held && ahead.generation == self.generation {
             return false;
         }
+        self.route_held = false;
+        self.route_valid = false;
         // Riding a climb the map had already seen: its last metres may be too
         // little gain for the detector to start a climb from here.
         let was_on = self.riding || self.current().is_some();
@@ -126,6 +142,112 @@ impl Forecast {
         self.samples = ahead.samples;
         self.end = ahead.end;
         self.confidence = ahead.confidence;
+        let onto = climbed_onto(ahead);
+        self.detect(was_on, onto);
+        true
+    }
+
+    /// Fill the forecast from a course's own height profile, the rider
+    /// `to_end_mm` from the finish; false without work while the rider is in
+    /// the same 20 m step of the same route.
+    pub fn follow_route(&mut self, heights: &Heights, to_end_mm: u64) -> bool {
+        let length = u64::from(heights.length_mm());
+        if heights.is_empty() || to_end_mm > length {
+            let key = heights.key();
+            if key != self.route_key {
+                self.riding = false;
+                self.climbs = [None; CLIMBS];
+            }
+            self.route_key = key;
+            self.route_valid = false;
+            self.route_held = true;
+            return self.empty();
+        }
+        let pos = length - to_end_mm;
+        let step = (pos / STEP_MM) as u32;
+        let key = heights.key();
+        if self.route_valid && self.route_key == key && self.route_step == step {
+            return false;
+        }
+        if key != self.route_key {
+            self.riding = false;
+            self.climbs = [None; CLIMBS];
+        }
+        self.route_key = key;
+        self.route_step = step;
+        let here = match heights.dm(pos) {
+            Some(dm) => dm,
+            None => {
+                self.route_valid = true;
+                self.route_held = true;
+                return self.empty();
+            }
+        };
+        let was_on = self.riding || self.current().is_some();
+        let mut len = 0usize;
+        while len < SAMPLES {
+            let at = pos + len as u64 * STEP_MM;
+            if at > length {
+                break;
+            }
+            let Some(dm) = heights.dm(at) else { break };
+            let relative = (dm - here).clamp(i32::from(i16::MIN), i32::from(i16::MAX));
+            self.samples[len] = relative as i16;
+            len += 1;
+        }
+        let next = pos + len as u64 * STEP_MM;
+        self.end = if next > length {
+            End::DeadEnd
+        } else if len == SAMPLES {
+            End::Horizon
+        } else {
+            End::Uncertain
+        };
+        self.len = len;
+        self.confidence = 100;
+        let max_back = pos.min((terrain::BEHIND_SAMPLES as u64 - 1) * STEP_MM);
+        let mut behind = [0i16; terrain::BEHIND_SAMPLES];
+        let mut behind_len = 0usize;
+        let mut behind_mm = 0u64;
+        for (index, slot) in behind.iter_mut().enumerate() {
+            let back = (index as u64 * STEP_MM).min(max_back);
+            let Some(dm) = heights.dm(pos - back) else {
+                break;
+            };
+            let relative = (dm - here).clamp(i32::from(i16::MIN), i32::from(i16::MAX));
+            *slot = relative as i16;
+            behind_len = index + 1;
+            behind_mm = back;
+            if back >= max_back {
+                break;
+            }
+        }
+        let onto = climbed_onto_from(&behind[..behind_len], behind_mm, &self.samples[..len]);
+        self.route_key = key;
+        self.route_step = step;
+        self.route_valid = true;
+        self.route_held = true;
+        self.detect(was_on, onto);
+        true
+    }
+
+    /// Empty the forecast; true when it held anything.
+    fn empty(&mut self) -> bool {
+        let changed = self.len != 0
+            || self.end != End::Uncertain
+            || self.confidence != 0
+            || self.riding
+            || self.climbs.iter().any(Option::is_some);
+        self.len = 0;
+        self.end = End::Uncertain;
+        self.confidence = 0;
+        self.climbs = [None; CLIMBS];
+        self.riding = false;
+        changed
+    }
+
+    /// Find the climbs in `self.samples`, and keep the one under way.
+    fn detect(&mut self, was_on: bool, onto: bool) {
         self.climbs = [None; CLIMBS];
         let mut climbs = Climbs::default();
         let mut found = 0;
@@ -151,7 +273,7 @@ impl Forecast {
         }
         let starts_here = self.climbs().any(|c| c.summary.start_mm <= ON_CLIMB_MM);
         if !starts_here
-            && (was_on || climbed_onto(ahead))
+            && (was_on || onto)
             && let Some(rest) = self.remainder()
         {
             // The climb under way comes first; a later one may drop off.
@@ -163,7 +285,6 @@ impl Forecast {
         if self.usable() {
             self.riding = self.current().is_some();
         }
-        true
     }
 
     /// The rest of the climb the rider is on: from here up to the highest
@@ -261,13 +382,17 @@ impl Forecast {
 /// gain left ahead may be too little for the detector to start a climb.
 fn climbed_onto(ahead: &Ahead) -> bool {
     let behind = &ahead.behind[..ahead.behind_len];
+    let rider_mm = (ahead.behind_m * 1000.0) as u64;
+    climbed_onto_from(behind, rider_mm, &ahead.samples[..ahead.len])
+}
+
+fn climbed_onto_from(behind: &[i16], rider_mm: u64, ahead: &[i16]) -> bool {
     let Some(back) = behind.len().checked_sub(1).filter(|&back| back > 0) else {
         return false;
     };
     // Every 20 m but the farthest sample, where the road ridden ends.
-    let rider_mm = (ahead.behind_m * 1000.0) as u64;
     let farthest_mm = rider_mm.saturating_sub((back as u64 - 1) * STEP_MM);
-    let road = behind[1..].iter().rev().chain(&ahead.samples[..ahead.len]);
+    let road = behind[1..].iter().rev().chain(ahead);
     let mut climbs = Climbs::default();
     let on = |summary: Summary| {
         summary.start_mm <= rider_mm && summary.start_mm + summary.length_mm > rider_mm

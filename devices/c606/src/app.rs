@@ -99,15 +99,16 @@ fn zeroed_external(layout: core::alloc::Layout) -> *mut u8 {
     pointer
 }
 
-/// The ride's breadcrumb (48 KiB), the loaded course (16 KiB), the
-/// course in the ride's frame (24 KiB), its turns (16 KiB), what finds them
-/// while a course uploads (48 KiB) and their state live in PSRAM: the app
-/// stack shares DRAM with `Runtime`'s static future and cannot spare them.
-/// Without PSRAM the map says NO TRACK and no course loads; `None` then.
+/// The ride's breadcrumb (48 KiB), the loaded course (16 KiB), its height
+/// profile (16 KiB), the course in the ride's frame (24 KiB), its turns
+/// (16 KiB), what finds them while a course uploads (48 KiB) and their state
+/// live in PSRAM: the app stack shares DRAM with `Runtime`'s static future
+/// and cannot spare them. Without PSRAM the map says NO TRACK and no course
+/// loads; `None` then.
 fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
     use tornante::app::{
-        COURSE_POINTS, COURSE_TURNS, Course, CourseFinder, Crumb, MapFrame, RideTrack,
-        TRACK_CRUMBS, Turn,
+        COURSE_POINTS, COURSE_TURNS, Course, CourseFinder, CourseHeights, Crumb, MapFrame,
+        RideTrack, TRACK_CRUMBS, Turn,
     };
     let Ok(layout) = core::alloc::Layout::array::<Crumb>(TRACK_CRUMBS) else {
         return None;
@@ -170,6 +171,15 @@ fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
     // bytes, which is a valid `CourseFinder`. It is never deallocated and
     // this is its only reference.
     let finder = unsafe { &mut *finder.cast::<CourseFinder>() };
+    let heights = zeroed_external(core::alloc::Layout::new::<CourseHeights>());
+    if heights.is_null() {
+        log::warn!("ride track: no PSRAM for the course's height profile");
+        return None;
+    }
+    // SAFETY: the block holds a `CourseHeights` at its alignment, all zero
+    // bytes, which is an empty `CourseHeights`. It is never deallocated and
+    // this is its only reference.
+    let heights = unsafe { &mut *heights.cast::<CourseHeights>() };
     let state = core::alloc::Layout::new::<RideTrack>();
     // SAFETY: `RideTrack` has a non-zero size; the block is never freed.
     let track = unsafe { device::drivers::psram::allocate_external(state) }.cast::<RideTrack>();
@@ -181,7 +191,9 @@ fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
     // alignment. It is initialized by this write, never deallocated, and
     // this is its only reference.
     let track = unsafe {
-        track.write(RideTrack::new(crumbs, line, turns, map, course, finder));
+        track.write(RideTrack::new(
+            crumbs, line, turns, map, course, finder, heights,
+        ));
         &mut *track
     };
     Some(track)

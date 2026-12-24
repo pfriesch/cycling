@@ -1508,8 +1508,9 @@ impl Session {
             ]);
             let course = Box::leak(Box::new(tornante::app::Course::empty()));
             let finder = Box::leak(Box::new(tornante::app::CourseFinder::new()));
+            let heights = Box::leak(Box::new(tornante::app::CourseHeights::new()));
             let track = Box::new(tornante::app::RideTrack::new(
-                crumbs, line, turns, map, course, finder,
+                crumbs, line, turns, map, course, finder, heights,
             ));
             sdk.attach_track(Box::leak(track));
         }

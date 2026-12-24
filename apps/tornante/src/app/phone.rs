@@ -91,6 +91,7 @@ use tornante_domain::workout::today::{self, LoadError, StoreError};
 
 mod bell;
 mod bond;
+mod climbs;
 mod courses;
 use courses::Adding;
 pub(in crate::app) mod page;
@@ -1060,6 +1061,13 @@ impl Runtime {
             (Method::Put | Method::Post, "/api/places") => self.put_place(request, bulk),
             (Method::Delete, "/api/places") => self.delete_place(request, bulk),
             (Method::Put | Method::Post, "/api/places/route") => self.route_place(request, bulk),
+            (Method::Get | Method::Head, "/api/climbs") => self.climbs_reply(id, bulk),
+            (Method::Put | Method::Post, "/api/climbs") => self.put_climb(request, bulk),
+            (Method::Delete, "/api/climbs") => self.delete_climb(request, bulk),
+            (Method::Put | Method::Post, "/api/climbs/route") => self.route_climb(request, bulk),
+            _ if path == "/api/climbs" || path.starts_with("/api/climbs/") => {
+                self.reply(id, 405, None);
+            }
             (Method::Get, "/api/courses") => self.courses_reply(id, bulk),
             (Method::Put | Method::Post, "/api/courses") => match Adding::of(&request.query) {
                 Some(adding) => self.start_course(request, bulk, adding),

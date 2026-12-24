@@ -140,6 +140,28 @@ pub fn query_value<'a>(query: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
+/// `value` of a query string decoded into `out`, `+` a space and `%XX` its
+/// byte (`?` when that is no byte), cut where `out` is full: how many bytes.
+pub fn decode_value(value: &str, out: &mut [u8]) -> usize {
+    let mut bytes = value.bytes();
+    let mut len = 0;
+    while len < out.len()
+        && let Some(byte) = bytes.next()
+    {
+        out[len] = match byte {
+            b'+' => b' ',
+            b'%' => {
+                let hex = |byte: Option<u8>| (byte? as char).to_digit(16);
+                let (high, low) = (hex(bytes.next()), hex(bytes.next()));
+                high.zip(low).map_or(b'?', |(h, l)| (h * 16 + l) as u8)
+            }
+            byte => byte,
+        };
+        len += 1;
+    }
+    len
+}
+
 pub const fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",

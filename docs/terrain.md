@@ -1,12 +1,20 @@
 # Terrain look-ahead
 
-Tornante predicts the climbs on the road ahead without a planned route. An offline
+Tornante predicts the climbs on the road ahead from a planned route's own
+elevation profile, or, without one, from the terrain look-ahead. An offline
 pack of Chile's rideable roads, each carrying its elevation, lives in the MMC
 `TERRAIN` volume. On the bike, GPS fixes are matched to a road and the road is
 followed ahead until it forks ambiguously. The elevation profile of that
 stretch feeds the same climb detector the ride already uses. The climb page can
 then announce a climb before it starts, and while climbing it shows what is
 left.
+
+While the rider follows a course whose GPX carried elevations, and is on that
+course, the forecast comes from the course's height profile instead of the
+pack, including when no pack is present. The terrain engine keeps stepping so
+roads and the map still work; when the rider leaves the course, finishes or
+lets go, the pack's forecast takes over again, and without a pack the forecast
+and its route climb are dropped.
 
 This document covers the design. The code owns the exact constants:
 
@@ -541,9 +549,12 @@ measure the frame time, the extraction and the fill on the device:
 ### Climbs ahead
 
 `apps/tornante-domain/src/ride/climb_ahead.rs` reruns the ride's own detector, with its
-thresholds, over the predicted samples. A climb starts at 3% over 200 m and is
-confirmed by 20 m of gain. It ends 10 m below its top, or when the grade over
-200 m falls under 1%. For up to three climbs it records:
+thresholds, over the predicted samples. The samples come from the terrain
+look-ahead's road prediction, or from the followed course's own height profile
+every 20 m from the rider, with unknown heights ending the reach. A climb
+starts at 3% over 200 m and is confirmed by 20 m of gain. It ends 10 m below
+its top, or when the grade over 200 m falls under 1%. For up to three climbs it
+records:
 
 - the distance to the foot;
 - length, gain and average grade;
@@ -557,10 +568,11 @@ the same as gain (m) × 100:
 | --- | --- | --- | --- | --- | --- |
 | Score from | 8,000 | 16,000 | 32,000 | 48,000 | 64,000 |
 
-The forecast is usable only when the match is on a road and the prediction's
-confidence is at least 50%. Otherwise the climb page draws from the barometer
-alone. An unusable forecast decides nothing. It shows no climb, and the next
-forecast does not inherit its climbs.
+A pack forecast is usable only when the match is on a road and the
+prediction's confidence is at least 50%; a course profile forecast is always
+confident. Otherwise the climb page draws from the barometer alone. An
+unusable forecast decides nothing. It shows no climb, and the next forecast
+does not inherit its climbs.
 
 The detector runs from the rider, so it measures only the gain left ahead. On
 the first metres of a climb that may be under the 20 m that confirms one.

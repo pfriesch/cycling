@@ -11,6 +11,7 @@ use tornante_domain::sensors::ant::device_type::HEART_RATE;
 use tornante_domain::workout::model::Name;
 use tornante_domain::workout::today;
 
+mod heights;
 mod library;
 
 const HEART_72: [u8; 8] = [0, 0, 0, 0, 0, 0, 1, 72];
@@ -745,7 +746,8 @@ fn attach_course_room(runtime: &mut Runtime) {
     let map = Box::leak(Box::new(crate::app::MapFrame::default()));
     let course = Box::leak(Box::new(tornante_domain::ride::course::Course::empty()));
     let finder = Box::leak(Box::new(crate::app::CourseFinder::new()));
-    let track = crate::app::RideTrack::new(crumbs, line, turns, map, course, finder);
+    let heights = Box::leak(Box::new(crate::app::CourseHeights::new()));
+    let track = crate::app::RideTrack::new(crumbs, line, turns, map, course, finder, heights);
     runtime.attach_track(Box::leak(Box::new(track)));
 }
 

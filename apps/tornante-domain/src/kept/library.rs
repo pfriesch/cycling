@@ -7,13 +7,14 @@
 //! The file store commits one file at a time, so every change writes in an
 //! order whose cut at any point leaves a library that reads. A course goes
 //! to a slot no entry uses (there is one more slot than courses, so a
-//! replacement never writes over the course it replaces), then its turns,
-//! then the index; only after the index are the files of a course it no
-//! longer lists removed. A cut before the index leaves files no entry
-//! names, which the next course written to that slot replaces; a cut after
-//! it leaves files of a course that is gone, likewise. Each entry holds its
-//! course's key (`course::key`), so files that are not its own read as
-//! damaged, never as another course.
+//! replacement never writes over the course it replaces), then its turns
+//! and height profile (failure to write either is only logged), then the
+//! index; only after the index are the files of a course it no longer lists
+//! removed. A cut before the index leaves files no entry names, which the
+//! next course written to that slot replaces; a cut after it leaves files
+//! of a course that is gone, likewise. Each entry holds its course's key
+//! (`course::key`), so files that are not its own read as damaged, never as
+//! another course.
 //!
 //! Before the library Tornante kept one course, in `course.dat`. Without an
 //! index that course is the library's one entry, active, read in place
@@ -57,6 +58,7 @@
 use super::course::{self as stored, Files};
 use super::{RETRY_MS, StoreError, file};
 use crate::ride::another_version;
+use crate::ride::course::heights::Heights;
 use crate::ride::course::outline::Outline;
 use crate::ride::course::turns::Turn;
 use crate::ride::course::{self, Course, NAME, Point, Summary, name_byte};
@@ -458,12 +460,13 @@ pub struct New {
 }
 
 /// Add `course`, with the `turns` found as it uploaded (and whether there
-/// were more), to the library on `media`: the library after, and its
-/// entry. A course without a name is named `COURSE <id>`.
+/// were more) and its `heights`, to the library on `media`: the library
+/// after, and its entry. A course without a name is named `COURSE <id>`.
 pub fn add(
     media: &mut impl ReadWrite,
     course: &mut Course,
     turns: Option<(&[Turn], bool)>,
+    heights: Option<&Heights>,
     new: New,
 ) -> Result<(Library, Entry), Refusal> {
     let (before, unindexed) = current(media)?;
@@ -490,6 +493,13 @@ pub fn add(
     };
     if let Err(error) = turned {
         log::warn!(target: "sdk.course", "turns_not_saved error={error:?}");
+    }
+    let profiled = match heights.filter(|heights| !heights.is_empty()) {
+        Some(heights) => stored::save_heights_key(media, files, summary.key, heights),
+        None => stored::delete_heights(media, files),
+    };
+    if let Err(error) = profiled {
+        log::warn!(target: "sdk.course", "heights_not_saved error={error:?}");
     }
     let entry = Entry::new(id, files, new.source, new.ascent_m, &summary);
     let mut activate = new.activate;
@@ -800,10 +810,11 @@ impl Kept {
         media: &mut impl ReadWrite,
         course: &mut Course,
         turns: Option<(&[Turn], bool)>,
+        heights: Option<&Heights>,
         new: New,
         now: u64,
     ) -> Result<Entry, Refusal> {
-        let (library, entry) = add(media, course, turns, new)?;
+        let (library, entry) = add(media, course, turns, heights, new)?;
         self.library = library;
         self.prune_outlines();
         let result = match library.active == entry.id {

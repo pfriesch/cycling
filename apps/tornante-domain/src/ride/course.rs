@@ -41,6 +41,7 @@ use libm::sqrtf;
 
 pub mod follow;
 pub mod gpx;
+pub mod heights;
 mod name;
 pub mod nav;
 pub mod outline;
@@ -312,6 +313,8 @@ pub trait Follow {
     fn start(&mut self) {}
     /// The next point, in order.
     fn given(&mut self, _point: Point) {}
+    /// The height of the newest point given, in decimetres.
+    fn height(&mut self, _dm: i32) {}
     /// The newest point given is kept, at `index`.
     fn kept(&mut self, _index: usize) {}
     /// Thinning moved the kept point at `from` to `to`.
@@ -320,6 +323,56 @@ pub trait Follow {
 
 /// Nothing follows.
 impl Follow for () {}
+
+/// Two followers both follow.
+impl<A: Follow, B: Follow> Follow for (A, B) {
+    fn start(&mut self) {
+        self.0.start();
+        self.1.start();
+    }
+
+    fn given(&mut self, point: Point) {
+        self.0.given(point);
+        self.1.given(point);
+    }
+
+    fn height(&mut self, dm: i32) {
+        self.0.height(dm);
+        self.1.height(dm);
+    }
+
+    fn kept(&mut self, index: usize) {
+        self.0.kept(index);
+        self.1.kept(index);
+    }
+
+    fn moved(&mut self, to: usize, from: usize) {
+        self.0.moved(to, from);
+        self.1.moved(to, from);
+    }
+}
+
+impl<T: Follow + ?Sized> Follow for &mut T {
+    fn start(&mut self) {
+        (**self).start();
+    }
+
+    fn given(&mut self, point: Point) {
+        (**self).given(point);
+    }
+
+    fn height(&mut self, dm: i32) {
+        (**self).height(dm);
+    }
+
+    fn kept(&mut self, index: usize) {
+        (**self).kept(index);
+    }
+
+    fn moved(&mut self, to: usize, from: usize) {
+        (**self).moved(to, from);
+    }
+}
 
 /// Metres along `points` from the first to each, in turn, in the course's
 /// own frame: what distances along a course are measured in.

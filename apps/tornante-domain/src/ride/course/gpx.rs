@@ -346,8 +346,10 @@ pub struct Gpx {
     name_folder: Folder,
     refused: Option<Refusal>,
     builder: Builder,
-    /// A track's first point, while a route read before it is kept.
+    /// A track's first point, while a route read before it is kept, and its
+    /// height if one was read.
     first: Option<Point>,
+    first_height: Option<i32>,
     /// Inside a point of the track or route being read.
     counted: bool,
     /// Inside such a point's `ele`.
@@ -384,6 +386,7 @@ impl Gpx {
             refused: None,
             builder: Builder::new(),
             first: None,
+            first_height: None,
             counted: false,
             elevating: false,
             elevation: Elevation::new(),
@@ -609,6 +612,8 @@ impl Gpx {
                         route_kept,
                     },
                 ) if (tag == b"trk") == track => {
+                    self.first = None;
+                    self.first_height = None;
                     self.route = match (points, route_kept) {
                         (2.., _) => {
                             self.kept_climb = self.climb;
@@ -627,6 +632,15 @@ impl Gpx {
                     self.elevating = false;
                     if let Some(dm) = self.elevation.decimetres() {
                         self.climb.add(dm);
+                        match self.route {
+                            Route::Inside {
+                                points: 1,
+                                route_kept: true,
+                                ..
+                            } => self.first_height = Some(dm),
+                            Route::Inside { .. } => follow.height(dm),
+                            _ => {}
+                        }
                     }
                 }
                 (b"name", _) if self.naming => {
@@ -644,6 +658,8 @@ impl Gpx {
                     points: 0,
                     route_kept: self.route == Route::Kept { track: false },
                 };
+                self.first = None;
+                self.first_height = None;
                 self.climb = Climb::new();
             }
             (
@@ -667,8 +683,11 @@ impl Gpx {
                 match (point, points, route_kept) {
                     (None, ..) => self.refused = Some(Refusal::Coordinates),
                     // A route already read stays until the track has two
-                    // points; its first waits.
-                    (Some(point), 0, true) => self.first = Some(point),
+                    // points; its first waits, with its height.
+                    (Some(point), 0, true) => {
+                        self.first = Some(point);
+                        self.first_height = None;
+                    }
                     (Some(point), 0, false) => {
                         self.builder.start(course, follow);
                         self.builder.push(course, point, follow);
@@ -677,6 +696,9 @@ impl Gpx {
                         self.builder.start(course, follow);
                         if let Some(first) = self.first.take() {
                             self.builder.push(course, first, follow);
+                            if let Some(dm) = self.first_height.take() {
+                                follow.height(dm);
+                            }
                         }
                         self.builder.push(course, point, follow);
                     }

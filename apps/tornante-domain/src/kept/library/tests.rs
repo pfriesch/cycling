@@ -35,7 +35,7 @@ fn new(replace: Replace, activate: bool) -> New {
 /// Add a course of `seed` to the library on `region`: its entry.
 fn added(region: &mut Region, seed: u64, replace: Replace, activate: bool) -> Entry {
     let mut course = course("ROAD", seed);
-    add(region, &mut course, None, new(replace, activate))
+    add(region, &mut course, None, None, new(replace, activate))
         .unwrap()
         .1
 }
@@ -136,13 +136,20 @@ fn five_courses_fit_and_a_sixth_is_refused_unless_it_replaces_one() {
     assert!(before.is_full());
     let mut sixth = course("SIXTH", 6);
     assert_eq!(
-        add(&mut region, &mut sixth, None, new(Replace::Nothing, true)),
+        add(
+            &mut region,
+            &mut sixth,
+            None,
+            None,
+            new(Replace::Nothing, true)
+        ),
         Err(Refusal::Full)
     );
     assert_eq!(
         add(
             &mut region,
             &mut sixth,
+            None,
             None,
             new(Replace::Course(99), false)
         ),
@@ -159,6 +166,7 @@ fn five_courses_fit_and_a_sixth_is_refused_unless_it_replaces_one() {
     let (after, entry) = add(
         &mut region,
         &mut sixth,
+        None,
         None,
         new(Replace::Course(3), false),
     )
@@ -206,6 +214,7 @@ fn the_active_course_loads_and_another_selected_replaces_it() {
             &mut region,
             &mut upload,
             None,
+            None,
             new(Replace::Nothing, true),
             0,
         )
@@ -218,6 +227,7 @@ fn the_active_course_loads_and_another_selected_replaces_it() {
         .add(
             &mut region,
             &mut memory,
+            None,
             None,
             new(Replace::Nothing, false),
             0,
@@ -357,7 +367,14 @@ fn a_foreign_index_is_kept_and_refuses_every_change() {
     let foreign = Err(Refusal::Store(StoreError::Foreign));
     let mut upload = course("NEW", 2);
     assert_eq!(
-        add(&mut region, &mut upload, None, new(Replace::WhenFull, true)).map(drop),
+        add(
+            &mut region,
+            &mut upload,
+            None,
+            None,
+            new(Replace::WhenFull, true)
+        )
+        .map(drop),
         foreign
     );
     assert_eq!(select(&mut region, Some(1)).map(drop), foreign);
@@ -370,7 +387,13 @@ fn without_a_formatted_store_or_room_nothing_changes() {
     let mut blank = Region::default();
     let mut upload = course("NOWHERE", 1);
     assert_eq!(
-        add(&mut blank, &mut upload, None, new(Replace::Nothing, true)),
+        add(
+            &mut blank,
+            &mut upload,
+            None,
+            None,
+            new(Replace::Nothing, true)
+        ),
         Err(Refusal::Store(StoreError::Unavailable))
     );
     assert_eq!(read(&mut blank), Err(StoreError::Unavailable));
@@ -389,7 +412,13 @@ fn without_a_formatted_store_or_room_nothing_changes() {
     }
     let mut upload = course("NO ROOM", 2);
     assert_eq!(
-        add(&mut region, &mut upload, None, new(Replace::Nothing, true)),
+        add(
+            &mut region,
+            &mut upload,
+            None,
+            None,
+            new(Replace::Nothing, true)
+        ),
         Err(Refusal::Store(StoreError::Full))
     );
     assert_eq!(read(&mut region).unwrap(), before);
@@ -473,6 +502,7 @@ fn a_cut_at_any_write_leaves_a_library_that_reads() {
             media,
             &mut upload,
             Some((&[], false)),
+            None,
             new(Replace::Course(2), false),
         )
         .is_ok()
@@ -487,7 +517,16 @@ fn a_cut_at_any_write_leaves_a_library_that_reads() {
         writes: 3,
     };
     let mut upload = course("CUT", 10);
-    assert!(add(&mut media, &mut upload, None, new(Replace::Course(1), true)).is_err());
+    assert!(
+        add(
+            &mut media,
+            &mut upload,
+            None,
+            None,
+            new(Replace::Course(1), true)
+        )
+        .is_err()
+    );
     let mut region = media.region;
     for seed in 11..30 {
         added(&mut region, seed, Replace::WhenFull, seed % 3 == 0);
@@ -501,7 +540,7 @@ fn a_cut_at_any_write_leaves_a_library_that_reads() {
     stored::save(&mut region, LEGACY, &course("OLD", 3)).unwrap();
     cut_everywhere(&region, |media| {
         let mut upload = course("NEW", 4);
-        add(media, &mut upload, None, new(Replace::Nothing, true)).is_ok()
+        add(media, &mut upload, None, None, new(Replace::Nothing, true)).is_ok()
     });
     cut_everywhere(&region, |media| remove(media, LEGACY_ID).is_ok());
 }
@@ -518,14 +557,14 @@ fn sources_name_themselves_for_the_phone() {
         source: Source::StravaSegment,
         ..new(Replace::Nothing, false)
     };
-    add(&mut region, &mut upload, None, new).unwrap();
+    add(&mut region, &mut upload, None, None, new).unwrap();
     assert_eq!(
         read(&mut region).unwrap().entries()[0].source,
         Source::StravaSegment
     );
     // A course without a name takes one from its id.
     let mut upload = course("", 2);
-    let entry = add(&mut region, &mut upload, None, new).unwrap().1;
+    let entry = add(&mut region, &mut upload, None, None, new).unwrap().1;
     assert_eq!(entry.name(), "COURSE 2");
     assert_eq!(upload.name(), "COURSE 2");
 }
@@ -577,6 +616,7 @@ fn replacing_or_removing_a_route_never_shows_another_s_outline() {
         .add(
             &mut region,
             &mut upload,
+            None,
             None,
             new(Replace::Course(a.id), false),
             0,

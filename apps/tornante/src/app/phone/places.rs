@@ -2,7 +2,7 @@
 use super::super::Runtime;
 use device_api::bulk::ReadWrite;
 use device_api::server::Request;
-use firmware_services::http::query_value;
+use firmware_services::http::{decode_value, query_value};
 use tornante_domain::kept::places;
 
 impl Runtime {
@@ -33,6 +33,10 @@ impl Runtime {
             self.reply(id, 422, Some(r#"{"error":"name"}"#));
             return;
         };
+        // One byte more than a name holds, so a longer one is refused.
+        let mut decoded = [0; places::NAME_LEN + 1];
+        let len = decode_value(name, &mut decoded);
+        let name = core::str::from_utf8(&decoded[..len]).unwrap_or("");
         let lat = query_value(query, "lat_e7").and_then(|v| v.parse::<i32>().ok());
         let lon = query_value(query, "lon_e7").and_then(|v| v.parse::<i32>().ok());
         let kind_name = query_value(query, "kind").unwrap_or("saved");

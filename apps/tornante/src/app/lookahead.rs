@@ -14,6 +14,8 @@ use firmware_services::pack::{self, Pack};
 use firmware_services::volume::{self, Extent, Sector, TERRAIN, Volume};
 use terrain::route::{Planner, Preferences, Progress, Summary, Work};
 use tornante_domain::ride::climb_ahead::{self, Forecast, Pinned};
+use tornante_domain::ride::course::heights::Heights;
+use tornante_domain::ride::course::nav::Sign;
 
 /// A fix older than this stops the look-ahead (the rider is in a tunnel or
 /// the receiver lost the sky).
@@ -75,6 +77,8 @@ pub struct Terrain {
     pinned: Option<Pinned>,
     status: Option<terrain::Status>,
     upload: Option<Upload>,
+    /// The forecast and pin came from the course's own height profile.
+    route_source: bool,
 }
 
 state!(Terrain {
@@ -110,6 +114,7 @@ impl Terrain {
             pinned: None,
             status: None,
             upload: None,
+            route_source: false,
         }
     }
 
@@ -132,6 +137,17 @@ impl Terrain {
         self.pinned = None;
         self.status = None;
         self.upload = None;
+        self.route_source = false;
+    }
+
+    /// Another route was selected: drop its pinned climb, and without a pack
+    /// forget the old route's forecast at once.
+    pub(super) fn route_selected(&mut self) {
+        self.pinned = None;
+        if self.mounted.is_none() {
+            self.forecast.forget();
+            self.route_source = false;
+        }
     }
 }
 
@@ -489,44 +505,65 @@ impl Runtime {
                     mounted,
                     ..
                 } = state;
-                let Some(map) = map.as_deref_mut() else {
-                    return terrain::Status::NoPack;
-                };
-                for &key in &wants {
-                    if track.base_holds(key) {
-                        continue;
-                    }
-                    match map.get(key) {
-                        terrain::MapLookup::Ready(tile) => {
-                            let _ = track.base_insert(&wants, key, tile);
-                            break;
+                if let Some(map) = map.as_deref_mut() {
+                    for &key in &wants {
+                        if track.base_holds(key) {
+                            continue;
                         }
-                        terrain::MapLookup::Absent => {
-                            if let Some(mounted) = mounted.as_ref() {
-                                let mut source = PackSource {
-                                    volume: Volume::new(media, mounted.extent),
-                                    pack: &mounted.pack,
-                                    sector,
-                                    base: mounted.base,
-                                    length: mounted.length,
-                                };
-                                let _ = map.step(&mut source, &header, key);
+                        match map.get(key) {
+                            terrain::MapLookup::Ready(tile) => {
+                                let _ = track.base_insert(&wants, key, tile);
+                                break;
                             }
-                            break;
+                            terrain::MapLookup::Absent => {
+                                if let Some(mounted) = mounted.as_ref() {
+                                    let mut source = PackSource {
+                                        volume: Volume::new(media, mounted.extent),
+                                        pack: &mounted.pack,
+                                        sector,
+                                        base: mounted.base,
+                                        length: mounted.length,
+                                    };
+                                    let _ = map.step(&mut source, &header, key);
+                                }
+                                break;
+                            }
+                            terrain::MapLookup::Missing => {}
                         }
-                        terrain::MapLookup::Missing => {}
                     }
                 }
             }
         }
         state.status = Some(status);
         state.forecast.map = status != terrain::Status::NoPack;
-        let fresh = if status == terrain::Status::NoPack {
+        let route = {
+            let track = self.track.as_deref();
+            track.and_then(|track| {
+                let heights: &Heights = track.heights;
+                if heights.is_empty() {
+                    return None;
+                }
+                let to_end = track.follower.to_end_m()?;
+                if matches!(track.follower.shown(now).sign, Sign::OffCourse { .. }) {
+                    return None;
+                }
+                Some((heights, u64::from(to_end) * 1000))
+            })
+        };
+        let fresh = if let Some((heights, to_end_mm)) = route {
+            state.route_source = true;
+            state.forecast.follow_route(heights, to_end_mm)
+        } else if status == terrain::Status::NoPack {
+            let was_route = core::mem::take(&mut state.route_source);
             // No pack, or one the engine gave up on: the last forecast is
             // stale, and the page falls back to the barometer.
             state.forecast.forget();
+            if was_route {
+                state.pinned = None;
+            }
             false
         } else {
+            state.route_source = false;
             state.forecast.update(engine.ahead())
         };
         self.storage_worked |= media.touched;

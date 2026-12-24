@@ -269,16 +269,21 @@ What the strip and the profile show depends on the road:
 
 - **On the flat**: ALT M, the climb rate in M/H and UP M, the ride's ascent.
   The profile is the last 2 km, all behind the rider, so all dimmed.
-- **Climbing** without a map: LENGTH KM, M/H and HEIGHT M so far, and the
-  climb from its foot, all dimmed.
-- **Ahead of a mapped climb**, within 500 m: the whole climb's LENGTH KM, AVG
-  and HEIGHT M.
-- **On a mapped climb**: KM TO TOP, M UP still to climb, and TOP IN, the time
+- **Climbing** without a map or course heights: LENGTH KM, M/H and HEIGHT M
+  so far, and the climb from its foot, all dimmed.
+- **Ahead of a known climb**, within 500 m: the whole climb's LENGTH KM, AVG
+  and HEIGHT M. A climb comes from the map pack, or from the followed
+  course's own heights without one.
+- **On a known climb**: KM TO TOP, M UP still to climb, and TOP IN, the time
   to the top at the last minute's climb rate. What is behind the rider is
   dimmed.
 
 The band numbers the climb, CLIMB 2 for the ride's second. It does not say
-how many are left, since a course is kept without its heights.
+how many are left.
+
+The climb plan the rider can follow, and the phone's climb list, is the
+loaded course's own climbs when the course was uploaded with elevations,
+even when it has none; otherwise it is the uploaded climb plan.
 
 **Climb map** shows the same climb under the map: the map's upper part, the
 profile, a strip with KM TO TOP, GRADE and M UP in the steepness colour, then

@@ -26,7 +26,8 @@ fn the_state_names_every_owner_and_each_field_once() {
     let map = Box::leak(Box::new(crate::app::MapFrame::default()));
     let course = Box::leak(Box::new(tornante_domain::ride::course::Course::empty()));
     let finder = Box::leak(Box::new(crate::app::CourseFinder::new()));
-    let track = crate::app::RideTrack::new(crumbs, line, turns, map, course, finder);
+    let heights = Box::leak(Box::new(crate::app::CourseHeights::new()));
+    let track = crate::app::RideTrack::new(crumbs, line, turns, map, course, finder, heights);
     runtime.attach_track(Box::leak(Box::new(track)));
     let named = named(&runtime);
     let owners: BTreeSet<&str> = named.iter().map(|(owner, ..)| *owner).collect();

@@ -2,37 +2,51 @@
 use super::super::Runtime;
 use device_api::bulk::ReadWrite;
 use device_api::server::Request;
-use firmware_services::http::query_value;
+use firmware_services::http::{decode_value, query_value};
 use tornante_domain::kept::climbs;
 
 impl Runtime {
-    pub(super) fn climbs_reply(&mut self, id: u32) {
-        let mut json = heapless::String::<1024>::new();
+    /// Whether the loaded route's own climb list is the one shown.
+    pub(super) fn route_climbs_shown(&self) -> bool {
+        self.track
+            .as_deref()
+            .is_some_and(|track| track.route_climbs_on)
+    }
+
+    pub(super) fn climbs_reply(&mut self, id: u32, bulk: &mut impl ReadWrite) {
+        if !self.route_climbs_shown() && !self.ensure_climbs(bulk) {
+            self.reply(id, 503, Some(r#"{"error":"storage"}"#));
+            return;
+        }
+        let mut json = heapless::String::<1120>::new();
         let _ = json.push_str("{\"climbs\":[");
         let mut first = true;
-        append_climb(&mut json, self.climbs.get(0), 0, &mut first);
-        append_climb(&mut json, self.climbs.get(1), 1, &mut first);
-        append_climb(&mut json, self.climbs.get(2), 2, &mut first);
-        append_climb(&mut json, self.climbs.get(3), 3, &mut first);
-        append_climb(&mut json, self.climbs.get(4), 4, &mut first);
-        append_climb(&mut json, self.climbs.get(5), 5, &mut first);
-        append_climb(&mut json, self.climbs.get(6), 6, &mut first);
-        append_climb(&mut json, self.climbs.get(7), 7, &mut first);
+        for index in 0..climbs::CAPACITY {
+            append_climb(&mut json, self.climb_plan().get(index), index, &mut first);
+        }
         let _ = json.push_str("]}");
         self.reply(id, 200, Some(json.as_str()));
     }
 
     pub(super) fn put_climb(&mut self, request: &Request, bulk: &mut impl ReadWrite) {
         let id = request.id;
+        let query = request.query.as_str();
+        if query_value(query, "index").is_some() && self.route_climbs_shown() {
+            self.reply(id, 409, Some(r#"{"error":"route"}"#));
+            return;
+        }
         if !self.ensure_climbs(bulk) {
             self.reply(id, 503, Some(r#"{"error":"storage"}"#));
             return;
         }
-        let query = request.query.as_str();
         let Some(name) = query_value(query, "name") else {
             self.reply(id, 422, Some(r#"{"error":"name"}"#));
             return;
         };
+        // One byte more than a name holds, so a longer one is refused.
+        let mut decoded = [0; climbs::NAME_LEN + 1];
+        let len = decode_value(name, &mut decoded);
+        let name = core::str::from_utf8(&decoded[..len]).unwrap_or("");
         let lat = query_value(query, "lat_e7").and_then(|v| v.parse::<i32>().ok());
         let lon = query_value(query, "lon_e7").and_then(|v| v.parse::<i32>().ok());
         let length = query_value(query, "length_m").and_then(|v| v.parse::<u16>().ok());
@@ -79,7 +93,7 @@ impl Runtime {
             self.reply(id, 422, Some(r#"{"error":"index"}"#));
             return;
         };
-        let Some(climb) = self.climbs.get(index) else {
+        let Some(climb) = self.climb_plan().get(index) else {
             self.reply(id, 404, Some(r#"{"error":"climb"}"#));
             return;
         };
@@ -89,11 +103,15 @@ impl Runtime {
 
     pub(super) fn delete_climb(&mut self, request: &Request, bulk: &mut impl ReadWrite) {
         let id = request.id;
+        let query = request.query.as_str();
+        if query_value(query, "index").is_some() && self.route_climbs_shown() {
+            self.reply(id, 409, Some(r#"{"error":"route"}"#));
+            return;
+        }
         if !self.ensure_climbs(bulk) {
             self.reply(id, 503, Some(r#"{"error":"storage"}"#));
             return;
         }
-        let query = request.query.as_str();
         if let Some(index) = query_value(query, "index") {
             let Ok(index) = index.parse::<usize>() else {
                 self.reply(id, 422, Some(r#"{"error":"index"}"#));

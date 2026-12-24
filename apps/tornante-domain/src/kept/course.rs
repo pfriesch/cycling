@@ -1,8 +1,10 @@
-//! The files one kept course is in: its points (`ride::course`) and the
-//! turns found as it uploaded (`ride::course::stored`), each written in one
-//! atomic commit. [`super::library`] decides which course is in which files.
+//! The files one kept course is in: its points (`ride::course`), the turns
+//! found as it uploaded (`ride::course::stored`) and its height profile
+//! (`ride::course::heights`), each written in one atomic commit.
+//! [`super::library`] decides which course is in which files.
 use super::StoreError;
 use super::file::{error, open, write};
+use crate::ride::course::heights::{self, Heights};
 use crate::ride::course::outline::Outline;
 use crate::ride::course::stored::{self, Stored};
 use crate::ride::course::turns::Turn;
@@ -10,9 +12,10 @@ use crate::ride::course::{Course, DecodeError, Summary, decode, encode, summariz
 use device_api::bulk::{ReadWrite, SECTOR_SIZE};
 use firmware_services::files;
 
-/// The files of one course: slot 0 is `course.dat` and `course-turns.dat`,
-/// where TORNANTE kept its one course before the library; slot `n` is
-/// `course-n.dat` and `course-n-turns.dat`.
+/// The files of one course: slot 0 is `course.dat`, `course-turns.dat` and
+/// `course-heights.dat`, where TORNANTE kept its one course before the
+/// library; slot `n` is `course-n.dat`, `course-n-turns.dat` and
+/// `course-n-heights.dat`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Files(u8);
 
@@ -34,6 +37,10 @@ impl Files {
 
     fn turns(self) -> files::Name {
         self.name("-turns")
+    }
+
+    fn heights(self) -> files::Name {
+        self.name("-heights")
     }
 
     fn name(self, suffix: &str) -> files::Name {
@@ -165,12 +172,76 @@ pub fn delete_turns(media: &mut impl ReadWrite, files: Files) -> Result<(), Stor
     remove(media, &files.turns())
 }
 
-/// Remove the course in `files`, and then the turns stored beside it. A
-/// cut between leaves turns that name no course.
+/// The height profile stored in `files` for the course `key` into `heights`:
+/// true when one of this course's decoded; false and empty when there is
+/// none, it is of another course, or it does not decode.
+pub fn load_heights(
+    media: &mut impl ReadWrite,
+    files: Files,
+    key: u32,
+    heights: &mut Heights,
+) -> Result<bool, StoreError> {
+    heights.clear();
+    let read = read_file(media, &files.heights(), |length, read| {
+        heights::decode(length, read, heights)
+    })?;
+    match read {
+        None | Some(Err(files::Error::Range)) => {
+            heights.clear();
+            Ok(false)
+        }
+        Some(Ok(None)) => {
+            heights.clear();
+            Ok(false)
+        }
+        Some(Ok(Some(()))) if heights.key() == key => Ok(true),
+        Some(Ok(Some(()))) => {
+            heights.clear();
+            Ok(false)
+        }
+        Some(Err(failed)) => {
+            heights.clear();
+            Err(error(failed))
+        }
+    }
+}
+
+/// Store `heights` in `files`, replacing the file there in one atomic
+/// commit.
+pub fn save_heights(
+    media: &mut impl ReadWrite,
+    files: Files,
+    heights: &Heights,
+) -> Result<(), StoreError> {
+    save_heights_key(media, files, heights.key(), heights)
+}
+
+/// Store `heights` in `files` as the profile of the course `key`.
+pub(crate) fn save_heights_key(
+    media: &mut impl ReadWrite,
+    files: Files,
+    key: u32,
+    heights: &Heights,
+) -> Result<(), StoreError> {
+    write(media, &files.heights(), |put| {
+        heights::encode_keyed(key, heights, put)
+    })
+}
+
+/// Remove the height profile stored in `files`.
+pub fn delete_heights(media: &mut impl ReadWrite, files: Files) -> Result<(), StoreError> {
+    remove(media, &files.heights())
+}
+
+/// Remove the course in `files`, and then the turns and height profile
+/// stored beside it. A cut between leaves files that name no course.
 pub fn delete(media: &mut impl ReadWrite, files: Files) -> Result<(), StoreError> {
     remove(media, &files.course())?;
     if let Err(error) = delete_turns(media, files) {
         log::warn!(target: "sdk.course", "turns_not_deleted error={error:?}");
+    }
+    if let Err(error) = delete_heights(media, files) {
+        log::warn!(target: "sdk.course", "heights_not_deleted error={error:?}");
     }
     Ok(())
 }

@@ -8,7 +8,7 @@ use crate::app::course::{course_changed, keep_upload, remove_kept, upload};
 use core::fmt::Write;
 use device_api::bulk::ReadWrite;
 use device_api::server::{Request, Server};
-use firmware_services::http::query_value;
+use firmware_services::http::{decode_value, query_value};
 use tornante_domain::kept;
 use tornante_domain::kept::library::{self, Entry, Library, New, Replace, Source, Store};
 use tornante_domain::ride::course::gpx;
@@ -61,22 +61,8 @@ impl Adding {
             loaded: false,
             ..Self::loaded()
         };
-        let mut bytes = query_value(query, "name").unwrap_or("").bytes();
-        while let Some(byte) = bytes.next()
-            && usize::from(adding.name_len) < QUERY_NAME
-        {
-            let byte = match byte {
-                b'+' => b' ',
-                b'%' => {
-                    let hex = |byte: Option<u8>| (byte? as char).to_digit(16);
-                    let (high, low) = (hex(bytes.next()), hex(bytes.next()));
-                    high.zip(low).map_or(b'?', |(h, l)| (h * 16 + l) as u8)
-                }
-                byte => byte,
-            };
-            adding.name[usize::from(adding.name_len)] = byte;
-            adding.name_len += 1;
-        }
+        let name = query_value(query, "name").unwrap_or("");
+        adding.name_len = decode_value(name, &mut adding.name) as u8;
         Some(adding)
     }
 
@@ -205,10 +191,13 @@ impl Runtime {
         // one; if it fails, the active one is read back.
         track.kept.store = Store::Unread;
         track.course.clear();
+        track.heights.clear();
+        track.route_climbs.clear();
+        track.route_climbs_on = false;
         course_changed(track, bulk);
         let mut gpx = gpx::Gpx::new();
-        let (course, mut finding) = upload(track);
-        gpx.start(course, &mut finding);
+        let (course, mut follow) = upload(track);
+        gpx.start(course, &mut follow);
         log::info!(target: "phone", "TORNANTE_PHONE course_upload bytes={}", request.body);
         self.phone.w().job = Job::Course {
             id,
@@ -244,7 +233,7 @@ impl Runtime {
         // answer rather than a connection cut while it sends.
         {
             let mut piece = [0u8; UPLOAD_PIECE];
-            let (course, mut finding) = upload(track);
+            let (course, mut follow) = upload(track);
             for _ in 0..UPLOAD_READS {
                 let wanted = (body - received).min(UPLOAD_PIECE as u32) as usize;
                 let n = server.read(id, &mut piece[..wanted]);
@@ -252,7 +241,7 @@ impl Runtime {
                     break;
                 }
                 received += n as u32;
-                gpx.feed(&piece[..n], course, &mut finding);
+                gpx.feed(&piece[..n], course, &mut follow);
             }
         }
         // A long upload is activity, not an idle session.
@@ -276,9 +265,8 @@ impl Runtime {
         let Some(track) = self.track.as_deref_mut() else {
             return self.reply(id, 503, Some(r#"{"error":"memory"}"#));
         };
-        let (course, mut finding) = upload(track);
-        let finished = gpx.finish(course, &mut finding);
-        let found = finished.ok().and_then(|()| finding.finish(course));
+        let (course, mut follow) = upload(track);
+        let finished = gpx.finish(course, &mut follow);
         if let Err(refusal) = finished {
             log::warn!(target: "phone", "TORNANTE_PHONE course_refused reason={refusal:?}");
             return self.reply(
@@ -290,6 +278,8 @@ impl Runtime {
                 }),
             );
         }
+        let found = follow.0.finish(course);
+        follow.1.finish(course);
         if course.name().is_empty() {
             course.set_name(adding.name());
         }
@@ -301,6 +291,14 @@ impl Runtime {
         };
         match keep_upload(track, bulk, found, new, now) {
             Ok(entry) => {
+                if track
+                    .kept
+                    .library()
+                    .active()
+                    .is_some_and(|active| active.id == entry.id)
+                {
+                    self.climb_cursor = 0;
+                }
                 log::info!(
                     target: "phone",
                     "TORNANTE_PHONE course_saved id={} slot={} distance_m={} ascent_m={}",
