@@ -1191,6 +1191,7 @@ fn the_device_row_shows_its_charge_time_left_and_green_fill_while_charging() {
         (72 * split.0.width()).div_ceil(100),
         "72% of the body"
     );
+    drop(canvas);
     menu.set_own(Own {
         percent: Some(50),
         charging: true,
@@ -1598,6 +1599,7 @@ fn a_level_word_never_shows_as_a_percentage() {
         !list.runs.iter().any(|run| run.line.text().contains(&b'%')),
         "no percentage for a level"
     );
+    drop(list);
     Rider::new().press(&mut menu, Role::Act);
     let detail = self::canvas(&menu);
     assert!(

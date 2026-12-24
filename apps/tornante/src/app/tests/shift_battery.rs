@@ -104,7 +104,7 @@ fn loaded(media: &mut impl ReadWrite) -> kept::Watch {
     watch
 }
 
-fn view_canvas(menu: &Menu) -> tornante_draw::canvas::Canvas {
+fn view_canvas(menu: &Menu) -> tornante_draw::canvas::Canvas<'_> {
     let mut view = menu.frame(&tornante_draw::C606);
     view.prepare();
     view.canvas().clone()
@@ -129,6 +129,7 @@ fn a_di2_drain_gives_a_time_left_on_the_list_and_detail() {
     assert!(list.shows("84%"));
     assert!(list.shows("Live · 2-7") || (list.shows("Live") && list.shows(" · 2-7")));
     assert!(list.shows("28 h left"));
+    drop(list);
     runtime.menu.input(press(Role::Act), now);
     let detail = view_canvas(&runtime.menu);
     assert!(detail.shows("28 h of riding left"));
@@ -169,6 +170,7 @@ fn the_record_survives_a_restart_and_shows_its_date_out_of_range() {
     let time = list.find("28 h left").expect("time left on the row");
     assert_eq!(time.color, tornante_draw::theme::DARK.sub);
     assert!(list.shows("Not in range"));
+    drop(list);
     restarted.menu.input(press(Role::Act), 0);
     let detail = view_canvas(&restarted.menu);
     assert!(detail.shows("28 h left, seen 3 Dec"));

@@ -252,10 +252,10 @@ mod tests {
         watch
     }
 
-    fn page_canvas_on(
+    fn page_canvas_on<'a>(
         device: &'static tornante_draw::Device,
-        battery: &Battery,
-    ) -> tornante_draw::canvas::Canvas {
+        battery: &'a Battery,
+    ) -> tornante_draw::canvas::Canvas<'a> {
         use crate::screens::workout::{Page, View};
         let mut view = View::new(Page::Battery, 0, None);
         view.device = device;
@@ -265,7 +265,7 @@ mod tests {
         view.canvas().clone()
     }
 
-    fn page_canvas(battery: &Battery) -> tornante_draw::canvas::Canvas {
+    fn page_canvas(battery: &Battery) -> tornante_draw::canvas::Canvas<'_> {
         page_canvas_on(&tornante_draw::C606, battery)
     }
 
@@ -315,6 +315,7 @@ mod tests {
             shape,
             Shape::Split { colors: [color, _], .. } if *color == DARK.good
         )));
+        drop(canvas);
         battery.update(watch.log(), Some(12), None, false, Zone::utc(0));
         let canvas = page_canvas(&battery);
         assert_eq!(canvas.find("12").map(|run| run.color), Some(DARK.bad));
