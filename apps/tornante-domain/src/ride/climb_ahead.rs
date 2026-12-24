@@ -421,9 +421,11 @@ pub struct Pinned {
     pub top_mm: u64,
     /// The map ended before the top: the climb goes on at least this far.
     pub open: bool,
-    /// Map elevation every 20 m from `origin_mm`, dm, relative to the first.
+    /// Map elevation every `step_mm` from `origin_mm`, dm, relative to the
+    /// first: 20 m, or more for a route's climb too long for that (`survey`).
     samples: [i16; PINNED],
     len: usize,
+    step_mm: u64,
 }
 
 impl Pinned {
@@ -436,6 +438,7 @@ impl Pinned {
             open: climb.open,
             samples: [0; PINNED],
             len: 0,
+            step_mm: STEP_MM,
         };
         pinned.take(forecast, 0, 0);
         pinned
@@ -455,6 +458,13 @@ impl Pinned {
     /// The same climb seen again from `odometer_mm`: the road ahead and the
     /// top from the new forecast, the road behind as it was.
     fn refresh(&mut self, forecast: &Forecast, climb: ClimbAhead, odometer_mm: u64, on: bool) {
+        if self.coarse() {
+            // Its route's heights give the road and the top (`survey`).
+            if !on {
+                self.foot_mm = odometer_mm + climb.summary.start_mm;
+            }
+            return;
+        }
         let at = self.index(odometer_mm);
         if at >= PINNED {
             // Longer than the pin holds: what it has stays.
@@ -474,13 +484,62 @@ impl Pinned {
         self.open = climb.open || self.index(self.top_mm) >= PINNED;
     }
 
+    /// Take the whole climb from its route's own `heights`, the rider at
+    /// `odometer_mm` with `to_end_mm` left on it, when it goes on past what
+    /// the forecast reaches: the same detector run on from the foot finds
+    /// its top, and the samples spread to reach it.
+    pub fn survey(&mut self, heights: &Heights, to_end_mm: u64, odometer_mm: u64) {
+        if !self.open && !self.coarse() {
+            return;
+        }
+        let length = u64::from(heights.length_mm());
+        let Some(here) = length.checked_sub(to_end_mm) else {
+            return;
+        };
+        let along = |odometer: u64| (here + odometer).checked_sub(odometer_mm);
+        let (Some(origin), Some(foot)) = (along(self.origin_mm), along(self.foot_mm)) else {
+            return;
+        };
+        let Some(top) = top_from(heights, foot, length).filter(|&top| top > here.max(foot)) else {
+            return;
+        };
+        let Some(base) = heights.dm(origin) else {
+            return;
+        };
+        let span = top + PAST_TOP_MM - origin;
+        let mut step = STEP_MM;
+        while span / step + 2 > PINNED as u64 {
+            step *= 2;
+        }
+        self.len = 0;
+        for slot in &mut self.samples {
+            let at = origin + self.len as u64 * step;
+            let Some(dm) = heights.dm(at.min(length)) else {
+                break;
+            };
+            *slot = (dm - base).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+            self.len += 1;
+            if at >= length {
+                break;
+            }
+        }
+        self.step_mm = step;
+        self.top_mm = odometer_mm + top - here;
+        self.open = false;
+    }
+
+    /// Its samples lie farther apart than a forecast's.
+    pub fn coarse(&self) -> bool {
+        self.step_mm > STEP_MM
+    }
+
     fn index(&self, odometer_mm: u64) -> usize {
-        (odometer_mm.saturating_sub(self.origin_mm) / STEP_MM) as usize
+        (odometer_mm.saturating_sub(self.origin_mm) / self.step_mm) as usize
     }
 
     /// Odometer distance of the first and the last sample.
     pub fn span_mm(&self) -> (u64, u64) {
-        let last = self.len.saturating_sub(1) as u64 * STEP_MM;
+        let last = self.len.saturating_sub(1) as u64 * self.step_mm;
         (self.origin_mm, self.origin_mm + last)
     }
 
@@ -496,8 +555,8 @@ impl Pinned {
             i32::from(self.samples[index]),
             i32::from(self.samples[index + 1]),
         );
-        let into = (odometer_mm.saturating_sub(self.origin_mm) % STEP_MM) as i32;
-        a + (b - a) * into / STEP_MM as i32
+        let into = (odometer_mm.saturating_sub(self.origin_mm) % self.step_mm) as i64;
+        a + (i64::from(b - a) * into / self.step_mm as i64) as i32
     }
 
     /// Steepness at `odometer_mm`: the grade over 100 m each side, as the
@@ -519,12 +578,15 @@ impl Pinned {
     }
 
     fn grade_tenths(&self, index: usize) -> Option<i32> {
-        const LOCAL: usize = 5;
-        let from = index.saturating_sub(LOCAL);
-        let to = (index + LOCAL).min(self.len.saturating_sub(1));
+        const LOCAL_MM: u64 = 100_000;
+        let local = (LOCAL_MM / self.step_mm).max(1) as usize;
+        let from = index.saturating_sub(local);
+        let to = (index + local).min(self.len.saturating_sub(1));
         (to > from).then(|| {
             let rise = i32::from(self.samples[to]) - i32::from(self.samples[from]);
-            rise * 5 / (to - from) as i32
+            // A step of 20 m is 200 dm: tenths of a percent = rise * 5 / steps.
+            let steps = (to - from) as i32 * (self.step_mm / STEP_MM) as i32;
+            rise * 5 / steps
         })
     }
 
@@ -546,6 +608,26 @@ impl Pinned {
         let length = self.top_mm.saturating_sub(self.foot_mm).max(1);
         let done = odometer_mm.saturating_sub(self.foot_mm).min(length);
         (done * 1000 / length) as u32
+    }
+}
+
+/// The top of the climb with its foot at `foot_mm` along a route of
+/// `length_mm`, as the ride's detector ends it or where the route does;
+/// none past an unknown height.
+fn top_from(heights: &Heights, foot_mm: u64, length_mm: u64) -> Option<u64> {
+    let mut climbs = Climbs::default();
+    let (mut at, mut step) = (foot_mm, 0);
+    loop {
+        let finished = match climbs.add(0, step, Some(heights.dm(at)?)) {
+            Some(Event::Finished(summary)) => Some(summary),
+            _ if at == length_mm => Some(climbs.climbing()?),
+            _ => None,
+        };
+        if let Some(summary) = finished {
+            return Some(foot_mm + summary.start_mm + summary.length_mm);
+        }
+        step = STEP_MM.min(length_mm - at);
+        at += step;
     }
 }
 

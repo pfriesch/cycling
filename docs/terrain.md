@@ -14,7 +14,9 @@ course, the forecast comes from the course's height profile instead of the
 pack, including when no pack is present. The terrain engine keeps stepping so
 roads and the map still work; when the rider leaves the course, finishes or
 lets go, the pack's forecast takes over again, and without a pack the forecast
-and its route climb are dropped.
+and its route climb are dropped. A route's climb
+that goes on past the 10 km forecast takes its top and profile from the
+course's heights, so it shows whole from the start.
 
 This document covers the design. The code owns the exact constants:
 

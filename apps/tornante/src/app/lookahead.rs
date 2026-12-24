@@ -550,6 +550,7 @@ impl Runtime {
                 Some((heights, u64::from(to_end) * 1000))
             })
         };
+        let to_end_mm = route.map(|(_, to_end_mm)| to_end_mm);
         let fresh = if let Some((heights, to_end_mm)) = route {
             state.route_source = true;
             state.forecast.follow_route(heights, to_end_mm)
@@ -563,11 +564,18 @@ impl Runtime {
             }
             false
         } else {
-            state.route_source = false;
+            let was_route = core::mem::take(&mut state.route_source);
+            // The pack cannot go on with a pin only the route's heights fill.
+            if was_route && state.pinned.as_ref().is_some_and(Pinned::coarse) {
+                state.pinned = None;
+            }
             state.forecast.update(engine.ahead())
         };
         self.storage_worked |= media.touched;
         self.pin_climb(fresh, now);
+        if fresh && let Some(to_end_mm) = to_end_mm {
+            self.survey_climb(to_end_mm);
+        }
         status
     }
 
@@ -613,6 +621,17 @@ impl Runtime {
         self.lookahead
             .as_deref()
             .and_then(|state| state.upload_status())
+    }
+
+    /// A climb past the forecast's reach takes the rest from the route.
+    fn survey_climb(&mut self, to_end_mm: u64) {
+        let odometer = self.ride.totals().distance_mm();
+        if let Some(track) = self.track.as_deref()
+            && let Some(state) = self.lookahead.as_deref_mut()
+            && let Some(pin) = &mut state.pinned
+        {
+            pin.survey(track.heights, to_end_mm, odometer);
+        }
     }
 
     /// Pin the map's climb to the ride while one is recording, looking at

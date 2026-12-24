@@ -672,3 +672,55 @@ fn a_gpx_track_after_a_route_keeps_the_tracks_first_height() {
     let end = u64::from(heights.length_mm());
     assert_eq!(heights.dm(end), Some(10_000));
 }
+
+#[test]
+fn a_climb_past_the_forecast_shows_whole_from_before_its_foot_to_its_top() {
+    use crate::ride::climb_ahead::follow;
+    // 12 km (just past the forecast), 22 km, and 11 km up to the finish.
+    for (length_m, climb_m) in [
+        (14_000.0, 12_000.0),
+        (24_000.0, 22_000.0),
+        (11_500.0, 11_000.0),
+    ] {
+        let (_, heights) = route_climb(length_m, 500.0, climb_m, 0.07);
+        let length = u64::from(heights.length_mm());
+        let mut forecast = Forecast::default();
+        let mut pinned = None;
+        let ahead_of_route = 3_000_000;
+        let mut looked = 0;
+        for at_m in (0..500 + climb_m as u64).step_by(20) {
+            let (at, odometer) = (at_m * 1000, ahead_of_route + at_m * 1000);
+            let fresh = forecast.follow_route(&heights, length - at);
+            follow(&mut pinned, fresh.then_some(&forecast), odometer);
+            let Some(pin) = &mut pinned else {
+                assert!(at_m < 100, "no pin at {at_m} m of {climb_m}");
+                continue;
+            };
+            if fresh {
+                pin.survey(&heights, length - at, odometer);
+            }
+            let whole = pin.summary();
+            let (long, gain) = (
+                whole.length_mm as f64 / 1e3,
+                f64::from(whole.gain_dm) / 10.0,
+            );
+            assert!(
+                (long - climb_m).abs() < 150.0,
+                "{long} at {at_m} m of {climb_m}"
+            );
+            assert!(
+                (gain - climb_m * 0.07).abs() < 8.0,
+                "{gain} at {at_m} m of {climb_m}"
+            );
+            let left = f64::from(pin.altitude_dm(pin.top_mm) - pin.altitude_dm(odometer)) / 10.0;
+            let due = (500.0 + climb_m - at_m as f64).min(climb_m) * 0.07;
+            assert!((left - due).abs() < 8.0, "{left} not {due} at {at_m} m");
+            assert!(
+                pin.steepest_tenths()
+                    .is_some_and(|t| (65..=75).contains(&t))
+            );
+            looked += 1;
+        }
+        assert!(looked > 500, "{looked}");
+    }
+}
