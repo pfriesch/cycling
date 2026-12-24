@@ -235,12 +235,11 @@ pub(crate) struct Thumbnail {
 }
 
 /// The thumbnail box for `outline` on a row whose card is `card`, right
-/// aligned at the card's inner edge and vertically centred. The stroke and
-/// dot stay [`TRACE_PAD`] inside the box.
-pub(crate) fn thumbnail(card: Rect, at: &Scaled, outline: &Outline) -> Thumbnail {
+/// aligned at the card's inner edge and vertically centred, at most
+/// `available` wide. The stroke and dot stay [`TRACE_PAD`] inside the box.
+fn thumbnail(card: Rect, at: &Scaled, outline: &Outline, available: usize) -> Thumbnail {
     let gutter = px(at, LAYOUT.space.gutter);
     let right = card.right.saturating_sub(gutter);
-    let available = card.width().saturating_sub(2 * gutter).max(1);
     let height = card.height().max(1);
     let width = ((height * 14) / 10).min(available).max(1);
     let inner_height = height.saturating_sub(2 * TRACE_PAD).max(1);
@@ -285,6 +284,25 @@ pub(crate) fn thumbnail(card: Rect, at: &Scaled, outline: &Outline) -> Thumbnail
     Thumbnail { outer, drawing }
 }
 
+/// The columns a loaded route's check mark takes.
+fn check_width(at: &Scaled) -> usize {
+    at.art.symbol(Symbol::Check).ink(0, 0).width()
+}
+
+/// The thumbnail of `route` on a row whose card is `card`, no wider than
+/// leaves its distance and climb whole; none until its outline is read.
+fn route_thumbnail(card: Rect, at: &Scaled, route: &Route) -> Option<Thumbnail> {
+    let outline = route.outline.as_ref()?;
+    let gap = px(at, LAYOUT.space.gap);
+    let words = at
+        .face(LAYOUT.face.note)
+        .fit_width(length(route).as_bytes());
+    let check = if route.loaded { check_width(at) } else { 0 };
+    let inner = card.width().saturating_sub(2 * px(at, LAYOUT.space.gutter));
+    let room = inner.saturating_sub(words + check + gap);
+    Some(thumbnail(card, at, outline, room))
+}
+
 /// Add the trace of the route on row `slot`, borrowing its points from the
 /// setup page's data.
 pub(crate) fn add_trace<'a>(
@@ -301,15 +319,19 @@ pub(crate) fn add_trace<'a>(
     let Note::Route(index) = row.note else {
         return;
     };
-    let Some(outline) = setup
+    let Some(route) = setup
         .routes
         .get(usize::from(index))
-        .and_then(|route| route.as_ref())
-        .and_then(|route| route.outline.as_ref())
+        .and_then(Option::as_ref)
     else {
         return;
     };
-    let thumb = thumbnail(card_rect(placed, at), at, outline);
+    let (Some(outline), Some(thumb)) = (
+        route.outline.as_ref(),
+        route_thumbnail(card_rect(placed, at), at, route),
+    ) else {
+        return;
+    };
     // The theme has no route colour; text reads on every raised card.
     if let Some(trace) = Trace::new(thumb.drawing, theme.text, outline.points()) {
         out.trace(trace.with_dot(theme.good));
@@ -376,9 +398,7 @@ impl Tile for SetupRow {
         }
         let middle = usize::midpoint(card.top, card.bottom);
         let right = card.right - gutter;
-        let thumb = route
-            .and_then(|route| route.outline.as_ref())
-            .map(|outline| thumbnail(card, at, outline));
+        let thumb = route.and_then(|route| route_thumbnail(card, at, route));
         let right_edge = match &thumb {
             Some(thumb) => thumb.outer.left.saturating_sub(px(at, space.gap)),
             None => right,
@@ -604,7 +624,7 @@ mod tests {
 
     fn box_of(card: Rect, extents: (u16, u16)) -> Thumbnail {
         let at = Scaled::of(240, 320);
-        thumbnail(card, &at, &outline(extents))
+        thumbnail(card, &at, &outline(extents), card.width())
     }
 
     fn assert_aspect(thumb: &Thumbnail, extents: (u16, u16)) {
@@ -665,7 +685,7 @@ mod tests {
 
         let at = Scaled::of(240, 320);
         let north = Outline::with_extents(&[(128, 0), (128, 255)], (0, 65535)).unwrap();
-        let north_south = thumbnail(card, &at, &north);
+        let north_south = thumbnail(card, &at, &north, card.width());
         assert_eq!(north_south.outer.width(), 1 + 2 * TRACE_PAD, "stroke room");
         assert_eq!(north_south.outer.height(), max_height);
         assert_aspect(&north_south, (1, 65535));
@@ -675,6 +695,54 @@ mod tests {
         assert!(start.0 + reach <= 4 * north_south.outer.right as i32);
         assert!(start.1 - reach >= 4 * north_south.outer.top as i32);
         assert!(start.1 + reach <= 4 * north_south.outer.bottom as i32);
+    }
+
+    #[test]
+    fn a_wide_thumbnail_leaves_the_distance_and_climb_whole() {
+        let at = Scaled::of(240, 320);
+        let row = Placed {
+            rect: Rect16::of(Rect {
+                left: 0,
+                top: 20,
+                right: 240,
+                bottom: 20
+                    + at.unit(usize::from(LAYOUT.space.item) + usize::from(LAYOUT.space.rule)),
+            }),
+            node: 0,
+            form: 0,
+        };
+        for (distance_m, ascent_m) in [(48_000, 2_181), (225_000, 1_606), (888_000, 28_888)] {
+            for loaded in [false, true] {
+                let shape = Some(outline((65535, 32768)));
+                let route = Route::new("COLLE DEL NIVOLET", distance_m, ascent_m, loaded, shape);
+                let mut routes = [None; 5];
+                routes[0] = Some(route);
+                let mut rows = [None; ROWS];
+                rows[0] = Some(Row {
+                    name: "No route",
+                    note: Note::Route(0),
+                    focused: true,
+                });
+                let page = Page(Setup {
+                    title: Title::Route,
+                    rows,
+                    routes,
+                    ..Setup::EMPTY
+                });
+                let mut canvas = Canvas::default();
+                SetupRow::prepare(Slot(0), &row, &at, &page, &mut canvas);
+                let setup = page.setup().unwrap();
+                add_trace(&row, &at, 0, setup, page.theme(), &mut canvas);
+                let words = length(&route);
+                let whole = |run: &tornante_draw::canvas::Run| run.line.text() == words.as_bytes();
+                assert!(canvas.runs.iter().any(whole), "{words:?} is cut");
+                let drawn = canvas.traces[0].bounds();
+                assert!(
+                    drawn.width() >= 20,
+                    "{words:?}: {drawn:?} still shows a shape"
+                );
+            }
+        }
     }
 
     #[test]
