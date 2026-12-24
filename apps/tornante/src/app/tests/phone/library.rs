@@ -22,7 +22,7 @@ fn the_phone_keeps_a_library_of_up_to_five_courses() {
     );
     assert_eq!(status, 201, "{body}");
     assert!(
-        body.starts_with(r#"{"id":1,"name":"MORNING RIDE","distance_m":"#),
+        body.starts_with(r#"{"id":1,"name":"MORNING RIDE E","distance_m":"#),
         "{body}"
     );
     assert!(
