@@ -221,86 +221,64 @@ impl Shape {
 }
 
 /// Points a trace keeps.
-pub const TRACE_POINTS: usize = 32;
-/// The trace's stroke half width and antialias reach, in quarter pixels.
-const TRACE_HALF: i32 = 3;
-const TRACE_REACH: i32 = TRACE_HALF + 2;
+pub const TRACE_POINTS: usize = 64;
+/// The space around a trace's points that holds its stroke and start dot.
+pub const TRACE_PAD: usize = 3;
+/// The start dot's radius, in quarter pixels: about 4 px across.
+pub const TRACE_DOT_RADIUS: i32 = 8;
+/// How far a segment can reach, in quarter pixels.
+const TRACE_REACH: i32 = 5;
 
-/// A polyline in `rect`, its points in the unit square: x east, y south,
-/// `0` to `255`. Painted anti-aliased in `color` over what lies beneath.
-/// Points are kept at 6 bits a coordinate, well inside a line's own width
-/// on a thumbnail, so the view that holds five of them stays on its stack
-/// budget.
+/// A polyline in `rect`, its points normalised to the route's longer side
+/// and centred: x east, y south, `0` to `255`. Painted anti-aliased in
+/// `color` over what lies beneath, with an optional start dot in its own
+/// colour over the line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Trace {
+pub struct Trace<'a> {
     rect: Rect,
     color: u16,
-    len: u8,
-    /// [`TRACE_POINTS`] points of 12 bits, x then y.
-    points: [u8; TRACE_POINTS * 12 / 8],
+    dot: Option<u16>,
+    points: &'a [(u8, u8)],
 }
 
-impl Trace {
+impl<'a> Trace<'a> {
     /// A trace through `points`; none without two points, with more than
     /// [`TRACE_POINTS`], or in an empty box.
-    pub fn new(rect: Rect, color: u16, points: &[(u8, u8)]) -> Option<Self> {
+    pub fn new(rect: Rect, color: u16, points: &'a [(u8, u8)]) -> Option<Self> {
         if !(2..=TRACE_POINTS).contains(&points.len()) || rect.width() == 0 || rect.height() == 0 {
             return None;
         }
-        let mut trace = Self {
+        Some(Self {
             rect,
             color,
-            len: points.len() as u8,
-            points: [0; TRACE_POINTS * 12 / 8],
-        };
-        for (index, &(u, v)) in points.iter().enumerate() {
-            trace.pack(index, u, v);
-        }
-        Some(trace)
+            dot: None,
+            points,
+        })
     }
 
-    fn pack(&mut self, index: usize, u: u8, v: u8) {
-        let quantize = |value: u8| ((u16::from(value) * 63 + 127) / 255) as u32;
-        let value = quantize(u) | quantize(v) << 6;
-        let bit = index * 12;
-        let byte = bit / 8;
-        let shift = bit % 8;
-        let mut word = u32::from(self.points[byte]);
-        if let Some(&high) = self.points.get(byte + 1) {
-            word |= u32::from(high) << 8;
-        }
-        let mask = 0xfff << shift;
-        let word = (word & !mask) | value << shift;
-        self.points[byte] = (word & 0xff) as u8;
-        if let Some(high) = self.points.get_mut(byte + 1) {
-            *high = (word >> 8) as u8;
-        }
+    /// The same trace with a dot where it starts, painted over the line.
+    pub fn with_dot(mut self, color: u16) -> Self {
+        self.dot = Some(color);
+        self
     }
 
-    /// The box it can cover, stroke included.
+    pub fn points(&self) -> &'a [(u8, u8)] {
+        self.points
+    }
+
+    /// The box it can cover, stroke and dot included.
     pub fn bounds(&self) -> Rect {
         Rect {
-            left: self.rect.left.saturating_sub(2),
-            top: self.rect.top.saturating_sub(2),
-            right: self.rect.right + 2,
-            bottom: self.rect.bottom + 2,
+            left: self.rect.left.saturating_sub(TRACE_PAD),
+            top: self.rect.top.saturating_sub(TRACE_PAD),
+            right: self.rect.right + TRACE_PAD,
+            bottom: self.rect.bottom + TRACE_PAD,
         }
     }
 
     /// Point `index` in quarter pixels of the panel.
     fn at(&self, index: usize) -> (i32, i32) {
-        let bit = index * 12;
-        let byte = bit / 8;
-        let shift = bit % 8;
-        let mut word = u32::from(self.points[byte]) >> shift;
-        if let Some(&high) = self.points.get(byte + 1) {
-            word |= u32::from(high) << (8 - shift);
-        }
-        let u = (word & 0x3f) as i32;
-        let v = ((word >> 6) & 0x3f) as i32;
-        let x = 4 * self.rect.left as i32 + 2 + u * 4 * (self.rect.width() as i32 - 1) / 63;
-        let y = 4 * self.rect.top as i32 + 2 + v * 4 * (self.rect.height() as i32 - 1) / 63;
-        (x, y)
+        trace_point(self.rect, self.points[index])
     }
 
     fn paint(&self, row: &mut Row) {
@@ -311,7 +289,9 @@ impl Trace {
         }
         let y4 = 4 * y as i32 + 2;
         let ink = row.ink(self.color);
-        for index in 0..usize::from(self.len) - 1 {
+        let mut coverage = [0u8; crate::limits::WIDTH];
+        let mut painted: Option<(usize, usize)> = None;
+        for index in 0..self.points.len() - 1 {
             let (ax, ay) = self.at(index);
             let (bx, by) = self.at(index + 1);
             let (lo_y, hi_y) = if ay < by { (ay, by) } else { (by, ay) };
@@ -320,16 +300,32 @@ impl Trace {
             }
             let (lo_x, hi_x) = if ax < bx { (ax, bx) } else { (bx, ax) };
             let (left, right) = pixel_columns(lo_x - TRACE_REACH, hi_x + TRACE_REACH);
-            if left >= right {
+            let start = left.min(crate::limits::WIDTH);
+            let end = right.min(crate::limits::WIDTH);
+            if start >= end {
                 continue;
             }
-            row.each_over(left..right, |x, under| {
+            for (x, slot) in coverage.iter_mut().enumerate().take(end).skip(start) {
                 let px4 = 4 * x as i32 + 2;
-                match segment_coverage(ax, ay, bx, by, px4, y4) {
-                    0 => None,
-                    coverage => Some(blend(ink, under, coverage)),
+                let c = segment_coverage(ax, ay, bx, by, px4, y4);
+                if c > *slot {
+                    *slot = c;
                 }
+            }
+            painted = Some(match painted {
+                None => (start, end),
+                Some((first, last)) => (first.min(start), last.max(end)),
             });
+        }
+        if let Some((first, last)) = painted {
+            row.each_over(first..last, |x, under| match coverage[x] {
+                0 => None,
+                coverage => Some(blend(ink, under, coverage)),
+            });
+        }
+        if let Some(dot) = self.dot {
+            let (cx, cy) = self.at(0);
+            paint_disc_over(row, (cx, cy, TRACE_DOT_RADIUS), dot);
         }
     }
 
@@ -341,21 +337,42 @@ impl Trace {
         }
         let (px4, py4) = (4 * x as i32 + 2, 4 * y as i32 + 2);
         let ink = look.ink(self.color);
-        let mut color = under;
-        let mut painted = false;
-        for index in 0..usize::from(self.len) - 1 {
+        let mut coverage = 0u8;
+        for index in 0..self.points.len() - 1 {
             let (ax, ay) = self.at(index);
             let (bx, by) = self.at(index + 1);
-            match segment_coverage(ax, ay, bx, by, px4, py4) {
-                0 => {}
-                coverage => {
-                    color = blend(ink, color, coverage);
-                    painted = true;
-                }
+            coverage = coverage.max(segment_coverage(ax, ay, bx, by, px4, py4));
+        }
+        let mut color = under;
+        let mut painted = false;
+        if coverage > 0 {
+            color = blend(ink, color, coverage);
+            painted = true;
+        }
+        if let Some(dot) = self.dot {
+            let (cx, cy) = self.at(0);
+            let coverage = disc(x, y, cx, cy, TRACE_DOT_RADIUS);
+            if coverage > 0 {
+                color = blend(look.ink(dot), color, coverage);
+                painted = true;
             }
         }
         painted.then_some(color)
     }
+}
+
+/// A trace point in quarter pixels of the panel: normalised to the route's
+/// longer side, it maps uniformly into `rect`'s longer side and centres.
+pub fn trace_point(rect: Rect, (u, v): (u8, u8)) -> (i32, i32) {
+    let width = rect.width() as i32;
+    let height = rect.height() as i32;
+    let span = 4 * (width.max(height) - 1);
+    let cx = 4 * rect.left as i32 + 2 * width;
+    let cy = 4 * rect.top as i32 + 2 * height;
+    (
+        cx + (2 * i32::from(u) - 255) * span / 510,
+        cy + (2 * i32::from(v) - 255) * span / 510,
+    )
 }
 
 /// Pixel columns whose centres lie between quarter-pixel columns `min` and
@@ -367,10 +384,11 @@ fn pixel_columns(min: i32, max: i32) -> (usize, usize) {
 }
 
 /// Coverage 0..=15 of the segment from `a` to `b` at a pixel centre, all in
-/// quarter pixels.
+/// quarter pixels. The stroke is about 1.35 px wide, including its
+/// antialiased edge.
 fn segment_coverage(ax: i32, ay: i32, bx: i32, by: i32, px: i32, py: i32) -> u8 {
-    const INNER2: i32 = (TRACE_HALF - 2) * (TRACE_HALF - 2);
-    const OUTER2: i32 = TRACE_REACH * TRACE_REACH;
+    const INNER2: i32 = 1;
+    const OUTER2: i32 = 64;
     let (dx, dy) = (bx - ax, by - ay);
     let len2 = dx * dx + dy * dy;
     let (qx, qy) = if len2 == 0 {
@@ -387,7 +405,8 @@ fn segment_coverage(ax: i32, ay: i32, bx: i32, by: i32, px: i32, py: i32) -> u8 
             (ax + dx * t / 256, ay + dy * t / 256)
         }
     };
-    let (ex, ey) = (px - qx, py - qy);
+    let ex = 2 * (px - qx);
+    let ey = 2 * (py - qy);
     let d2 = ex * ex + ey * ey;
     if d2 <= INNER2 {
         15
@@ -398,9 +417,9 @@ fn segment_coverage(ax: i32, ay: i32, bx: i32, by: i32, px: i32, py: i32) -> u8 
     }
 }
 
-type Part<'a> = (&'a [Shape], &'a [Trace], &'a [Run]);
+type Part<'s, 'a> = (&'s [Shape], &'s [Trace<'a>], &'s [Run]);
 
-fn paint((shapes, traces, runs): Part<'_>, row: &mut Row) {
+fn paint((shapes, traces, runs): Part<'_, '_>, row: &mut Row) {
     for shape in shapes {
         shape.paint(row);
     }
@@ -414,7 +433,7 @@ fn paint((shapes, traces, runs): Part<'_>, row: &mut Row) {
 
 #[cfg(any(test, feature = "testing"))]
 fn pixel(
-    (shapes, traces, runs): Part<'_>,
+    (shapes, traces, runs): Part<'_, '_>,
     look: Look,
     x: usize,
     y: usize,
@@ -476,9 +495,9 @@ const fn fitted(rect: Rect, radius: usize) -> usize {
 
 /// Runs and shapes in paint order: shapes first, then traces, then text over them.
 #[derive(Clone, Default, Hash)]
-pub struct Canvas {
+pub struct Canvas<'a> {
     pub shapes: Vec<Shape, 29>,
-    pub traces: Vec<Trace, 5>,
+    pub traces: Vec<Trace<'a>, 5>,
     pub runs: Vec<Run, 28>,
     cover: Option<(u8, u8, u8)>,
     /// Shapes, traces and runs that found the canvas full: the layout check
@@ -487,7 +506,7 @@ pub struct Canvas {
     dropped: usize,
 }
 
-impl Canvas {
+impl<'a> Canvas<'a> {
     pub const EMPTY: Self = Self {
         shapes: Vec::new(),
         traces: Vec::new(),
@@ -507,7 +526,7 @@ impl Canvas {
         ));
     }
 
-    fn split(&self) -> (Part<'_>, Part<'_>) {
+    fn split(&self) -> (Part<'_, 'a>, Part<'_, 'a>) {
         let (shapes, traces, runs) = self.cover.map_or(
             (self.shapes.len(), self.traces.len(), self.runs.len()),
             |(s, t, r)| (usize::from(s), usize::from(t), usize::from(r)),
@@ -527,7 +546,7 @@ impl Canvas {
         }
     }
 
-    pub fn trace(&mut self, trace: Trace) {
+    pub fn trace(&mut self, trace: Trace<'a>) {
         if self.traces.push(trace).is_err() {
             self.drop_one();
         }
@@ -918,5 +937,145 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_trace_keeps_full_eight_bit_points() {
+        let rect = Rect {
+            left: 0,
+            top: 0,
+            right: 80,
+            bottom: 80,
+        };
+        let points = [(0, 0), (128, 129), (254, 255)];
+        let trace = Trace::new(rect, WHITE, &points).unwrap();
+        assert_eq!(trace.points(), &points);
+        let (ax, ay) = trace.at(0);
+        let (bx, by) = Trace::new(rect, WHITE, &[(0, 1), (254, 255)])
+            .unwrap()
+            .at(0);
+        assert_ne!((ax, ay), (bx, by), "the low bit reaches the drawing");
+    }
+
+    #[test]
+    fn a_canvas_hash_changes_with_its_trace_s_points() {
+        use std::hash::{Hash, Hasher};
+        let rect = Rect {
+            left: 0,
+            top: 0,
+            right: 20,
+            bottom: 20,
+        };
+        let hash = |points: &[(u8, u8)]| {
+            let mut canvas = Canvas::default();
+            canvas.trace(Trace::new(rect, WHITE, points).unwrap());
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            canvas.hash(&mut hasher);
+            hasher.finish()
+        };
+        assert_ne!(hash(&[(0, 0), (255, 255)]), hash(&[(0, 0), (255, 254)]));
+    }
+
+    #[test]
+    fn a_self_crossing_trace_paints_like_its_pixels_once() {
+        let rect = Rect {
+            left: 8,
+            top: 6,
+            right: 68,
+            bottom: 66,
+        };
+        let points = [
+            (0, 0),
+            (255, 255),
+            (255, 0),
+            (0, 255),
+            (128, 128),
+            (255, 255),
+        ];
+        let trace = Trace::new(rect, WHITE, &points).unwrap();
+        let mut canvas = Canvas::default();
+        canvas.trace(trace);
+        let night = look(Style::NIGHT);
+        let bg = Shown(0);
+        let ink = night.ink(WHITE);
+        let bounds = trace.bounds();
+        let mut partial = 0;
+        for y in bounds.top.saturating_sub(1)..bounds.bottom + 1 {
+            let mut pixels = [0u16; 80];
+            canvas.paint(&mut Row::new(y, &mut pixels).looked(night));
+            for (x, &pixel) in pixels.iter().enumerate() {
+                let painted = Shown(pixel);
+                assert_eq!(painted, canvas.pixel(night, x, y, bg), "({x}, {y})");
+                let (px, py) = (4 * x as i32 + 2, 4 * y as i32 + 2);
+                let coverage = (0..points.len() - 1)
+                    .map(|index| {
+                        let (ax, ay) = trace.at(index);
+                        let (bx, by) = trace.at(index + 1);
+                        segment_coverage(ax, ay, bx, by, px, py)
+                    })
+                    .max()
+                    .unwrap_or(0);
+                if (1..15).contains(&coverage) {
+                    partial += 1;
+                }
+                let expected = match coverage {
+                    0 => bg,
+                    coverage => blend(ink, bg, coverage),
+                };
+                assert_eq!(
+                    painted, expected,
+                    "({x}, {y}) coverage {coverage} is blended once, not per segment"
+                );
+            }
+        }
+        assert!(partial > 10, "the antialiased edge has partial pixels");
+    }
+
+    #[test]
+    fn a_trace_s_start_dot_sits_on_its_start_over_the_line() {
+        let rect = Rect {
+            left: 5,
+            top: 7,
+            right: 25,
+            bottom: 27,
+        };
+        let points = [(0, 0), (255, 255)];
+        let night = look(Style::NIGHT);
+        let bg = Shown(0);
+        let plain = Trace::new(rect, WHITE, &points).unwrap();
+        let dotted = plain.with_dot(POWER);
+        let mut canvas = Canvas::default();
+        canvas.trace(dotted);
+        let (cx, cy) = trace_point(rect, points[0]);
+        let start = (((cx - 2) / 4) as usize, ((cy - 2) / 4) as usize);
+        assert_eq!((cx, cy), (22, 30), "the start lands on a pixel centre");
+        let mut pixels = [0u16; 40];
+        canvas.paint(&mut Row::new(start.1, &mut pixels).looked(night));
+        for (x, &pixel) in pixels.iter().enumerate() {
+            assert_eq!(
+                Shown(pixel),
+                canvas.pixel(night, x, start.1, bg),
+                "({x}, {})",
+                start.1
+            );
+        }
+        assert_eq!(
+            canvas.pixel(night, start.0, start.1, bg),
+            night.ink(POWER),
+            "the dot covers the line where the route starts"
+        );
+        assert_ne!(
+            canvas.pixel(night, start.0, start.1, bg),
+            plain.pixel(night, start.0, start.1, bg).unwrap_or(bg),
+            "the dot is not just the line"
+        );
+        let dot = Rect {
+            left: ((cx - TRACE_DOT_RADIUS - 2) / 4).max(0) as usize,
+            top: ((cy - TRACE_DOT_RADIUS - 2) / 4).max(0) as usize,
+            right: ((cx + TRACE_DOT_RADIUS + 2) / 4 + 1) as usize,
+            bottom: ((cy + TRACE_DOT_RADIUS + 2) / 4 + 1) as usize,
+        };
+        assert!(dotted.bounds().contains(dot.left, dot.top));
+        assert!(dotted.bounds().contains(dot.right - 1, dot.bottom - 1));
     }
 }

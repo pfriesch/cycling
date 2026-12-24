@@ -55,7 +55,7 @@ mod tests {
         }
     }
 
-    fn reveal(device: &Device, progress: u16) -> Canvas {
+    fn reveal(device: &Device, progress: u16) -> Canvas<'_> {
         let laid = Laid::new(ScreenId::Brand, device, Flags::NONE, None).unwrap();
         let mut canvas = Canvas::default();
         laid.prepare(&Reveal(progress), &mut canvas);

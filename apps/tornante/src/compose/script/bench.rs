@@ -194,7 +194,7 @@ pub fn tile(
         };
         let mut canvas = Canvas::EMPTY;
         let mut stopped = false;
-        let mut once = |canvas: &mut Canvas| {
+        let mut once = |canvas: &mut Canvas<'_>| {
             *canvas = Canvas::EMPTY;
             let mut args = [0, u32::from(form.width), u32::from(form.height)];
             stopped |= Call::new(at, Job::draw(rect, &form, data, canvas))

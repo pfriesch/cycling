@@ -897,16 +897,6 @@ mod tests {
             gradient_tenths: Some(63),
             ..Sample::default()
         };
-        let mut view = View::new(Page::Ride, 0, None);
-        view.ride_page = page.unwrap_or_default();
-        view.radar_paired = true;
-        view.active_secs = 5_025;
-        let totals: &'static mut tornante_domain::ride::totals::Totals =
-            Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
-        totals.add(1000, 12_345_000, &Sample::default(), None);
-        view.totals = totals;
-        view.sample = sample;
-        view.power_3s = sample.power_watts;
         let crumbs = Box::leak(Box::new([
             tornante_domain::ride::breadcrumb::Crumb {
                 east: 0.0,
@@ -928,6 +918,16 @@ mod tests {
         let mut map = MapCache::new(frame);
         let at = &tornante_draw::scaled::BASE;
         map.update(&track, map::ground(at, map::ground_rect(at)));
+        let mut view = View::new(Page::Ride, 0, None);
+        view.ride_page = page.unwrap_or_default();
+        view.radar_paired = true;
+        view.active_secs = 5_025;
+        let totals: &'static mut tornante_domain::ride::totals::Totals =
+            Box::leak(Box::new(tornante_domain::ride::totals::Totals::new()));
+        totals.add(1000, 12_345_000, &Sample::default(), None);
+        view.totals = totals;
+        view.sample = sample;
+        view.power_3s = sample.power_watts;
         match page {
             Some(RidePage::Climb) => view.show_climb(ClimbLent::NONE),
             Some(RidePage::ClimbMap) => {

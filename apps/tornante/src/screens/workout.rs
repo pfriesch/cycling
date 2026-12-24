@@ -76,15 +76,15 @@ impl Page {
 // boxing would allocate every frame.
 #[allow(clippy::large_enum_variant)]
 #[derive(Hash)]
-pub(super) enum Body {
+pub(super) enum Body<'a> {
     /// Nothing prepared.
     Blank,
     /// Every page that prepares a Canvas, and the sheet over any page.
-    Canvas(Canvas),
+    Canvas(Canvas<'a>),
 }
 
-impl Body {
-    fn canvas(&self) -> Option<&Canvas> {
+impl<'a> Body<'a> {
+    fn canvas(&self) -> Option<&Canvas<'a>> {
         match self {
             Self::Canvas(canvas) => Some(canvas),
             _ => None,
@@ -168,7 +168,7 @@ pub struct Scene<'v> {
     pub(super) bar: Option<&'v StatusBar>,
     /// The rows the main page's tree gives its status bar.
     main_bar: Range<usize>,
-    body: &'v Body,
+    body: &'v Body<'v>,
     painted: Painted<'v>,
     pub(super) radar: Option<ride::Radar>,
     cues: &'v [Cue],
@@ -353,7 +353,7 @@ impl<'v> Scene<'v> {
         found.unwrap_or(blank)
     }
 
-    pub(super) fn canvas(&self) -> &'v Canvas {
+    pub(super) fn canvas(&self) -> &'v Canvas<'v> {
         self.shown(self.body.canvas(), "canvas", &NO_CANVAS)
     }
 
@@ -543,7 +543,7 @@ impl Scene<'_> {
     }
 }
 
-static NO_CANVAS: Canvas = Canvas::EMPTY;
+static NO_CANVAS: Canvas<'static> = Canvas::EMPTY;
 static NO_CLIMB_FRAME: ClimbFrame = ClimbFrame::EMPTY;
 static NO_CHART: ride::WorkoutChart = ride::WorkoutChart::EMPTY;
 
@@ -601,7 +601,7 @@ pub struct View<'a> {
     /// The main page's and the shown screen's tiles, as the runtime solved them.
     pub laids: Option<&'a crate::compose::builtin::Laids>,
     /// What the shown page prepared for this frame.
-    pub(super) body: Body,
+    pub(super) body: Body<'a>,
     /// What the shown ride page prepared besides its body.
     pub(super) extra: Extra<'a>,
     /// Lent, as `trip` is.
@@ -879,7 +879,7 @@ impl<'a> View<'a> {
     }
 
     #[cfg(test)]
-    pub(crate) fn canvas(&self) -> &Canvas {
+    pub(crate) fn canvas(&self) -> &Canvas<'a> {
         self.shown(self.body.canvas(), "canvas", &NO_CANVAS)
     }
 
@@ -1118,9 +1118,26 @@ impl<'a> View<'a> {
             self.marks = ride::marks(self);
             ride::prepare_tiles(self, laid);
         }
+        let setup = self.setup();
+        let theme = self.style.theme();
         fill(self, |view| {
-            let mut canvas = Canvas::default();
+            let mut canvas: Canvas<'a> = Canvas::default();
             laid.prepare(view, &mut canvas);
+            if let Some(setup) = setup {
+                let at = laid.screen().tree().at();
+                for (component, arg, placed) in laid.tiles() {
+                    if component == crate::compose::registry::SETUP_ROW {
+                        crate::compose::tiles::setup::add_trace(
+                            placed,
+                            at,
+                            arg,
+                            setup,
+                            theme,
+                            &mut canvas,
+                        );
+                    }
+                }
+            }
             canvas
         });
         if riding {
@@ -1137,7 +1154,7 @@ pub type Cues = heapless::Vec<Cue, 3, u8>;
 /// a canvas is about 4 KB, and inlined, each page's would take its own slot
 /// in one frame under every frame Tornante prepares (#167).
 #[inline(never)]
-pub(super) fn fill(view: &mut View, make: impl FnOnce(&View) -> Canvas) {
+pub(super) fn fill<'a>(view: &mut View<'a>, make: impl FnOnce(&View<'a>) -> Canvas<'a>) {
     let canvas = make(view);
     view.body = Body::Canvas(canvas);
 }
@@ -1658,6 +1675,7 @@ mod tests {
                 .into_iter()
                 .flat_map(|radar| signs.map(|sign| (radar, sign)))
             {
+                let mut zone_time = ZoneTime::new();
                 let mut view = View::new(Page::Ride, 0, Some(Local(1_000_000)));
                 view.ride_page = page;
                 view.radar_paired = radar_paired;
@@ -1676,7 +1694,6 @@ mod tests {
                     phase: 2,
                 });
                 view.gps = Gps::Searching;
-                let mut zone_time = ZoneTime::new();
                 let totals: &'static mut Totals =
                     std::boxed::Box::leak(std::boxed::Box::new(Totals::new()));
                 for _ in 0..600 {

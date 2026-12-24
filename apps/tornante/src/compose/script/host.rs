@@ -42,21 +42,26 @@ const FACES: [FaceRole; 6] = [
     FaceRole::Hero,
 ];
 
-pub(super) enum Job<'a> {
+pub(super) enum Job<'d, 'c, 'p> {
     /// `forms`: the looks it declares.
-    Declare(&'a mut Forms),
+    Declare(&'c mut Forms),
     /// `draw`: into `rect`, at most `shapes` shapes and `runs` runs more.
     Draw {
         rect: Rect16,
         shapes: u8,
         runs: u8,
-        data: &'a dyn Data,
-        out: &'a mut Canvas,
+        data: &'d dyn Data,
+        out: &'c mut Canvas<'p>,
     },
 }
 
-impl<'a> Job<'a> {
-    pub(super) fn draw(rect: Rect16, form: &Form, data: &'a dyn Data, out: &'a mut Canvas) -> Self {
+impl<'d, 'c, 'p> Job<'d, 'c, 'p> {
+    pub(super) fn draw(
+        rect: Rect16,
+        form: &Form,
+        data: &'d dyn Data,
+        out: &'c mut Canvas<'p>,
+    ) -> Self {
         Self::Draw {
             rect,
             shapes: form.shapes,
@@ -67,9 +72,9 @@ impl<'a> Job<'a> {
     }
 }
 
-pub(super) struct Call<'a> {
-    at: &'a Scaled,
-    job: Job<'a>,
+pub(super) struct Call<'d, 'c, 'p> {
+    at: &'c Scaled,
+    job: Job<'d, 'c, 'p>,
     /// What a native stopped the guest for.
     stop: Option<Trap>,
     /// The host work the call's natives may still do, in instructions.
@@ -81,8 +86,8 @@ pub(super) struct Call<'a> {
     panic: Option<std::boxed::Box<dyn core::any::Any + Send>>,
 }
 
-impl<'a> Call<'a> {
-    pub(super) fn new(at: &'a Scaled, job: Job<'a>) -> Self {
+impl<'d, 'c, 'p> Call<'d, 'c, 'p> {
+    pub(super) fn new(at: &'c Scaled, job: Job<'d, 'c, 'p>) -> Self {
         Self {
             at,
             job,
@@ -137,7 +142,11 @@ impl<'a> Call<'a> {
 
     /// The draw job, with `shapes` shapes and `runs` runs taken from its
     /// look's budget.
-    fn spend(&mut self, shapes: u8, runs: u8) -> Result<(Rect16, &dyn Data, &mut Canvas), Trap> {
+    fn spend(
+        &mut self,
+        shapes: u8,
+        runs: u8,
+    ) -> Result<(Rect16, &'d dyn Data, &mut Canvas<'p>), Trap> {
         let Job::Draw {
             rect,
             shapes: shapes_left,
@@ -153,7 +162,7 @@ impl<'a> Call<'a> {
         Ok((*rect, *data, out))
     }
 
-    fn data(&self) -> Result<&dyn Data, Trap> {
+    fn data(&self) -> Result<&'d dyn Data, Trap> {
         match &self.job {
             Job::Draw { data, .. } => Ok(*data),
             // Looks are fixed at accept, so declaring them may not read the ride.
@@ -170,14 +179,14 @@ impl<'a> Call<'a> {
 /// `env` is the environment WAMR passed a native registered by [`register`].
 unsafe fn serve<R: Default>(
     env: *mut c_void,
-    native: impl FnOnce(&mut Call<'_>) -> Result<R, Trap>,
+    native: impl FnOnce(&mut Call<'_, '_, '_>) -> Result<R, Trap>,
 ) -> R {
     // SAFETY: every call into a module that imports `vana` passes its
     // `Call` as user data; only the `bench` guest gets a `Checksum`.
-    let Some(call) = (unsafe { wamr::user_data(env).cast::<Call<'_>>().as_mut() }) else {
+    let Some(call) = (unsafe { wamr::user_data(env).cast::<Call<'_, '_, '_>>().as_mut() }) else {
         return R::default();
     };
-    let native = |call: &mut Call<'_>| {
+    let native = |call: &mut Call<'_, '_, '_>| {
         #[cfg(test)]
         {
             call.calls += 1;
@@ -201,8 +210,8 @@ unsafe fn serve<R: Default>(
 /// [`Call::run`] raises it again.
 #[cfg(any(test, feature = "invariants"))]
 fn guarded<R>(
-    call: &mut Call<'_>,
-    native: impl FnOnce(&mut Call<'_>) -> Result<R, Trap>,
+    call: &mut Call<'_, '_, '_>,
+    native: impl FnOnce(&mut Call<'_, '_, '_>) -> Result<R, Trap>,
 ) -> Result<R, Trap> {
     std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| native(call))).unwrap_or_else(
         |panic| {
@@ -215,13 +224,13 @@ fn guarded<R>(
 /// The device's panics halt it wherever they start.
 #[cfg(not(any(test, feature = "invariants")))]
 fn guarded<R>(
-    call: &mut Call<'_>,
-    native: impl FnOnce(&mut Call<'_>) -> Result<R, Trap>,
+    call: &mut Call<'_, '_, '_>,
+    native: impl FnOnce(&mut Call<'_, '_, '_>) -> Result<R, Trap>,
 ) -> Result<R, Trap> {
     native(call)
 }
 
-fn face(call: &Call<'_>, face: i32) -> Result<&'static Face, Trap> {
+fn face(call: &Call<'_, '_, '_>, face: i32) -> Result<&'static Face, Trap> {
     let role = usize::try_from(face)
         .ok()
         .and_then(|index| FACES.get(index))

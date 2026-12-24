@@ -407,7 +407,13 @@ pub(crate) fn forms(slot: u8) -> Forms {
 
 /// Draw `slot`'s look `placed.form` into `placed.rect`. A call that stops
 /// leaves nothing on `out`, and the frame goes on without the tile.
-pub(crate) fn draw(slot: u8, placed: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
+pub(crate) fn draw<'p>(
+    slot: u8,
+    placed: &Placed,
+    at: &Scaled,
+    data: &dyn Data,
+    out: &mut Canvas<'p>,
+) {
     with(|table| {
         let Some(live) = table.live(slot) else {
             return;
@@ -423,7 +429,9 @@ pub(crate) fn draw(slot: u8, placed: &Placed, at: &Scaled, data: &dyn Data, out:
             u32::from(rect.height()),
         ];
         let mut call = Call::new(at, Job::draw(rect, form, data, out));
-        if call.run(&mut live.instance, live.draw, &mut args).is_err() {
+        let failed = call.run(&mut live.instance, live.draw, &mut args).is_err();
+        drop(call);
+        if failed {
             out.shapes.truncate(shapes);
             out.runs.truncate(runs);
         }

@@ -404,9 +404,11 @@ Starting a ride never asks for a route. Home's route row, over the start,
 names the course loaded with its length, or says Choose a route, or No routes
 yet when none is kept. ACT or a tap on it opens the Route page: "No route",
 then each course with its distance and climb and a small north-up outline of
-its shape at the right, a check mark left of it on the one loaded, which has
-the focus. A course whose shape has not been read shows no outline. MOVE steps; ACT or a tap loads the choice and goes back
-Home; BACK changes nothing. "No route" keeps the courses. On a ride, Route in
+its shape at the right, in a box as tall as the card and up to 1.4 times as
+wide as it is tall, its start marked by a 4 px green dot; a check
+mark sits left of the outline on the one loaded, which has the focus. A
+course whose shape has not been read shows no outline. MOVE steps; ACT or a
+tap loads the choice and goes back Home; BACK changes nothing. "No route" keeps the courses. On a ride, Route in
 the swipe-down sheet opens the same page and goes back to the ride with ROUTE
 LOADED, or COURSE OFF for no route. A course chosen on a ride is followed once
 the rider rides along it, even after the ride arrived at the end of another or
