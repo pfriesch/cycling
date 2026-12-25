@@ -58,6 +58,22 @@ const GRADE_MM: u32 = 100_000;
 /// than an earlier one to be the rider's.
 const LATER_M: f32 = 10.0;
 
+/// A segment that gains or loses this much of its length in all, in tenths of
+/// a percent, is a mountain's; and one flat enough that all its ups and downs
+/// together stay under `FLAT_TENTHS` is flat.
+const MOUNTAIN_TENTHS: i32 = 30;
+const FLAT_TENTHS: i32 = 15;
+
+/// The road a segment is, as its page is laid out for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Terrain {
+    /// Up or down nearly all the way.
+    Mountain,
+    Flat,
+    /// Flats and climbs, or up and down.
+    Both,
+}
+
 /// A point along a segment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Point {
@@ -171,6 +187,22 @@ impl Segment {
         }
         let rise = i64::from(self.altitude_dm(to) - self.altitude_dm(from));
         (rise * 100_000 / run) as i32
+    }
+
+    pub fn terrain(&self) -> Terrain {
+        if self.average_grade_tenths().abs() >= MOUNTAIN_TENTHS {
+            return Terrain::Mountain;
+        }
+        let moved: i64 = (self.points().windows(2))
+            .map(|pair| (i64::from(pair[1].altitude_dm) - i64::from(pair[0].altitude_dm)).abs())
+            .sum();
+        // Decimetres over millimetres, in tenths of a percent.
+        let tenths = moved * 100_000 / i64::from(self.length_mm().max(1));
+        if tenths < i64::from(FLAT_TENTHS) {
+            Terrain::Flat
+        } else {
+            Terrain::Both
+        }
     }
 
     pub fn steepness(&self, along_mm: u32) -> Steepness {

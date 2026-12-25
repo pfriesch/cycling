@@ -596,11 +596,12 @@ pub(crate) fn tree(bytes: &[u8], at: &Scaled) -> Result<Tree, Why> {
                     return Err(Why::Arg { node: at, arg });
                 }
                 if tile.heavy() {
-                    let pair = [registry::MAP, registry::ROAD_PROFILE];
-                    let paired = pair.contains(&component)
-                        && heavy
-                            .iter()
-                            .all(|other| *other != component && pair.contains(other));
+                    // A profile goes with a drawing of the same road.
+                    let road = |id: u8| [registry::MAP, registry::ROUTE].contains(&id);
+                    let profile = |id: u8| id == registry::ROAD_PROFILE;
+                    let paired = heavy.iter().all(|&other| {
+                        road(component) && profile(other) || profile(component) && road(other)
+                    });
                     if !(heavy.is_empty() || paired) {
                         return Err(Why::Heavy { node: at });
                     }

@@ -373,3 +373,20 @@ fn a_best_ride_that_stood_at_the_start_is_still_somewhere() {
     segments.items[0].points[0].best_s = 3;
     assert_eq!(segments.get(0).unwrap().best_along_mm(0), Some(0));
 }
+
+#[test]
+fn a_segments_climbing_says_what_road_it_is() {
+    let of = |heights: &[i16]| {
+        let points: Vec<_> = (heights.iter().enumerate())
+            .map(|(k, &m)| (micro((k as f64 * 500.0, 0.0)), 5_000 + m * 10, 0))
+            .collect();
+        let segments = kept(&[testing::record(1, "Road", 0, false, &points)]);
+        segments.get(0).unwrap().terrain()
+    };
+    assert_eq!(of(&[0, 30, 60]), Terrain::Mountain);
+    assert_eq!(of(&[60, 30, 0]), Terrain::Mountain);
+    assert_eq!(of(&[0, 2, 0, 3]), Terrain::Flat);
+    // A climb after a flat, and a hill up and down.
+    assert_eq!(of(&[0, 1, 0, 1, 40]), Terrain::Both);
+    assert_eq!(of(&[0, 40, 0]), Terrain::Both);
+}

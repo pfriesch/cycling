@@ -308,8 +308,16 @@ as after a climb.
 
 - **Before the start** it leads with the distance to the start line.
 - **On the segment** it leads with the seconds ahead of or behind the best
-  ride. Power and heart rate, three facts and the profile with the rider and
-  the best ride on it follow.
+  ride, then power and heart rate. Under them the route, north up in the
+  colours of its steepness, shows the rider in the text colour, the best ride
+  in blue, the start as a dot and the finish as a ring.
+- **A mountain segment**, 3% or more up or down on average, has the distance to
+  go and the grade beside the route, and the profile across the page.
+- **A flat segment**, whose ups and downs together stay under 1.5% of its
+  length, has the largest route, with the distance to go, the speed and the
+  best ride's average speed beside it.
+- **A segment of both** has the route and the profile side by side.
+- The glance strip takes the place of power and heart rate.
 - **At the end** it leads with the time and stays 15 s. Where the next lap or
   segment starts there, a toast says the time instead.
 - The clock starts at the segment's start line and runs through stops, as

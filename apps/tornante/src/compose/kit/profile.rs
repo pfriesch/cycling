@@ -8,7 +8,7 @@ use crate::compose::tile::{Form, Forms, Tile, forms};
 use tornante_draw::canvas::{Canvas, Shape};
 use tornante_draw::chrome::Rect;
 use tornante_draw::scaled::Scaled;
-use tornante_draw::theme::LAYOUT;
+use tornante_draw::theme::{LAYOUT, Theme};
 
 pub struct Profile;
 
@@ -47,21 +47,30 @@ impl Tile for Profile {
             return;
         };
         let theme = data.theme();
-        let space = &LAYOUT.space;
-        let ink = 2 * px(at, space.marker) as i32;
-        let halo = ink + 4 * px(at, space.stroke) as i32;
-        for (place, color) in [(frame.best(), theme.info), (frame.rider(), theme.text)] {
-            let Some((cx, cy)) = place else {
-                continue;
-            };
-            for (radius, color) in [(halo, theme.bg), (ink, color)] {
-                out.shape(Shape::Disc {
-                    cx,
-                    cy,
-                    radius,
-                    color,
-                });
-            }
-        }
+        marker(frame.best(), theme.info, at, theme, out);
+        marker(frame.rider(), theme.text, at, theme, out);
+    }
+}
+
+/// Someone on the road at `place`, in quarter pixels, if they are on it.
+pub(super) fn marker(
+    place: Option<(i32, i32)>,
+    color: u16,
+    at: &Scaled,
+    theme: &Theme,
+    out: &mut Canvas,
+) {
+    let Some((cx, cy)) = place else {
+        return;
+    };
+    let ink = 2 * px(at, LAYOUT.space.marker) as i32;
+    let halo = ink + 4 * px(at, LAYOUT.space.stroke) as i32;
+    for (radius, color) in [(halo, theme.bg), (ink, color)] {
+        out.shape(Shape::Disc {
+            cx,
+            cy,
+            radius,
+            color,
+        });
     }
 }

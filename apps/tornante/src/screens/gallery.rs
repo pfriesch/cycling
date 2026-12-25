@@ -18,7 +18,7 @@ use tornante_domain::ride::climb_ahead::{self, Forecast, Pinned};
 use tornante_domain::ride::course::nav::{Distance, Glyph, Sign};
 use tornante_domain::ride::laps::Laps;
 use tornante_domain::ride::log::{Sample, Status};
-use tornante_domain::ride::segment::{Finish, Leg};
+use tornante_domain::ride::segment::{Finish, Leg, Terrain};
 use tornante_domain::ride::totals::Totals;
 use tornante_domain::sensors::ant::{
     Battery as SensorBattery, BatteryStatus, Product, device_type,
@@ -229,27 +229,80 @@ const PAGES: &[(&str, &str, Fill)] = &[
         course_climb(v, RidePage::ClimbMap, 2_100);
         v.nav = turn(60);
     }),
-    ("ride-segment", "near", |v| {
-        segment(v, Some(151), Leg::Before { start_mm: 180_000 });
+    ("ride-segment", "mountain-near", |v| {
+        segment(
+            v,
+            Terrain::Mountain,
+            Some(151),
+            Leg::Before { start_mm: 180_000 },
+        );
     }),
-    ("ride-segment", "ahead", |v| {
-        segment(v, Some(151), on(620, 78, 91))
+    ("ride-segment", "mountain-ahead", |v| {
+        segment(v, Terrain::Mountain, Some(151), on(620, 78, 91));
     }),
-    ("ride-segment", "behind", |v| {
-        segment(v, Some(151), on(620, 104, 91))
+    ("ride-segment", "mountain-behind", |v| {
+        segment(v, Terrain::Mountain, Some(151), on(620, 104, 91));
     }),
-    ("ride-segment", "no-best", |v| {
-        segment(v, None, on(620, 104, 0))
+    ("ride-segment", "mountain-no-best", |v| {
+        segment(v, Terrain::Mountain, None, on(620, 104, 0));
     }),
-    ("ride-segment", "best", |v| {
-        segment(v, Some(151), finish(146_300, Some(151)));
+    ("ride-segment", "mountain-best", |v| {
+        segment(v, Terrain::Mountain, Some(151), finish(146_300, Some(151)));
+    }),
+    ("ride-segment", "mountain-radar", |v| {
+        segment(v, Terrain::Mountain, Some(3_751), on(620, 1_704, 1_091));
+        v.radar_paired = true;
+    }),
+    ("ride-segment", "flat-near", |v| {
+        segment(
+            v,
+            Terrain::Flat,
+            Some(151),
+            Leg::Before { start_mm: 180_000 },
+        );
+    }),
+    ("ride-segment", "flat-ahead", |v| {
+        segment(v, Terrain::Flat, Some(151), on(620, 78, 91));
+    }),
+    ("ride-segment", "flat-behind", |v| {
+        segment(v, Terrain::Flat, Some(151), on(620, 104, 91));
+    }),
+    ("ride-segment", "flat-no-best", |v| {
+        segment(v, Terrain::Flat, None, on(620, 104, 0));
+    }),
+    ("ride-segment", "flat-best", |v| {
+        segment(v, Terrain::Flat, Some(151), finish(146_300, Some(151)));
+    }),
+    ("ride-segment", "flat-radar", |v| {
+        segment(v, Terrain::Flat, Some(3_751), on(620, 1_704, 1_091));
+        v.radar_paired = true;
+    }),
+    ("ride-segment", "both-near", |v| {
+        segment(
+            v,
+            Terrain::Both,
+            Some(151),
+            Leg::Before { start_mm: 180_000 },
+        );
+    }),
+    ("ride-segment", "both-ahead", |v| {
+        segment(v, Terrain::Both, Some(151), on(620, 78, 91));
+    }),
+    ("ride-segment", "both-behind", |v| {
+        segment(v, Terrain::Both, Some(151), on(620, 104, 91));
+    }),
+    ("ride-segment", "both-no-best", |v| {
+        segment(v, Terrain::Both, None, on(620, 104, 0));
+    }),
+    ("ride-segment", "both-best", |v| {
+        segment(v, Terrain::Both, Some(151), finish(146_300, Some(151)));
+    }),
+    ("ride-segment", "both-radar", |v| {
+        segment(v, Terrain::Both, Some(3_751), on(620, 1_704, 1_091));
+        v.radar_paired = true;
     }),
     ("ride-segment", "slower", |v| {
-        segment(v, Some(151), finish(163_000, Some(151)));
-    }),
-    ("ride-segment", "radar", |v| {
-        segment(v, Some(3_751), on(620, 1_704, 1_091));
-        v.radar_paired = true;
+        segment(v, Terrain::Mountain, Some(151), finish(163_000, Some(151)));
     }),
     ("ride-lap", "fourth", |v| laps(v)),
     ("ride-lap", "radar", |v| {
@@ -921,9 +974,9 @@ const fn finish(time_ms: u32, before_s: Option<u32>) -> Leg {
     Leg::After(Finish { time_ms, before_s })
 }
 
-fn segment(view: &mut View<'static>, best_s: Option<u32>, leg: Leg) {
+fn segment(view: &mut View<'static>, terrain: Terrain, best_s: Option<u32>, leg: Leg) {
     ride(view, RidePage::Segment, Status::Recording);
-    let segment = super::ride::a_segment(best_s);
+    let segment = super::ride::a_segment_on(terrain, best_s);
     view.show_segment(super::ride::Race { segment, leg });
 }
 

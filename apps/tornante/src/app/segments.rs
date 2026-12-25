@@ -11,7 +11,7 @@ use device_api::bulk::ReadWrite;
 use firmware_services::why;
 use tornante_domain::kept::{StoreError, segments};
 use tornante_domain::ride::current::Outing;
-use tornante_domain::ride::segment::{Chase, Event, Segments, Stage};
+use tornante_domain::ride::segment::{Chase, Event, Segments, Stage, Terrain};
 use tornante_draw::chrome::Tone;
 use tornante_draw::text::Text;
 
@@ -53,6 +53,12 @@ impl Race {
                 Some(index)
             }
         }
+    }
+
+    /// What kind of road that segment is, which picks its page's layout.
+    pub(super) fn terrain(&self) -> Option<Terrain> {
+        let index = usize::from(self.index()?);
+        Some(self.segments.as_deref()?.get(index)?.terrain())
     }
 
     pub(super) const fn shows(&self) -> bool {

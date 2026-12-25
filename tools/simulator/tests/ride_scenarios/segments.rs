@@ -75,6 +75,10 @@ fn a_segment_opens_its_page_and_races_the_best_time() {
 
     ride_to(&mut sim, 1_400.0);
     sim.expect_text("AHEAD OF PR");
+    // A flat segment's page has its speeds beside the route: 1 km in
+    // 2:30, a hair under 24 km/h.
+    sim.expect_text("PR KM/H");
+    sim.expect_text("23.9");
     sim.checkpoint("ahead of the best time");
 
     ride_to(&mut sim, 1_830.0);
@@ -121,6 +125,18 @@ fn a_rider_who_pages_away_is_told_and_left_alone() {
 }
 
 #[test]
+fn a_segment_of_flats_and_climbs_shows_both_drawings() {
+    let mut sim = out_with(2.0, &[hill(HILL, 2.0, 150)]);
+    sim.start_ride();
+    sim.ride_at(30.0, 230.0, 0.0, 88.0);
+    ride_to(&mut sim, 1_400.0);
+    sim.expect_text("AHEAD OF PR");
+    sim.expect_text("TO GO M");
+    sim.expect_text("GRADE");
+    sim.checkpoint("a segment between flat and mountain");
+}
+
+#[test]
 fn a_climbs_page_takes_over_from_a_segment_that_ends_on_it() {
     // The segment is the first half of the climb.
     let mut sim = out_with(7.0, &[hill(HILL, 7.0, 0)]);
@@ -137,6 +153,9 @@ fn a_climbs_page_takes_over_from_a_segment_that_ends_on_it() {
     ride_to(&mut sim, 1_500.0);
     assert_eq!(shown_page(&sim), "ride/segment", "before the climb's page");
     sim.expect_text("SEGMENT TIME");
+    // A mountain's has the grade.
+    sim.expect_text("GRADE");
+    sim.expect_no_text("KM/H");
     sim.checkpoint("a segment without a best time");
     ride_to(&mut sim, 1_830.0);
     sim.expect_text("FIRST TIME");

@@ -1,8 +1,9 @@
 //! A segment's tiles: its name; the band that leads its page, which says how
 //! far off its start is, how far ahead of or behind their best time the rider
-//! is, and the time in the end; and three facts about it.
+//! is, and the time in the end; three facts about it; and its pace.
 use super::{px, specs};
-use crate::compose::data::Data;
+use crate::app::Units;
+use crate::compose::data::{Data, Metric};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Form, Forms, Tile, forms};
 use crate::screens::ride::{self, Race};
@@ -34,6 +35,10 @@ specs! {
         Name = 0 => Spec { name: "NAME" },
         Lead = 1 => Spec { name: "TIME GAP" },
         Facts = 2 => Spec { name: "FACTS" },
+        // What is left of it and speeds, one under the other.
+        Pace = 3 => Spec { name: "PACE" },
+        // What is left of it and how steep it is.
+        Climb = 4 => Spec { name: "CLIMB" },
     }
 }
 
@@ -152,22 +157,68 @@ impl Lead {
     }
 }
 
-/// Three facts, each with its title.
-fn facts(race: Race) -> [(Said, Text<12>); 3] {
-    let segment = race.segment;
-    let far = |name: &str, mm: u32| {
+type Fact = (Said, Text<12>);
+
+fn far(name: &str, mm: u32) -> Fact {
+    let mut title = said(name);
+    let mut value = Text::<12>::new();
+    let metres = mm / 1000;
+    let _ = if metres < 1000 {
+        let _ = title.push_str(" M");
+        write!(value, "{metres}")
+    } else {
+        let _ = title.push_str(" KM");
+        write!(value, "{}.{}", metres / 1000, metres / 100 % 10)
+    };
+    (title, value)
+}
+
+/// What is left or the length, the speed, and the best ride's average.
+fn pace(race: Race, data: &dyn Data) -> [Fact; 3] {
+    let (length, units) = (race.segment.length_mm(), data.units());
+    let unit = if units == Units::Imperial {
+        "MPH"
+    } else {
+        "KM/H"
+    };
+    let speed = |name: &str, mm_s: Option<i32>| {
         let mut title = said(name);
+        let _ = title.push_str(unit);
         let mut value = Text::<12>::new();
-        let metres = mm / 1000;
-        let _ = if metres < 1000 {
-            let _ = title.push_str(" M");
-            write!(value, "{metres}")
-        } else {
-            let _ = title.push_str(" KM");
-            write!(value, "{}.{}", metres / 1000, metres / 100 % 10)
-        };
+        Metric::Speed.write_units(mm_s, &mut value, units);
         (title, value)
     };
+    let average = |time_ms: u64| {
+        let mm_s = u64::from(length) * 1000 / time_ms.max(1);
+        Some(i32::try_from(mm_s).unwrap_or(i32::MAX))
+    };
+    let now = || speed("", data.metric(Metric::Speed));
+    let (way, now) = match race.leg {
+        Leg::Before { .. } => (far("LENGTH", length), now()),
+        Leg::On { along_mm, .. } => (far("TO GO", length.saturating_sub(along_mm)), now()),
+        Leg::After(result) => (
+            far("LENGTH", length),
+            speed("AVG ", average(result.time_ms.into())),
+        ),
+    };
+    let best_s = match race.leg {
+        // The race may have made a new best already.
+        Leg::After(result) => result.before_s,
+        _ => race.segment.best_s(),
+    };
+    let best = best_s.and_then(|s| average(u64::from(s) * 1000));
+    [way, now, speed("PR ", best)]
+}
+
+/// What is left or the length, and the grade here or the average.
+fn climb(race: Race) -> [Fact; 2] {
+    let [way, grade, _] = facts(race);
+    [way, grade]
+}
+
+/// Three facts, each with its title.
+fn facts(race: Race) -> [Fact; 3] {
+    let segment = race.segment;
     let grade = |name: &str, tenths: i32| {
         let mut value = Text::<12>::new();
         ride::grade(&mut value, Some(tenths));
@@ -246,6 +297,20 @@ impl Tile for SegmentTile {
                 shapes: 1,
                 runs: 4,
             },
+            Part::Pace | Part::Climb => Form {
+                width: (2 * gutter
+                    + tag
+                        .fit_width(b"LENGTH KM")
+                        .max(at.face(LAYOUT.face.digits_small).fit_width(b"88.8")))
+                    as u16,
+                height: {
+                    let count = if part == Part::Pace { 3 } else { 2 };
+                    let each = gap + tag.fit_height() + px(at, space.tight) + least.fit_height();
+                    (count * each + gap) as u16
+                },
+                shapes: 0,
+                runs: 6,
+            },
             Part::Facts => return forms(&[facts(|title| title), facts(short)]),
         };
         forms(&[form])
@@ -258,6 +323,8 @@ impl Tile for SegmentTile {
         match part {
             Part::Name => name(race, placed, at, data.theme(), out),
             Part::Lead => lead(&Lead::of(race), placed, at, data.theme(), out),
+            Part::Pace => stacked(&pace(race, data), placed, at, data.theme(), out),
+            Part::Climb => stacked(&climb(race), placed, at, data.theme(), out),
             Part::Facts => three(&facts(race), placed, at, data.theme(), out),
         }
     }
@@ -353,13 +420,45 @@ fn lead(lead: &Lead, placed: &Placed, at: &Scaled, theme: &Theme, out: &mut Canv
     );
 }
 
-fn three(
-    facts: &[(Said, Text<12>); 3],
-    placed: &Placed,
-    at: &Scaled,
-    theme: &Theme,
-    out: &mut Canvas,
-) {
+/// The facts under one another, sharing the height.
+fn stacked(facts: &[Fact], placed: &Placed, at: &Scaled, theme: &Theme, out: &mut Canvas) {
+    let space = &LAYOUT.space;
+    let rect = placed.rect.rect();
+    let (gutter, gap) = (px(at, space.gutter), px(at, space.gap));
+    let tag = at.face(LAYOUT.face.tag);
+    let left = rect.left + gutter;
+    let width = rect.width().saturating_sub(2 * gutter);
+    let each = rect.height().saturating_sub(gap) / facts.len();
+    let title_rows = gap + tag.fit_height();
+    let digits = [LAYOUT.face.digits_small, LAYOUT.face.summary].map(|face| at.face(face));
+    let room = each.saturating_sub(title_rows + px(at, space.tight));
+    let first = usize::from(digits[0].fit_height() > room);
+    for (index, (title, value)) in facts.iter().enumerate() {
+        let top = rect.top + index * each;
+        let base = top + title_rows;
+        out.fit(
+            &[tag],
+            title.as_bytes(),
+            width,
+            left,
+            base,
+            Align::Left,
+            theme.sub,
+        );
+        let face = digits[first];
+        out.fit(
+            &digits[first..],
+            value.as_bytes(),
+            width,
+            left,
+            base + px(at, space.tight) + face.fit_height(),
+            Align::Left,
+            theme.text,
+        );
+    }
+}
+
+fn three(facts: &[Fact; 3], placed: &Placed, at: &Scaled, theme: &Theme, out: &mut Canvas) {
     let space = &LAYOUT.space;
     let rect = placed.rect.rect();
     let (gutter, gap) = (px(at, space.gutter), px(at, space.gap));

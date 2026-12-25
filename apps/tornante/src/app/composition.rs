@@ -284,6 +284,9 @@ impl Runtime {
             self.paused_screen_shown(),
             self.asks(),
         ) {
+            ScreenId::RideSegment => {
+                (self.race.terrain()).map_or(ScreenId::RideSegment, ScreenId::segment)
+            }
             ScreenId::Sensors => self.menu.screen(),
             ScreenId::SetupList => self.setup.screen(),
             ScreenId::PhoneWindow => self

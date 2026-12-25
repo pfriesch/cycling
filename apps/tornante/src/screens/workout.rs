@@ -109,10 +109,11 @@ pub(super) enum Extra<'a> {
         /// The map over the profile, on the Climb map page.
         map: Option<ride::FilledMap<'a>>,
     },
-    /// The segment raced, and its profile.
+    /// The segment raced, its profile and its route.
     Segment {
         race: ride::Race<'a>,
         frame: ClimbFrame,
+        route: ride::Route,
     },
     /// The Lap page's laps.
     Laps(&'a ride::LapSheet),
@@ -147,6 +148,7 @@ impl<'a> Extra<'a> {
     picks! {
         climb_lent -> ClimbLent<'a> = Self::Climb { lent, .. } => *lent;
         climb_frame -> &ClimbFrame = Self::Climb { frame, .. } | Self::Segment { frame, .. } => frame;
+        route -> &ride::Route = Self::Segment { route, .. } => route;
         segment -> ride::Race<'a> = Self::Segment { race, .. } => *race;
         #[cfg(test)]
         chart -> &ride::WorkoutChart = Self::Workout(chart) => chart;
@@ -198,6 +200,7 @@ enum Kind {
 enum Painted<'v> {
     None,
     Climb(&'v ClimbFrame, Option<&'v ride::FilledMap<'v>>),
+    Segment(&'v ClimbFrame, &'v ride::Route),
     Workout(&'v ride::WorkoutChart),
     Home(&'v super::home::Strip),
     Map(Option<&'v ride::FilledMap<'v>>),
@@ -206,7 +209,8 @@ enum Painted<'v> {
 
 impl<'v> Painted<'v> {
     picks! {
-        climb -> &'v ClimbFrame = Self::Climb(frame, _) => *frame;
+        climb -> &'v ClimbFrame = Self::Climb(frame, _) | Self::Segment(frame, _) => *frame;
+        route -> &'v ride::Route = Self::Segment(_, route) => *route;
         chart -> &'v ride::WorkoutChart = Self::Workout(chart) => *chart;
         map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) | Self::Climb(_, map) => *map;
     }
@@ -221,7 +225,11 @@ impl Extra<'_> {
                 frame,
                 map,
             } => Painted::Climb(frame, map.as_ref()),
-            Self::Segment { race: _, frame } => Painted::Climb(frame, None),
+            Self::Segment {
+                race: _,
+                frame,
+                route,
+            } => Painted::Segment(frame, route),
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
@@ -374,6 +382,10 @@ impl<'v> Scene<'v> {
 
     pub(super) fn climb(&self) -> &'v ClimbFrame {
         self.shown(self.painted.climb(), "climb chart", &NO_CLIMB_FRAME)
+    }
+
+    pub(super) fn route(&self) -> Option<&'v ride::Route> {
+        self.painted.route()
     }
 
     pub(super) fn chart(&self) -> &'v ride::WorkoutChart {
@@ -945,6 +957,7 @@ impl<'a> View<'a> {
         self.extra = Extra::Segment {
             race,
             frame: ClimbFrame::EMPTY,
+            route: ride::Route::EMPTY,
         };
     }
 
@@ -969,6 +982,13 @@ impl<'a> View<'a> {
                 *shown = frame;
             }
             _ => debug_assert!(false, "{:?} has no climb chart", self.page),
+        }
+    }
+
+    pub(super) fn set_route(&mut self, route: ride::Route) {
+        match &mut self.extra {
+            Extra::Segment { route: shown, .. } => *shown = route,
+            _ => debug_assert!(false, "{:?} has no route", self.page),
         }
     }
 
@@ -1110,15 +1130,14 @@ impl<'a> View<'a> {
     }
 
     pub(crate) fn screen_id(&self) -> crate::compose::builtin::ScreenId {
-        let id = crate::compose::builtin::ScreenId::of(
-            self.page,
-            self.ride_page,
-            self.pause_screen,
-            self.asks(),
-        );
+        use crate::compose::builtin::ScreenId;
+        let id = ScreenId::of(self.page, self.ride_page, self.pause_screen, self.asks());
         match (self.sensor_pages(), self.phone()) {
-            (Some(menu), _) if id == crate::compose::builtin::ScreenId::Sensors => menu.screen(),
+            (Some(menu), _) if id == ScreenId::Sensors => menu.screen(),
             (_, Some(shown)) if self.page == Page::Phone => shown.screen(),
+            _ if id == ScreenId::RideSegment => {
+                (self.segment()).map_or(id, |race| ScreenId::segment(race.segment.terrain()))
+            }
             _ => self.setup().map_or(id, |setup| setup.screen()),
         }
     }

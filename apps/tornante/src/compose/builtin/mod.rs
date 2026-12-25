@@ -10,6 +10,7 @@ use super::registry;
 use super::solve::{MAX_LEAVES, Placed, Rect16, Solved};
 use crate::screens::ride::RidePage;
 use crate::screens::workout::Page;
+use tornante_domain::ride::segment::Terrain;
 use tornante_draw::Device;
 use tornante_draw::canvas::Canvas;
 use tornante_draw::chrome::Rect;
@@ -95,7 +96,10 @@ pub enum ScreenId {
     RideCustom5,
     RideCustom6,
     SpeedSensor,
+    /// The Segment page, of a segment that has both flats and climbs.
     RideSegment,
+    RideSegmentMountain,
+    RideSegmentFlat,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -161,7 +165,18 @@ impl ScreenId {
         Self::RideCustom6,
         Self::SpeedSensor,
         Self::RideSegment,
+        Self::RideSegmentMountain,
+        Self::RideSegmentFlat,
     ];
+
+    /// The Segment page laid out for `terrain`.
+    pub const fn segment(terrain: Terrain) -> Self {
+        match terrain {
+            Terrain::Mountain => Self::RideSegmentMountain,
+            Terrain::Flat => Self::RideSegmentFlat,
+            Terrain::Both => Self::RideSegment,
+        }
+    }
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
         match page {
@@ -253,6 +268,8 @@ impl ScreenId {
                 | Self::RideMap
                 | Self::RideClimbMap
                 | Self::RideSegment
+                | Self::RideSegmentMountain
+                | Self::RideSegmentFlat
                 | Self::RideLap
                 | Self::SetupList
                 | Self::SetupRide
@@ -278,6 +295,8 @@ impl ScreenId {
                 | Self::RideMap
                 | Self::RideClimbMap
                 | Self::RideSegment
+                | Self::RideSegmentMountain
+                | Self::RideSegmentFlat
                 | Self::RideLap
                 | Self::RideCustom
                 | Self::RideCustom2
@@ -286,6 +305,18 @@ impl ScreenId {
                 | Self::RideCustom5
                 | Self::RideCustom6
         )
+    }
+
+    /// The page over the glance strip, where it leaves the strip's readings
+    /// out to keep its room.
+    const fn over_strip(self) -> Option<&'static Builtin> {
+        match self {
+            Self::RideClimbMap => Some(ride_climb_map::OVER_STRIP),
+            Self::RideSegment => Some(ride_segment::BOTH_OVER_STRIP),
+            Self::RideSegmentMountain => Some(ride_segment::MOUNTAIN_OVER_STRIP),
+            Self::RideSegmentFlat => Some(ride_segment::FLAT_OVER_STRIP),
+            _ => None,
+        }
     }
 
     pub const fn builtin(self) -> &'static Builtin {
@@ -353,7 +384,9 @@ impl ScreenId {
             Self::Bikes => bikes::BUILTIN,
             Self::Battery => battery::BUILTIN,
             Self::RideClimbMap => ride_climb_map::BUILTIN,
-            Self::RideSegment => ride_segment::BUILTIN,
+            Self::RideSegment => ride_segment::BOTH,
+            Self::RideSegmentMountain => ride_segment::MOUNTAIN,
+            Self::RideSegmentFlat => ride_segment::FLAT,
             Self::RideLap => ride_lap::BUILTIN,
             Self::SetupList => setup::LIST,
             Self::SetupRide => setup::RIDE,
@@ -461,10 +494,8 @@ impl Laid {
     /// mind where the page needs that.
     #[inline(never)]
     fn shipped(&self) -> Screen {
-        let builtin = match self.id {
-            ScreenId::RideClimbMap if self.strip => ride_climb_map::OVER_STRIP,
-            id => id.builtin(),
-        };
+        let over = self.id.over_strip().filter(|_| self.strip);
+        let builtin = over.unwrap_or_else(|| self.id.builtin());
         let controls = self.screen.controls().clone();
         let at = *self.screen.tree().at();
         Screen::builtin(self.id.key(), &(builtin.tree)(), at, controls)
@@ -501,7 +532,7 @@ impl Laid {
             return false;
         }
         self.strip = strip;
-        if !self.changed && self.id == ScreenId::RideClimbMap {
+        if !self.changed && self.id.over_strip().is_some() {
             self.screen = self.shipped();
         }
         self.solve();

@@ -25,6 +25,7 @@ pub mod lead;
 pub mod picture;
 mod pill;
 pub mod profile;
+pub mod route;
 pub mod rule;
 pub mod segment;
 pub mod stat;

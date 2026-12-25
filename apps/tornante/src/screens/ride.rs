@@ -33,6 +33,7 @@ pub mod climb;
 pub mod laps;
 mod main;
 pub mod map;
+mod route;
 mod stats;
 pub mod workout;
 mod zones;
@@ -44,6 +45,7 @@ pub use laps::{LapRow, LapSheet};
 pub use map::{
     Cache as MapCache, Fetched, Filled as FilledMap, Frame as MapFrame, Track, Zoom as MapZoom,
 };
+pub use route::Route;
 pub use workout::{Chart as WorkoutChart, Training, chart as workout_chart};
 
 use chrome::{ACCENT, AMBER, POWER, Row};
@@ -336,17 +338,67 @@ pub struct Race<'a> {
     pub leg: Leg,
 }
 
-/// A segment of a kilometre that steepens to its end, its best ride at an
-/// even pace.
+impl Race<'_> {
+    /// How far along the rider is, and their best ride.
+    fn places(&self) -> (Option<u32>, Option<u32>) {
+        match self.leg {
+            Leg::Before { .. } => (None, None),
+            Leg::On {
+                along_mm, best_mm, ..
+            } => (Some(along_mm), best_mm),
+            Leg::After(_) => (Some(self.segment.length_mm()), None),
+        }
+    }
+}
+
+/// A segment of a kilometre that steepens to its end up two hairpins, its
+/// best ride at an even pace.
 #[cfg(test)]
 pub(crate) fn a_segment(best_s: Option<u32>) -> &'static Segment {
+    a_segment_on(tornante_domain::ride::segment::Terrain::Mountain, best_s)
+}
+
+/// `a_segment` on another road: a flat loop of a lake, or a road that climbs
+/// only in its second half.
+#[cfg(test)]
+pub(crate) fn a_segment_on(
+    terrain: tornante_domain::ride::segment::Terrain,
+    best_s: Option<u32>,
+) -> &'static Segment {
     use tornante_domain::kept::segments::testing;
+    use tornante_domain::ride::segment::Terrain;
     let best = best_s.unwrap_or(0);
     let points: std::vec::Vec<testing::Given> = (0..=20)
         .map(|i: i32| {
-            let place = (48_000_000 + i * 450, 11_000_000);
+            let turn = i as f32 / 20.0 * core::f32::consts::TAU;
+            // In steps of 50 m.
+            let (north, east, rise) = match terrain {
+                Terrain::Mountain => {
+                    let leg = i / 7;
+                    let along = if leg % 2 == 0 { i % 7 } else { 7 - i % 7 };
+                    (
+                        leg as f32 * 2.0 + (i % 7) as f32 * 0.2,
+                        along as f32 * 0.95,
+                        i * i * 2,
+                    )
+                }
+                Terrain::Flat => (
+                    libm::sinf(turn * 0.8) * 3.4,
+                    i as f32 * 0.45 - libm::cosf(turn * 0.8) * 2.6,
+                    i % 3 * 4,
+                ),
+                Terrain::Both => (
+                    libm::sinf(turn) * 1.6,
+                    i as f32 * 0.86,
+                    (i - 10).max(0) * 24,
+                ),
+            };
+            let place = (
+                48_000_000 + (north * 450.0) as i32,
+                11_000_000 + (east * 672.0) as i32,
+            );
             let passed = (best * i as u32 / 20) as u16;
-            (place, (5_000 + i * i * 2) as i16, passed)
+            (place, (5_000 + rise) as i16, passed)
         })
         .collect();
     let record = testing::record(7, "Côte du Vieux Moulin", best, best > 0, &points);
@@ -365,6 +417,12 @@ pub(super) fn prepare_tiles(view: &mut View, laid: &crate::compose::builtin::Lai
     {
         let chart = crate::compose::kit::profile::chart(profile, &view.device.scaled);
         climb_frame(view, chart);
+    }
+    if view.ride_page == RidePage::Segment
+        && let Some(rect) = laid.box_of(crate::compose::registry::ROUTE)
+    {
+        let route = route::route(view, rect);
+        view.set_route(route);
     }
 }
 
@@ -400,7 +458,13 @@ pub(super) fn paint(scene: &Scene, page: RidePage, row: &mut Row) {
             paint_map(scene, row);
             climb::paint_chart(scene.climb(), &mut row.plain());
         }
-        RidePage::Climb | RidePage::Segment => climb::paint_chart(scene.climb(), &mut row.plain()),
+        RidePage::Climb => climb::paint_chart(scene.climb(), &mut row.plain()),
+        RidePage::Segment => {
+            climb::paint_chart(scene.climb(), &mut row.plain());
+            if let Some(route) = scene.route() {
+                route::paint(route, &mut row.plain());
+            }
+        }
         RidePage::Workout => workout::paint_chart(scene.chart(), &mut row.plain()),
         _ => {}
     }
@@ -429,7 +493,13 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
         | RidePage::Custom5
         | RidePage::Custom6 => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
-        RidePage::Climb | RidePage::Segment => climb::chart_parts(scene.climb(), parts),
+        RidePage::Climb => climb::chart_parts(scene.climb(), parts),
+        RidePage::Segment => {
+            climb::chart_parts(scene.climb(), parts);
+            if let Some(route) = scene.route() {
+                route::parts(route, parts);
+            }
+        }
         RidePage::Map => map_parts(scene, parts),
         RidePage::ClimbMap => {
             map_parts(scene, parts);
@@ -653,8 +723,12 @@ pub(super) fn reference_pixel(scene: &Scene, page: RidePage, x: usize, y: usize)
             })
         }
         (_, RidePage::Workout) => chart(workout::chart_pixel(scene.chart(), x, y)).unwrap_or(bg),
-        (_, RidePage::Climb | RidePage::Segment) => {
-            chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg)
+        (_, RidePage::Climb) => chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg),
+        (_, RidePage::Segment) => {
+            let under = chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg);
+            scene.route().map_or(under, |route| {
+                route::pixel(route, chrome::Look::PLAIN, (x, y), under)
+            })
         }
         (_, RidePage::Map) => map().unwrap_or(bg),
         (_, RidePage::ClimbMap) => chart(climb::chart_pixel(scene.climb(), x, y))

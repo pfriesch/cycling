@@ -6,7 +6,6 @@ use tornante_domain::ride::climb::{
     Climbs, PROFILE_LEN, ProfileSample, STEP_MM, Steepness, Summary,
 };
 use tornante_domain::ride::climb_ahead::Pinned;
-use tornante_domain::ride::segment::Leg;
 use tornante_draw::chrome::{Rect, Row, ZONES, mix};
 use tornante_draw::scaled::Scaled;
 use tornante_draw::theme::{LAYOUT, Theme};
@@ -21,13 +20,13 @@ const NO_RIDER: u8 = u8::MAX;
 const FLAT_WINDOW_MM: u64 = 2_000_000;
 /// The road behind the rider: its colour's share over the background, in
 /// `mix`'s coverage of 15.
-const BEHIND_COVERAGE: u8 = 8;
+pub(super) const BEHIND_COVERAGE: u8 = 8;
 
 pub const fn color(steepness: Steepness) -> u16 {
     ZONES[zone(steepness)]
 }
 
-const fn zone(steepness: Steepness) -> usize {
+pub(super) const fn zone(steepness: Steepness) -> usize {
     match steepness {
         Steepness::Descent => 1,
         Steepness::Easy => 2,
@@ -405,13 +404,7 @@ fn segment_frame(view: &View, chart: Rect) -> Frame {
     let segment = race.segment;
     let length = u64::from(segment.length_mm()).max(1);
     let last = count as u64 - 1;
-    let (ridden, best) = match race.leg {
-        Leg::Before { .. } => (None, None),
-        Leg::On {
-            along_mm, best_mm, ..
-        } => (Some(along_mm), best_mm),
-        Leg::After(_) => (Some(segment.length_mm()), None),
-    };
+    let (ridden, best) = race.places();
     let mut columns = [Column::FLAT; COLUMNS];
     let columns = &mut columns[..count];
     for (column, slot) in columns.iter_mut().enumerate() {
