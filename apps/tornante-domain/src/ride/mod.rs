@@ -26,6 +26,7 @@ pub mod recorder;
 pub mod replay;
 pub mod rider;
 pub mod road;
+pub mod segment;
 pub mod settle;
 pub mod shift_coach;
 pub mod storage;

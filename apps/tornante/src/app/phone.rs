@@ -53,6 +53,7 @@
 //! `POST /api/synced` quotes it with the file's CRC to confirm the ride, and
 //! `DELETE /api/activities` clears the journal. `GET /api/wind` names the
 //! places the device wants a wind forecast for and `PUT` brings it (`wind`).
+//! `/api/segments` lists, takes and removes Strava segments (`segments`).
 //! `PUT /api/time?unix_ms=` sets the device clock from the phone's. `GET /api/traces` and its files go to
 //! the device, which answers them from its stored traces
 //! (`Server::answer_traces`); Tornante only authorizes them and keeps the
@@ -98,6 +99,7 @@ pub(in crate::app) mod page;
 mod places;
 mod reset;
 mod screens;
+mod segments;
 mod sensors;
 mod settings;
 mod terrain;
@@ -273,6 +275,11 @@ enum Job {
     },
     /// A wind forecast gathering in `Work::text`, as a workout does.
     Wind {
+        id: u32,
+        received: u32,
+    },
+    /// A segment gathering in `Work::text`, as a workout does.
+    Segment {
         id: u32,
         received: u32,
     },
@@ -771,6 +778,7 @@ impl Runtime {
             Job::Course { id, .. }
             | Job::Workout { id, .. }
             | Job::Wind { id, .. }
+            | Job::Segment { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -916,6 +924,7 @@ impl Runtime {
             | Job::Course { id, .. }
             | Job::Workout { id, .. }
             | Job::Wind { id, .. }
+            | Job::Segment { id, .. }
             | Job::TerrainBegin { id, .. }
             | Job::TerrainChunk { id, .. }
             | Job::ScreenBody { id, .. }
@@ -1105,6 +1114,9 @@ impl Runtime {
             (Method::Put | Method::Post, "/api/trip") => self.set_trip(request),
             (Method::Get, "/api/wind") => self.wind_reply(id),
             (Method::Put | Method::Post, "/api/wind") => self.start_wind(request),
+            (Method::Get, "/api/segments") => self.segments_reply(id, bulk),
+            (Method::Put | Method::Post, "/api/segments") => self.start_segment(request),
+            (Method::Delete, "/api/segments") => self.delete_segment(request, bulk),
             (Method::Get | Method::Head | Method::Put | Method::Post, "/api/settings") => {
                 self.route_settings(request, now);
             }
@@ -1444,6 +1456,7 @@ impl Runtime {
             Job::Course { .. } => self.progress_course(server, bulk, now),
             Job::Workout { .. } => self.progress_workout(server, bulk, now),
             Job::Wind { .. } => self.progress_wind(server, now),
+            Job::Segment { .. } => self.progress_segment(server, bulk, now),
             Job::TerrainBegin { .. } => self.progress_terrain_begin(server, bulk, now),
             Job::TerrainChunk { .. } => self.progress_terrain_chunk(server, bulk, now),
             Job::ScreenBody { .. } => self.progress_screen_body(server, now),

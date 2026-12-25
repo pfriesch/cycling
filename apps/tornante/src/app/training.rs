@@ -292,6 +292,7 @@ impl Runtime {
                 && match page {
                     RidePage::Workout => self.workout_pages(),
                     RidePage::ClimbMap => self.course_climb(),
+                    RidePage::Segment => self.race.shows(),
                     RidePage::Lap => self.ride.laps().count() > 0,
                     RidePage::Main | RidePage::Climb | RidePage::Map => true,
                     // The rider's own pages start as copies of the Ride page.

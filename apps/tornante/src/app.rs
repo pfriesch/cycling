@@ -60,6 +60,8 @@ mod recording;
 mod ride_control;
 mod routes;
 mod seen;
+mod segments;
+pub use tornante_domain::ride::segment::Segments;
 mod sensing;
 mod setup;
 mod sheet;
@@ -187,6 +189,7 @@ pub struct Runtime {
     alerts: tornante_domain::ride::alerts::Alerts,
     trip: trip::Trip,
     track: Option<&'static mut course::RideTrack>,
+    race: segments::Race,
     /// The screens the rider changed. Until the device attaches their memory
     /// there are none, and every screen shows its built-in.
     overrides: Option<&'static mut overrides::Overrides>,
@@ -249,6 +252,7 @@ impl firmware_services::why::State for Runtime {
         if let Some(track) = &self.track {
             out.owner("track", &**track);
         }
+        out.field("segment", &self.race.stage());
         out.owner("reported", &self.reported);
         out.owner("composition", &self.composition);
     }
@@ -332,6 +336,7 @@ impl Runtime {
             alerts: tornante_domain::ride::alerts::Alerts::new(),
             trip: trip::Trip::new(),
             track: None,
+            race: segments::Race::new(),
             overrides: None,
             reported: seen::Reported::new(),
             storage_worked: false,
@@ -689,8 +694,10 @@ impl Runtime {
         self.service_trip_file(bulk, now);
         self.service_workouts(bulk, now);
         self.service_course(bulk, now);
+        self.service_segments(bulk, now);
         self.service_routes(bulk, now);
         self.observe_track(store, bulk, now);
+        self.race_segments(now);
         self.storage_worked = store.touched || bulk.touched;
     }
 }

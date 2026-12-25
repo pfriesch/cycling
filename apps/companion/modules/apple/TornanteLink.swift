@@ -147,6 +147,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
             case "fetchCatalog": fetchCatalog(request, reply)
             case "testNotification": testNotification(request, reply)
             case "wind": WindForecast.answer(request, reply: reply)
+            case "strava": StravaAccount.answer(request, reply: reply)
             default: reply.fail("unknown op")
             }
         }

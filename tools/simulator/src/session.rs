@@ -1491,6 +1491,7 @@ impl Session {
         if memory.phone {
             sdk.attach_phone(Box::leak(Box::new(tornante::app::PhoneWork::new())));
         }
+        sdk.attach_segments(Box::leak(Box::default()));
         sdk.attach_screens(Box::leak(Box::new(tornante::app::Overrides::new())));
         if memory.track {
             let crumbs = Vec::leak(vec![

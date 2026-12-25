@@ -76,6 +76,19 @@ impl Bench {
             "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
             "testNotification" => module_reply(json!({})),
             "notifications" | "notificationSettings" => module_reply(json!({ "decision": "allow" })),
+            "strava" if request["do"] == "get" => {
+                let path = request["path"].as_str().unwrap();
+                let text = match path.split('?').next().unwrap() {
+                    "/segments/starred" => r#"[{"id":7,"name":"Hill","activity_type":"Ride","athlete_pr_effort":{"pr_elapsed_time":150}},{"id":8,"name":"Gone","activity_type":"Ride"}]"#,
+                    "/segments/7/streams" => r#"{"latlng":{"data":[[48.0,11.0],[48.004,11.0]]},"distance":{"data":[0.0,444.8]},"altitude":{"data":[500.0,520.0]}}"#,
+                    "/segment_efforts" if path.contains("segment_id=7") => r#"[{"id":70,"elapsed_time":170},{"id":71,"elapsed_time":150}]"#,
+                    "/segment_efforts/71/streams" => r#"{"time":{"data":[0,150]},"distance":{"data":[0.0,445.0]}}"#,
+                    // The second segment is gone: Strava has no line of it.
+                    _ => "null",
+                };
+                module_reply(json!({ "text": text }))
+            }
+            "strava" => module_reply(json!({ "connected": request["do"] != "forget" })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }
@@ -150,6 +163,32 @@ fn climb_plans_use_the_device_api() {
     assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
     assert_eq!(bench.heard[2]["method"], "DELETE");
     assert_eq!(bench.heard[2]["path"], "/api/climbs?index=3");
+}
+
+#[test]
+fn starred_segments_replace_the_ones_on_the_bike_computer() {
+    const DONE: &str = "HTTP/1.1 204 No Content\r\n\r\n";
+    let mut bench = Bench::connected();
+    let answer = bench.run("syncSegments", &[], &[DONE, DONE]);
+    assert!(matches!(answer, Ok(Answer::Now(_))), "{answer:?}");
+    let heard: Vec<(&str, &str)> =
+        bench.heard.iter().map(|h| (h["method"].as_str().unwrap(), h["path"].as_str().unwrap())).collect();
+    assert_eq!(heard, [("DELETE", "/api/segments"), ("PUT", "/api/segments")]);
+}
+
+#[test]
+fn a_bike_computer_without_segments_asks_for_an_update() {
+    let answer = Bench::connected().run("syncSegments", &[], &["HTTP/1.1 404 Not Found\r\n\r\n"]);
+    assert!(matches!(&answer, Err(DataError::Unavailable(why)) if why.contains("Update")), "{answer:?}");
+}
+
+#[test]
+fn segments_show_the_time_to_beat() {
+    let raw = ok(r#"{"max":12,"segments":[{"id":"7","name":"HILL","best_s":151},{"id":"8","name":"NEW","best_s":0}]}"#);
+    let mut bench = Bench::connected();
+    let Ok(Answer::Now(value)) = bench.run("segments", &[], &[&raw]) else { panic!("no segments") };
+    let shown = format!("{value:?}");
+    assert!(shown.contains("PR 2:31") && shown.contains("No time yet"), "{shown}");
 }
 
 #[test]

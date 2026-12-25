@@ -48,6 +48,7 @@ mod route_choice;
 mod route_planning;
 mod saver_mode;
 mod screens;
+mod segments;
 mod sensor_batteries;
 mod sensors;
 mod storage;

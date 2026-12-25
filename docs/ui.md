@@ -79,6 +79,7 @@ line. Beside a paired radar the body moves right of the strip.
 | Lap | `ride_lap.rs` | The lead: this lap's average with the difference to the last lap. Lap time and distance, then the laps before it. |
 | Climb | `ride_climb.rs` | The lead: the grade in its steepness colour with the grade over the next 500 m. Power and heart rate, a strip about the climb, the profile. |
 | Climb map | `ride_climb_map.rs` | The map over the climb's profile, a strip in the steepness colour, then power and heart rate. |
+| Segment | `ride_segment.rs` | The lead: the seconds ahead of or behind the best ride. The time, what is left and the time to beat, then the profile with the rider and the best ride. |
 | Map | `ride_map.rs` | The map, then power and heart rate, then speed and the distance to go on one line. |
 | Workout | `ride_workout.rs` | The step and its target, the 3 s reading, the target band, time left and heart rate, the next step, the whole workout. |
 

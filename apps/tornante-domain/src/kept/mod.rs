@@ -4,6 +4,7 @@ pub mod course;
 pub mod file;
 pub mod library;
 pub mod places;
+pub mod segments;
 pub mod shift_battery;
 pub mod trip;
 

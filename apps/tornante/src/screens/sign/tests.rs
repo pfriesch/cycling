@@ -277,6 +277,10 @@ fn every_ride_page_keeps_its_layout_under_a_sign_on_every_panel() {
                     match page {
                         RidePage::Climb | RidePage::ClimbMap => view.show_climb(ClimbLent::NONE),
                         RidePage::Map => view.show_map(None),
+                        RidePage::Segment => view.show_segment(crate::screens::ride::Race {
+                            segment: crate::screens::ride::a_segment(Some(151)),
+                            leg: tornante_domain::ride::segment::Leg::Before { start_mm: 180_000 },
+                        }),
                         _ => {}
                     }
                     view.compose_main();

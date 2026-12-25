@@ -1,4 +1,5 @@
-//! A road's profile: the rider's marker over the climb chart, which
+//! A road's profile: the rider's marker, and on a segment their best ride's
+//! under it, over the climb chart, which
 //! `screens::ride::climb` paints row by row under it.
 use super::px;
 use crate::compose::data::Data;
@@ -32,7 +33,7 @@ impl Tile for Profile {
         forms(&[Form {
             width: (2 * px(at, space.gutter) + px(at, space.chart)) as u16,
             height: px(at, space.chart) as u16,
-            shapes: 2,
+            shapes: 4,
             runs: 0,
         }])
     }
@@ -42,20 +43,25 @@ impl Tile for Profile {
     }
 
     fn prepare((): (), _: &Placed, at: &Scaled, data: &dyn Data, out: &mut Canvas) {
-        let Some((cx, cy)) = data.road().and_then(|road| road.frame.rider()) else {
+        let Some(frame) = data.road().map(|road| road.frame) else {
             return;
         };
         let theme = data.theme();
         let space = &LAYOUT.space;
         let ink = 2 * px(at, space.marker) as i32;
         let halo = ink + 4 * px(at, space.stroke) as i32;
-        for (radius, color) in [(halo, theme.bg), (ink, theme.text)] {
-            out.shape(Shape::Disc {
-                cx,
-                cy,
-                radius,
-                color,
-            });
+        for (place, color) in [(frame.best(), theme.info), (frame.rider(), theme.text)] {
+            let Some((cx, cy)) = place else {
+                continue;
+            };
+            for (radius, color) in [(halo, theme.bg), (ink, color)] {
+                out.shape(Shape::Disc {
+                    cx,
+                    cy,
+                    radius,
+                    color,
+                });
+            }
         }
     }
 }

@@ -62,3 +62,4 @@ required-features = ["live"]
 terrain = { path = "../../packages/terrain" }
 firmware-shell = { path = "../../packages/shell", features = ["paint-record"] }
 tornante = { path = "../../apps/tornante", features = ["testing"] }
+tornante-domain = { path = "../../apps/tornante-domain", features = ["testing"] }

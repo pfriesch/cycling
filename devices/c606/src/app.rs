@@ -199,12 +199,28 @@ fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
     Some(track)
 }
 
+/// Room for the segments the rider races (35 KiB). `None` without PSRAM:
+/// then there are none.
+fn segments() -> Option<&'static mut tornante::app::Segments> {
+    use tornante::app::Segments;
+    let pointer = zeroed_external(core::alloc::Layout::new::<Segments>());
+    if pointer.is_null() {
+        log::warn!("segments: no PSRAM");
+        return None;
+    }
+    // SAFETY: the block holds a `Segments` at its alignment, all zero bytes,
+    // which is an empty list. It is never deallocated and this is its only
+    // reference.
+    Some(unsafe { &mut *pointer.cast::<Segments>() })
+}
+
 /// The working memory Tornante runs on, in PSRAM. Without a block Tornante does
 /// without its feature: the trace says which it has.
 struct Working {
     terrain: Option<&'static mut tornante::app::Terrain>,
     track: Option<&'static mut tornante::app::RideTrack>,
     phone: Option<&'static mut tornante::app::PhoneWork>,
+    segments: Option<&'static mut tornante::app::Segments>,
 }
 
 impl Working {
@@ -226,6 +242,9 @@ impl Working {
         if let Some(work) = self.phone.take() {
             sdk.attach_phone(work);
         }
+        if let Some(segments) = self.segments.take() {
+            sdk.attach_segments(segments);
+        }
     }
 }
 
@@ -240,6 +259,7 @@ fn working_memory() -> &'static mut Working {
         terrain,
         track,
         phone,
+        segments: segments(),
     })
 }
 

@@ -6,6 +6,7 @@ use tornante_domain::ride::climb::{
     Climbs, PROFILE_LEN, ProfileSample, STEP_MM, Steepness, Summary,
 };
 use tornante_domain::ride::climb_ahead::Pinned;
+use tornante_domain::ride::segment::Leg;
 use tornante_draw::chrome::{Rect, Row, ZONES, mix};
 use tornante_draw::scaled::Scaled;
 use tornante_draw::theme::{LAYOUT, Theme};
@@ -103,8 +104,14 @@ fn situation<'a>(view: &View<'a>) -> Option<Situation<'a>> {
     })
 }
 
-/// The road `view` shows, on the climb page.
+/// The road `view` shows, on the climb page and the segment's.
 pub fn road<'v>(view: &'v View) -> Option<Road<'v>> {
+    if view.segment().is_some() {
+        return Some(Road {
+            stretch: Stretch::Flat,
+            frame: view.climb_frame()?,
+        });
+    }
     let stretch = match situation(view)? {
         Situation::Flat => Stretch::Flat,
         Situation::Climb(_) => Stretch::Climb,
@@ -193,6 +200,8 @@ pub struct Frame {
     bars: [Bar; COLUMNS],
     /// The rider's column, or `NO_RIDER`.
     rider: u8,
+    /// Where the best ride of a segment was by now, or `NO_RIDER`.
+    best: u8,
     palette: Palette,
     outline: u16,
     outline_rows: u8,
@@ -223,6 +232,7 @@ impl Frame {
         chart: Rect::EMPTY,
         bars: [Bar::EMPTY; COLUMNS],
         rider: NO_RIDER,
+        best: NO_RIDER,
         palette: Palette {
             ahead: [0; 6],
             behind: [0; 6],
@@ -234,7 +244,16 @@ impl Frame {
     /// Where the rider's marker sits, in quarter pixels: the centre of the
     /// top of the rider's column; none before the rider is on the chart.
     pub fn rider(&self) -> Option<(i32, i32)> {
-        let column = usize::from(self.rider);
+        self.marker(self.rider)
+    }
+
+    /// Where the marker of a segment's best ride sits, as the rider's does.
+    pub fn best(&self) -> Option<(i32, i32)> {
+        self.marker(self.best)
+    }
+
+    fn marker(&self, column: u8) -> Option<(i32, i32)> {
+        let column = usize::from(column);
         let top = self.bars.get(column)?.top()?;
         Some((
             4 * (self.chart.left + column) as i32 + 2,
@@ -365,16 +384,60 @@ fn spread(samples: &[ProfileSample], columns: &mut [Column]) {
     }
 }
 
-pub(super) fn frame(view: &View, chart: Rect) -> Frame {
-    let at = &view.device.scaled;
+fn blank(view: &View, chart: Rect) -> Frame {
     let theme = view.theme();
-    let mut frame = Frame {
+    Frame {
         chart,
         palette: palette(theme),
         outline: theme.text,
-        outline_rows: at.unit(usize::from(LAYOUT.space.stroke)) as u8,
+        outline_rows: view.device.scaled.unit(usize::from(LAYOUT.space.stroke)) as u8,
         ..Frame::EMPTY
+    }
+}
+
+/// The whole segment `view` shows, with the rider and their best ride on it.
+fn segment_frame(view: &View, chart: Rect) -> Frame {
+    let mut frame = blank(view, chart);
+    let count = chart.width().min(COLUMNS);
+    let Some(race) = view.segment().filter(|_| count >= 2) else {
+        return frame;
     };
+    let segment = race.segment;
+    let length = u64::from(segment.length_mm()).max(1);
+    let last = count as u64 - 1;
+    let (ridden, best) = match race.leg {
+        Leg::Before { .. } => (None, None),
+        Leg::On {
+            along_mm, best_mm, ..
+        } => (Some(along_mm), best_mm),
+        Leg::After(_) => (Some(segment.length_mm()), None),
+    };
+    let mut columns = [Column::FLAT; COLUMNS];
+    let columns = &mut columns[..count];
+    for (column, slot) in columns.iter_mut().enumerate() {
+        let at = (column as u64 * length / last) as u32;
+        *slot = Column {
+            altitude_dm: segment.altitude_dm(at),
+            steepness: segment.steepness(at),
+            behind: ridden.is_some_and(|ridden| at < ridden),
+        };
+    }
+    let place = |mm: Option<u32>| {
+        mm.map_or(NO_RIDER, |mm| {
+            (u64::from(mm) * last / length).min(last) as u8
+        })
+    };
+    (frame.rider, frame.best) = (place(ridden), place(best));
+    fill(&mut frame, &view.device.scaled, columns);
+    frame
+}
+
+pub(super) fn frame(view: &View, chart: Rect) -> Frame {
+    if view.segment().is_some() {
+        return segment_frame(view, chart);
+    }
+    let at = &view.device.scaled;
+    let mut frame = blank(view, chart);
     let count = chart.width().min(COLUMNS);
     let Some(situation) = situation(view) else {
         return frame;

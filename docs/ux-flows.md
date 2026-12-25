@@ -150,7 +150,8 @@ two gears harder, -1 one easier, and a ring counts as one.
 ### Ride pages
 
 MOVE steps through the pages in this order, and a sideways swipe does too:
-Workout (only while one runs), Ride, Climb, Climb map, Lap, Map. Each starts
+Workout (only while one runs), Ride, Segment (only near or on one), Climb,
+Climb map, Lap, Map. Each starts
 with the top line: a dot (red recording, amber paused), the ride time, the
 clock, the fix and the battery.
 
@@ -160,7 +161,7 @@ clock, the fix and the battery.
 - **Lap** leads with this lap's average power and how
   it differs from the lap before, then its time and distance and the laps
   before it.
-- **Climb**, **Climb map** and **Map** are below.
+- **Climb**, **Climb map**, **Segment** and **Map** are below.
 
 ### Settings
 
@@ -297,6 +298,33 @@ went until the climb is over. A rider already on the page stays on it after
 the climb. Going straight over a top into the next climb counts as a new
 climb. Paused or off the ride screen, nothing switches. Once the ride
 screen opens again, a climb under way brings the page up.
+
+### Segment
+
+The Segment page races the rider's own best time on a starred Strava segment.
+It comes up by itself within 300 m of the start of a segment the rider is
+heading for, ahead of a climb page. Afterwards the ride goes back to its page,
+as after a climb.
+
+- **Before the start** it leads with the distance to the start line.
+- **On the segment** it leads with the seconds ahead of or behind the best
+  ride. Power and heart rate, three facts and the profile with the rider and
+  the best ride on it follow.
+- **At the end** it leads with the time and stays 15 s.
+- The clock starts at the segment's start line and runs through stops, as
+  Strava's does. Only one segment is raced at a time.
+- On another page toasts say SEGMENT STARTED, then SEGMENT with the time, or
+  SEGMENT PR for a new best. OFF THE SEGMENT, on any page, ends a race the
+  rider left.
+- Without a best time the page shows the time alone. Without its splits the
+  best ride is taken to have gone at an even speed.
+- A new best counts until the device restarts. The phone brings the time
+  Strava measured when it sends the segments again.
+
+The segments come from the iPhone app: Device, Strava Segments. The rider
+connects their own Strava API application there and sends the first 12 starred
+rides, which [replace the ones kept](ride-recording.md#segments). Other riders'
+times, KOM included, need a licence from Strava and are not shown.
 
 ### Map
 

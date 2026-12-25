@@ -31,6 +31,7 @@ routes nav
     modes "/device/modes"
     places "/device/places"
     climbs "/device/climbs"
+    segments "/device/segments"
 
 shape Device
   paired: bool
@@ -416,6 +417,14 @@ shape PlannedClimb
 shape ClimbPlans
   climbs: PlannedClimb[]
 
+shape KeptSegment
+  id: string
+  name: string
+  best: string
+
+shape KeptSegments
+  segments: KeptSegment[]
+
 shape SavedPlace
   index: number
   name: string
@@ -513,6 +522,8 @@ component Companion
   resource appSettings = appSettings() when (deviceReady and top(nav).name == "settings") as shape Settings
   resource places = places() when (deviceReady and top(nav).name == "places") as shape SavedPlaces
   resource climbPlans = climbs() when (deviceReady and top(nav).name == "climbs") as shape ClimbPlans
+  resource segmentList = segments() when (deviceReady and top(nav).name == "segments") as shape KeptSegments
+  resource stravaAccount = strava() when top(nav).name == "segments" as shape Outcome
   resource sensorList = sensors() when (deviceReady and top(nav).name == "sensors") as shape Sensors
   resource nearbyList = nearby() when (deviceReady and top(nav).name == "nearby") as shape Nearby
   mutation loadingRoute as shape Outcome refreshes course, library then routeSettled
@@ -534,6 +545,10 @@ component Companion
   mutation climbDeleted as shape Outcome refreshes climbPlans
   mutation climbUsed as shape Outcome
   mutation climbPlanDownloaded as shape Outcome refreshes climbPlans
+  mutation stravaConnected as shape Outcome refreshes stravaAccount then stravaDone
+  mutation stravaForgotten as shape Outcome refreshes stravaAccount
+  mutation segmentsSynced as shape Outcome refreshes segmentList
+  mutation segmentDeleted as shape Outcome refreshes segmentList
   mutation tileSaved as shape Outcome refreshes screen then tileDone
   mutation pageReset as shape Outcome refreshes screen
   mutation fieldEdited as shape Outcome refreshes screen
@@ -593,6 +608,8 @@ component Companion
   state climbGain = ""
   state climbCategory = "1"
   state climbUrl = ""
+  state stravaId = ""
+  state stravaSecret = ""
   state mapPath = ""
   state mapName = ""
   state mapUrl = ""
@@ -905,6 +922,24 @@ component Companion
     send placeDeleted = deletePlace(index)
   action usePlace(index: number)
     send placeUsed = usePlace(index)
+  action openSegments
+    nav = push(nav, "/device/segments")
+  action reloadSegments
+    refresh segmentList
+  action dropSegment(id: string)
+    send segmentDeleted = deleteSegment(id)
+  action syncSegmentsNow
+    send segmentsSynced = syncSegments()
+  action editStravaId(v: string)
+    stravaId = v
+  action editStravaSecret(v: string)
+    stravaSecret = v
+  action connectStravaNow
+    send stravaConnected = connectStrava(stravaId, stravaSecret)
+  action stravaDone
+    stravaSecret = ""
+  action forgetStravaNow
+    send stravaForgotten = forgetStrava()
   action openClimbs
     nav = push(nav, "/device/climbs")
   action reloadClimbs
@@ -1148,6 +1183,9 @@ component Companion
                       button press=openClimbs gap=8 align-items="center" testId="open-climbs"
                         text "Climb Plans" flex=1
                         image "symbol:forward-chevron"
+                      button press=openSegments gap=8 align-items="center" testId="open-segments"
+                        text "Strava Segments" flex=1
+                        image "symbol:forward-chevron"
                       button press=openSensors gap=8 align-items="center" testId="open-sensors"
                         text "Sensors" flex=1
                         image "symbol:forward-chevron"
@@ -1312,6 +1350,62 @@ component Companion
                         text "Download Plan"
                       footer
                         text match failure(climbPlanDownloaded) { case some(f) => f.message, case none => "" } color="tornante.red" testId="climb-plan-error"
+                else if e.name == "segments"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Strava Segments" role="heading" aria-level=2
+                  list id=`content-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="segments-list"
+                    refresh=reloadSegments refreshing=pending(segmentList)
+                    section
+                      header
+                        text "On the Bike Computer"
+                      if pending(segmentList)
+                        row
+                          progress aria-label="Reading segments"
+                      else if failed(segmentList)
+                        row
+                          text match failure(segmentList) { case some(f) => f.message, case none => "Could not read segments." } color="tornante.red"
+                      else if current(segmentList)
+                        if segmentList.segments.length == 0
+                          row
+                            text "No segments yet. Star some on Strava, then send them." color="-exact-secondary-label" testId="segments-empty"
+                        for s in segmentList.segments key=s.id
+                          row gap=8 align-items="center" testId=`segment-${s.id}`
+                            column flex=1 min-width=0 gap=2
+                              text s.name testId=`segment-${s.id}-name`
+                              text s.best font="-exact-subheadline" color="-exact-secondary-label" testId=`segment-${s.id}-best`
+                            button press=dropSegment(s.id) disabled=pending(segmentDeleted) testId=`segment-${s.id}-remove`
+                              text "Remove" color="tornante.red"
+                      footer
+                        text match failure(segmentDeleted) { case some(f) => f.message, case none => "" } color="tornante.red" testId="segment-error"
+                    if current(stravaAccount)
+                      if stravaAccount.ok
+                        section
+                          header
+                            text "Strava"
+                          button press=syncSegmentsNow disabled=pending(segmentsSynced) testId="sync-segments"
+                            text (pending(segmentsSynced) ? "Sending Segments…" : "Send Starred Segments")
+                          button press=forgetStravaNow disabled=pending(segmentsSynced) testId="forget-strava"
+                            text "Disconnect Strava" color="tornante.red"
+                          footer
+                            if failed(segmentsSynced)
+                              text match failure(segmentsSynced) { case some(f) => f.message, case none => "" } color="tornante.red" testId="segments-error"
+                            else
+                              text "Your first 12 starred rides replace the segments on the bike computer. You race your own best time."
+                      else
+                        section
+                          header
+                            text "Connect Strava"
+                          row
+                            input value=stravaId input=editStravaId placeholder="Client ID" aria-label="Strava client ID" testId="strava-id" flex=1 min-width=0
+                          row
+                            input type="password" value=stravaSecret input=editStravaSecret placeholder="Client secret" aria-label="Strava client secret" testId="strava-secret" flex=1 min-width=0
+                          button press=connectStravaNow disabled=(stravaId == "" or stravaSecret == "" or pending(stravaConnected)) testId="connect-strava"
+                            text "Connect Strava"
+                          footer
+                            if failed(stravaConnected)
+                              text match failure(stravaConnected) { case some(f) => f.message, case none => "" } color="tornante.red" testId="strava-error"
+                            else
+                              text "Create your own application on strava.com/settings/api with localhost as its callback domain. Strava asks for a subscription. Both stay in this iPhone's Keychain."
                 else if e.name == "places"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Saved Places" role="heading" aria-level=2

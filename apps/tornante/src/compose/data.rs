@@ -67,6 +67,10 @@ pub trait Data {
     fn road(&self) -> Option<Road<'_>> {
         None
     }
+    /// The segment raced, while its page shows.
+    fn segment(&self) -> Option<ride::Race<'_>> {
+        None
+    }
     /// The laps the Lap page lists, while it shows.
     fn laps(&self) -> Option<&ride::LapSheet> {
         None

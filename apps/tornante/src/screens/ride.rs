@@ -11,7 +11,7 @@
 //! The climb page also follows the road: it comes up before a climb or once
 //! one is under way, and when the road is clear it returns to the page the
 //! rider was on, unless they changed page during the climb (see
-//! `app::climb_page`).
+//! `app::climb_page`). The segment page does the same for a segment.
 use super::workout::{Body, Graphics, Scene, View};
 use crate::compose::builtin::ScreenId;
 use crate::compose::data::Vehicle;
@@ -19,6 +19,7 @@ use core::fmt::Write;
 use firmware_shell::rendering::font::{Align, Label, Line};
 use firmware_shell::shell::Parts;
 use tornante_domain::ride::laps::Lap;
+use tornante_domain::ride::segment::{Leg, Segment};
 use tornante_domain::ride::zones::TrainingProfile;
 use tornante_domain::sensors::radar::{self, close};
 use tornante_draw::Device;
@@ -120,6 +121,9 @@ pub enum RidePage {
     /// The road and the climb's profile together, only near or on a climb
     /// of the course followed.
     ClimbMap,
+    /// The segment near, under way or just finished, against the rider's
+    /// best time; only while there is one.
+    Segment,
     /// The lap under way over the last ones, once a lap is finished.
     Lap,
     /// An extra page the rider can shape from the companion; its built-in
@@ -134,9 +138,10 @@ pub enum RidePage {
 
 impl RidePage {
     /// Every page, in MOVE order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Workout,
         Self::Main,
+        Self::Segment,
         Self::Climb,
         Self::ClimbMap,
         Self::Lap,
@@ -175,6 +180,7 @@ impl RidePage {
             Self::Workout => "ride/workout",
             Self::Map => "ride/map",
             Self::ClimbMap => "ride/climb-map",
+            Self::Segment => "ride/segment",
             Self::Lap => "ride/lap",
             Self::Custom => "ride/custom",
             Self::Custom2 => "ride/custom2",
@@ -193,6 +199,7 @@ impl RidePage {
             Self::Workout => "workout",
             Self::Map => "map",
             Self::ClimbMap => "climb_map",
+            Self::Segment => "segment",
             Self::Lap => "lap",
             Self::Custom => "custom",
             Self::Custom2 => "custom2",
@@ -218,6 +225,7 @@ impl RidePage {
             Self::Workout => ScreenId::RideWorkout,
             Self::Map => ScreenId::RideMap,
             Self::ClimbMap => ScreenId::RideClimbMap,
+            Self::Segment => ScreenId::RideSegment,
             Self::Lap => ScreenId::RideLap,
             Self::Custom => ScreenId::RideCustom,
             Self::Custom2 => ScreenId::RideCustom2,
@@ -321,12 +329,39 @@ impl Deck {
     }
 }
 
+/// The segment the Segment page shows, and where the rider is with it.
+#[derive(Clone, Copy, Debug)]
+pub struct Race<'a> {
+    pub segment: &'a Segment,
+    pub leg: Leg,
+}
+
+/// A segment of a kilometre that steepens to its end, its best ride at an
+/// even pace.
+#[cfg(test)]
+pub(crate) fn a_segment(best_s: Option<u32>) -> &'static Segment {
+    use tornante_domain::kept::segments::testing;
+    let best = best_s.unwrap_or(0);
+    let points: std::vec::Vec<testing::Given> = (0..=20)
+        .map(|i: i32| {
+            let place = (48_000_000 + i * 450, 11_000_000);
+            let passed = (best * i as u32 / 20) as u16;
+            (place, (5_000 + i * i * 2) as i16, passed)
+        })
+        .collect();
+    let record = testing::record(7, "Côte du Vieux Moulin", best, best > 0, &points);
+    let kept: &'static _ = std::boxed::Box::leak(testing::list(&[record]));
+    kept.get(0).expect("the segment listed")
+}
+
 /// What a ride page drawn from its tiles prepares before they draw: the
 /// climb chart, in the profile tile's box. The app lays out the workout
 /// chart from its player.
 pub(super) fn prepare_tiles(view: &mut View, laid: &crate::compose::builtin::Laid) {
-    if matches!(view.ride_page, RidePage::Climb | RidePage::ClimbMap)
-        && let Some(profile) = laid.box_of(crate::compose::registry::ROAD_PROFILE)
+    if matches!(
+        view.ride_page,
+        RidePage::Climb | RidePage::ClimbMap | RidePage::Segment
+    ) && let Some(profile) = laid.box_of(crate::compose::registry::ROAD_PROFILE)
     {
         let chart = crate::compose::kit::profile::chart(profile, &view.device.scaled);
         climb_frame(view, chart);
@@ -365,7 +400,7 @@ pub(super) fn paint(scene: &Scene, page: RidePage, row: &mut Row) {
             paint_map(scene, row);
             climb::paint_chart(scene.climb(), &mut row.plain());
         }
-        RidePage::Climb => climb::paint_chart(scene.climb(), &mut row.plain()),
+        RidePage::Climb | RidePage::Segment => climb::paint_chart(scene.climb(), &mut row.plain()),
         RidePage::Workout => workout::paint_chart(scene.chart(), &mut row.plain()),
         _ => {}
     }
@@ -394,7 +429,7 @@ pub(super) fn parts(scene: &Scene, page: RidePage, parts: &mut Parts) {
         | RidePage::Custom5
         | RidePage::Custom6 => {}
         RidePage::Workout => workout::chart_parts(scene.chart(), parts),
-        RidePage::Climb => climb::chart_parts(scene.climb(), parts),
+        RidePage::Climb | RidePage::Segment => climb::chart_parts(scene.climb(), parts),
         RidePage::Map => map_parts(scene, parts),
         RidePage::ClimbMap => {
             map_parts(scene, parts);
@@ -618,7 +653,9 @@ pub(super) fn reference_pixel(scene: &Scene, page: RidePage, x: usize, y: usize)
             })
         }
         (_, RidePage::Workout) => chart(workout::chart_pixel(scene.chart(), x, y)).unwrap_or(bg),
-        (_, RidePage::Climb) => chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg),
+        (_, RidePage::Climb | RidePage::Segment) => {
+            chart(climb::chart_pixel(scene.climb(), x, y)).unwrap_or(bg)
+        }
         (_, RidePage::Map) => map().unwrap_or(bg),
         (_, RidePage::ClimbMap) => chart(climb::chart_pixel(scene.climb(), x, y))
             .or_else(map)
@@ -701,6 +738,16 @@ pub(crate) fn lap_time(value: &mut Text<12>, seconds: u64) {
     let t = seconds;
     let _ = if t < 3600 {
         write!(value, "{:02}:{:02}", t / 60, t % 60)
+    } else {
+        write!(value, "{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
+    };
+}
+
+/// A segment's time or a gap to it: M:SS, or H:MM:SS from an hour.
+pub(crate) fn clock(value: &mut Text<12>, seconds: u32) {
+    let t = seconds;
+    let _ = if t < 3600 {
+        write!(value, "{}:{:02}", t / 60, t % 60)
     } else {
         write!(value, "{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
     };
@@ -935,6 +982,10 @@ mod tests {
                 view.show_climb_map(map.filled());
             }
             Some(RidePage::Lap) => view.show_laps(&LapSheet::NONE),
+            Some(RidePage::Segment) => view.show_segment(Race {
+                segment: a_segment(None),
+                leg: Leg::Before { start_mm: 180_000 },
+            }),
             Some(RidePage::Map) => view.show_map(map.filled()),
             _ => {}
         }

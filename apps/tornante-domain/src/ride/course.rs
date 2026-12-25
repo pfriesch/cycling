@@ -43,6 +43,7 @@ pub mod follow;
 pub mod gpx;
 pub mod heights;
 mod name;
+pub(crate) use name::Folder;
 pub mod nav;
 pub mod outline;
 pub mod route_leg;

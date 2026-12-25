@@ -354,6 +354,19 @@ test "settings and sensors screens open without a bike computer"
   tap "open-sensors"
   expect tree has "sensors-title"
 
+test "segments: connecting Strava, then sending the starred ones"
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source strava with {"ok": true, "text": "Strava is connected"}
+  answer source segments with {"segments": [{"id": "123", "name": "Old Mill Climb", "best": "PR 2:31"}]}
+  tap "tab-device"
+  clock data
+  tap "open-segments"
+  clock data
+  expect text "segment-123-name" == "Old Mill Climb"
+  expect text "segment-123-best" == "PR 2:31"
+  expect tree has "sync-segments"
+  expect tree missing "connect-strava"
+
 test "settings shows notification and map catalogue controls"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
   answer source appSettings with {"language": "en", "units": "metric", "clock": "24", "temperature": "c", "navigation": "heading", "cueStyle": "full", "water": "colored", "theme": "dark", "display": "normal", "wheelMm": 2155, "wheelMode": "auto", "chainrings": 2, "sprockets": 12, "modeName": "Road", "modeColor": "blue", "modeIcon": "road", "routeSurface": "paved", "routeTraffic": "quiet", "routeCycleways": "any"}

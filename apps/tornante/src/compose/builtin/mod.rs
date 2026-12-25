@@ -34,6 +34,7 @@ mod ride_lap;
 mod ride_main;
 mod ride_map;
 mod ride_paused;
+mod ride_segment;
 mod ride_workout;
 mod sensors;
 pub mod setup;
@@ -94,6 +95,7 @@ pub enum ScreenId {
     RideCustom5,
     RideCustom6,
     SpeedSensor,
+    RideSegment,
 }
 
 /// Which of its screens a page shows where it has more than one: its own,
@@ -158,6 +160,7 @@ impl ScreenId {
         Self::RideCustom5,
         Self::RideCustom6,
         Self::SpeedSensor,
+        Self::RideSegment,
     ];
 
     pub const fn of(page: Page, ride: RidePage, paused: bool, asks: Asks) -> Self {
@@ -175,6 +178,7 @@ impl ScreenId {
                 RidePage::Workout => Self::RideWorkout,
                 RidePage::Map => Self::RideMap,
                 RidePage::ClimbMap => Self::RideClimbMap,
+                RidePage::Segment => Self::RideSegment,
                 RidePage::Lap => Self::RideLap,
                 RidePage::Custom => Self::RideCustom,
                 RidePage::Custom2 => Self::RideCustom2,
@@ -248,6 +252,7 @@ impl ScreenId {
                 | Self::Battery
                 | Self::RideMap
                 | Self::RideClimbMap
+                | Self::RideSegment
                 | Self::RideLap
                 | Self::SetupList
                 | Self::SetupRide
@@ -272,6 +277,7 @@ impl ScreenId {
                 | Self::RideWorkout
                 | Self::RideMap
                 | Self::RideClimbMap
+                | Self::RideSegment
                 | Self::RideLap
                 | Self::RideCustom
                 | Self::RideCustom2
@@ -347,6 +353,7 @@ impl ScreenId {
             Self::Bikes => bikes::BUILTIN,
             Self::Battery => battery::BUILTIN,
             Self::RideClimbMap => ride_climb_map::BUILTIN,
+            Self::RideSegment => ride_segment::BUILTIN,
             Self::RideLap => ride_lap::BUILTIN,
             Self::SetupList => setup::LIST,
             Self::SetupRide => setup::RIDE,

@@ -694,6 +694,24 @@ never replaces or rotates out a file of another version or shape; it is
 refused instead. `WORKOUT HISTORY INTERNAL|BULK id` reports one. A
 ride recovered after a power cut has no record.
 
+### Segments
+
+Up to 12 Strava segments, each in a file of its own on FILES, `segment-00.dat`
+on. [kept/segments.rs](../apps/tornante-domain/src/kept/segments.rs) defines the
+record, which the iPhone app writes and the device keeps: up to 128 points of
+the segment, the rider's best time and, when known, when that ride passed each
+point. While one of another
+version is kept, every change is refused with 503.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/segments` | 200 `{"max":12,"segments":[...]}`, each `{"id","name","best_s"}`, `best_s` 0 without a time |
+| `PUT /api/segments` | takes one record, in place of the one with its id; 409 `{"error":"library_full"}` when 12 are kept; 422 for a record that does not read |
+| `DELETE /api/segments[?id=<id>]` | 204; removes one segment, 404 when it is not kept, or without `id` all of them |
+
+The app replaces them all at once: it fetches every segment first, so a Strava
+failure leaves the device as it was.
+
 ## Handling and road
 
 The companion's motion sensor reports raw counts whose scale, axes and rate

@@ -220,11 +220,12 @@ pub fn form(page: RidePage, sign: Sign) -> Option<SignForm> {
             Sign::Chip { .. },
         ) => Some(SignForm::Chip),
         (RidePage::Climb, Sign::Chip { .. }) => None,
-        (RidePage::ClimbMap | RidePage::Lap, Sign::Chip { .. }) => None,
+        (RidePage::ClimbMap | RidePage::Segment | RidePage::Lap, Sign::Chip { .. }) => None,
         (RidePage::ClimbMap, _) => Some(SignForm::Badge),
         (
             RidePage::Main
             | RidePage::Climb
+            | RidePage::Segment
             | RidePage::Lap
             | RidePage::Custom
             | RidePage::Custom2

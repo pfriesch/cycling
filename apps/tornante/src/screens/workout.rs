@@ -109,6 +109,11 @@ pub(super) enum Extra<'a> {
         /// The map over the profile, on the Climb map page.
         map: Option<ride::FilledMap<'a>>,
     },
+    /// The segment raced, and its profile.
+    Segment {
+        race: ride::Race<'a>,
+        frame: ClimbFrame,
+    },
     /// The Lap page's laps.
     Laps(&'a ride::LapSheet),
     Workout(ride::WorkoutChart),
@@ -141,7 +146,8 @@ macro_rules! picks {
 impl<'a> Extra<'a> {
     picks! {
         climb_lent -> ClimbLent<'a> = Self::Climb { lent, .. } => *lent;
-        climb_frame -> &ClimbFrame = Self::Climb { frame, .. } => frame;
+        climb_frame -> &ClimbFrame = Self::Climb { frame, .. } | Self::Segment { frame, .. } => frame;
+        segment -> ride::Race<'a> = Self::Segment { race, .. } => *race;
         #[cfg(test)]
         chart -> &ride::WorkoutChart = Self::Workout(chart) => chart;
         laps -> &'a ride::LapSheet = Self::Laps(laps) => *laps;
@@ -215,6 +221,7 @@ impl Extra<'_> {
                 frame,
                 map,
             } => Painted::Climb(frame, map.as_ref()),
+            Self::Segment { race: _, frame } => Painted::Climb(frame, None),
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
@@ -934,6 +941,19 @@ impl<'a> View<'a> {
     }
 
     #[inline(never)]
+    pub fn show_segment(&mut self, race: ride::Race<'a>) {
+        self.extra = Extra::Segment {
+            race,
+            frame: ClimbFrame::EMPTY,
+        };
+    }
+
+    /// The segment raced, on its page.
+    pub(super) fn segment(&self) -> Option<ride::Race<'a>> {
+        self.extra.segment()
+    }
+
+    #[inline(never)]
     pub fn show_laps(&mut self, laps: &'a ride::LapSheet) {
         self.extra = Extra::Laps(laps);
     }
@@ -945,7 +965,9 @@ impl<'a> View<'a> {
 
     pub(super) fn set_climb_frame(&mut self, frame: ClimbFrame) {
         match &mut self.extra {
-            Extra::Climb { frame: shown, .. } => *shown = frame,
+            Extra::Climb { frame: shown, .. } | Extra::Segment { frame: shown, .. } => {
+                *shown = frame;
+            }
             _ => debug_assert!(false, "{:?} has no climb chart", self.page),
         }
     }
@@ -1727,6 +1749,10 @@ mod tests {
                         view.show_climb(ClimbLent::NONE);
                         view.show_climb_map(None);
                     }
+                    RidePage::Segment => view.show_segment(ride::Race {
+                        segment: ride::a_segment(Some(151)),
+                        leg: tornante_domain::ride::segment::Leg::Before { start_mm: 180_000 },
+                    }),
                     RidePage::Lap => view.show_laps(&ride::LapSheet::NONE),
                     RidePage::Main
                     | RidePage::Custom

@@ -18,6 +18,7 @@ use tornante_domain::ride::climb_ahead::{self, Forecast, Pinned};
 use tornante_domain::ride::course::nav::{Distance, Glyph, Sign};
 use tornante_domain::ride::laps::Laps;
 use tornante_domain::ride::log::{Sample, Status};
+use tornante_domain::ride::segment::{Finish, Leg};
 use tornante_domain::ride::totals::Totals;
 use tornante_domain::sensors::ant::{
     Battery as SensorBattery, BatteryStatus, Product, device_type,
@@ -227,6 +228,28 @@ const PAGES: &[(&str, &str, Fill)] = &[
     ("ride-climb-map", "turn", |v| {
         course_climb(v, RidePage::ClimbMap, 2_100);
         v.nav = turn(60);
+    }),
+    ("ride-segment", "near", |v| {
+        segment(v, Some(151), Leg::Before { start_mm: 180_000 });
+    }),
+    ("ride-segment", "ahead", |v| {
+        segment(v, Some(151), on(620, 78, 91))
+    }),
+    ("ride-segment", "behind", |v| {
+        segment(v, Some(151), on(620, 104, 91))
+    }),
+    ("ride-segment", "no-best", |v| {
+        segment(v, None, on(620, 104, 0))
+    }),
+    ("ride-segment", "best", |v| {
+        segment(v, Some(151), finish(146_300, Some(151)));
+    }),
+    ("ride-segment", "slower", |v| {
+        segment(v, Some(151), finish(163_000, Some(151)));
+    }),
+    ("ride-segment", "radar", |v| {
+        segment(v, Some(3_751), on(620, 1_704, 1_091));
+        v.radar_paired = true;
     }),
     ("ride-lap", "fourth", |v| laps(v)),
     ("ride-lap", "radar", |v| {
@@ -882,6 +905,28 @@ fn course_climb(view: &mut View<'static>, page: RidePage, on: u64) {
     });
 }
 
+/// `metres` along a segment after `time_s`; its best ride took `best_s`
+/// to there.
+fn on(metres: u32, time_s: u32, best_s: i32) -> Leg {
+    let best = best_s > 0;
+    Leg::On {
+        time_s,
+        along_mm: metres * 1000,
+        ahead_s: best.then(|| best_s - time_s as i32),
+        best_mm: best.then(|| (metres * 1000 / best_s as u32) * time_s),
+    }
+}
+
+const fn finish(time_ms: u32, before_s: Option<u32>) -> Leg {
+    Leg::After(Finish { time_ms, before_s })
+}
+
+fn segment(view: &mut View<'static>, best_s: Option<u32>, leg: Leg) {
+    ride(view, RidePage::Segment, Status::Recording);
+    let segment = super::ride::a_segment(best_s);
+    view.show_segment(super::ride::Race { segment, leg });
+}
+
 fn workout(v: &mut View<'static>, player: Player) {
     let player = leak(player);
     v.training = Some(leak(super::ride::Training::of(player, &v.profile)));
@@ -1147,7 +1192,13 @@ fn cells() -> Vec<Cell> {
 
 /// The ride pages a glance strip fits under; the map and the workout chart
 /// are filled by the app for the boxes their pages have.
-const STRIPPED: [&str; 4] = ["ride-main", "ride-climb", "ride-climb-map", "ride-lap"];
+const STRIPPED: [&str; 5] = [
+    "ride-main",
+    "ride-climb",
+    "ride-climb-map",
+    "ride-segment",
+    "ride-lap",
+];
 
 fn look_name(style: Style) -> String {
     let base = match style.base() {

@@ -411,6 +411,12 @@ impl Runtime {
         if page == Page::Ride && view.ride_page == RidePage::ClimbMap {
             view.show_climb_map(super::course::map_of(&self.track));
         }
+        if page == Page::Ride
+            && view.ride_page == RidePage::Segment
+            && let Some(race) = self.race.shown(now)
+        {
+            view.show_segment(race);
+        }
         if page == Page::Ride && view.ride_page == RidePage::Lap {
             view.show_laps(&self.shown.readout().laps);
         }

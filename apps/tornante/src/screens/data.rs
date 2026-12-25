@@ -342,6 +342,10 @@ impl Data for View<'_> {
         super::ride::climb::road(self)
     }
 
+    fn segment(&self) -> Option<super::ride::Race<'_>> {
+        View::segment(self)
+    }
+
     fn laps(&self) -> Option<&super::ride::LapSheet> {
         self.lap_sheet()
     }

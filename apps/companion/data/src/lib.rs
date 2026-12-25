@@ -19,11 +19,13 @@ mod places;
 mod profile;
 mod routes;
 mod screens;
+mod segments;
 mod sensor;
 mod settings;
 mod state;
 mod status;
 mod story;
+mod strava;
 mod sun;
 mod surroundings;
 mod sync;
@@ -71,6 +73,8 @@ pub struct Tornante {
     /// A GPX course being read and uploaded.
     course_job: Option<extra::CourseJob>,
     plan_job: Option<extra::PlanJob>,
+    /// The starred segments on their way from Strava.
+    segments_job: Option<segments::Job>,
     /// A map pack being read and uploaded.
     map_job: Option<extra::MapJob>,
     /// The screens read while the catalogue is fetched for the editor.
@@ -477,6 +481,12 @@ impl Tornante {
             "deleteClimb" => self.delete_climb(args),
             "downloadClimbPlan" => self.download_climb_plan(args),
             "useClimb" => self.use_climb(args),
+            "segments" => self.get("/api/segments"),
+            "strava" => Ok(self.strava_account("state", args)),
+            "connectStrava" => Ok(self.strava_account("connect", args)),
+            "forgetStrava" => Ok(self.strava_account("forget", args)),
+            "syncSegments" => Ok(self.sync_segments()),
+            "deleteSegment" => self.delete_segment(args),
             "profile" => self.profile_answer(),
             "saveRider" | "saveBike" | "activateBike" | "removeBike" | "saveMode" | "activateMode" | "removeMode" => self.profile_mutation(source, args),
             "loadCourse" => self.load_course(args),
@@ -571,6 +581,13 @@ impl Tornante {
         }
         if matches!(source, "saveClimb" | "deleteClimb" | "useClimb") {
             return self.climb_settle(outcome);
+        }
+        match source {
+            "segments" => return self.segments_answer(outcome),
+            "strava" | "connectStrava" | "forgetStrava" => return self.strava_settle(outcome),
+            "syncSegments" => return self.sync_segments_resume(outcome),
+            "deleteSegment" => return self.segment_deleted(outcome),
+            _ => {}
         }
         if matches!(source, "searchSensors" | "stopSensors" | "connectSensor" | "forgetSensor" | "calibrateMeter") {
             return self.sensor_settle(outcome);
