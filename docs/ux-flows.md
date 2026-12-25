@@ -310,7 +310,8 @@ as after a climb.
 - **On the segment** it leads with the seconds ahead of or behind the best
   ride. Power and heart rate, three facts and the profile with the rider and
   the best ride on it follow.
-- **At the end** it leads with the time and stays 15 s.
+- **At the end** it leads with the time and stays 15 s. Where the next lap or
+  segment starts there, a toast says the time instead.
 - The clock starts at the segment's start line and runs through stops, as
   Strava's does. Only one segment is raced at a time.
 - On another page toasts say SEGMENT STARTED, then SEGMENT with the time, or

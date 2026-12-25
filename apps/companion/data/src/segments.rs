@@ -24,10 +24,28 @@ pub(crate) struct Job {
     starred: Vec<Starred>,
     line: Json,
     records: Vec<Vec<u8>>,
+    sent: usize,
 }
 
+/// What the bike computer would not take.
+enum Refused {
+    /// This segment only.
+    Segment,
+    All(DataError),
+}
+
+impl Refused {
+    fn why(self) -> DataError {
+        match self {
+            Refused::Segment => DataError::Unavailable("The bike computer refused the segments.".into()),
+            Refused::All(why) => why,
+        }
+    }
+}
+
+/// `act`, as `do` carries the pairing's orders (`Tornante::stamp`).
 fn strava(path: &str) -> Answer {
-    native(json!({ "op": "strava", "do": "get", "path": path }))
+    native(json!({ "op": "strava", "act": "get", "path": path }))
 }
 
 fn clock(seconds: u64) -> String {
@@ -41,7 +59,7 @@ fn clock(seconds: u64) -> String {
 impl Tornante {
     /// Ask the Swift module about the account, or sign in or out.
     pub(crate) fn strava_account(&mut self, what: &str, args: &[Value]) -> Answer {
-        native(json!({ "op": "strava", "do": what, "id": arg(args, 0).trim(), "secret": arg(args, 1).trim() }))
+        native(json!({ "op": "strava", "act": what, "id": arg(args, 0).trim(), "secret": arg(args, 1).trim() }))
     }
 
     pub(crate) fn strava_settle(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
@@ -82,18 +100,20 @@ impl Tornante {
         }
     }
 
-    fn segment_taken(&mut self, outcome: Outcome) -> Result<(), DataError> {
-        let raw = self.raw(outcome).map_err(DataError::Unavailable)?;
-        match device::response(&raw).map_err(DataError::Unavailable)?.status {
+    fn segment_taken(&mut self, outcome: Outcome) -> Result<(), Refused> {
+        let all = |why: String| Refused::All(DataError::Unavailable(why));
+        let raw = self.raw(outcome).map_err(all)?;
+        match device::response(&raw).map_err(all)?.status {
             200..=299 => Ok(()),
-            404 | 405 => Err(DataError::Unavailable("Update the bike computer to keep segments.".into())),
-            507 => Err(DataError::Unavailable("The bike computer has no room for the segments.".into())),
-            status => Err(DataError::Unavailable(device::refusal(status))),
+            404 | 405 => Err(all("Update the bike computer to keep segments.".into())),
+            422 => Err(Refused::Segment),
+            507 => Err(all("The bike computer has no room for the segments.".into())),
+            status => Err(all(device::refusal(status))),
         }
     }
 
     pub(crate) fn sync_segments(&mut self) -> Answer {
-        self.segments_job = Some(Job { stage: Stage::Starred, starred: Vec::new(), line: Json::Null, records: Vec::new() });
+        self.segments_job = Some(Job { stage: Stage::Starred, starred: Vec::new(), line: Json::Null, records: Vec::new(), sent: 0 });
         strava("/segments/starred?per_page=100")
     }
 
@@ -128,13 +148,19 @@ impl Tornante {
                 self.keep_segment(&mut job, index, Some(best))?
             }
             Stage::Clear => {
-                self.segment_taken(outcome)?;
+                self.segment_taken(outcome).map_err(Refused::why)?;
                 self.send_segment(&mut job, 0)?
             }
             Stage::Send(index) => {
-                self.segment_taken(outcome)?;
+                match self.segment_taken(outcome) {
+                    Ok(()) => job.sent += 1,
+                    // One it cannot time, such as a very short one, does not keep the others from the ride.
+                    Err(Refused::Segment) => self.log.note(self.now_ms, "the bike computer refused a segment"),
+                    Err(Refused::All(why)) => return Err(why),
+                }
                 if index + 1 == job.records.len() {
-                    let text = match job.records.len() {
+                    let text = match job.sent {
+                        0 => return Err(DataError::Unavailable("The bike computer refused these segments.".into())),
                         1 => "1 segment sent".into(),
                         n => format!("{n} segments sent"),
                     };

@@ -121,6 +121,7 @@ impl Runtime {
             return;
         };
         race.chase.keep_best(segments);
+        let runs_on = race.chase.runs_on();
         why!("segment", event);
         let on_page = self.navigation.page() == Page::Ride
             && self.navigation.ride_page() == RidePage::Segment;
@@ -155,7 +156,8 @@ impl Runtime {
         if let Some(cue) = cue {
             self.cue(cue, now);
         }
-        if !on_page || matches!(event, Event::Left) {
+        // A lap that starts the next takes its result off the page.
+        if !on_page || runs_on || matches!(event, Event::Left) {
             self.navigation.toast(text.as_str(), tone, now);
         }
         self.display.redraw();

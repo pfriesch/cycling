@@ -238,3 +238,138 @@ fn the_best_rides_place_and_time_agree() {
     assert_eq!(segment.grade_tenths(500_000), 50);
     assert!(segment.altitude_dm(550_000).abs_diff(5_275) <= 1);
 }
+
+impl Ride {
+    fn stand(&mut self, seconds: u32) {
+        for _ in 0..seconds {
+            self.now += 1_000;
+            self.fix();
+        }
+    }
+
+    fn starts(&self) -> usize {
+        let started = self.events.iter().filter(|&&event| event == Event::Started);
+        started.count()
+    }
+}
+
+#[test]
+fn a_stop_by_either_line_costs_its_time_and_no_start() {
+    let mut ride = Ride::from(&[hill(true)], (-50.0, 0.0));
+    ride.to((-3.0, 0.0), 10.0);
+    ride.stand(20);
+    ride.to((997.0, 0.0), 10.0);
+    ride.stand(60);
+    ride.to((1_050.0, 0.0), 10.0);
+    let finish = ride.finish();
+    assert!((159_000..=162_000).contains(&finish.time_ms), "{finish:?}");
+}
+
+/// 1 km out and back on one road.
+fn out_and_back() -> Vec<u8> {
+    let out = (0..=10).chain((0..10).rev());
+    let points: Vec<_> = out
+        .map(|k| (micro((f64::from(k) * 100.0, 0.0)), 0, 0))
+        .collect();
+    testing::record(8, "Out and back", 0, false, &points)
+}
+
+#[test]
+fn the_way_out_is_not_taken_for_the_way_back() {
+    let mut ride = Ride::from(&[out_and_back()], (-50.0, 0.0));
+    ride.to((400.0, 0.0), 10.0);
+    ride.stand(60);
+    // And a tunnel without a fix.
+    ride.now += 60_000;
+    ride.at = (800.0, 0.0);
+    ride.fix();
+    let Some(Leg::On { along_mm, .. }) = ride.shown() else {
+        panic!("{:?}", ride.shown());
+    };
+    assert!((790_000..=810_000).contains(&along_mm), "{along_mm}");
+    ride.to((1_000.0, 0.0), 10.0);
+    ride.to((-50.0, 0.0), 10.0);
+    assert!(
+        matches!(ride.events.last(), Some(Event::Finished(_))),
+        "{:?}",
+        ride.events
+    );
+}
+
+#[test]
+fn every_lap_of_a_loop_is_timed() {
+    let corners = [
+        (0.0, 0.0),
+        (200.0, 0.0),
+        (200.0, 400.0),
+        (-200.0, 400.0),
+        (-200.0, 0.0),
+        (0.0, 0.0),
+    ];
+    let loops = |past: f64| {
+        let ends = corners
+            .iter()
+            .copied()
+            .chain((past > 0.0).then_some((past, 0.0)));
+        let points: Vec<_> = ends.map(|at| (micro(at), 0, 0)).collect();
+        testing::record(9, "Lap", 0, false, &points)
+    };
+    // The end on the start line, and a little past it.
+    for past in [0.0, 30.0] {
+        let mut ride = Ride::from(&[loops(past)], (-60.0, 0.0));
+        ride.to((0.0, 0.0), 10.0);
+        for _ in 0..4 {
+            for &corner in &corners[1..] {
+                ride.to(corner, 9.7);
+            }
+        }
+        ride.to((100.0, 0.0), 9.7);
+        let laps: Vec<_> = (ride.events.iter())
+            .filter_map(|event| match event {
+                Event::Finished(finish) => Some(finish.seconds()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            (laps.len(), ride.starts()),
+            (4, 5),
+            "{past}: {:?}",
+            ride.events
+        );
+        let took = 164..=(170 + past as u32 / 8);
+        assert!(
+            laps.iter().all(|lap| took.contains(lap)),
+            "{past}: {laps:?}"
+        );
+    }
+}
+
+#[test]
+fn coming_back_to_the_line_starts_the_clock_again() {
+    let mut ride = Ride::from(&[hill(true)], (-50.0, 0.0));
+    ride.to((30.0, 0.0), 5.0);
+    ride.to((-20.0, 0.0), 5.0);
+    ride.to((1_050.0, 0.0), 10.0);
+    let finish = ride.finish();
+    assert!((99_000..=101_000).contains(&finish.time_ms), "{finish:?}");
+    assert_eq!(ride.starts(), 1);
+}
+
+#[test]
+fn a_bend_in_the_approach_announces_the_start_once() {
+    let mut ride = Ride::from(&[hill(true)], (-280.0, 0.0));
+    ride.to((-200.0, 0.0), 8.0);
+    ride.to((-240.0, 20.0), 8.0);
+    ride.to((-100.0, 0.0), 8.0);
+    assert_eq!(ride.events, [Event::Near]);
+    // Riding away from it ends it.
+    ride.to((-260.0, 0.0), 8.0);
+    assert_eq!(ride.shown(), None);
+}
+
+#[test]
+fn a_best_ride_that_stood_at_the_start_is_still_somewhere() {
+    let mut segments = kept(&[hill(true)]);
+    segments.items[0].points[0].best_s = 3;
+    assert_eq!(segments.get(0).unwrap().best_along_mm(0), Some(0));
+}

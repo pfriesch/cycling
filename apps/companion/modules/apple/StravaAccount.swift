@@ -37,6 +37,7 @@ final class StravaAccount: NSObject, ASWebAuthenticationPresentationContextProvi
 
     private var access: (token: String, until: Date)?
     private var signIn: ASWebAuthenticationSession?
+    private var waiting: CheckedContinuation<URL, Error>?
 
     nonisolated static func answer(_ request: [String: Any], reply: ExactReply) {
         Task { @MainActor in
@@ -51,7 +52,7 @@ final class StravaAccount: NSObject, ASWebAuthenticationPresentationContextProvi
     }
 
     private func run(_ request: [String: Any]) async throws -> [String: Any] {
-        switch request["do"] as? String {
+        switch request["act"] as? String {
         case "state":
             break
         case "connect":
@@ -85,17 +86,16 @@ final class StravaAccount: NSObject, ASWebAuthenticationPresentationContextProvi
         ]
         guard let url = page.url else { throw Said("That client ID is not valid.") }
         let back: URL = try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "vanaride") { url, error in
-                if let url {
-                    continuation.resume(returning: url)
-                } else {
-                    continuation.resume(throwing: error ?? Said("Strava sent no answer."))
-                }
+            answered(.failure(CancellationError()))
+            waiting = continuation
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "vanaride") { @Sendable url, error in
+                let result: Result<URL, Error> = url.map { .success($0) } ?? .failure(error ?? Said("Strava sent no answer."))
+                Task { @MainActor in StravaAccount.shared.answered(result) }
             }
             session.presentationContextProvider = self
             signIn = session
             if !session.start() {
-                continuation.resume(throwing: Said("The Strava sign-in page did not open."))
+                answered(.failure(Said("The Strava sign-in page did not open.")))
             }
         }
         signIn = nil
@@ -103,6 +103,12 @@ final class StravaAccount: NSObject, ASWebAuthenticationPresentationContextProvi
         func value(_ name: String) -> String? { answer.first { $0.name == name }?.value }
         guard value("state") == state, let code = value("code") else { throw Said("Strava did not allow access.") }
         try await token(id: id, secret: secret, ["grant_type": "authorization_code", "code": code])
+    }
+
+    /// Resumes the sign-in once, whoever answers first.
+    private func answered(_ result: Result<URL, Error>) {
+        waiting?.resume(with: result)
+        waiting = nil
     }
 
     /// Strava replaces the refresh token as it answers, so keep the new one.
@@ -164,11 +170,14 @@ final class StravaAccount: NSObject, ASWebAuthenticationPresentationContextProvi
     }
 
     private static func keep(_ kept: Kept) throws {
-        SecItemDelete(item as CFDictionary)
-        let entry = item.merging([
+        let value: [CFString: Any] = [
             kSecValueData: try JSONEncoder().encode(kept),
             kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]) { $1 }
-        guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Said("Could not keep the Strava sign-in.") }
+        ]
+        var status = SecItemUpdate(item as CFDictionary, value as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(item.merging(value) { $1 } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw Said("Could not keep the Strava sign-in.") }
     }
 }

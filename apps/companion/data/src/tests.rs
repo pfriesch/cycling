@@ -76,7 +76,7 @@ impl Bench {
             "downloadMap" => module_reply(json!({ "path": "doc:/downloaded.terrain" })),
             "testNotification" => module_reply(json!({})),
             "notifications" | "notificationSettings" => module_reply(json!({ "decision": "allow" })),
-            "strava" if request["do"] == "get" => {
+            "strava" if request["act"] == "get" => {
                 let path = request["path"].as_str().unwrap();
                 let text = match path.split('?').next().unwrap() {
                     "/segments/starred" => r#"[{"id":7,"name":"Hill","activity_type":"Ride","athlete_pr_effort":{"pr_elapsed_time":150}},{"id":8,"name":"Gone","activity_type":"Ride"}]"#,
@@ -88,7 +88,7 @@ impl Bench {
                 };
                 module_reply(json!({ "text": text }))
             }
-            "strava" => module_reply(json!({ "connected": request["do"] != "forget" })),
+            "strava" => module_reply(json!({ "connected": request["act"] != "forget" })),
             "events" | "close" => module_reply(json!({ "events": [] })),
             op => panic!("unexpected op {op}"),
         }

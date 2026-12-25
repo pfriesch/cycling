@@ -26,6 +26,7 @@
 //! decode ends the list, and the next segment added replaces it.
 use super::StoreError;
 use super::file;
+use crate::ride::another_version;
 use crate::ride::geo::{Frame, distance};
 use crate::ride::segment::{POINTS, Point, SEGMENTS, Segment, Segments};
 use device_api::bulk::{ReadWrite, SECTOR_SIZE};
@@ -114,6 +115,9 @@ fn decode(bytes: &[u8], out: &mut Segment) -> Result<(), Refusal> {
         point.along_mm = along as u32;
         before = Some(*point);
     }
+    if out.splits && out.points[0].best_s != 0 {
+        return Err(Refusal::Invalid);
+    }
     let last = before.map_or(0, |point| point.best_s);
     let timed = !out.splits || (out.best_s > 0 && u32::from(last) <= out.best_s);
     if out.id == 0 || out.length_mm() < SHORTEST_MM || !timed {
@@ -187,20 +191,24 @@ fn delete(media: &mut impl ReadWrite, index: usize) -> Result<(), StoreError> {
 /// Read the segment kept at place `index`, the next one after those already
 /// read; whether there may be more.
 pub fn load_next(media: &mut impl ReadWrite, segments: &mut Segments) -> Result<bool, StoreError> {
-    let index = usize::from(segments.len);
+    let index = usize::from(segments.read);
     if index >= SEGMENTS {
         return Ok(false);
     }
-    let Some(length) = file::read(media, &name(index), &mut segments.bytes)? else {
-        return Ok(false);
-    };
-    let whole = segments.bytes.get(..length).unwrap_or(&[]);
-    match decode(whole, &mut segments.items[index]) {
-        Ok(()) => segments.len += 1,
-        Err(Refusal::Version) => return Err(StoreError::Foreign),
-        Err(_) => return Ok(false),
+    if let Some(length) = file::read(media, &name(index), &mut segments.bytes)? {
+        let head = &segments.bytes[..length.min(MAX_BYTES)];
+        if another_version(head, MAGIC, VERSION) {
+            return Err(StoreError::Foreign);
+        }
+        let whole = segments.bytes.get(..length).unwrap_or(&[]);
+        // The list ends at a missing or damaged one; the places after it are
+        // read only for another version's.
+        if index == usize::from(segments.len) && decode(whole, &mut segments.items[index]).is_ok() {
+            segments.len += 1;
+        }
     }
-    Ok(true)
+    segments.read += 1;
+    Ok(usize::from(segments.read) < SEGMENTS)
 }
 
 /// Keep the segment `bytes` hold, in place of the one with its id.

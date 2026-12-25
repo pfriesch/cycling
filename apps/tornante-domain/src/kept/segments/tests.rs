@@ -146,14 +146,31 @@ fn records_that_cannot_be_ridden_are_refused() {
 
 #[test]
 fn another_versions_segments_are_never_written_over() {
-    let mut region = formatted();
-    let mut newer = line(1);
-    newer[4] = VERSION + 1;
-    file::write(&mut region, &name(0), |put| put(&newer)).unwrap();
-    assert_eq!(
-        load_next(&mut region, &mut Box::new(Segments::new())),
-        Err(StoreError::Foreign)
-    );
+    // Whatever its length, and wherever it stands behind a damaged one.
+    for (index, length) in [(0, line(1).len()), (0, 1_500), (1, 1_500), (11, 80)] {
+        let mut region = formatted();
+        let mut newer = line(1);
+        newer[4] = VERSION + 1;
+        newer.resize(length, 0);
+        file::write(&mut region, &name(0), |put| put(b"damaged")).unwrap();
+        file::write(&mut region, &name(index), |put| put(&newer)).unwrap();
+        let mut segments = Box::new(Segments::new());
+        let read = loop {
+            match load_next(&mut region, &mut segments) {
+                Ok(true) => {}
+                read => break read,
+            }
+        };
+        assert_eq!(read, Err(StoreError::Foreign), "{index} {length}");
+    }
+}
+
+#[test]
+fn a_best_ride_starts_at_zero() {
+    let (a, b) = ((46_500_000, 10_450_000), (46_510_000, 10_450_000));
+    let late = record(1, "A", 60, true, &[(a, 0, 3), (b, 0, 60)]);
+    let refused = put(&mut formatted(), &mut Box::new(Segments::new()), &late);
+    assert_eq!(refused, Err(Refusal::Invalid));
 }
 
 #[test]

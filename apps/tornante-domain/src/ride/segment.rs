@@ -31,6 +31,10 @@ const STEP_MS: u64 = 10_000;
 /// `LOSE_M` away.
 const NEAR_M: f32 = 300.0;
 const LOSE_M: f32 = 360.0;
+/// It is lost too this much farther away than the rider has been, and another
+/// start takes its place only this much closer.
+const LOSE_BY_M: f32 = 100.0;
+const CLOSER_M: f32 = 50.0;
 /// The rider heads for a start within about 60 degrees of straight at it.
 const TOWARDS: f32 = 0.5;
 /// Farther than this from the segment the rider is off it, and gives it up
@@ -50,6 +54,9 @@ const END_MM: u32 = 100_000;
 pub const RESULT_MS: u64 = 15_000;
 /// Steepness is the grade over this much of the segment about a place.
 const GRADE_MM: u32 = 100_000;
+/// Where a road is ridden twice, a later place on it must be this much nearer
+/// than an earlier one to be the rider's.
+const LATER_M: f32 = 10.0;
 
 /// A point along a segment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -202,7 +209,8 @@ impl Segment {
             .clamp(1, points.len() - 1);
         let (a, b) = (&points[after - 1], &points[after]);
         let (from, to) = (at(a), at(b).max(at(a) + 1));
-        let into = u64::from(b.along_mm - a.along_mm) * (ms - from).min(to - from) / (to - from);
+        let into = u64::from(b.along_mm - a.along_mm) * ms.saturating_sub(from).min(to - from)
+            / (to - from);
         Some(a.along_mm + into as u32)
     }
 }
@@ -221,6 +229,8 @@ fn between(at: u32, ends: (u32, u32), values: (i64, i64)) -> i64 {
 pub struct Segments {
     pub(crate) items: [Segment; SEGMENTS],
     pub(crate) len: u8,
+    /// How many places on FILES were read.
+    pub(crate) read: u8,
     /// Room to read a record and to check it before it takes a place.
     pub(crate) bytes: [u8; MAX_BYTES],
     pub(crate) spare: Segment,
@@ -237,6 +247,7 @@ impl Segments {
         Self {
             items: [Segment::BLANK; SEGMENTS],
             len: 0,
+            read: 0,
             bytes: [0; MAX_BYTES],
             spare: Segment::BLANK,
         }
@@ -338,6 +349,11 @@ pub struct Chase {
     /// many it has.
     passed_s: [u16; POINTS],
     passed: u8,
+    /// The closest the rider was to the start near, metres.
+    closest_m: f32,
+    /// A start crossed as a segment ends, and when: the next lap, or the
+    /// segment that follows.
+    again: Option<(u8, u64)>,
 }
 
 impl Default for Chase {
@@ -355,6 +371,11 @@ struct Step {
 }
 
 impl Step {
+    /// Quick enough to say when a line was crossed.
+    const fn quick(&self) -> bool {
+        self.to_ms - self.from_ms <= STEP_MS
+    }
+
     /// When the step crosses the line at `at` that `facing` crosses squarely.
     fn crosses(&self, at: &Point, facing: (f32, f32)) -> Option<u64> {
         let frame = Frame::at((at.lat_e7, at.lon_e7));
@@ -410,24 +431,42 @@ impl Segment {
     fn nearest(&self, at: (i32, i32), from_mm: u32, to_mm: u32) -> Option<(u32, f32)> {
         let frame = Frame::at(at);
         let place = |point: &Point| frame.place(point.lat_e7, point.lon_e7);
-        self.points()
-            .windows(2)
-            .filter(|leg| leg[1].along_mm >= from_mm && leg[0].along_mm <= to_mm)
-            .map(|leg| {
-                let (a, b) = (place(&leg[0]), place(&leg[1]));
-                let (east, north) = (b.0 - a.0, b.1 - a.1);
-                let square = east * east + north * north;
-                let share = if square > 0.0 {
-                    (-(a.0 * east + a.1 * north) / square).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let off = distance((0.0, 0.0), (a.0 + east * share, a.1 + north * share));
-                let run = (leg[1].along_mm - leg[0].along_mm) as f32;
-                (leg[0].along_mm + (run * share) as u32, off)
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+        let legs = (self.points().windows(2))
+            .filter(|leg| leg[1].along_mm >= from_mm && leg[0].along_mm <= to_mm);
+        legs.map(|leg| {
+            let (a, b) = (place(&leg[0]), place(&leg[1]));
+            let (east, north) = (b.0 - a.0, b.1 - a.1);
+            let square = east * east + north * north;
+            let run = (leg[1].along_mm - leg[0].along_mm) as f32;
+            let share_at = |mm: u32| match run > 0.0 {
+                true => (mm.saturating_sub(leg[0].along_mm) as f32 / run).min(1.0),
+                false => 0.0,
+            };
+            let share = if square > 0.0 {
+                let share = -(a.0 * east + a.1 * north) / square;
+                share.max(share_at(from_mm)).min(share_at(to_mm))
+            } else {
+                0.0
+            };
+            let off = distance((0.0, 0.0), (a.0 + east * share, a.1 + north * share));
+            (leg[0].along_mm + (run * share) as u32, off)
+        })
+        .reduce(|best, next| {
+            let follows = next.0 <= best.0.saturating_add(BACK_MM);
+            let nearer = if follows { 0.0 } else { LATER_M };
+            if next.1 + nearer < best.1 { next } else { best }
+        })
     }
+}
+
+/// The segment whose start `step` crosses, and when.
+fn start_in(segments: &Segments, step: &Step) -> Option<(u8, u64)> {
+    if !step.quick() {
+        return None;
+    }
+    let mut started = (segments.list().iter().enumerate())
+        .filter_map(|(index, segment)| Some((index as u8, segment.started(step)?)));
+    started.next()
 }
 
 impl Chase {
@@ -437,7 +476,15 @@ impl Chase {
             last: None,
             passed_s: [0; POINTS],
             passed: 0,
+            closest_m: 0.0,
+            again: None,
         }
+    }
+
+    /// The segment just finished runs straight into the next: its result
+    /// does not stay on the page.
+    pub const fn runs_on(&self) -> bool {
+        self.again.is_some()
     }
 
     pub const fn stage(&self) -> Stage {
@@ -449,6 +496,7 @@ impl Chase {
         self.stage = Stage::Away;
         self.last = None;
         self.passed = 0;
+        self.again = None;
     }
 
     /// Take the ride's position, taken at `at_ms`, and what it says now.
@@ -463,11 +511,23 @@ impl Chase {
         {
             self.stage = Stage::Away;
         }
-        // Standing still the receiver may stop reporting a new place.
-        let moved = fix.filter(|&(at, _)| self.last.is_none_or(|(last, _)| last != at));
-        let Some((to, to_ms)) = moved else {
+        let new = fix.filter(|&(_, ms)| self.last.is_none_or(|(_, last)| last != ms));
+        let Some((to, to_ms)) = new else {
             return self.give_up(now);
         };
+        if self.last.is_some_and(|(last, _)| last == to) {
+            // Standing still: the way from here starts now.
+            self.last = Some((to, to_ms));
+            if let Stage::On {
+                at_ms,
+                off_ms: None,
+                ..
+            } = &mut self.stage
+            {
+                *at_ms = to_ms;
+            }
+            return self.give_up(now);
+        }
         let last = self.last.replace((to, to_ms));
         let step = last
             .filter(|&(_, from_ms)| to_ms > from_ms)
@@ -480,28 +540,31 @@ impl Chase {
         if let Stage::On { .. } = self.stage {
             return self.follow(segments, to, to_ms, step.as_ref());
         }
-        let step = step?;
-        if step.to_ms - step.from_ms <= STEP_MS {
-            let mut started = (segments.list().iter().enumerate())
-                .filter_map(|(index, segment)| Some((index, segment.started(&step)?)));
-            if let Some((index, start_ms)) = started.next() {
-                self.stage = Stage::On {
-                    index: index as u8,
-                    start_ms,
-                    along_mm: 0,
-                    at_ms: start_ms,
-                    off_ms: None,
-                };
-                self.passed_s[0] = 0;
-                self.passed = 1;
-                self.follow(segments, to, to_ms, None);
-                return Some(Event::Started);
-            }
+        let start =
+            (self.again.take()).or_else(|| step.as_ref().and_then(|step| start_in(segments, step)));
+        if let Some(start) = start {
+            self.begin(start);
+            self.follow(segments, to, to_ms, None);
+            return Some(Event::Started);
         }
+        let step = step?;
         if matches!(self.stage, Stage::Done { .. }) {
             return None;
         }
         self.approach(segments, &step)
+    }
+
+    fn begin(&mut self, (index, start_ms): (u8, u64)) {
+        self.stage = Stage::On {
+            index,
+            start_ms,
+            along_mm: 0,
+            at_ms: start_ms,
+            off_ms: None,
+        };
+        self.passed_s[0] = 0;
+        self.passed = 1;
+        self.again = None;
     }
 
     fn approach(&mut self, segments: &Segments, step: &Step) -> Option<Event> {
@@ -517,15 +580,22 @@ impl Chase {
                 let first = segment.points().first()?;
                 let start = frame.place(first.lat_e7, first.lon_e7);
                 let away = distance((0.0, 0.0), start);
-                let to = unit(start)?;
-                let way = way?;
+                if near == Some(index) {
+                    // A bend in the approach is no turning away.
+                    let kept = away <= LOSE_M && away <= self.closest_m + LOSE_BY_M;
+                    return kept.then_some((index, away, away - CLOSER_M));
+                }
+                let (to, way) = (unit(start)?, way?);
                 let towards = way.0 * to.0 + way.1 * to.1 >= TOWARDS;
-                let reach = if near == Some(index) { LOSE_M } else { NEAR_M };
-                (towards && away <= reach).then_some((index, away))
+                (towards && away <= NEAR_M).then_some((index, away, away))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        if let Some((index, away, _)) = next {
+            let same = near == Some(index);
+            self.closest_m = if same { away.min(self.closest_m) } else { away };
+        }
         self.stage = match next {
-            Some((index, away)) => Stage::Near {
+            Some((index, away, _)) => Stage::Near {
                 index: index as u8,
                 start_mm: (away * 1000.0) as u32,
             },
@@ -545,6 +615,7 @@ impl Chase {
         };
         (now.saturating_sub(off_ms) >= OFF_MS).then(|| {
             self.stage = Stage::Away;
+            self.again = None;
             Event::Left
         })
     }
@@ -571,6 +642,21 @@ impl Chase {
             return None;
         };
         let length = segment.length_mm();
+        let again = step
+            .filter(|step| step.quick())
+            .and_then(|step| segment.started(step));
+        if let Some(again_ms) = again {
+            if along_mm > length / 2 {
+                if along_mm.saturating_add(END_MM) >= length {
+                    // The next lap starts a little before this one ends.
+                    self.again = Some((index, again_ms));
+                }
+            } else if along_mm <= END_MM {
+                // They came back to the line for a proper start.
+                self.begin((index, again_ms));
+                return self.follow(segments, to, to_ms, None);
+            }
+        }
         let ridden = u32::try_from(to_ms.saturating_sub(at_ms)).unwrap_or(u32::MAX);
         let reach = ridden.saturating_mul(FASTEST_MM_MS).max(AHEAD_MM);
         let ahead_mm = along_mm.saturating_add(reach);
@@ -588,12 +674,16 @@ impl Chase {
                 result,
                 until_ms: end_ms + RESULT_MS,
             };
+            if let Some(start) = step.and_then(|step| start_in(segments, step)) {
+                self.again = Some(start);
+            }
             return Some(Event::Finished(result));
         }
         let place = segment.nearest(to, along_mm.saturating_sub(BACK_MM), ahead_mm);
         let (found_mm, off_m) = place?;
         if off_m > GONE_M {
             self.stage = Stage::Away;
+            self.again = None;
             return Some(Event::Left);
         }
         if off_m > OFF_M {

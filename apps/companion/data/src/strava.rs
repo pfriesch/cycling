@@ -137,6 +137,10 @@ fn splits(effort: &Json, best_s: u32, shares: &[f64]) -> Option<Vec<u16>> {
     }
     let mut before = 0u16;
     let passed = shares.iter().map(|share| {
+        // Standing at the start line is no split; the device wants a zero.
+        if *share <= 0.0 {
+            return 0;
+        }
         let at = d0 + share * way;
         let after = distance.partition_point(|&d| d < at).clamp(1, distance.len() - 1);
         let (a, b) = (after - 1, after);
@@ -239,6 +243,13 @@ mod tests {
         let bytes = record(&hill(Some(150)), &streams(), Some(&effort)).unwrap();
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(hex, include_str!("../../../tornante-domain/src/kept/segments/from_phone.hex").trim());
+    }
+
+    #[test]
+    fn an_effort_that_stands_at_the_start_begins_at_zero() {
+        let effort = json!({ "time": { "data": [0, 3, 60, 150] }, "distance": { "data": [0.0, 0.0, 200.0, 445.0] } });
+        let passed = splits(&effort, 150, &[0.0, 0.5, 1.0]).unwrap();
+        assert_eq!((passed[0], passed[2]), (0, 150));
     }
 
     #[test]
