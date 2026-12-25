@@ -72,7 +72,7 @@ pub trait Data {
         None
     }
     /// Its route for this frame.
-    fn route(&self) -> Option<&ride::Route> {
+    fn route(&self) -> Option<&ride::Route<'_>> {
         None
     }
     /// The laps the Lap page lists, while it shows.

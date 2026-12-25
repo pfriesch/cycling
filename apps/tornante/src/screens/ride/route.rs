@@ -7,49 +7,25 @@ use crate::screens::workout::View;
 use firmware_shell::rendering::font::blend;
 use tornante_domain::ride::climb::Steepness;
 use tornante_domain::ride::geo::Frame as Ground;
-use tornante_domain::ride::segment::{POINTS, Segment};
+use tornante_domain::ride::segment::{Point, Segment};
 use tornante_draw::chrome::{Rect, Row, mix};
 use tornante_draw::theme::{LAYOUT, Theme};
 
 /// A place in quarter pixels of the panel.
 type Place = (i32, i32);
 
-/// A point of the route: its place in quarter pixels, and in the bits over
-/// the column the steepness of the stretch that starts there.
-#[derive(Clone, Copy, Hash)]
-struct Dot(u16, u16);
-
-const COLUMN_BITS: u32 = 13;
-const _: () = assert!(
-    4 * super::largest!(tornante_draw::limits::PANELS, |at| at.panel.width) < 1 << COLUMN_BITS
-);
-
-impl Dot {
-    const EMPTY: Self = Self(0, 0);
-
-    fn new((x, y): Place, steepness: Steepness) -> Self {
-        Self(x as u16 | (steepness as u16) << COLUMN_BITS, y as u16)
-    }
-
-    fn place(self) -> Place {
-        (
-            i32::from(self.0 & ((1 << COLUMN_BITS) - 1)),
-            i32::from(self.1),
-        )
-    }
-
-    fn steepness(self) -> usize {
-        usize::from(self.0 >> COLUMN_BITS)
-    }
-}
-
-/// What the route precomputes for one frame. Its rows hash what they paint:
-/// the markers are the canvas's.
-#[derive(Clone, Hash)]
-pub struct Route {
+/// What the route precomputes for one frame: how the segment's points fall
+/// on the panel. The points stay the segment's, since `View` lives on the
+/// main stack and has no room for a copy of them.
+#[derive(Clone)]
+pub struct Route<'a> {
     rect: Rect,
-    dots: [Dot; POINTS],
-    len: u8,
+    segment: &'a Segment,
+    ground: Ground,
+    /// Quarter pixels to the metre.
+    scale: f32,
+    /// The quarter pixel the ground's origin falls on.
+    origin: (f32, f32),
     /// The stretch the rider is on, and where.
     ridden: Option<(u8, Place)>,
     best: Option<Place>,
@@ -59,28 +35,36 @@ pub struct Route {
     half: u8,
 }
 
-impl Route {
-    pub const EMPTY: Self = Self {
-        rect: Rect::EMPTY,
-        dots: [Dot::EMPTY; POINTS],
-        len: 0,
-        ridden: None,
-        best: None,
-        ahead: [0; 6],
-        behind: [0; 6],
-        half: 0,
-    };
+/// The route's rows hash what they paint: the markers are the canvas's.
+impl core::hash::Hash for Route<'_> {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.rect.hash(state);
+        self.half.hash(state);
+        for (from, to, index, ahead) in self.stretches() {
+            (from, to, self.color(index, ahead)).hash(state);
+        }
+    }
+}
 
-    fn dots(&self) -> &[Dot] {
-        &self.dots[..usize::from(self.len)]
+impl<'a> Route<'a> {
+    fn points(&self) -> &'a [Point] {
+        self.segment.points()
+    }
+
+    fn place(&self, point: &Point) -> Place {
+        let (east, north) = self.ground.place(point.lat_e7, point.lon_e7);
+        (
+            (self.origin.0 + east * self.scale) as i32,
+            (self.origin.1 - north * self.scale) as i32,
+        )
     }
 
     pub fn start(&self) -> Option<Place> {
-        self.dots().first().map(|dot| dot.place())
+        self.points().first().map(|point| self.place(point))
     }
 
     pub fn finish(&self) -> Option<Place> {
-        self.dots().last().map(|dot| dot.place())
+        self.points().last().map(|point| self.place(point))
     }
 
     pub fn rider(&self) -> Option<Place> {
@@ -92,16 +76,13 @@ impl Route {
     }
 
     /// The stretch and the place `along_mm` down the segment.
-    fn at(&self, segment: &Segment, along_mm: u32) -> Option<(u8, Place)> {
-        let points = segment.points();
+    fn at(&self, along_mm: u32) -> Option<(u8, Place)> {
+        let points = self.points();
         let after = points
             .partition_point(|point| point.along_mm <= along_mm)
             .clamp(1, points.len().max(2) - 1);
         let (a, b) = (points.get(after - 1)?, points.get(after)?);
-        let (from, to) = (
-            self.dots().get(after - 1)?.place(),
-            self.dots().get(after)?.place(),
-        );
+        let (from, to) = (self.place(a), self.place(b));
         let run = i64::from(b.along_mm - a.along_mm).max(1);
         let into = i64::from(along_mm.saturating_sub(a.along_mm)).min(run);
         let between = |from: i32, to: i32| from + (i64::from(to - from) * into / run) as i32;
@@ -111,25 +92,36 @@ impl Route {
         ))
     }
 
-    /// Every stretch in the order ridden, the one under the rider in two.
-    fn stretches(&self) -> impl Iterator<Item = (Place, Place, u16)> {
-        let ridden = self.ridden;
-        self.dots()
-            .windows(2)
-            .enumerate()
-            .flat_map(move |(index, pair)| {
-                let (from, to) = (pair[0].place(), pair[1].place());
-                let band = pair[0].steepness();
-                let (ahead, behind) = (self.ahead[band], self.behind[band]);
-                let (first, second) = match ridden {
-                    Some((on, at)) if usize::from(on) == index => {
-                        ((from, at, behind), Some((at, to, ahead)))
-                    }
-                    Some((on, _)) if usize::from(on) > index => ((from, to, behind), None),
-                    _ => ((from, to, ahead), None),
-                };
-                core::iter::once(first).chain(second)
-            })
+    /// Every stretch in the order ridden, by its index and whether it is
+    /// still ahead; the one under the rider in two.
+    fn stretches(&self) -> impl Iterator<Item = (Place, Place, usize, bool)> {
+        let points = self.points();
+        let mut from = self.start().unwrap_or_default();
+        let ends = points.iter().skip(1).enumerate();
+        ends.flat_map(move |(index, end)| {
+            let to = self.place(end);
+            let start = core::mem::replace(&mut from, to);
+            let (first, second) = match self.ridden {
+                Some((on, at)) if usize::from(on) == index => {
+                    ((start, at, index, false), Some((at, to, index, true)))
+                }
+                Some((on, _)) => ((start, to, index, index > usize::from(on)), None),
+                None => ((start, to, index, true), None),
+            };
+            core::iter::once(first).chain(second)
+        })
+    }
+
+    /// The colour of the stretch `index`: its steepness halfway along.
+    fn color(&self, index: usize, ahead: bool) -> u16 {
+        let points = self.points();
+        let halfway = points[index].along_mm.midpoint(points[index + 1].along_mm);
+        let band = self.segment.steepness(halfway) as usize;
+        if ahead {
+            self.ahead[band]
+        } else {
+            self.behind[band]
+        }
     }
 
     /// The panel's columns a stretch can reach on row `y`.
@@ -165,23 +157,19 @@ impl Route {
     }
 }
 
-/// The route of the segment `view` shows, as large as fits in `rect`.
+/// The route of the segment `view` shows, as large as fits in `rect`; none
+/// without a segment.
 #[inline(never)]
-pub(super) fn route(view: &View, rect: Rect) -> Route {
-    let mut route = Route::EMPTY;
-    let Some(race) = view.segment() else {
-        return route;
-    };
+pub(super) fn route<'a>(view: &View<'a>, rect: Rect) -> Option<Route<'a>> {
+    let race = view.segment()?;
     let at = &view.device.scaled;
     let theme: &Theme = view.theme();
     let points = race.segment.points();
-    let Some(first) = points.first() else {
-        return route;
-    };
+    let first = points.first()?;
     let ground = Ground::at((first.lat_e7, first.lon_e7));
-    let place = |index: usize| ground.place(points[index].lat_e7, points[index].lon_e7);
     let (mut low, mut high) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
-    for (east, north) in (0..points.len()).map(place) {
+    for point in points {
+        let (east, north) = ground.place(point.lat_e7, point.lon_e7);
         low = (low.0.min(east), low.1.min(north));
         high = (high.0.max(east), high.1.max(north));
     }
@@ -197,25 +185,23 @@ pub(super) fn route(view: &View, rect: Rect) -> Route {
         2.0 * (rect.top + rect.bottom) as f32,
     );
     let centre = ((low.0 + high.0) / 2.0, (low.1 + high.1) / 2.0);
-    for (index, dot) in route.dots.iter_mut().enumerate().take(points.len()) {
-        let (east, north) = place(index);
-        let x = middle.0 + (east - centre.0) * scale;
-        let y = middle.1 - (north - centre.1) * scale;
-        let next = points.get(index + 1).unwrap_or(&points[index]);
-        let halfway = points[index].along_mm.midpoint(next.along_mm);
-        *dot = Dot::new((x as i32, y as i32), race.segment.steepness(halfway));
-    }
-    route.rect = rect;
-    route.len = points.len() as u8;
-    route.half = (3 * at.unit(usize::from(LAYOUT.space.stroke)) + 3) as u8;
-    route.ahead = Steepness::ALL.map(|steepness| theme.zone[zone(steepness)]);
-    route.behind = route
-        .ahead
-        .map(|color| mix(color, theme.bg, BEHIND_COVERAGE));
+    let ahead = Steepness::ALL.map(|steepness| theme.zone[zone(steepness)]);
+    let mut route = Route {
+        rect,
+        segment: race.segment,
+        ground,
+        scale,
+        origin: (middle.0 - centre.0 * scale, middle.1 + centre.1 * scale),
+        ridden: None,
+        best: None,
+        ahead,
+        behind: ahead.map(|color| mix(color, theme.bg, BEHIND_COVERAGE)),
+        half: (3 * at.unit(usize::from(LAYOUT.space.stroke)) + 3) as u8,
+    };
     let (ridden, best) = race.places();
-    route.ridden = ridden.and_then(|mm| route.at(race.segment, mm));
-    route.best = best.and_then(|mm| Some(route.at(race.segment, mm)?.1));
-    route
+    route.ridden = ridden.and_then(|mm| route.at(mm));
+    route.best = best.and_then(|mm| Some(route.at(mm)?.1));
+    Some(route)
 }
 
 pub(super) fn parts(route: &Route, parts: &mut firmware_shell::shell::Parts) {
@@ -227,11 +213,11 @@ pub(super) fn paint(route: &Route, row: &mut Row) {
     if !(route.rect.top..route.rect.bottom).contains(&y) {
         return;
     }
-    for (from, to, color) in route.stretches() {
+    for (from, to, index, ahead) in route.stretches() {
         let Some(columns) = route.columns(from, to, y) else {
             continue;
         };
-        let ink = row.ink(color);
+        let ink = row.ink(route.color(index, ahead));
         row.each_over(columns, |x, under| {
             let coverage = route.coverage(from, to, x, y);
             (coverage > 0).then(|| blend(ink, under, coverage))
@@ -250,11 +236,11 @@ pub(super) fn pixel(
     if !(route.rect.top..route.rect.bottom).contains(&y) {
         return under;
     }
-    (route.stretches()).fold(under, |under, (from, to, color)| {
+    (route.stretches()).fold(under, |under, (from, to, index, ahead)| {
         let on = (route.columns(from, to, y)).is_some_and(|columns| columns.contains(&x));
         match on.then(|| route.coverage(from, to, x, y)) {
             None | Some(0) => under,
-            Some(coverage) => blend(look.ink(color), under, coverage),
+            Some(coverage) => blend(look.ink(route.color(index, ahead)), under, coverage),
         }
     })
 }

@@ -113,7 +113,7 @@ pub(super) enum Extra<'a> {
     Segment {
         race: ride::Race<'a>,
         frame: ClimbFrame,
-        route: ride::Route,
+        route: Option<ride::Route<'a>>,
     },
     /// The Lap page's laps.
     Laps(&'a ride::LapSheet),
@@ -148,7 +148,7 @@ impl<'a> Extra<'a> {
     picks! {
         climb_lent -> ClimbLent<'a> = Self::Climb { lent, .. } => *lent;
         climb_frame -> &ClimbFrame = Self::Climb { frame, .. } | Self::Segment { frame, .. } => frame;
-        route -> &ride::Route = Self::Segment { route, .. } => route;
+        route -> Option<&ride::Route<'_>> = Self::Segment { route, .. } => route.as_ref();
         segment -> ride::Race<'a> = Self::Segment { race, .. } => *race;
         #[cfg(test)]
         chart -> &ride::WorkoutChart = Self::Workout(chart) => chart;
@@ -200,7 +200,7 @@ enum Kind {
 enum Painted<'v> {
     None,
     Climb(&'v ClimbFrame, Option<&'v ride::FilledMap<'v>>),
-    Segment(&'v ClimbFrame, &'v ride::Route),
+    Segment(&'v ClimbFrame, Option<&'v ride::Route<'v>>),
     Workout(&'v ride::WorkoutChart),
     Home(&'v super::home::Strip),
     Map(Option<&'v ride::FilledMap<'v>>),
@@ -210,7 +210,7 @@ enum Painted<'v> {
 impl<'v> Painted<'v> {
     picks! {
         climb -> &'v ClimbFrame = Self::Climb(frame, _) | Self::Segment(frame, _) => *frame;
-        route -> &'v ride::Route = Self::Segment(_, route) => *route;
+        route -> Option<&'v ride::Route<'v>> = Self::Segment(_, route) => *route;
         chart -> &'v ride::WorkoutChart = Self::Workout(chart) => *chart;
         map -> Option<&'v ride::FilledMap<'v>> = Self::Map(map) | Self::Climb(_, map) => *map;
     }
@@ -229,7 +229,7 @@ impl Extra<'_> {
                 race: _,
                 frame,
                 route,
-            } => Painted::Segment(frame, route),
+            } => Painted::Segment(frame, route.as_ref()),
             Self::Workout(chart) => Painted::Workout(chart),
             Self::Map(map) => Painted::Map(map.as_ref()),
             Self::Home(home) => Painted::Home(&home.strip),
@@ -384,8 +384,8 @@ impl<'v> Scene<'v> {
         self.shown(self.painted.climb(), "climb chart", &NO_CLIMB_FRAME)
     }
 
-    pub(super) fn route(&self) -> Option<&'v ride::Route> {
-        self.painted.route()
+    pub(super) fn route(&self) -> Option<&'v ride::Route<'v>> {
+        self.painted.route().flatten()
     }
 
     pub(super) fn chart(&self) -> &'v ride::WorkoutChart {
@@ -957,7 +957,7 @@ impl<'a> View<'a> {
         self.extra = Extra::Segment {
             race,
             frame: ClimbFrame::EMPTY,
-            route: ride::Route::EMPTY,
+            route: None,
         };
     }
 
@@ -985,7 +985,7 @@ impl<'a> View<'a> {
         }
     }
 
-    pub(super) fn set_route(&mut self, route: ride::Route) {
+    pub(super) fn set_route(&mut self, route: Option<ride::Route<'a>>) {
         match &mut self.extra {
             Extra::Segment { route: shown, .. } => *shown = route,
             _ => debug_assert!(false, "{:?} has no route", self.page),

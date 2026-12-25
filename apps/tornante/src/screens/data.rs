@@ -346,8 +346,8 @@ impl Data for View<'_> {
         View::segment(self)
     }
 
-    fn route(&self) -> Option<&super::ride::Route> {
-        self.extra.route()
+    fn route(&self) -> Option<&super::ride::Route<'_>> {
+        self.extra.route().flatten()
     }
 
     fn laps(&self) -> Option<&super::ride::LapSheet> {
