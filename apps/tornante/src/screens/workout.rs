@@ -622,6 +622,8 @@ pub struct View<'a> {
     /// The light look is in force: the QR panel is painted inverted so the
     /// look turns it back to dark modules on light.
     pub style: tornante_draw::theme::Style,
+    /// Power and heart rate stand on a colour that blends between zones.
+    pub blends: bool,
     /// How far a finger resting to confirm has got, of `DWELL_STEPS`.
     pub resting: u8,
     /// How long the ride has been paused.
@@ -707,6 +709,7 @@ impl<'a> View<'a> {
             cursor: cursor as u8,
             time,
             style: tornante_draw::theme::Style::NIGHT,
+            blends: false,
             resting: 0,
             paused_secs: 0,
             pause_screen: false,

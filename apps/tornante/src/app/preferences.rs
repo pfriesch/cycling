@@ -1720,6 +1720,7 @@ mod tests {
                 contrast: rng.one_in(2),
                 palette: rng.pick(&PALETTES),
                 auto_brightness: rng.one_in(2),
+                blends: rng.one_in(2),
             },
             strip: rng.one_in(2),
             controls: Controls {

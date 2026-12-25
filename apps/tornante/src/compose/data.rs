@@ -3,7 +3,7 @@ use crate::screens::ride::{self, ClimbRoad as Road, Training};
 use core::fmt::Write;
 use tornante_draw::chrome::{Battery, CADENCE, GRADE, Gps, HEART, POWER, SECONDARY, SPEED, WHITE};
 use tornante_draw::text::Text;
-use tornante_draw::theme::{self, Theme};
+use tornante_draw::theme::{self, Theme, ZONE_PARTS};
 
 /// The nearest vehicle a paired radar sees.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +45,19 @@ pub trait Data {
     /// Where the effort's gliding reading sits on its zone gauge.
     fn gauge(&self, _: Effort) -> Option<OnGauge> {
         None
+    }
+    /// Where the effort's reading sits in its zones, as the number shows it.
+    fn place(&self, _: Effort) -> Option<OnGauge> {
+        None
+    }
+    /// Where the average power of the lap under way sits, while its page
+    /// shows.
+    fn lap_place(&self) -> Option<OnGauge> {
+        None
+    }
+    /// Power and heart rate stand on a colour that blends from zone to zone.
+    fn blends(&self) -> bool {
+        false
     }
     /// The ride's time in each of the effort's zones, none before any.
     fn zone_time(&self, _: Effort) -> Option<Shares> {
@@ -197,6 +210,15 @@ pub struct OnGauge {
     pub zone: u8,
     pub within: u32,
     pub range: u32,
+}
+
+impl OnGauge {
+    /// The fill of this place on a scale of `zones` zones, and the ink on it.
+    pub fn blend(self, zones: u8, theme: &Theme) -> (u16, u16) {
+        let past = (self.within * ZONE_PARTS).checked_div(self.range);
+        let start = u32::from(self.zone.saturating_sub(1)) * ZONE_PARTS;
+        theme.blend(zones, start + past.unwrap_or(0).min(ZONE_PARTS))
+    }
 }
 
 /// Where each zone's share of a whole ends, in [`Shares::WHOLE`] parts

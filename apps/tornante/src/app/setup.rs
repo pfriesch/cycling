@@ -54,17 +54,19 @@ enum Choose {
     Backlight,
     Contrast,
     Colors,
+    ZoneBlend,
     Glance,
     Large,
     Dwell,
     ButtonsOnly,
 }
 
-const DISPLAY: [(&str, Choose); 5] = [
+const DISPLAY: [(&str, Choose); 6] = [
     ("Theme", Choose::Theme),
     ("Backlight", Choose::Backlight),
     ("High contrast", Choose::Contrast),
     ("Colors", Choose::Colors),
+    ("Zone blend", Choose::ZoneBlend),
     ("Glance strip", Choose::Glance),
 ];
 
@@ -444,6 +446,7 @@ impl Runtime {
             Choose::Backlight => looks.auto_brightness = !looks.auto_brightness,
             Choose::Contrast => looks.contrast = !looks.contrast,
             Choose::Colors => looks.palette = after(&PALETTES, looks.palette),
+            Choose::ZoneBlend => looks.blends = !looks.blends,
             Choose::Glance => options.strip = !options.strip,
             Choose::Large => controls.large = !controls.large,
             Choose::Dwell => controls.dwell = !controls.dwell,
@@ -476,6 +479,7 @@ impl Runtime {
                 Palette::RedGreen => "Red-green",
                 Palette::BlueYellow => "Blue-yellow",
             }),
+            Choose::ZoneBlend => on(options.looks.blends),
             Choose::Glance => on(options.strip),
             Choose::Large => on(options.controls.large),
             Choose::Dwell => on(options.controls.dwell),

@@ -103,6 +103,10 @@ const fn night(contrast: bool, palette: Palette) -> Theme {
     };
     let zone = zones(hues.zone);
     let ground = if contrast { NIGHT_CONTRAST } else { DARK };
+    let blend = match palette {
+        Palette::Standard => ground.blend,
+        Palette::RedGreen | Palette::BlueYellow => zone,
+    };
     Theme {
         focus: hex(hues.info),
         // The palette's state tones are too bright for white words.
@@ -128,6 +132,7 @@ const fn night(contrast: bool, palette: Palette) -> Theme {
         zone,
         zone_fill: zone,
         zone_ink: zone,
+        blend,
         ..ground
     }
 }
@@ -140,6 +145,10 @@ const NIGHT_CONTRAST: Theme = Theme {
     raised: rgb(0x24, 0x24, 0x28),
     speed: rgb(0x80, 0xdc, 0xff),
     heart: rgb(0xff, 0x8c, 0xa4),
+    // Apple's colours for its increased contrast.
+    blend: zones([
+        0x5cb8ff, 0x3bddec, 0x4ad968, 0xfedf43, 0xffa056, 0xff6165, 0xea8dff,
+    ]),
     ..DARK
 };
 
@@ -196,6 +205,8 @@ const fn day(contrast: bool, palette: Palette) -> Theme {
         },
     };
     let zone = zones(hues.zone);
+    // Black ink on a fill reads best on the night palette's bright ones.
+    let bright = night(contrast, palette);
     let (ground, zone_ink) = if contrast {
         (DAY_CONTRAST, zone)
     } else {
@@ -208,9 +219,9 @@ const fn day(contrast: bool, palette: Palette) -> Theme {
         bad: hex(hues.bad),
         info: hex(hues.info),
         zone,
-        // Black ink on a fill reads best on the night palette's bright ones.
-        zone_fill: night(contrast, palette).zone_fill,
+        zone_fill: bright.zone_fill,
         zone_ink,
+        blend: bright.blend,
         ..ground
     }
 }
@@ -253,6 +264,7 @@ const RED: Theme = Theme {
     // Black words need the brightest fill; the zone's number tells which.
     zone_fill: [hex(0xff0000); 7],
     zone_ink: [hex(0xff0000); 7],
+    blend: [hex(0xff0000); 7],
 };
 
 const RED_CONTRAST: Theme = Theme {

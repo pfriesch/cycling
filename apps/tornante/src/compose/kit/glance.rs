@@ -3,10 +3,10 @@
 //! the page's tree, which is laid out in the room above it, so the rider's
 //! own pages take it too. Nor does it draw on the page's canvas, which a page
 //! may fill: it keeps the readings and lays them out as it paints them.
-use super::field::Digits;
+use super::field::{Digits, blend};
 use super::px;
 use crate::app::Units;
-use crate::compose::data::{Data, Metric, Vehicle};
+use crate::compose::data::{Data, Effort, Metric, Vehicle};
 use core::fmt::Write;
 use core::ops::Range;
 use firmware_shell::rendering::font::Line;
@@ -19,10 +19,16 @@ use tornante_draw::theme::{LAYOUT, Theme, Tone};
 /// The strip's height, its rule included.
 pub const UNITS: usize = 23;
 
-const READINGS: [(Metric, &str, &str, Tone); 3] = [
-    (Metric::Speed, "88.8", "KM/H", Tone::Speed),
-    (Metric::Heart, "888", "BPM", Tone::Heart),
-    (Metric::Power, "8888", "W", Tone::Power),
+const READINGS: [(Metric, &str, &str, Tone, Option<Effort>); 3] = [
+    (Metric::Speed, "88.8", "KM/H", Tone::Speed, None),
+    (
+        Metric::Heart,
+        "888",
+        "BPM",
+        Tone::Heart,
+        Some(Effort::Heart),
+    ),
+    (Metric::Power, "8888", "W", Tone::Power, Some(Effort::Power)),
 ];
 
 /// The radar sees no vehicle.
@@ -35,6 +41,9 @@ struct Reading {
     /// The widest number and unit its cell takes.
     widest: (&'static str, &'static str),
     ink: u16,
+    unit_ink: u16,
+    /// The cell's colour while the rider's zones blend.
+    fill: Option<u16>,
 }
 
 #[derive(Clone, Hash)]
@@ -52,19 +61,25 @@ impl Strip {
         let theme = data.theme();
         let mut readings = heapless::Vec::new();
         let vehicle = data.vehicle();
-        for (metric, widest, unit, tone) in READINGS {
+        for (metric, widest, unit, tone, effort) in READINGS {
             let unit = beside(vehicle.is_some(), unit);
             let mut text = Text::<12>::new();
             Digits::Metric.write(metric, data.metric(metric), Units::Metric, &mut text);
             let mut number = heapless::String::new();
             let _ = number.push_str(text.as_str());
-            let ink = theme.tone(tone);
+            let filled = effort.and_then(|effort| blend(effort, data));
+            let (ink, unit_ink) = match filled {
+                Some((_, ink)) => (ink, ink),
+                None => (theme.tone(tone), theme.sub),
+            };
             let widest = (widest, unit);
             let _ = readings.push(Reading {
                 number,
                 unit,
                 widest,
                 ink,
+                unit_ink,
+                fill: filled.map(|(fill, _)| fill),
             });
         }
         if let Some(vehicle) = vehicle {
@@ -83,6 +98,8 @@ impl Strip {
                 unit,
                 widest,
                 ink,
+                unit_ink: theme.sub,
+                fill: None,
             });
         }
         Self {
@@ -105,7 +122,10 @@ impl Strip {
         if self.rule(at).contains(&row.y()) {
             row.span(0..at.panel.width, self.theme.rule);
         } else if self.rows(at).contains(&row.y()) {
-            for index in 0..self.readings.len() {
+            for (index, reading) in self.readings.iter().enumerate() {
+                if let Some(fill) = reading.fill {
+                    row.span(self.cell(index, at), fill);
+                }
                 for run in self.runs(index, at).into_iter().flatten() {
                     run.paint(row);
                 }
@@ -131,7 +151,11 @@ impl Strip {
     /// A number and its unit after it, the two centred in their cell.
     fn runs(&self, index: usize, at: &Scaled) -> [Option<Run>; 2] {
         let Reading {
-            number, unit, ink, ..
+            number,
+            unit,
+            ink,
+            unit_ink,
+            ..
         } = &self.readings[index];
         let (digits, tag) = (at.face(LAYOUT.face.line), at.face(LAYOUT.face.tag));
         let cell = self.cell(index, at);
@@ -146,7 +170,7 @@ impl Strip {
             on_baseline(line, x, base, Align::Left, color)
         };
         let alone = number.is_empty();
-        let color = if alone { *ink } else { self.theme.sub };
+        let color = if alone { *ink } else { *unit_ink };
         [
             (!alone).then(|| run(digits, number, left, *ink)),
             (!unit.is_empty()).then(|| run(tag, unit, left + before, color)),
@@ -165,6 +189,10 @@ impl Strip {
         if self.rule(at).contains(&y) {
             return Shown(self.theme.rule);
         }
+        let under = (0..self.readings.len())
+            .filter(|&index| self.rows(at).contains(&y) && self.cell(index, at).contains(&x))
+            .find_map(|index| self.readings[index].fill)
+            .map_or(under, Shown);
         let runs = (0..self.readings.len()).flat_map(|index| self.runs(index, at));
         runs.flatten().fold(under, |color, run| {
             run.pixel(Look::PLAIN, x, y, color).unwrap_or(color)
@@ -204,8 +232,9 @@ mod tests {
             let at = &device.scaled;
             let least = wide(at, ("", CLEAR));
             let sum = |radar| {
-                let cells = READINGS
-                    .map(|(_, number, unit, _)| wide(at, (number, beside(radar, unit))).max(least));
+                let cells = READINGS.map(|(_, number, unit, ..)| {
+                    wide(at, (number, beside(radar, unit))).max(least)
+                });
                 cells.iter().sum::<usize>()
             };
             let radar = wide(at, ("888", "M")).max(least);

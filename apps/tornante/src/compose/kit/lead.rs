@@ -3,9 +3,9 @@
 //! it at the bottom right. The first band of a page takes the fill of the
 //! reading's zone or steepness; a page has one filled band, so a band under
 //! it (`Lead::Row`) names its zone in a tag.
-use super::field::{Digits, Field, Fill, tag};
+use super::field::{Digits, Field, blend, tag};
 use super::{pill, px};
-use crate::compose::data::{Data, Metric, Reads};
+use crate::compose::data::{Data, Effort, Metric, Reads};
 use crate::compose::solve::Placed;
 use crate::compose::tile::{Arg, Form, Forms, Tile, forms};
 use core::fmt::Write;
@@ -223,20 +223,22 @@ impl Tile for LeadTile {
         let title_base = rect.top + px(at, space.pad) + tag_face.fit_height();
         let base = rect.bottom - px(at, space.pad);
 
-        let zones = match spec.fill {
-            Fill::Zone(effort) | Fill::Tag(effort) | Fill::Ink(effort) => effort.zones(),
-            Fill::None | Fill::Steep => 0,
+        let zones = spec.zoned().map_or(0, Effort::zones);
+        let zone = match lead {
+            Lead::Lap => data.lap_zone(),
+            _ => spec.zoned().and_then(|effort| data.zone(effort)),
         };
-        let zone = match (lead, spec.fill) {
-            (Lead::Lap, _) => data.lap_zone(),
-            (_, Fill::Zone(effort) | Fill::Tag(effort) | Fill::Ink(effort)) => data.zone(effort),
-            _ => None,
+        let blended = match lead {
+            Lead::Lap => {
+                (data.lap_place().filter(|_| data.blends())).map(|place| place.blend(zones, theme))
+            }
+            _ => spec.effort().and_then(|effort| blend(effort, data)),
         };
-        let filled = match lead {
+        let filled = blended.or_else(|| match lead {
             Lead::Row(_) => None,
             Lead::Climb => data.metric(Metric::Grade).map(|tenths| theme.steep(tenths)),
             _ => zone.and_then(|zone| theme.fill(zones, zone)),
-        };
+        });
         let ink = match filled {
             Some((fill, ink)) => {
                 out.shape(Shape::Panel {
@@ -276,7 +278,7 @@ impl Tile for LeadTile {
         };
         let mut title_right = right;
         match (lead, zone) {
-            (Lead::Row(_), Some(zone)) => {
+            (Lead::Row(_), Some(zone)) if filled.is_none() => {
                 title_right = pill::draw(zones, zone, (right, title_base), at, theme, out);
             }
             (Lead::Climb, _) | (_, None) => {}

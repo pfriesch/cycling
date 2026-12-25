@@ -324,6 +324,7 @@ fn every_choice_comes_round_again_and_is_kept_with_the_options() {
                 "Backlight",
                 "High contrast",
                 "Colors",
+                "Zone blend",
                 "Glance strip",
             ][..],
         ),

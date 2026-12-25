@@ -38,4 +38,5 @@ pub const LIGHT: Theme = Theme {
     ],
     zone_fill: DARK.zone_fill,
     zone_ink: zones(STRONG_ZONES),
+    blend: DARK.blend,
 };

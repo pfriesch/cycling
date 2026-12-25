@@ -356,8 +356,24 @@ impl Data for View<'_> {
     }
 
     fn lap_zone(&self) -> Option<u8> {
+        self.lap_place().map(|place| place.zone)
+    }
+
+    fn lap_place(&self) -> Option<OnGauge> {
         let watts = self.lap_sheet()?.now.watts?;
-        Some(self.profile.power_zone(watts))
+        Some(place(&self.profile, Effort::Power, watts))
+    }
+
+    fn place(&self, effort: Effort) -> Option<OnGauge> {
+        let value = match effort {
+            Effort::Power => self.power_3s,
+            Effort::Heart => self.sample.heart_bpm,
+        }?;
+        Some(place(&self.profile, effort, value))
+    }
+
+    fn blends(&self) -> bool {
+        self.blends
     }
 
     fn climb_number(&self) -> Option<u16> {
@@ -449,26 +465,27 @@ impl Data for View<'_> {
             Asked::Heart => Effort::Heart,
             Asked::Cadence => return None,
         };
-        (asked == effort).then(|| {
-            [band.low, band.high].map(|value| {
-                let profile = &self.profile;
-                let (zone, (low, high)) = match effort {
-                    Effort::Power => {
-                        let zone = profile.power_zone(value);
-                        (zone, profile.power_range(zone))
-                    }
-                    Effort::Heart => {
-                        let zone = profile.heart_zone(value);
-                        (zone, profile.heart_range(zone))
-                    }
-                };
-                OnGauge {
-                    zone,
-                    within: u32::from(value).clamp(low, high) - low,
-                    range: high - low,
-                }
-            })
-        })
+        (asked == effort)
+            .then(|| [band.low, band.high].map(|value| place(&self.profile, effort, value)))
+    }
+}
+
+/// Where `value` watts or beats a minute sits in the rider's zones.
+fn place(profile: &TrainingProfile, effort: Effort, value: u16) -> OnGauge {
+    let (zone, (low, high)) = match effort {
+        Effort::Power => {
+            let zone = profile.power_zone(value);
+            (zone, profile.power_range(zone))
+        }
+        Effort::Heart => {
+            let zone = profile.heart_zone(value);
+            (zone, profile.heart_range(zone))
+        }
+    };
+    OnGauge {
+        zone,
+        within: u32::from(value).clamp(low, high) - low,
+        range: high - low,
     }
 }
 

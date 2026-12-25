@@ -1461,6 +1461,8 @@ enum Reach {
     Low,
     Turn,
     High,
+    /// `High` for a rider whose zones blend.
+    Blended,
 }
 
 impl Data for Reach {
@@ -1470,14 +1472,14 @@ impl Data for Reach {
             Self::Nothing => None,
             Self::Low => Some(low),
             Self::Turn => Some(metric.turn().unwrap_or(high)),
-            Self::High => Some(high),
+            Self::High | Self::Blended => Some(high),
         }
     }
     fn zone(&self, effort: Effort) -> Option<u8> {
         match self {
             Self::Nothing => None,
             Self::Low => Some(1),
-            Self::Turn | Self::High => Some(effort.zones()),
+            Self::Turn | Self::High | Self::Blended => Some(effort.zones()),
         }
     }
     fn gauge(&self, effort: Effort) -> Option<OnGauge> {
@@ -1489,12 +1491,21 @@ impl Data for Reach {
                 within: 0,
                 range,
             }),
-            Self::Turn | Self::High => Some(OnGauge {
+            Self::Turn | Self::High | Self::Blended => Some(OnGauge {
                 zone: effort.zones(),
                 within: range,
                 range,
             }),
         }
+    }
+    fn place(&self, effort: Effort) -> Option<OnGauge> {
+        self.gauge(effort)
+    }
+    fn lap_place(&self) -> Option<OnGauge> {
+        self.gauge(Effort::Power)
+    }
+    fn blends(&self) -> bool {
+        matches!(self, Self::Blended)
     }
     fn target(&self, effort: Effort) -> Option<[OnGauge; 2]> {
         let from = self.gauge(effort)?;
@@ -1521,7 +1532,13 @@ fn every_tile_draws_inside_each_look_at_every_reading_s_reach() {
         for (_, tile) in registry::every().filter(|(_, tile)| tile.name() != "script") {
             for arg in (0..=255).filter(|&arg| tile.accepts(arg)) {
                 for (form, look) in tile.forms(arg, &at).iter().enumerate() {
-                    for reach in [Reach::Nothing, Reach::Low, Reach::Turn, Reach::High] {
+                    for reach in [
+                        Reach::Nothing,
+                        Reach::Low,
+                        Reach::Turn,
+                        Reach::High,
+                        Reach::Blended,
+                    ] {
                         let what = format!(
                             "{}({arg}) look {form} {look:?} at {reach:?} on {:?}",
                             tile.name(),

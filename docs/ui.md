@@ -350,6 +350,17 @@ steepness: grey, blue, green, yellow, orange, red, purple (Z1 to Z7).
 Without a profile or a reading the zone colour is `TERTIARY`. Heart rate uses
 Z1 to Z5 of the same ramp.
 
+With Zone blend on (`OPTION ZONE_BLEND ON`, off by default), every power and
+heart-rate field, the Lap page's lead and the glance strip's two cells are
+filled with `Theme::blend` in black ink. Its colours are Apple's system
+colours for a dark ground: blue, teal, green, yellow, orange, red, purple.
+Each is pure in the middle of its power zone, and between two middles the fill
+moves with the reading, so it never steps at a zone's edge. Heart rate's five
+zones are blue, teal, green, orange and red. A field that names its zone
+still does, in black. High contrast takes Apple's increased-contrast colours, the
+colour-blind palettes blend their own zone colours, and Red stays one red.
+Bars, charts, the Workout page and steepness keep their steps.
+
 Climb steepness uses the ramp from blue up, on the climb page's profile:
 
 | Band | Colour |

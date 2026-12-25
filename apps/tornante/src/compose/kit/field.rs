@@ -79,6 +79,23 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// The effort whose zones colour the field when they blend.
+    pub(super) const fn effort(&self) -> Option<Effort> {
+        match self.metric {
+            Metric::Power => Some(Effort::Power),
+            Metric::Heart => Some(Effort::Heart),
+            _ => None,
+        }
+    }
+
+    /// The effort whose zone the field names.
+    pub(super) const fn zoned(&self) -> Option<Effort> {
+        match self.fill {
+            Fill::Zone(effort) | Fill::Tag(effort) | Fill::Ink(effort) => Some(effort),
+            Fill::None | Fill::Steep => None,
+        }
+    }
+
     pub const fn label(&self) -> &'static str {
         self.title
     }
@@ -1126,6 +1143,13 @@ pub(super) fn tag(zone: u8) -> Text<4> {
     text
 }
 
+/// The fill behind an effort's reading for a rider who has the zones blend,
+/// and the ink on it.
+pub(super) fn blend(effort: Effort, data: &dyn Data) -> Option<(u16, u16)> {
+    let place = data.place(effort).filter(|_| data.blends())?;
+    Some(place.blend(effort.zones(), data.theme()))
+}
+
 /// A number split from its trailing `%`.
 fn split(text: &[u8]) -> (&[u8], bool) {
     match text.split_last() {
@@ -1226,13 +1250,9 @@ impl Tile for FieldTile {
         forms(&[Form {
             width: spec.ladder.width(at) as u16,
             height: size(spec, spec.ladder.asks(), at).1 as u16,
-            shapes: shown(!matches!(spec.fill, Fill::None)) + shown(spec.symbol.is_some()),
-            runs: 2
-                + shown(matches!(
-                    spec.fill,
-                    Fill::Zone(_) | Fill::Tag(_) | Fill::Ink(_)
-                ))
-                + shown(spec.percent()),
+            shapes: shown(!matches!(spec.fill, Fill::None) || spec.effort().is_some())
+                + shown(spec.symbol.is_some()),
+            runs: 2 + shown(spec.zoned().is_some()) + shown(spec.percent()),
         }])
     }
 
@@ -1264,17 +1284,13 @@ impl Tile for FieldTile {
             .unwrap_or(LEAST);
         let theme = data.theme();
         let space = &LAYOUT.space;
-        let (zone, filled) = match spec.fill {
-            Fill::None | Fill::Tag(_) | Fill::Ink(_) => (None, None),
-            Fill::Zone(effort) => {
-                let zone = data.zone(effort);
-                (zone, zone.and_then(|zone| theme.fill(effort.zones(), zone)))
-            }
-            Fill::Steep => (
-                None,
-                data.metric(spec.metric).map(|tenths| theme.steep(tenths)),
-            ),
-        };
+        let blended = spec.effort().and_then(|effort| blend(effort, data));
+        let zone = spec.zoned().and_then(|effort| data.zone(effort));
+        let filled = blended.or_else(|| match spec.fill {
+            Fill::None | Fill::Tag(_) | Fill::Ink(_) => None,
+            Fill::Zone(effort) => zone.and_then(|zone| theme.fill(effort.zones(), zone)),
+            Fill::Steep => data.metric(spec.metric).map(|tenths| theme.steep(tenths)),
+        });
         let ink = match filled {
             Some((fill, ink)) => {
                 out.shape(Shape::Panel {
@@ -1287,7 +1303,7 @@ impl Tile for FieldTile {
             None => theme.tone(spec.tone),
         };
         let (ink, number_ink) = match spec.fill {
-            Fill::Ink(effort) => (theme.sub, theme.ink(data.zone(effort))),
+            Fill::Ink(_) if filled.is_none() => (theme.sub, theme.ink(zone)),
             _ => (ink, ink),
         };
         let (left, right) = insets(look, at);
@@ -1365,7 +1381,7 @@ impl Tile for FieldTile {
             }
         }
         if let Fill::Tag(effort) | Fill::Ink(effort) = spec.fill
-            && let Some(zone) = data.zone(effort)
+            && let Some(zone) = zone.filter(|_| filled.is_none())
         {
             let above = matches!(spec.fill, Fill::Ink(_))
                 || matches!(look.margins, Margins::Wide) && x + beside + pill::width(at) <= right;

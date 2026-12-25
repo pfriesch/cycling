@@ -33,4 +33,15 @@ pub const DARK: Theme = Theme {
     zone: ZONES,
     zone_fill: ZONES,
     zone_ink: ZONES,
+    // Apple's system colours for a dark ground, as its Human Interface
+    // Guidelines list them: blue, teal, green, yellow, orange, red, purple.
+    blend: [
+        rgb(0x00, 0x91, 0xff),
+        rgb(0x00, 0xd2, 0xe0),
+        rgb(0x30, 0xd1, 0x58),
+        rgb(0xff, 0xd6, 0x00),
+        rgb(0xff, 0x92, 0x30),
+        rgb(0xff, 0x42, 0x45),
+        rgb(0xdb, 0x34, 0xf2),
+    ],
 };

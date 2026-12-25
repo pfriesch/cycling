@@ -331,6 +331,7 @@ impl Runtime {
         view.profile = self.preferences.profile;
         view.rider = self.preferences.options.rider;
         view.style = style;
+        view.blends = self.preferences.options.looks.blends;
         view.resting = navigation.touches().dwelt(now).unwrap_or(0);
         if page == Page::Ride {
             view.training = readout.training.as_ref();

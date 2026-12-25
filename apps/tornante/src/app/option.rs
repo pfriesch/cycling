@@ -144,11 +144,12 @@ impl Runtime {
         let (looks, controls) = (options.looks, options.controls);
         write!(
             output,
-            " contrast={} colors={} auto_brightness={} glance={} large={} dwell={} buttons_only={}",
+            " contrast={} colors={} auto_brightness={} glance={} zone_blend={} large={} dwell={} buttons_only={}",
             on(looks.contrast),
             palette_name(looks.palette),
             on(looks.auto_brightness),
             on(options.strip),
+            on(looks.blends),
             on(controls.large),
             on(controls.dwell),
             on(controls.buttons_only),
@@ -241,6 +242,7 @@ fn change(mut options: Options, name: &str, value: &str) -> Option<Change> {
                 .find(|palette| palette_name(*palette).eq_ignore_ascii_case(value))?;
         }
         "AUTO_BRIGHTNESS" => options.looks.auto_brightness = flag()?,
+        "ZONE_BLEND" => options.looks.blends = flag()?,
         "GLANCE" => options.strip = flag()?,
         "LARGE" => options.controls.large = flag()?,
         "DWELL" => options.controls.dwell = flag()?,

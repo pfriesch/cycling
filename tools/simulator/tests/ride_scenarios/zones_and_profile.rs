@@ -176,12 +176,13 @@ fn options_set_from_the_terminal_apply_at_once_and_survive_power_loss() {
         ("CASSETTE", "34,30,12"),
         ("COLORS", "BLUE_YELLOW"),
         ("GLANCE", "ON"),
+        ("ZONE_BLEND", "ON"),
         ("DWELL", "ON"),
     ] {
         let (status, reply) = sim.command(&format!("OPTION {name} {value}"));
         assert_eq!(status, "OK", "OPTION {name} {value}: {reply}");
     }
-    let set = "auto_pause=off sounds=off shift_coach=on auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=- contrast=off colors=blue_yellow auto_brightness=off glance=on large=off dwell=on buttons_only=off audio_nav=off";
+    let set = "auto_pause=off sounds=off shift_coach=on auto_lap=start wheel=2100 wheel_mode=manual hr_low=100 hr_high=170 power_low=150 power_high=300 cadence_low=70 fuel=20 radar=off theme=day display=saver brightness=60 zone=utc-4 chainrings=34,50 cassette=34,30,12 pages_off=- contrast=off colors=blue_yellow auto_brightness=off glance=on zone_blend=on large=off dwell=on buttons_only=off audio_nav=off";
     assert_eq!(
         sim.command("OPTION").1,
         format!("{set} stored=missing persistence=pending"),

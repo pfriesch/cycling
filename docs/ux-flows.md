@@ -170,8 +170,10 @@ After ride.
 
 - **Display** sets the theme (Night, Day, Red, Auto, Auto red), the
   backlight (a level or Auto), high contrast, the colours (Standard,
-  Red-green, Blue-yellow) and the glance strip, the line of speed, heart
-  rate, power and radar at the foot of every ride page.
+  Red-green, Blue-yellow), the zone blend, which stands power and heart rate
+  on a colour that moves gradually from zone to zone, and the glance strip,
+  the line of speed, heart rate, power and radar at the foot of every ride
+  page.
 - **Controls** sets large targets for gloves, hold to confirm, which makes
   rain and brushes harmless, and buttons only.
 - ACT or a tap turns a row on or off or steps to its next choice, at once.

@@ -41,17 +41,21 @@ const THEME: u8 = 0b111;
 const CONTRAST: u8 = 1 << 3;
 const PALETTE_SHIFT: u8 = 4;
 const AUTO_BRIGHTNESS: u8 = 1 << 6;
+const BLENDS: u8 = 1 << 7;
 
 pub const PALETTES: [Palette; 3] = [Palette::Standard, Palette::RedGreen, Palette::BlueYellow];
 
 /// The theme byte: bits 0–2 the theme, 3 more contrast, 4–5 the palette, 6
-/// a backlight that follows the light around it.
+/// a backlight that follows the light around it, 7 zone colours that blend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Looks {
     pub theme: Theme,
     pub contrast: bool,
     pub palette: Palette,
     pub auto_brightness: bool,
+    /// Power and heart rate stand on a colour that moves with the reading
+    /// from zone to zone, with no step between them.
+    pub blends: bool,
 }
 
 impl Looks {
@@ -61,6 +65,7 @@ impl Looks {
             contrast: false,
             palette: Palette::Standard,
             auto_brightness: false,
+            blends: false,
         }
     }
 
@@ -77,6 +82,7 @@ impl Looks {
             } else {
                 0
             }
+            | if self.blends { BLENDS } else { 0 }
     }
 
     pub(super) fn from_byte(byte: u8) -> Option<Self> {
@@ -85,6 +91,7 @@ impl Looks {
             contrast: byte & CONTRAST != 0,
             palette: *PALETTES.get(usize::from(byte >> PALETTE_SHIFT & 0b11))?,
             auto_brightness: byte & AUTO_BRIGHTNESS != 0,
+            blends: byte & BLENDS != 0,
         };
         (looks.byte() == byte).then_some(looks)
     }
@@ -215,7 +222,7 @@ mod tests {
                 modes += 1;
             }
         }
-        assert_eq!((looks, modes), (5 * 2 * 3 * 2, 32));
+        assert_eq!((looks, modes), (5 * 2 * 3 * 2 * 2, 32));
     }
 
     #[test]

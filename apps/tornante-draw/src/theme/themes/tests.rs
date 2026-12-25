@@ -1,4 +1,4 @@
-use super::super::{Base, Palette, Style, Theme, Tone};
+use super::super::{Base, Palette, Style, Theme, Tone, ZONE_PARTS};
 use super::*;
 
 const TONES: [Tone; 11] = [
@@ -118,6 +118,40 @@ fn a_style_keeps_what_it_was_made_of() {
     assert_eq!(Style::DAY.theme(), &LIGHT);
 }
 
+/// Every place a reading takes on a scale of five zones and of seven.
+fn blends() -> impl Iterator<Item = (u8, u32)> {
+    [5u8, 7]
+        .into_iter()
+        .flat_map(|zones| (0..=u32::from(zones) * ZONE_PARTS).map(move |at| (zones, at)))
+}
+
+#[test]
+fn a_blended_fill_never_steps_and_is_pure_in_the_middle_of_a_zone() {
+    for style in Style::ALL {
+        let theme = style.theme();
+        let mut last = None;
+        for (zones, at) in blends() {
+            let fill = theme.blend(zones, at).0;
+            let channels = [fill >> 11, fill >> 5 & 0x3f, fill & 0x1f];
+            if let Some(before) = last.replace(channels).filter(|_| at > 0) {
+                for (a, b) in channels.into_iter().zip(before) {
+                    assert!(a.abs_diff(b) <= 1, "{style:?} {zones} at {at}");
+                }
+            }
+        }
+        let middle = |zone: u32| (zone - 1) * ZONE_PARTS + ZONE_PARTS / 2;
+        let power = [1, 2, 3, 4, 5, 6, 7].map(|zone| theme.blend(7, middle(zone)).0);
+        assert_eq!(power, theme.blend);
+        let heart = [1, 2, 3, 4, 5].map(|zone| theme.blend(5, middle(zone)).0);
+        assert_eq!(heart, [0, 1, 2, 4, 5].map(|color| theme.blend[color]));
+        for (zones, hardest) in [(5, 5), (7, 6)] {
+            assert_eq!(theme.blend(zones, 0).0, theme.blend[0]);
+            let over = theme.blend(zones, 9 * ZONE_PARTS).0;
+            assert_eq!(over, theme.blend[hardest]);
+        }
+    }
+}
+
 #[test]
 fn every_style_s_words_read_on_its_ground() {
     for style in Style::ALL {
@@ -142,6 +176,16 @@ fn every_style_s_words_read_on_its_ground() {
                 4.5
             };
             assert!(got >= least, "{style:?}: {got:.2} on fill {fill:04x}");
+        }
+        for (zones, at) in blends() {
+            let (fill, ink) = theme.blend(zones, at);
+            let got = ratio(ink, fill);
+            let least = if style.contrast() && style.base() != Base::Red {
+                7.0
+            } else {
+                4.5
+            };
+            assert!(got >= least, "{style:?}: {got:.2} on blend {fill:04x}");
         }
         for ink in theme.zone_ink {
             let got = ratio(ink, theme.bg);

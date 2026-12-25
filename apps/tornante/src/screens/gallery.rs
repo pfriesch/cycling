@@ -441,8 +441,8 @@ const PAGES: &[(&str, &str, Fill)] = &[
                     row("Backlight", Note::Word("Auto"), false),
                     row("High contrast", Note::Off, false),
                     row("Colors", Note::Word("Blue-yellow"), false),
+                    row("Zone blend", Note::On, false),
                     row("Glance strip", Note::On, false),
-                    None,
                 ],
                 ..Setup::EMPTY
             },

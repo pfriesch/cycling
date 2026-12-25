@@ -64,7 +64,13 @@ pub struct Theme {
     pub zone_fill: [u16; 7],
     /// A large number in its zone's colour on the ground.
     pub zone_ink: [u16; 7],
+    /// The colours a blended fill passes through from easy to hard, under
+    /// `on_fill` ink.
+    pub blend: [u16; 7],
 }
+
+/// The parts of a zone a blended fill tells apart.
+pub const ZONE_PARTS: u32 = 256;
 
 /// What a word, number or mark means, which picks its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -108,6 +114,28 @@ impl Theme {
         Some((self.zone_fill[zone as usize - 1], self.on_fill))
     }
 
+    /// The fill of a reading `at` this many `ZONE_PARTS` above the start of
+    /// Z1, of an effort with `zones` zones, and the ink on it. It moves on
+    /// from the middle of one zone to the middle of the next, so it never
+    /// steps.
+    pub fn blend(&self, zones: u8, at: u32) -> (u16, u16) {
+        // Which of the colours stands in the middle of each zone. Five zones
+        // pass yellow on the way from green to orange, not the brown between.
+        let middles: &[u8] = match zones {
+            5 => &[0, 1, 2, 4, 5],
+            _ => &[0, 1, 2, 3, 4, 5, 6],
+        };
+        let past = at.saturating_sub(ZONE_PARTS / 2);
+        let last = middles.len() - 1;
+        let zone = ((past / ZONE_PARTS) as usize).min(last);
+        let [from, to] = [zone, (zone + 1).min(last)].map(|zone| u32::from(middles[zone]));
+        let along = from * ZONE_PARTS + (to - from) * (past % ZONE_PARTS);
+        let color = (along / ZONE_PARTS) as usize;
+        let next = self.blend[(color + 1).min(self.blend.len() - 1)];
+        let fill = between(self.blend[color], next, along % ZONE_PARTS);
+        (fill, self.on_fill)
+    }
+
     /// The fill of a grade in tenths of a percent, and the ink on it: the
     /// zone fills from Z2 up.
     pub const fn steep(&self, tenths: i32) -> (u16, u16) {
@@ -141,6 +169,17 @@ impl Theme {
             self.zone[zone as usize - 1]
         }
     }
+}
+
+/// The colour `part` of `ZONE_PARTS` of the way between two. The shell's `mix`
+/// has 16 levels, which a rider sees as steps on a fill.
+fn between(from: u16, to: u16, part: u32) -> u16 {
+    let channel = |shift: u16, mask: u16| {
+        let [from, to] = [from, to].map(|color| u32::from(color >> shift & mask));
+        let sum = from * (ZONE_PARTS - part) + to * part;
+        ((sum + ZONE_PARTS / 2) / ZONE_PARTS) as u16
+    };
+    channel(11, 0x1f) << 11 | channel(5, 0x3f) << 5 | channel(0, 0x1f)
 }
 
 /// Gaps, radii and faces both looks share, so a layout solves once.

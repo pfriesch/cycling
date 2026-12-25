@@ -1,7 +1,7 @@
 //! The page settings' tiles: a title line, a row of the list, and the Ride
 //! page's own fields as an editor shows them, with example numbers and a
 //! ring round the one ACT changes.
-use crate::compose::data::{Data, Effort, Metric, Status};
+use crate::compose::data::{Data, Effort, Metric, OnGauge, Status};
 use crate::compose::input::{Action, ListAct, OnPage};
 use crate::compose::kit::field::{Field, FieldTile};
 use crate::compose::kit::lead::{Lead, LeadTile};
@@ -508,6 +508,18 @@ impl Data for Example<'_> {
             Effort::Power => 4,
             Effort::Heart => 3,
         })
+    }
+
+    fn place(&self, effort: Effort) -> Option<OnGauge> {
+        Some(OnGauge {
+            zone: self.zone(effort)?,
+            within: 1,
+            range: 2,
+        })
+    }
+
+    fn blends(&self) -> bool {
+        self.0.blends()
     }
 
     fn powered(&self) -> bool {
