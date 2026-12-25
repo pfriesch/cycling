@@ -1387,10 +1387,7 @@ component Companion
                           button press=forgetStravaNow disabled=pending(segmentsSynced) testId="forget-strava"
                             text "Disconnect Strava" color="tornante.red"
                           footer
-                            if failed(segmentsSynced)
-                              text match failure(segmentsSynced) { case some(f) => f.message, case none => "" } color="tornante.red" testId="segments-error"
-                            else
-                              text "Your first 12 starred rides replace the segments on the bike computer. You race your own best time."
+                            text (failed(segmentsSynced) ? (match failure(segmentsSynced) { case some(f) => f.message, case none => "" }) : "Your first 12 starred rides replace the segments on the bike computer. You race your own best time.") color=(failed(segmentsSynced) ? "tornante.red" : "-exact-secondary-label") testId="segments-error"
                       else
                         section
                           header
@@ -1402,10 +1399,7 @@ component Companion
                           button press=connectStravaNow disabled=(stravaId == "" or stravaSecret == "" or pending(stravaConnected)) testId="connect-strava"
                             text "Connect Strava"
                           footer
-                            if failed(stravaConnected)
-                              text match failure(stravaConnected) { case some(f) => f.message, case none => "" } color="tornante.red" testId="strava-error"
-                            else
-                              text "Create your own application on strava.com/settings/api with localhost as its callback domain. Strava asks for a subscription. Both stay in this iPhone's Keychain."
+                            text (failed(stravaConnected) ? (match failure(stravaConnected) { case some(f) => f.message, case none => "" }) : "Create your own application on strava.com/settings/api with localhost as its callback domain. Strava asks for a subscription. Both stay in this iPhone's Keychain.") color=(failed(stravaConnected) ? "tornante.red" : "-exact-secondary-label") testId="strava-error"
                 else if e.name == "places"
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Saved Places" role="heading" aria-level=2

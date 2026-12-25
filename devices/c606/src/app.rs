@@ -199,7 +199,7 @@ fn ride_track() -> Option<&'static mut tornante::app::RideTrack> {
     Some(track)
 }
 
-/// Room for the segments the rider races (35 KiB). `None` without PSRAM:
+/// Room for the segments the rider races (28 KB). `None` without PSRAM:
 /// then there are none.
 fn segments() -> Option<&'static mut tornante::app::Segments> {
     use tornante::app::Segments;
