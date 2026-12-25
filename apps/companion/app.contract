@@ -1358,7 +1358,10 @@ component Companion
                     section
                       header
                         text "On the Bike Computer"
-                      if pending(segmentList)
+                      if not deviceReady
+                        row
+                          text "Connect the bike computer to see and send segments." color="-exact-secondary-label" testId="segments-away"
+                      else if pending(segmentList)
                         row
                           progress aria-label="Reading segments"
                       else if failed(segmentList)
@@ -1382,7 +1385,7 @@ component Companion
                         section
                           header
                             text "Strava"
-                          button press=syncSegmentsNow disabled=pending(segmentsSynced) testId="sync-segments"
+                          button press=syncSegmentsNow disabled=(not deviceReady or pending(segmentsSynced)) testId="sync-segments"
                             text (pending(segmentsSynced) ? "Sending Segments…" : "Send Starred Segments")
                           button press=forgetStravaNow disabled=pending(segmentsSynced) testId="forget-strava"
                             text "Disconnect Strava" color="tornante.red"

@@ -366,6 +366,17 @@ test "segments: connecting Strava, then sending the starred ones"
   expect text "segment-123-best" == "PR 2:31"
   expect tree has "sync-segments"
   expect tree missing "connect-strava"
+  expect tree missing "segments-away"
+
+test "segments: without the bike computer the page says to connect it"
+  answer source device with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Connected", "ink": "-exact-secondary-label", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer source strava with {"ok": false, "text": "Strava is not connected"}
+  tap "tab-device"
+  clock data
+  tap "open-segments"
+  clock data
+  expect text "segments-away" == "Connect the bike computer to see and send segments."
+  expect tree has "connect-strava"
 
 test "settings shows notification and map catalogue controls"
   answer source device with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
