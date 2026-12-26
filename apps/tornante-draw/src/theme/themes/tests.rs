@@ -126,6 +126,17 @@ fn blends() -> impl Iterator<Item = (u8, u32)> {
 }
 
 #[test]
+fn the_blend_s_colours_stand_well_apart() {
+    const FULL: Eye = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for theme in [&DARK, &LIGHT] {
+        for pair in theme.blend.windows(2) {
+            let got = apart(&FULL, pair[0], pair[1]);
+            assert!(got >= 17.0, "{got:.1} between {pair:04x?}");
+        }
+    }
+}
+
+#[test]
 fn a_blended_fill_never_steps_and_is_pure_in_the_middle_of_a_zone() {
     for style in Style::ALL {
         let theme = style.theme();
