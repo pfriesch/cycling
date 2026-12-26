@@ -1,18 +1,18 @@
 test "opens on Today; the device tab, not paired"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -74,11 +74,11 @@ test "opens on Today; the device tab, not paired"
   expect tree missing "rides"
 
 test "device: unpaired says to bring the bike computer close"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -86,7 +86,7 @@ test "device: unpaired says to bring the bike computer close"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -138,7 +138,7 @@ test "device: unpaired says to bring the bike computer close"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep Tornante open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Not Paired"
@@ -148,10 +148,10 @@ test "device: unpaired says to bring the bike computer close"
   expect tree missing "rides"
 
 test "device: a bond the bike computer dropped offers Pair Again"
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -159,7 +159,7 @@ test "device: a bond the bike computer dropped offers Pair Again"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -211,8 +211,8 @@ test "device: a bond the bike computer dropped offers Pair Again"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "The bike computer forgot this iPhone. In Settings, Bluetooth, forget Tornante, then tap Pair Again.", "failed": true, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "look" with {"paired": false, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Bring the bike computer close and keep Tornante open.", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":true,"sheet":false,"connected":false,"ready":false,"line":"The bike computer forgot this iPhone. In Settings, Bluetooth, forget Tornante, then tap Pair Again.","failed":true,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"unpaired"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   tap "tab-device"
   clock data
   expect text "line" == "The bike computer forgot this iPhone. In Settings, Bluetooth, forget Tornante, then tap Pair Again."
@@ -222,11 +222,11 @@ test "device: a bond the bike computer dropped offers Pair Again"
   expect state looked.line == "Bring the bike computer close and keep Tornante open."
 
 test "device: connected and synced, the rows from the manifest"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -234,7 +234,7 @@ test "device: connected and synced, the rows from the manifest"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -286,7 +286,7 @@ test "device: connected and synced, the rows from the manifest"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Connected"
@@ -299,18 +299,18 @@ test "device: connected and synced, the rows from the manifest"
   expect tree missing "pair-again"
 
 test "device: find makes the bike computer beep and flash"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -362,7 +362,7 @@ test "device: find makes the bike computer beep and flash"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "findComputer" with {"ok": true, "text": "It beeps and flashes for a minute. Touch it to stop."}
   tap "tab-device"
   clock data
@@ -371,11 +371,11 @@ test "device: find makes the bike computer beep and flash"
   expect text "find-note" == "It beeps and flashes for a minute. Touch it to stop."
 
 test "device: syncing shows the step and the count"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -383,7 +383,7 @@ test "device: syncing shows the step and the count"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -435,7 +435,7 @@ test "device: syncing shows the step and the count"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Syncing rides · 2 of 5", "failed": false, "rides": "12 on phone · 2 uploading", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Syncing rides · 2 of 5","failed":false,"rides":"12 on phone · 2 uploading","workout":"Threshold 2×20 on bike","connection":"connected"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Connected"
@@ -443,11 +443,11 @@ test "device: syncing shows the step and the count"
   expect text "rides" == "12 on phone · 2 uploading"
 
 test "device: looking for the bike computer"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -455,7 +455,7 @@ test "device: looking for the bike computer"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -507,7 +507,7 @@ test "device: looking for the bike computer"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Connected", "ink": "-exact-secondary-label", "line": "Looking for your bike computer", "failed": false, "rides": "None yet", "workout": "None from the cloud"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Looking for your bike computer","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"disconnected"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Not Connected"
@@ -516,11 +516,11 @@ test "device: looking for the bike computer"
   expect tree missing "connect"
 
 test "device: out of range keeps the last sync"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -528,7 +528,7 @@ test "device: out of range keeps the last sync"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -580,18 +580,18 @@ test "device: out of range keeps the last sync"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Connected", "ink": "-exact-secondary-label", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"disconnected"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Not Connected"
   expect text "line" == "Synced 12:18"
 
 test "device: Bluetooth off"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -599,7 +599,7 @@ test "device: Bluetooth off"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -651,18 +651,18 @@ test "device: Bluetooth off"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Bluetooth Off", "ink": "tornante.red", "line": "Turn on Bluetooth", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Turn on Bluetooth","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"bluetooth_unavailable"}
   tap "tab-device"
   clock data
   expect text "status-text" == "Bluetooth Off"
   expect text "line" == "Turn on Bluetooth"
 
 test "device: a failed pass says why in one sentence"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -670,7 +670,7 @@ test "device: a failed pass says why in one sentence"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -722,16 +722,16 @@ test "device: a failed pass says why in one sentence"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": false, "ready": false, "status": "Not Connected", "ink": "-exact-secondary-label", "line": "This iPhone could not save a file (disk full).", "failed": true, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":false,"ready":false,"line":"This iPhone could not save a file (disk full).","failed":true,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"disconnected"}
   tap "tab-device"
   clock data
   expect text "line" == "This iPhone could not save a file (disk full)."
 
 test "device: a paired app on show runs the pass by itself"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -739,7 +739,7 @@ test "device: a paired app on show runs the pass by itself"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -791,8 +791,8 @@ test "device: a paired app on show runs the pass by itself"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": false, "status": "Connected", "ink": "tornante.green", "line": "Not synced yet", "failed": false, "rides": "None yet", "workout": "Threshold 2×20 on bike"}
-  answer call "pass" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":false,"line":"Not synced yet","failed":false,"rides":"None yet","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "pass" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   tap "tab-device"
   clock data
   clock +400
@@ -800,11 +800,11 @@ test "device: a paired app on show runs the pass by itself"
   expect state synced.line == "Synced 12:18"
 
 test "device: Forget This Bike Computer is the last row and asks first"
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -812,7 +812,7 @@ test "device: Forget This Bike Computer is the last row and asks first"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -865,7 +865,7 @@ test "device: Forget This Bike Computer is the last row and asks first"
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
   tap "tab-device"
-  answer call "unpair" with {"paired": false, "again": true, "sheet": false, "connected": false, "ready": false, "status": "Not Paired", "ink": "-exact-secondary-label", "line": "Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again.", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "unpair" with {"paired":false,"again":true,"sheet":false,"connected":false,"ready":false,"line":"Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again.","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"unpaired"}
   clock data
   tap "unpair"
   clock settle
@@ -879,20 +879,20 @@ test "device: Forget This Bike Computer is the last row and asks first"
   expect state unlinked.line == "Forgotten. To pair again, forget Tornante in Settings, Bluetooth, then tap Pair Again."
 
 test "each tab opens its screen"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -952,17 +952,17 @@ test "each tab opens its screen"
 
 test "connected: today's workout and the rides"
   time-zone "Europe/Berlin"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1014,7 +1014,7 @@ test "connected: today's workout and the rides"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readToday" with {"planned": true, "name": "Sweet spot 3x12", "detail": "45 min · 12 steps"}
   answer call "readRides" with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}, {"id": "i0-16", "title": "Ride 16", "subtitle": "15:05", "power": false, "heart": true, "date": "Unknown", "start": "Unknown", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "tornante-ride16.fit"}]}
   tap "tab-activities"
@@ -1030,17 +1030,17 @@ test "connected: today's workout and the rides"
   expect tree missing "no-rides"
 
 test "connected: no workout and no rides yet"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1092,7 +1092,7 @@ test "connected: no workout and no rides yet"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readToday" with {"planned": false, "name": "No workout today", "detail": ""}
   answer call "readRides" with {"indexing": false, "rides": []}
   tap "tab-activities"
@@ -1102,17 +1102,17 @@ test "connected: no workout and no rides yet"
   expect text "no-rides" == "No rides yet"
 
 test "a ride pushes its detail, and Share FIT downloads it"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1163,7 +1163,7 @@ test "a ride pushes its detail, and Share FIT downloads it"
   answer call "forgetSavedSensor" with {"ok":true,"text":""}
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readToday" with {"planned": false, "name": "No workout today", "detail": ""}
   answer call "readRides" with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
   answer call "downloadFit" with {"path": "app:/cache/rides/tornante-2026-11-24-0712-ride17.fit"}
@@ -1183,20 +1183,20 @@ test "a ride pushes its detail, and Share FIT downloads it"
   expect text "share-error" == ""
 
 test "Wi-Fi waits for a connected bike computer"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1253,11 +1253,11 @@ test "Wi-Fi waits for a connected bike computer"
   expect tree missing "open-wifi"
 
 test "Wi-Fi: the current network and the scan"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
@@ -1315,8 +1315,8 @@ test "Wi-Fi: the current network and the scan"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "readWifi" with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "readWifi" with {"configured":true,"ssid":"home","state":"connected","bars":3,"networks":[{"ssid":"home","secure":true,"bars":3,"joined":true},{"ssid":"Neighbour","secure":true,"bars":2,"joined":false},{"ssid":"Cafe","secure":false,"bars":1,"joined":false}]}
   answer call "scan" with {"ok": true, "text": ""}
   tap "tab-device"
   clock data
@@ -1333,11 +1333,11 @@ test "Wi-Fi: the current network and the scan"
   expect tree missing "scanning"
 
 test "Wi-Fi: a wrong password asks again"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "forget" with {"ok":true,"text":""}
@@ -1394,8 +1394,8 @@ test "Wi-Fi: a wrong password asks again"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "readWifi" with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "readWifi" with {"configured":true,"ssid":"home","state":"connected","bars":3,"networks":[{"ssid":"home","secure":true,"bars":3,"joined":true},{"ssid":"Neighbour","secure":true,"bars":2,"joined":false},{"ssid":"Cafe","secure":false,"bars":1,"joined":false}]}
   answer call "scan" with {"ok": true, "text": ""}
   answer call "joinNetwork" with {"outcome": "wrong_password", "ssid": "Neighbour", "text": ""}
   tap "tab-device"
@@ -1418,11 +1418,11 @@ test "Wi-Fi: a wrong password asks again"
   clock settle
 
 test "Wi-Fi: joined with no internet says so"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "forget" with {"ok":true,"text":""}
@@ -1479,8 +1479,8 @@ test "Wi-Fi: joined with no internet says so"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "readWifi" with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "readWifi" with {"configured":true,"ssid":"home","state":"connected","bars":3,"networks":[{"ssid":"home","secure":true,"bars":3,"joined":true},{"ssid":"Neighbour","secure":true,"bars":2,"joined":false},{"ssid":"Cafe","secure":false,"bars":1,"joined":false}]}
   answer call "scan" with {"ok": true, "text": ""}
   answer call "joinNetwork" with {"outcome": "no_internet", "ssid": "Neighbour", "text": "Joined, no internet"}
   tap "tab-device"
@@ -1496,11 +1496,11 @@ test "Wi-Fi: joined with no internet says so"
   expect text "networks-note" == "Joined, no internet"
 
 test "Wi-Fi: a failed join tells why"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "forget" with {"ok":true,"text":""}
@@ -1557,8 +1557,8 @@ test "Wi-Fi: a failed join tells why"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "readWifi" with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "readWifi" with {"configured":true,"ssid":"home","state":"connected","bars":3,"networks":[{"ssid":"home","secure":true,"bars":3,"joined":true},{"ssid":"Neighbour","secure":true,"bars":2,"joined":false},{"ssid":"Cafe","secure":false,"bars":1,"joined":false}]}
   answer call "scan" with {"ok": true, "text": ""}
   answer call "joinNetwork" with {"outcome": "failed", "ssid": "Neighbour", "text": "Bike computer is busy"}
   tap "tab-device"
@@ -1576,11 +1576,11 @@ test "Wi-Fi: a failed join tells why"
   clock settle
 
 test "Wi-Fi: forget asks first"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
@@ -1637,8 +1637,8 @@ test "Wi-Fi: forget asks first"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
-  answer call "readWifi" with {"configured": true, "ssid": "home", "state": "Connected", "ink": "tornante.green", "bars": 3, "signal": "Strong signal", "networks": [{"ssid": "home", "secure": true, "bars": 3, "signal": "Strong signal", "joined": true}, {"ssid": "Neighbour", "secure": true, "bars": 2, "signal": "Fair signal", "joined": false}, {"ssid": "Cafe", "secure": false, "bars": 1, "signal": "Weak signal", "joined": false}]}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
+  answer call "readWifi" with {"configured":true,"ssid":"home","state":"connected","bars":3,"networks":[{"ssid":"home","secure":true,"bars":3,"joined":true},{"ssid":"Neighbour","secure":true,"bars":2,"joined":false},{"ssid":"Cafe","secure":false,"bars":1,"joined":false}]}
   answer call "scan" with {"ok": true, "text": ""}
   answer call "forget" with {"ok": true, "text": "Forgot the network"}
   tap "tab-device"
@@ -1652,20 +1652,20 @@ test "Wi-Fi: forget asks first"
   expect text "current-error" == ""
 
 test "Today names tonight's workout, already on Tornante; why and fuel one tap away"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1743,20 +1743,20 @@ test "Today names tonight's workout, already on Tornante; why and fuel one tap a
   expect tree has "meal-lunch"
 
 test "analysis shows empty stats and opens calendar and glossary"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1823,20 +1823,20 @@ test "analysis shows empty stats and opens calendar and glossary"
   expect tree has "glossary-list"
 
 test "device pages open without a bike computer"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1906,20 +1906,20 @@ test "device pages open without a bike computer"
   expect tree has "storage-list"
 
 test "settings and sensors screens open without a bike computer"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -1980,11 +1980,11 @@ test "settings and sensors screens open without a bike computer"
   expect tree has "sensors-title"
 
 test "settings shows notification and map catalogue controls"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
@@ -1992,7 +1992,7 @@ test "settings shows notification and map catalogue controls"
   answer call "forget" with {"ok":true,"text":""}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -2043,7 +2043,7 @@ test "settings shows notification and map catalogue controls"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readAppSettings" with {"language": "en", "units": "metric", "clock": "24", "temperature": "c", "navigation": "heading", "cueStyle": "full", "water": "colored", "theme": "dark", "display": "normal", "wheelMm": 2155, "wheelMode": "auto", "chainrings": 2, "sprockets": 12, "modeName": "Road", "modeColor": "blue", "modeIcon": "road", "routeSurface": "paved", "routeTraffic": "quiet", "routeCycleways": "any"}
   tap "tab-device"
   clock data
@@ -2059,20 +2059,20 @@ test "settings shows notification and map catalogue controls"
   expect tree has "route-cycleways-prefer"
 
 test "ride modes can be added and removed"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -2144,17 +2144,17 @@ test "ride modes can be added and removed"
   expect tree has "modes-empty"
 
 test "a ride opens its story: the highlights and the shade along it"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -2205,7 +2205,7 @@ test "a ride opens its story: the highlights and the shade along it"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readToday" with {"planned": false, "name": "No workout today", "detail": ""}
   answer call "readRides" with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "1:42:10 · 48.3 km", "power": true, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "1:42:10", "distance": "48.3 km", "speed": "28.4 km/h", "recorded": "GPS, Power", "file": "tornante-2026-11-24-0712-ride17.fit"}]}
   answer call "readStory" with {"summary": "48.3 km with 1 climb and the sunset", "highlights": [{"id": "h0", "kind": "climb", "title": "Climb of 124 m", "detail": "2.1 km at 5.9%", "when": "12.4 km · 07:41", "symbol": "symbol:sf/mountain.2.fill", "ink": "tornante.amber", "placed": true, "latitude": 47.1, "longitude": 8.1}, {"id": "h1", "kind": "stop", "title": "Stop of 6 min", "detail": "", "when": "20.0 km · 08:02", "symbol": "symbol:sf/pause.circle.fill", "ink": "tornante.accent", "placed": false, "latitude": 0, "longitude": 0}], "light": {"note": "", "hasLight": true, "hasTemperature": true, "light": [{"key": "sun", "label": "Sun", "ink": "tornante.amber", "dashed": false, "path": "M10 10L200 100", "distance": "30.0 km", "share": "62%"}], "temperature": [{"key": "even", "label": "Near average", "ink": "tornante.even", "dashed": false, "path": "M10 10L200 100", "distance": "48.3 km", "share": "100%"}], "average": "17.5 °C", "coolest": "14.0 °C at 12 km", "warmest": "21.0 °C at 40 km"}, "route": [{"latitude": 47.1, "longitude": 8.1}, {"latitude": 47.2, "longitude": 8.2}], "mapLatitude": 47.15, "mapLongitude": 8.15, "mapZoom": 11}
@@ -2230,17 +2230,17 @@ test "a ride opens its story: the highlights and the shade along it"
   expect tree missing "line-sun-share"
 
 test "a ride from before the readings says so in its story"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}
@@ -2291,7 +2291,7 @@ test "a ride from before the readings says so in its story"
   answer call "calibratePowerMeter" with {"ok":true,"text":""}
   answer call "resetFactory" with {"ok":true,"text":""}
   answer call "downloadFit" with {"path":""}
-  answer call "readDevice" with {"paired": true, "again": false, "sheet": false, "connected": true, "ready": true, "status": "Connected", "ink": "tornante.green", "line": "Synced 12:18", "failed": false, "rides": "14 on phone · all in cloud", "workout": "Threshold 2×20 on bike"}
+  answer call "readDevice" with {"paired":true,"again":false,"sheet":false,"connected":true,"ready":true,"line":"Synced 12:18","failed":false,"rides":"14 on phone · all in cloud","workout":"Threshold 2×20 on bike","connection":"connected"}
   answer call "readToday" with {"planned": false, "name": "No workout today", "detail": ""}
   answer call "readRides" with {"indexing": false, "rides": [{"id": "f12-17", "title": "Tue 24 Nov, 07:12", "subtitle": "15:05", "power": false, "heart": false, "date": "Tue 24 Nov 2026", "start": "07:12", "moving": "15:05", "distance": "Not recorded", "speed": "Not recorded", "recorded": "Heart rate", "file": "tornante-ride17.fit"}]}
   answer call "readStory" with {"summary": "A quiet ride", "highlights": [], "light": {"note": "No readings on this ride.", "hasLight": false, "hasTemperature": false, "light": [], "temperature": [], "average": "", "coolest": "", "warmest": ""}, "route": [], "mapLatitude": 0, "mapLongitude": 0, "mapZoom": 1}
@@ -2307,20 +2307,20 @@ test "a ride from before the readings says so in its story"
   expect tree missing "ride-light"
 
 test "analysis opens the dark and shaded roads, and a ride's story from them"
-  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
-  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "look" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "unpair" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "pass" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "hold" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
+  answer call "upload" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "findComputer" with {"ok":true,"text":""}
   answer call "cloud" with {"ok":true,"text":""}
   answer call "scan" with {"ok":true,"text":""}
   answer call "joinNetwork" with {"outcome":"","ssid":"","text":""}
   answer call "forget" with {"ok":true,"text":""}
-  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"status":"Not Paired","ink":"-exact-secondary-label","line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud"}
+  answer call "readDevice" with {"paired":false,"again":false,"sheet":false,"connected":false,"ready":false,"line":"Bring the bike computer close and keep Tornante open.","failed":false,"rides":"None yet","workout":"None from the cloud","connection":"unpaired"}
   answer call "readRides" with {"indexing":false,"rides":[]}
   answer call "readToday" with {"planned":false,"name":"","detail":""}
-  answer call "readWifi" with {"configured":false,"ssid":"","state":"Off","ink":"-exact-secondary-label","bars":0,"signal":"","networks":[]}
+  answer call "readWifi" with {"configured":false,"ssid":"","state":"off","bars":0,"networks":[]}
   answer call "readProfile" with {"rider":{"sex":"","birth":"","height":0,"weight":0,"maxHr":0,"ftp":0,"lthr":0},"bikes":[],"modes":[],"activeMode":""}
   answer call "readStatus" with {"device":"","firmware":"","serial":"","battery":0,"batteryText":"","ftp":0,"lthr":0,"mode":"","volatile":false,"indexing":false,"clear":"","media":[]}
   answer call "readCourse" with {"loaded":false,"name":"","distance":"","points":0,"store":""}

@@ -5,14 +5,14 @@ cd "$(dirname "$0")"
 rustup target add aarch64-apple-ios
 # A local Cargo target can be newer than the edits that invalidated our digest.
 if [ "$(uname -s)" = Linux ]; then
-    cargo clean --locked --manifest-path data/Cargo.toml --release --target aarch64-apple-ios -p vana-data
+    cargo clean --locked --manifest-path data/Cargo.toml --release --target aarch64-apple-ios -p tornante-data
 fi
 cargo build --manifest-path data/Cargo.toml --locked --target aarch64-apple-ios --release
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 if [ "$(uname -s)" = Linux ]; then
-    export VANA_INPUTS="$tmp/host.args"
+    export TORNANTE_INPUTS="$tmp/host.args"
     export EXACT_APPLE_TOOLS="$tmp" PATH="$tmp:$PATH"
     ln -s "$PWD/xtool-xcrun" "$tmp/xcrun"
     ln -s "$(command -v llvm-libtool-darwin)" "$tmp/libtool"
@@ -31,7 +31,7 @@ xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -fobjc-arc -c modules/tor
 llvm-objcopy --weaken-symbol=_rust_eh_personality data/target/aarch64-apple-ios/release/libtornante_data.a "$tmp/tornante.a"
 xcrun libtool -static -o "$out/TornanteCore" "$tmp/tornante.a" "$tmp/TornanteLaunch.o"
 
-if [ "${VANA_CORE_ONLY:-}" = 1 ]; then exit 0; fi
+if [ "${TORNANTE_CORE_ONLY:-}" = 1 ]; then exit 0; fi
 
 sdk=.exact/sdk
 (cd "$sdk" && CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p exact-apple-tool)
@@ -55,7 +55,7 @@ if (path.parent / "AppIcon60x60@2x.png").exists():
 path.write_bytes(plistlib.dumps(info))
 PY
 if [ "$(uname -s)" = Linux ]; then
-    python3 ios_project.py "$VANA_INPUTS" "$app"
+    python3 ios_project.py "$TORNANTE_INPUTS" "$app"
     exit 0
 fi
 (cd "$tmp" && zip -qry Tornante.ipa Payload)

@@ -41,16 +41,36 @@ routes nav:
     places "/device/places"
     climbs "/device/climbs"
 fn barInk(bars: number) -> string = bars >= 3 ? "-exact-label" : bars == 2 ? "-exact-secondary-label" : "tornante.unlit"
+fn signal(bars: number) -> string = bars >= 3 ? t("signal.strong") : bars == 2 ? t("signal.fair") : bars == 1 ? t("signal.weak") : ""
 fn fieldLabel(field: string) -> string = field == "sex" ? "Sex" : field == "birth" ? "Birth date" : field == "height" ? "Height (cm)" : field == "weight" ? "Weight (kg)" : field == "maxHr" ? "Max heart rate (bpm)" : field == "ftp" ? "FTP (W)" : field == "lthr" ? "LTHR (bpm)" : "Rider"
 component Companion:
   resource time = exactTime() as shape Time
   resource device = readDevice(offset=time.utcOffset) as shape Device
   mutation looked as shape Device refreshes device
   mutation unlinked as shape Device refreshes device
+  derive deviceStatus = match device.connection {
+    case "pairing" => t("device.pairing"),
+    case "bluetooth_unavailable" => t("device.bluetoothUnavailable"),
+    case "disconnected" => t("connection.disconnected"),
+    case "connected" => t("connection.connected"),
+    case "unpaired" => t("device.unpaired"),
+    case _ => "",
+  }
+  derive deviceInk = device.connection == "connected" ? "tornante.green" : device.connection == "pairing" ? "tornante.amber" : device.connection == "bluetooth_unavailable" ? "tornante.red" : "-exact-secondary-label"
   derive deviceReady = device.ready
   resource rides = readRides(offset=time.utcOffset) when deviceReady as shape Rides
   resource today = readToday() when deviceReady as shape Today
   resource wifi = readWifi() when deviceReady as shape Wifi
+  derive wifiStatus = match wifi.state {
+    case "connected" => t("connection.connected"),
+    case "joining" => t("wifi.joining"),
+    case "no_internet" => t("wifi.noInternet"),
+    case "off" => t("wifi.off"),
+    case "failed" => t("wifi.failed"),
+    case "" => "",
+    case _ => t("connection.disconnected"),
+  }
+  derive wifiInk = wifi.state == "connected" ? "tornante.green" : wifi.state == "joining" || wifi.state == "no_internet" ? "tornante.amber" : wifi.state == "failed" ? "tornante.red" : "-exact-secondary-label"
   mutation scanned as shape Outcome refreshes wifi
   mutation joined as shape Joined refreshes wifi then afterJoin
   mutation forgot as shape Outcome refreshes wifi
@@ -602,10 +622,10 @@ component Companion:
                     refresh=reloadDevice
                     refreshing=pending(synced)
                     section:
-                      row gap=12 align-items="center" flex-wrap="wrap" role="status" aria-label=device.status testId="status":
+                      row gap=12 align-items="center" flex-wrap="wrap" role="status" aria-label=deviceStatus testId="status":
                         text "Bike Computer" flex=1 min-width="5rem"
-                        column width=8 height=8 border-radius=4 background-color=device.ink
-                        text device.status color="-exact-secondary-label" testId="status-text"
+                        column width=8 height=8 border-radius=4 background-color=deviceInk
+                        text deviceStatus color=deviceInk testId="status-text"
                       footer:
                         text device.line color=(device.failed ? "tornante.red" : "-exact-secondary-label")
                           testId="line"
@@ -2089,12 +2109,12 @@ component Companion:
                           column flex=1 min-width=0 gap=2:
                             text (wifi.configured ? wifi.ssid : "No network") color=(wifi.configured ? "-exact-label" : "-exact-secondary-label")
                               testId="current-ssid"
-                            text wifi.state font="-exact-subheadline"
-                              color=wifi.ink
+                            text wifiStatus font="-exact-subheadline"
+                              color=wifiInk
                               testId="current-state"
                           if wifi.bars > 0:
                             image "symbol:sf/wifi" color=barInk(wifi.bars)
-                              aria-label=wifi.signal
+                              aria-label=signal(wifi.bars)
                               testId="current-signal"
                         if wifi.configured:
                           button commandfor="forget" command="show-modal" disabled=busy testId="forget":
@@ -2110,7 +2130,7 @@ component Companion:
                               testId="no-networks"
                         for n, i in wifi.networks key=n.ssid:
                           if n.secure:
-                            button press=ask(n.ssid) disabled=busy aria-label=`${n.ssid}, secured, ${n.signal}` testId=`network-${i}`:
+                            button press=ask(n.ssid) disabled=busy aria-label=t("wifi.securedNetwork", ssid=n.ssid, signal=signal(n.bars)) testId=`network-${i}`:
                               row gap=8 align-items="center" flex=1 min-width=0:
                                 if n.joined:
                                   image "symbol:checkmark" color="tornante.accent"
@@ -2128,7 +2148,7 @@ component Companion:
                                   aria-label="Secured"
                                 image "symbol:sf/wifi" color=barInk(n.bars)
                                   font="-exact-body"
-                                  aria-label=n.signal
+                                  aria-label=signal(n.bars)
                           else:
                             row gap=8 align-items="center" testId=`network-${i}`:
                               column flex=1 min-width=0 gap=2:
@@ -2138,7 +2158,7 @@ component Companion:
                                   testId=`network-${i}-unsupported`
                               image "symbol:sf/wifi" color="-exact-tertiary-label"
                                 font="-exact-body"
-                                aria-label=n.signal
+                                aria-label=signal(n.bars)
                         footer:
                           text wifiNote testId="networks-note"
                   dialog id="join" role="alertdialog" aria-label=`Enter the password for “${aimed}”` close=dropPassword:

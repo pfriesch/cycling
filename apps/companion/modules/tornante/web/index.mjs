@@ -62,7 +62,7 @@ export async function readToday() {
 }
 
 export async function readWifi() {
-  return { configured: false, ssid: "", state: "Off", ink: "-exact-secondary-label", bars: 0, signal: "", networks: [] };
+  return { configured: false, ssid: "", state: "off", bars: 0, networks: [] };
 }
 
 export async function readProfile() {

@@ -3,7 +3,7 @@
 # Use the same path in a private mount namespace for every checkout.
 set -euo pipefail
 cd "$(dirname "$0")"
-[[ $(uname -s) == Linux && ${VANA_IOS_CACHE:-1} != 0 ]] || exec ./ios.sh
+[[ $(uname -s) == Linux && ${TORNANTE_IOS_CACHE:-1} != 0 ]] || exec ./ios.sh
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exec ./ios.sh
 command -v setsid >/dev/null || exec ./ios.sh
 if command -v bwrap >/dev/null; then
@@ -16,7 +16,7 @@ fi
 
 rev=$(cat exact-rev)
 [[ $rev =~ ^[0-9a-f]{40}$ ]]
-cache="$common/vana-ios/v1/$rev"
+cache="$common/tornante-ios/v1/$rev"
 work="$cache/companion"
 # Nix binaries can refer to store paths that disappear after an upgrade.
 identity() {
@@ -35,7 +35,7 @@ seed="$cache/seed-$(identity | sha256sum | cut -d' ' -f1)"
 base=$seed
 if [[ ! -d $seed ]]; then
     base="$seed-core"
-    if [[ ${VANA_CORE_ONLY:-} == 1 ]]; then seed=$base; fi
+    if [[ ${TORNANTE_CORE_ONLY:-} == 1 ]]; then seed=$base; fi
 fi
 mkdir -p "$work" || exec ./ios.sh
 tmp=$(mktemp -d "$cache/build.XXXXXXXX") || exec ./ios.sh
@@ -80,12 +80,12 @@ if [[ ! -d $seed ]]; then
     # Another checkout's source may predate this build. Always regenerate
     # the app's Rust code and Contract bindings, even with older mtimes.
     "${build[@]}" cargo clean --locked --manifest-path data/Cargo.toml --release \
-        --target aarch64-apple-ios -p vana-data
+        --target aarch64-apple-ios -p tornante-data
     # Keep the tools and compiler caches. Drop the SDK's incremental
     # state and the app-specific Swift products, archives and link map.
     target="$tmp/tree/.exact/sdk/target"
     device="$target/skelios/device-companion-core-release"
-    rm -rf "$target/debug/incremental" "$device/VANA.app"
+    rm -rf "$target/debug/incremental" "$device/Tornante.app"
     if [[ -d $device ]]; then
         find "$device" -maxdepth 1 -type f ! -name core-links.rs -delete
     fi
