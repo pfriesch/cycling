@@ -9,7 +9,7 @@ The standard `bun run ios` build omits the USB reader and signed updates.
    it by USB. Pair it with the computer that has the cable.
 2. Authenticate xtool on the build host. Install `uv` on the computer
    with the cable and start `usbmuxd` there if it runs Linux. For remote
-   USB, set `TORNANTE_IPHONE_HOST` to its SSH host name. Use an SSH key that
+   USB, set `VANA_IPHONE_HOST` to its SSH host name. Use an SSH key that
    works in batch mode. Leave the variable unset for local USB.
 3. Build and install the development IPA. The build host signs it with
    xtool 2 and sends only the signed IPA to the USB host. The installer
@@ -40,7 +40,7 @@ The first watch builds a Rust compiler for the pinned Exact SDK. Linked
 worktrees reuse the compiler and the last confirmed install for that SDK.
 Run `bun run ios:watch` directly in a new worktree. If you have several
 phones, pass `--baseline /path/to/companion/.exact/build/ios/dev` to select
-the matching build. `TORNANTE_IOS_CACHE=0` disables sharing.
+the matching build. `VANA_IOS_CACHE=0` disables sharing.
 
 Rebuild and install Tornante Dev after you change Rust, Swift, a native module
 contract, bundled assets, or the Exact revision. Do the same if the compiler
@@ -51,7 +51,7 @@ a new color value in `app.forma` can require a new IPA.
 ## Test recovery on Tornante Dev
 
 Use the development keys that the build creates under
-`${XDG_STATE_HOME:-$HOME/.local/state}/tornante/updates/dev`. Preserve the
+`${XDG_STATE_HOME:-$HOME/.local/state}/vana/updates/dev`. Preserve the
 sequence file. The examples assume fresh keys. On later runs, choose
 higher numbers and new output directories.
 

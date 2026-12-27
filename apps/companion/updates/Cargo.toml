@@ -1,13 +1,13 @@
 [workspace]
 
 [package]
-name = "tornante-plan"
+name = "vana-plan"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "tornante-plan"
+name = "vana-plan"
 path = "plan.rs"
 
 [dependencies]

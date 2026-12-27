@@ -33,8 +33,8 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(build, native.native_digest(True))
         Path("app.test.contract").write_text("scenario")
         self.assertNotIn(Path("app.test.contract"), native.contract_files())
-        Path("modules/tornante").mkdir(parents=True)
-        Path("modules/tornante/module.contract").write_text("module")
+        Path("modules/vana").mkdir(parents=True)
+        Path("modules/vana/module.contract").write_text("module")
         self.assertNotEqual(build, native.native_digest(True))
 
     def test_nested_screens_invalidate_the_plan_without_watching_build_trees(self):
@@ -77,14 +77,14 @@ class PreviewTests(unittest.TestCase):
 
     def test_dev_keys_never_use_a_relative_or_in_checkout_directory(self):
         with patch.dict(os.environ, XDG_STATE_HOME=""):
-            self.assertEqual(native.dev_keys(), Path.home() / ".local/state/tornante/updates/dev")
+            self.assertEqual(native.dev_keys(), Path.home() / ".local/state/vana/updates/dev")
         with patch.dict(os.environ, XDG_STATE_HOME="state"), self.assertRaisesRegex(ValueError, "absolute"):
             native.development_bootstrap()
         link = Path("state")
         link.symlink_to(Path(native.__file__).resolve().parent)
         with patch.dict(os.environ, XDG_STATE_HOME=str(link.absolute())), self.assertRaisesRegex(ValueError, "outside"):
             native.development_bootstrap()
-        self.assertFalse(Path("tornante").exists())
+        self.assertFalse(Path("vana").exists())
 
     def test_termination_removes_public_bootstrap_and_plain_build_refuses_a_stray_copy(self):
         public = Path("public.json")
@@ -142,12 +142,12 @@ class PreviewTests(unittest.TestCase):
         (resources / "delivery.json").write_text(json.dumps({
             "linked_capabilities": ["exact.module.v1.old", "host.ios.v1.vectors", "other"]}))
         Path("modules.json").write_text(json.dumps({"result": {
-            "surface": {"implementations": {"local/tornante": "changed"}},
+            "surface": {"implementations": {"local/vana": "changed"}},
             "linked_capabilities": ["exact.module.v1.new"]}}))
         Path(native.RECORD).write_text('{"bootstrap_sha256":"old","version":2}')
         native.refresh_modules(Path("."))
         receipt = json.loads((resources / "ExactModules.json").read_bytes())
-        self.assertEqual(receipt["implementations"], {"local/tornante": "changed"})
+        self.assertEqual(receipt["implementations"], {"local/vana": "changed"})
         raw = (resources / "delivery.json").read_bytes()
         self.assertEqual(json.loads(raw)["linked_capabilities"],
                          ["exact.module.v1.new", "host.ios.v1.vectors", "other"])
@@ -157,7 +157,7 @@ class PreviewTests(unittest.TestCase):
     def test_usb_refuses_stale_reply_and_carries_only_the_candidate(self):
         app = native.DEV / "Tornante.app"
         app.mkdir(parents=True)
-        (app / "Info.plist").write_bytes(plistlib.dumps({"TornantePreviewBuild": "native"}))
+        (app / "Info.plist").write_bytes(plistlib.dumps({"VanaPreviewBuild": "native"}))
         reply = json.dumps({"id": "stale", "delivery": "{}"}).encode()
         relay = SimpleNamespace()
         relay.stdin, relay.stdout = io.BytesIO(), io.BytesIO(reply)
@@ -181,13 +181,13 @@ class PreviewTests(unittest.TestCase):
             phone.decode(wire[:-5], b"small")
 
     def test_install_requires_matching_development_project_and_distinct_bundle(self):
-        dev = {"CFBundleDisplayName": "Tornante Dev", "TornantePreviewBuild": "dev",
+        dev = {"CFBundleDisplayName": "Tornante Dev", "VanaPreviewBuild": "dev",
                "CFBundleVersion": "3", "CFBundleIdentifier": "test." + phone.BUNDLE}
         self.assertTrue(phone.dev_bundle(dev))
         self.assertFalse(phone.dev_bundle(dict(dev, CFBundleIdentifier=phone.BUNDLE)))
         self.assertFalse(phone.dev_bundle(dict(dev, CFBundleDisplayName="Tornante")))
         install.check_build(dev, dev)
-        for changes in ({"CFBundleVersion": "2"}, {"TornantePreviewBuild": "other"},
+        for changes in ({"CFBundleVersion": "2"}, {"VanaPreviewBuild": "other"},
                         {"CFBundleDisplayName": "Tornante"}):
             with self.assertRaises(ValueError):
                 install.check_build(dict(dev, **changes), dev)

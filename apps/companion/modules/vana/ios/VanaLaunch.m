@@ -2,17 +2,17 @@
 
 // A Bluetooth restoration can launch the process without creating a scene.
 // Exact's Swift providers are created on demand by the first scene.
-extern void tornante_launch(void);
+extern void vana_launch(void);
 
-@interface TornanteLaunch : NSObject
+@interface VanaLaunch : NSObject
 @end
 
-@implementation TornanteLaunch
+@implementation VanaLaunch
 + (void)load {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(launch:)
         name:UIApplicationDidFinishLaunchingNotification object:nil];
 }
 + (void)launch:(NSNotification *)notification {
-    tornante_launch();
+    vana_launch();
 }
 @end

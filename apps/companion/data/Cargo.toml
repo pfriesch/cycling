@@ -1,13 +1,13 @@
 [workspace]
 
 [package]
-name = "tornante-data"
+name = "vana-data"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [lib]
-name = "tornante_data"
+name = "vana_data"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]

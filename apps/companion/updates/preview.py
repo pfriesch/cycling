@@ -38,9 +38,9 @@ class Connection:
 
     def send(self, baseline, **payload):
         info = plistlib.loads((baseline / "Tornante.app/Info.plist").read_bytes())
-        if "TornantePreviewBuild" not in info:
+        if "VanaPreviewBuild" not in info:
             raise ValueError("USB preview requires the archive from bun run ios --dev.")
-        request = dict(payload, id=secrets.token_hex(8), build=info["TornantePreviewBuild"])
+        request = dict(payload, id=secrets.token_hex(8), build=info["VanaPreviewBuild"])
         packet = plistlib.dumps(request, fmt=plistlib.FMT_BINARY)
         self.process.stdin.write(encode(packet, self.previous))
         self.previous = packet

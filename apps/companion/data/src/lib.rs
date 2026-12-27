@@ -42,7 +42,7 @@ use std::collections::{HashMap, HashSet};
 use wifi::{Flight, Next, Write};
 
 #[derive(Default)]
-pub struct Tornante {
+pub struct Vana {
     companion: Companion,
     secrets_loaded: bool,
     flights: HashMap<String, Flight>,
@@ -180,7 +180,7 @@ fn offset(args: &[Value]) -> i64 {
     args.first().and_then(Value::as_number).unwrap_or_default() as i64
 }
 
-impl Tornante {
+impl Vana {
     fn load_secrets(&mut self, store: &Store) {
         if std::mem::replace(&mut self.secrets_loaded, true) {
             return;
@@ -304,7 +304,7 @@ impl Tornante {
     }
 }
 
-impl DataSource for Tornante {
+impl DataSource for Vana {
     fn query(&mut self, source: &str, _: &[Value]) -> Result<Value, DataError> {
         Err(DataError::DeferredAtBake { message: format!("{source} asks the phone"), warning: false })
     }
@@ -334,7 +334,7 @@ secret.keep vana.cloud"
     }
 }
 
-impl Tornante {
+impl Vana {
     fn ask(&mut self, store: &mut Store, source: &str, args: &[Value]) -> Result<Answer, DataError> {
         self.load_secrets(store);
         match source {

@@ -24,24 +24,24 @@ def compiler():
     if cache:
         version = subprocess.check_output(["rustc", "-vV"])
         inputs = native.digest(SOURCE / p for p in ("Cargo.lock", "Cargo.toml", "plan.rs"))
-        shared = cache / ("tornante-plan-" + native.sha(version + inputs.encode()))
+        shared = cache / ("vana-plan-" + native.sha(version + inputs.encode()))
         if shared.is_file():
             return shared
     subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
                     SOURCE / "Cargo.toml", "--target-dir", TOOLS], check=True)
-    binary = TOOLS / "release/tornante-plan"
+    binary = TOOLS / "release/vana-plan"
     if not cache:
         return binary
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
-        ready = Path(tmp) / "tornante-plan"
+        ready = Path(tmp) / "vana-plan"
         shutil.copy(binary, ready)
         ready.replace(shared)
     return shared
 
 
 def is_dev(baseline):
-    return "TornantePreviewBuild" in plistlib.loads((baseline / "Tornante.app/Info.plist").read_bytes())
+    return "VanaPreviewBuild" in plistlib.loads((baseline / "Tornante.app/Info.plist").read_bytes())
 
 
 def compile_plan(tool, baseline, out):
@@ -135,7 +135,7 @@ def main():
     show = commands.add_parser("status", help="report the active iPhone release and launch health")
     recover = commands.add_parser("recover", help="report an unhealthy launch to test Exact fallback")
     for command in (live, ipa, test, show, recover):
-        command.add_argument("--host", default=os.environ.get("TORNANTE_IPHONE_HOST"),
+        command.add_argument("--host", default=os.environ.get("VANA_IPHONE_HOST"),
                              help="SSH host attached to iPhone (default: local USB)")
     for command in (live, test, show, recover, sign):
         command.add_argument("--baseline", type=Path, help="archived iOS build")

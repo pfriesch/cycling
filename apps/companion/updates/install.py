@@ -7,8 +7,8 @@ from . import native, preview
 
 
 def check_build(info, expected):
-    if (not expected.get("TornantePreviewBuild") or info.get("CFBundleDisplayName") != "Tornante Dev"
-            or any(info.get(k) != expected[k] for k in ("TornantePreviewBuild", "CFBundleVersion"))):
+    if (not expected.get("VanaPreviewBuild") or info.get("CFBundleDisplayName") != "Tornante Dev"
+            or any(info.get(k) != expected[k] for k in ("VanaPreviewBuild", "CFBundleVersion"))):
         raise ValueError("Build Tornante Dev with bun run ios --dev before installing.")
 
 

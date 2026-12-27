@@ -29,13 +29,13 @@ def checked_record(baseline):
 
 
 def cache_dir():
-    if os.environ.get("TORNANTE_IOS_CACHE") == "0":
+    if os.environ.get("VANA_IOS_CACHE") == "0":
         return None
     git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                          capture_output=True, text=True)
     rev = Path("exact-rev").read_text().strip()
     if git.returncode == 0 and re.fullmatch("[0-9a-f]{40}", rev):
-        return Path(git.stdout.strip()) / "tornante-ios/v1" / rev
+        return Path(git.stdout.strip()) / "vana-ios/v1" / rev
 
 
 def remember_install():
@@ -102,7 +102,7 @@ def dev_keys():
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     if not state.is_absolute():
         raise ValueError("XDG_STATE_HOME must be an absolute path")
-    keys = state / "tornante/updates/dev"
+    keys = state / "vana/updates/dev"
     check_key_location(keys)
     return keys
 

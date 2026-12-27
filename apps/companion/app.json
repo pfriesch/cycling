@@ -11,6 +11,24 @@
       "backgroundModes": [
         "audio"
       ]
+    },
+    "web": {
+      "csp": {
+        "img-src": [
+          "https://tile.openstreetmap.org"
+        ],
+        "connect-src": [
+          "https://tile.openstreetmap.org"
+        ]
+      },
+      "head": [
+        {
+          "script": {
+            "type": "application/json",
+            "src": "assets/map-style.json.js"
+          }
+        }
+      ]
     }
   },
   "deploy": {
@@ -28,7 +46,7 @@
     "name": "Tornante"
   },
   "packages": [
-    "local/tornante",
+    "local/vana",
     "@exact/maps"
   ],
   "icons": [
@@ -59,7 +77,7 @@
   ],
   "config": {
     "@exact/maps": {
-      "styleUrl": "https://demotiles.maplibre.org/style.json"
+      "styleUrl": "/assets/map-style.json.5d5a50a25e93.js"
     }
   }
 }

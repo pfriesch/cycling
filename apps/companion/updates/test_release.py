@@ -11,7 +11,7 @@ import unittest
 
 from . import native, release
 
-TORNANTE_NATIVE = Path(os.environ.get("TORNANTE_NATIVE", native.DEV / "Tornante.app"))
+VANA_NATIVE = Path(os.environ.get("VANA_NATIVE", native.DEV / "Tornante.app"))
 
 FORMAT_DIGEST = 0x0F2F2305755D3AFE
 KERNEL_SCHEMA_DIGEST = 0x2216753CD3E4DDA3
@@ -194,14 +194,14 @@ class ReleaseTests(unittest.TestCase):
         first = self.stage(1, self.original)
         self.stage(2, self.changed, first)
 
-    @unittest.skipUnless(TORNANTE_NATIVE.exists(), "run bun run ios --dev for the Tornante archive")
+    @unittest.skipUnless(VANA_NATIVE.exists(), "run bun run ios --dev for the Tornante archive")
     def test_real_tornante_requires_matching_vectors_and_linked_expressions(self):
-        config = json.loads((TORNANTE_NATIVE / "delivery.json").read_bytes())
+        config = json.loads((VANA_NATIVE / "delivery.json").read_bytes())
         self.archive(grants=config["grants"], capabilities=config["linked_capabilities"])
         first = self.stage(1, self.original)
-        plan = (TORNANTE_NATIVE / "hello.plan").read_bytes()
+        plan = (VANA_NATIVE / "hello.plan").read_bytes()
         with self.assertRaisesRegex(release.ReleaseError, "vectors.bin"):
             self.stage(2, plan, first)
         with self.assertRaisesRegex(release.ReleaseError, "body-unlinked|value-unlinked"):
-            self.stage(2, plan, first, (TORNANTE_NATIVE / "vectors.bin").read_bytes())
+            self.stage(2, plan, first, (VANA_NATIVE / "vectors.bin").read_bytes())
         self.assertEqual(int((self.keys / "sequence").read_text()), 1)

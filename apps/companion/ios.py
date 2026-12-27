@@ -18,7 +18,7 @@ from ios_project import project, provider
 from updates import native
 
 build = project.parent
-framework = Path("Frameworks/iphoneos/TornanteCore.framework")
+framework = Path("Frameworks/iphoneos/VanaCore.framework")
 
 
 def run(*args, **kwargs):
@@ -45,7 +45,7 @@ def xtool():
 def inputs(tool, sdk, preview=False):
     root = Path(".")
     shared = [Path(p) for p in ["exact", "exact-rev", "ios.sh", "ios.py", "ios_project.py",
-                                "ios-cache.sh", "xtool-xcrun", "rust-toolchain.toml", "app.json", "ios-plist.json"]]
+                                "ios-cache.sh", "ios_extensions.py", "sign-weather.mjs", "xtool-xcrun", "rust-toolchain.toml", "app.json", "ios-plist.json"]]
     shared += [Path(sdk) / "SDKSettings.json", Path(".cargo/config.toml"), Path("data/.cargo/config.toml"),
                Path("delivery.json")]
     shared += [*native.contract_files(), *root.glob("assets/**/*"),
@@ -79,7 +79,7 @@ def prepare(tool, developer, preview, backup):
     sdk = developer + "/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
     new = inputs(tool, sdk, preview)
     stamp = project / "inputs.json"
-    cache = os.environ.get("TORNANTE_IOS_CACHE") != "0"
+    cache = os.environ.get("VANA_IOS_CACHE") != "0"
     old = json.loads(stamp.read_text()) if cache and stamp.exists() else {}
     seed = None
     if old.get("host") != new["host"]:
@@ -100,9 +100,9 @@ def prepare(tool, developer, preview, backup):
         return
 
     env = dict(os.environ, DEVELOPER_DIR=developer, SDKROOT=sdk,
-               TORNANTE_DELIVERY="1" if Path("delivery.json").is_file() else "0",
-               TORNANTE_PREVIEW="1" if preview else "0", TORNANTE_CORE_ONLY="1" if reuse_host else "0",
-               TORNANTE_SWIFT_ONLY="1" if reuse_core else "0")
+               VANA_DELIVERY="1" if Path("delivery.json").is_file() else "0",
+               VANA_PREVIEW="1" if preview else "0", VANA_CORE_ONLY="1" if reuse_host else "0",
+               VANA_SWIFT_ONLY="1" if reuse_core else "0")
     # Swift's bundled LLD 21 cannot read Xcode 27's arm64e.x1 library stubs.
     if Path(tool).is_absolute():
         env["PATH"] = str(Path(tool).parent) + os.pathsep + env["PATH"]
@@ -110,7 +110,7 @@ def prepare(tool, developer, preview, backup):
     if reuse_host:
         record(stamp, {"host": new["host"]})
         native.refresh_modules(project)
-        # SwiftBuild can miss body-only edits through the libLocalTornante.a product symlink.
+        # SwiftBuild can miss body-only edits through the libLocalVana.a product symlink.
         for executable in (project / "xtool/.xtool-tmp/Install").glob("*/Tornante.app/Tornante"):
             executable.unlink()
     if not reuse_core:
@@ -154,7 +154,7 @@ def build_ios(preview, archive):
 
 def package(tool, preview, archive, fingerprint):
     for source in provider.glob("*.swift"):
-        sync(source, project / "LocalTornante" / source.name)
+        sync(source, project / "LocalVana" / source.name)
     plist = project / "Resources/Info.plist"
     info = plistlib.loads(plist.read_bytes())
     info.pop("UIDeviceFamily", None)  # SwiftBuild supplies TARGETED_DEVICE_FAMILY.
@@ -163,7 +163,7 @@ def package(tool, preview, archive, fingerprint):
         for name in ("Preview.m", "Preview.swift"):
             sync(Path("updates") / name, project / name)
         info["CFBundleDisplayName"] = "Tornante Dev"
-        info["TornantePreviewBuild"] = native.sha(
+        info["VanaPreviewBuild"] = native.sha(
             fingerprint.encode() + (project / "Resources/hello.plan").read_bytes()
             + (project / "Resources/delivery.json").read_bytes())
     plist.write_bytes(plistlib.dumps(info))
@@ -184,6 +184,8 @@ if __name__ == "__main__":
     parser.add_argument("--dev", action="store_true", help="build Tornante Dev with USB Contract reload")
     parser.add_argument("--delivery", type=Path, help="Exact public delivery.json for a signed update channel")
     parser.add_argument("--archive", type=Path, help="new directory for the unsigned release baseline")
+    parser.add_argument("--sign-identity", help="macOS signing identity for the WeatherKit and extension signing pass")
+    parser.add_argument("--profile", action="append", default=[], help=".mobileprovision path for --sign-identity (repeatable)")
     args = parser.parse_args()
     if args.dev and (args.delivery or args.archive):
         parser.error("--dev uses its own private development channel and baseline")
@@ -191,10 +193,25 @@ if __name__ == "__main__":
         parser.error("supply --delivery and --archive together")
     if args.archive and args.archive.exists():
         parser.error("the release archive must be a new directory")
+    if bool(args.sign_identity) != bool(args.profile):
+        parser.error("--sign-identity and at least one --profile go together")
+    if sys.platform == "linux" and args.sign_identity:
+        parser.error("--sign-identity and --profile are supported by the macOS build; the Linux dev build uses xtool signing")
     if sys.platform != "linux":
         if args.dev or args.delivery:
             parser.error("the xtool development and update builds require Linux")
-        os.execl("./ios.sh", "./ios.sh")
+        run("./ios.sh", env=dict(os.environ))
+        ipa = build / "device/Tornante.ipa"
+        if args.sign_identity:
+            signed_path = build / "device/Tornante-signed.ipa"
+            if signed_path.exists():
+                signed_path.unlink()
+            base = Path(".exact/sdk/target/skelios/device-companion-core-release/entitlements.plist")
+            run("bun", "sign-weather.mjs", "--base-entitlements", str(base),
+                str(ipa), args.sign_identity, str(signed_path), *args.profile)
+            signed_path.replace(ipa)
+        print(ipa)
+        sys.exit(0)
     build.mkdir(parents=True, exist_ok=True)
     with (build / "build.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

@@ -1,6 +1,6 @@
 import UIKit
 
-@_cdecl("tornante_preview")
+@_cdecl("vana_preview")
 @MainActor func startPreview() {
     Preview.shared.start()
 }
@@ -8,7 +8,7 @@ import UIKit
 @MainActor private final class Preview {
     static let shared = Preview()
     private let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("TornantePreview", isDirectory: true)
+        .appendingPathComponent("VanaPreview", isDirectory: true)
     private var watch: DispatchSourceFileSystemObject?
     private var previewApp: UnsafeMutableRawPointer?
 
@@ -49,7 +49,7 @@ import UIKit
         do {
             try FileManager.default.removeItem(at: file)
             let request = try PropertyListDecoder().decode(Request.self, from: data)
-            guard request.build == Bundle.main.infoDictionary?["TornantePreviewBuild"] as? String else {
+            guard request.build == Bundle.main.infoDictionary?["VanaPreviewBuild"] as? String else {
                 return reply(request, "Install the Tornante Dev build for this checkout")
             }
             guard let delegate = UIApplication.shared.delegate as? AppDelegate,

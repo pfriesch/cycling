@@ -249,7 +249,7 @@ import UIKit
         case "rest": rest()
         case "offer": discovery.offer()
         case "remove": discovery.remove()
-        default: NSLog("TornanteLink: unknown order \(order)")
+        default: NSLog("VanaLink: unknown order \(order)")
         }
     }
 
@@ -779,7 +779,7 @@ final class SheetDiscovery: Discovery {
     func remove() {
         for accessory in session.accessories {
             session.removeAccessory(accessory) { error in
-                if let error { NSLog("TornanteLink: removing the accessory failed: \(error)") }
+                if let error { NSLog("VanaLink: removing the accessory failed: \(error)") }
             }
         }
     }
@@ -805,7 +805,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
             try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
             try session.setActive(true)
         } catch {
-            return NSLog("TornanteLink: no audio for \(words): \(error)")
+            return NSLog("VanaLink: no audio for \(words): \(error)")
         }
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: words)

@@ -1,7 +1,11 @@
 use EmptyState from "exact:content"
-use look, unpair, pass, hold, upload, reportUploaded, note, findComputer, cloud, scan, joinNetwork, forget, readDevice, readRides, readToday, readWifi, readProfile, readStatus, readCourse, readHistory, readStats, readCalendar, readPmc, readAnalysis, readStory, readExposure, readScreen, readMapCatalogue, readAppSettings, readPlaces, readClimbs, readSensors, readNearby, savePlace, deletePlace, useSavedPlace, saveClimb, deleteClimb, downloadClimbPlan, useClimbPlan, saveRider, saveBike, activateBike, removeBike, saveMode, activateMode, removeMode, saveModeSettings, loadCourse, uploadMap, downloadMap, requestNotificationForwarding, notificationSettings, sendTestNotification, clearCourse, clearRides, saveScreen, editScreen, resetScreen, saveSetting, searchForSensors, stopSensors, connectSavedSensor, forgetSavedSensor, calibratePowerMeter, resetFactory, downloadFit, Device, Outcome, Ride, Rides, Today, Network, Wifi, Joined, Fit, Disk, Status, Rider, Bike, Mode, Profile, Course, Chart, Zone, Curve, RoutePoint, ActivityDetail, LightLine, RideLight, Highlight, Story, ExposureStretch, ExposureRide, Exposure, HistoryRide, History, Day, Calendar, Stats, Tile, ScreenLeaf, Screen, MapRegion, MapCatalogue, Settings, PlannedClimb, ClimbPlans, SavedPlace, SavedPlaces, Sensor, NearbySensor, Sensors, Nearby, Pmc from "local/tornante"
-use TodayView, DayDetail, WorkoutDetail, FuelDetail, WhyDetail from "./today.contract"
+use look, unpair, pass, hold, upload, reportUploaded, note, findComputer, cloud, scan, joinNetwork, forget, readDevice, readRides, readToday, readWifi, readProfile, readStatus, readCourse, readHistory, readStats, readCalendar, readPmc, readAnalysis, readStory, readExposure, readScreen, readMapCatalogue, readAppSettings, readPlaces, readClimbs, readSensors, readNearby, savePlace, deletePlace, useSavedPlace, saveClimb, deleteClimb, downloadClimbPlan, useClimbPlan, saveRider, saveBike, activateBike, removeBike, saveMode, activateMode, removeMode, saveModeSettings, loadCourse, uploadMap, downloadMap, requestNotificationForwarding, notificationSettings, sendTestNotification, clearCourse, clearRides, saveScreen, editScreen, resetScreen, saveSetting, searchForSensors, stopSensors, connectSavedSensor, forgetSavedSensor, calibratePowerMeter, resetFactory, downloadFit, Device, Outcome, Ride, Rides, Today, Network, Wifi, Joined, Fit, Disk, Status, Rider, Bike, Mode, Profile, Course, Chart, Zone, Curve, RoutePoint, ActivityDetail, LightLine, RideLight, Highlight, Story, ExposureStretch, ExposureRide, Exposure, HistoryRide, History, Day, Calendar, Stats, Tile, ScreenLeaf, Screen, MapRegion, MapCatalogue, Settings, PlannedClimb, ClimbPlans, SavedPlace, SavedPlaces, Sensor, NearbySensor, Sensors, Nearby, Pmc from "local/vana"
+use TodayView, DayDetail, WorkoutDetail, FuelDetail, WhyDetail from "./today.contract" by platform
 use Map, MapCenter, MapMarker from "@exact/maps"
+use LightMap from "./lightmap.contract" by platform
+use PmcChart from "./pmc-chart.contract" by platform
+use AnalysisChart from "./analysis-chart.contract" by platform
+use GpxPicker, MapPicker from "./picker.contract" by platform
 type Time = {
   epochAtZero: number,
   utcOffset: number,
@@ -1284,7 +1288,7 @@ component Companion:
                           row:
                             text (mapName == "" ? "OpenStreetMap .terrain pack" : mapName) flex=1
                               testId="map-name"
-                            input id="map-file" type="file" change=mapPicked testId="choose-map" aria-label="Choose Map Pack"
+                            MapPicker(label="Choose Map Pack", pick=mapPicked)
                           button press=uploadMapNow disabled=(mapPath == "" || pending(mapUploaded)) testId="upload-map":
                             text "Upload to Bike Computer"
                           row:
@@ -1621,7 +1625,7 @@ component Companion:
                       footer:
                         text match failure(loadingRoute) { case some(f) => f.message, case none => match failure(clearingRoute) { case some(f) => f.message, case none => "" } } testId="course-error"
                     section:
-                      input id="open-file" type="file" change=gpxPicked disabled=(!deviceReady || pending(loadingRoute)) testId="choose-gpx" aria-label="Import GPX Route"
+                      GpxPicker(label=(pending(loadingRoute) ? "Sending GPX…" : "Import GPX Route"), disabled=(!deviceReady || pending(loadingRoute)), pick=gpxPicked)
                       if course.loaded:
                         button press=clearRouteNow disabled=pending(clearingRoute) destructive=true testId="clear-course":
                           text "Clear Route"
@@ -1788,25 +1792,7 @@ component Companion:
                                 testId="pmc-tss"
                               text "TSS today" font="-exact-caption1" color="tornante.secondary"
                           if pmc.hasData:
-                            svg width="100%" height=120 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label="Fitness and fatigue chart":
-                              line x1=2
-                                y1=96
-                                x2=298
-                                y2=96
-                                stroke="tornante.raised"
-                                stroke-width=1
-                              path d=pmc.tsbLine
-                                fill="none"
-                                stroke="tornante.secondary"
-                                stroke-width=1.5
-                              path d=pmc.ctlLine
-                                fill="none"
-                                stroke="tornante.accent"
-                                stroke-width=2
-                              path d=pmc.atlLine
-                                fill="none"
-                                stroke="tornante.heart"
-                                stroke-width=2
+                            PmcChart(pmc=pmc)
                             row gap=8:
                               text pmc.startLabel font="-exact-caption1"
                                 color="tornante.secondary"
@@ -2318,12 +2304,7 @@ component Companion:
                                   text `${c.label} · ${c.unit}` font="-exact-caption1"
                                     color="tornante.secondary"
                                     flex=1
-                                svg width="100%" height=96 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label=`${c.label} chart`:
-                                  path d=c.area fill="tornante.accent" fill-opacity=0.15
-                                  path d=c.line
-                                    fill="none"
-                                    stroke="tornante.accent"
-                                    stroke-width=2
+                                AnalysisChart(c=c)
                                 row gap=8 align-items="baseline":
                                   text `${c.start} → ${c.end}` font="-exact-caption1"
                                     color="-exact-secondary-label"
@@ -2515,32 +2496,3 @@ component Companion:
           text "Erase Everything"
         button commandfor="reset-confirm" command="close" testId="cancel-reset":
           text "Cancel"
-// A road drawn by class, north up, with its legend. Night is dashed.
-component LightMap:
-  props:
-    lines: LightLine[]
-    label: string
-  view:
-    column gap=10 width="100%":
-      column position="relative" width="100%" height=220:
-        for l in lines key=l.key:
-          svg position="absolute" inset=0 width="100%" height=220 viewBox="0 0 300 220" preserveAspectRatio="xMidYMid meet" aria-label=label:
-            path d=l.path fill="none" stroke="tornante.accent" stroke-width=3 stroke-linejoin="round"
-      column gap=6:
-        for l in lines key=l.key:
-          row gap=8 align-items="center" testId=`line-${l.key}`:
-            svg width=22 height=8 viewBox="0 0 22 8" aria-hidden=true:
-              if l.dashed:
-                line x1=1 y1=4 x2=21 y2=4 stroke="tornante.accent" stroke-width=3 stroke-dasharray="4 3"
-              else:
-                line x1=1 y1=4 x2=21 y2=4 stroke="tornante.accent" stroke-width=3
-            text l.label font="-exact-subheadline" color="tornante.white" flex=1
-            text l.distance font="-exact-subheadline"
-              color="tornante.secondary"
-              font-variant-numeric="tabular-nums"
-            text l.share font="-exact-subheadline"
-              color="tornante.white"
-              width="2.75rem"
-              text-align="end"
-              font-variant-numeric="tabular-nums"
-              testId=`line-${l.key}-share`

@@ -1,7 +1,7 @@
 // Signs an unsigned device build with WeatherKit, which Exact writes no entitlement for, and its
 // accessory extensions, each under a profile of its own.
-//   bun exact.mjs ios --device --archive tornante.ipa --unsigned --development
-//   bun sign-weather.mjs [--without-extensions] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...
+//   bun run ios --sign-identity <identity> --profile <app.mobileprovision> --profile <extension.mobileprovision>...
+//   bun sign-weather.mjs [--without-extensions] [--base-entitlements <plist>] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...
 // The profiles go in any order: each is matched by its app id. --without-extensions leaves the
 // extensions out, and with them the forwarding of notifications.
 // The identity is a name or SHA-1 `security find-identity -v -p codesigning` lists, or - for an
@@ -68,15 +68,37 @@ function profileFor(profiles, id, needs) {
 }
 
 /** The entitlements Exact derived, under the profile's team, and the one the bundle needs. */
+function expand(value, id, prefix) {
+  if (typeof value === 'string') return value
+    .replaceAll('$(AppIdentifierPrefix)', `${prefix}.`)
+    .replaceAll('$(TeamIdentifierPrefix)', `${prefix}.`)
+    .replaceAll('$(CFBundleIdentifier)', id)
+    .replace(/^SIMULATORX\./, `${prefix}.`);
+  return Array.isArray(value) ? value.map((item) => expand(item, id, prefix)) : value;
+}
+
 function entitlementsFor(derived, id, { granted, appId, prefix, team }, needs) {
-  const wanted = { ...derived, 'application-identifier': appId, [TEAM]: team, 'get-task-allow': granted['get-task-allow'] === true, [needs.key]: true };
-  // Exact has no team to name in an unsigned build: a placeholder stands in the Keychain groups.
-  if (wanted['keychain-access-groups']) wanted['keychain-access-groups'] = wanted['keychain-access-groups'].map((group) => group.replace(/^SIMULATORX\./, `${prefix}.`));
+  const raw = { ...derived, 'application-identifier': appId, [TEAM]: team, 'get-task-allow': granted['get-task-allow'] === true, [needs.key]: true };
+  const wanted = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, expand(value, id, prefix)]));
   // Push is development or production as the profile is.
   if (wanted['aps-environment'] && granted['aps-environment']) wanted['aps-environment'] = granted['aps-environment'];
   const refused = Object.keys(wanted).filter((key) => key !== 'get-task-allow' && !allows(granted[key], wanted[key]));
   if (refused.length) fail(`the profile for ${id} does not grant ${refused.join(', ')}`);
   return wanted;
+}
+
+function extensionBase(appWanted, appId, extensionId, needs) {
+  const application = String(appWanted['application-identifier'] ?? '');
+  const prefix = application.endsWith(appId) ? application.slice(0, -appId.length) : '';
+  return {
+    'application-identifier': `${prefix}${extensionId}`,
+    ...(appWanted['com.apple.developer.team-identifier'] ? { 'com.apple.developer.team-identifier': appWanted['com.apple.developer.team-identifier'] } : {}),
+    'get-task-allow': !!appWanted['get-task-allow'],
+    ...(appWanted['com.apple.security.application-groups'] ? { 'com.apple.security.application-groups': appWanted['com.apple.security.application-groups'] } : {}),
+    ...(appWanted['keychain-access-groups'] ? { 'keychain-access-groups': appWanted['keychain-access-groups'] } : {}),
+    ...(appWanted['com.apple.developer.accessory-setup'] ? { 'com.apple.developer.accessory-setup': appWanted['com.apple.developer.accessory-setup'] } : {}),
+    [needs.key]: true,
+  };
 }
 
 /** Apple keys Exact does not write, as dev-client.mjs adds them. */
@@ -97,9 +119,17 @@ const within = (dir, name) => readdirSync(dir).flatMap((entry) => {
 const infoOf = (bundle) => json(readFileSync(join(bundle, 'Info.plist')));
 
 const args = process.argv.slice(2), bare = args.includes('--without-extensions');
-const [input, identity, output, ...profilePaths] = args.filter((arg) => arg !== '--without-extensions');
-if (!profilePaths.length || args.some((arg) => arg.startsWith('--') && arg !== '--without-extensions')) {
-  console.error('usage: bun sign-weather.mjs [--without-extensions] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...');
+const baseAt = args.indexOf('--base-entitlements');
+const baseEntitlementsPath = baseAt >= 0 ? args[baseAt + 1] : null;
+const positional = args.filter((arg, i) => arg !== '--without-extensions' && !arg.startsWith('--')
+  && (baseAt < 0 || i !== baseAt + 1));
+const [input, identity, output, ...profilePaths] = positional;
+if (baseAt >= 0 && (!baseEntitlementsPath || baseEntitlementsPath.startsWith('--'))) {
+  console.error('--base-entitlements takes a plist path');
+  process.exit(2);
+}
+if (!profilePaths.length || args.some((arg) => arg.startsWith('--') && arg !== '--without-extensions' && arg !== '--base-entitlements')) {
+  console.error('usage: bun sign-weather.mjs [--without-extensions] [--base-entitlements <plist>] <unsigned .ipa or .app> <signing identity> <new .ipa or .app> <.mobileprovision>...');
   process.exit(2);
 }
 const scratch = mkdtempSync(join(tmpdir(), 'tornante-sign-'));
@@ -119,17 +149,23 @@ try {
   if (bare) rmSync(join(app, 'Extensions'), { recursive: true, force: true });
 
   // The extensions first: the app's signature seals theirs.
-  const bundles = within(app, /\.(appex|app|xpc)$/).map((path) => {
+  const extensionBundles = within(app, /\.(appex|app|xpc)$/).map((path) => {
     const point = dirname(path) === join(app, 'Extensions') && path.endsWith('.appex') ? infoOf(path).EXAppExtensionAttributes?.EXExtensionPointIdentifier : undefined;
     return { path, needs: POINTS[point] ?? fail(`the app holds ${relative(app, path)}, which this script does not sign`) };
   });
-  bundles.push({ path: app, needs: WEATHER });
   const profiles = profilePaths.map((path) => readProfile(resolve(path)));
-  for (const bundle of bundles) {
+  const appInfo = infoOf(app);
+  const appId = appInfo.CFBundleIdentifier ?? fail(`${basename(app)} has no bundle id`);
+  const appProfile = profileFor(profiles, appId, WEATHER);
+  const appBase = baseEntitlementsPath ? json(readFileSync(resolve(baseEntitlementsPath))) : entitlementsOf(app);
+  const appWanted = entitlementsFor(appBase, appId, appProfile, WEATHER);
+  const bundles = extensionBundles.map((bundle) => {
     bundle.id = infoOf(bundle.path).CFBundleIdentifier ?? fail(`${basename(bundle.path)} has no bundle id`);
     bundle.profile = profileFor(profiles, bundle.id, bundle.needs);
-    bundle.wanted = entitlementsFor(entitlementsOf(bundle.path), bundle.id, bundle.profile, bundle.needs);
-  }
+    bundle.wanted = entitlementsFor(extensionBase(appWanted, appId, bundle.id, bundle.needs), bundle.id, bundle.profile, bundle.needs);
+    return bundle;
+  });
+  bundles.push({ path: app, id: appId, needs: WEATHER, profile: appProfile, wanted: appWanted });
   if (new Set(bundles.map(({ profile }) => profile.team)).size > 1) fail('the profiles are of different teams');
 
   addPlistKeys(join(app, 'Info.plist'), JSON.parse(readFileSync(resolve(import.meta.dir, 'ios-plist.json'), 'utf8')));

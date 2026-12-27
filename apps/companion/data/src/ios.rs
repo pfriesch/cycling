@@ -5,7 +5,7 @@ use exact_data_seam::{FailureKind, Outcome, Response};
 use std::ffi::{c_char, CStr, CString};
 
 struct Session {
-    vana: Tornante,
+    vana: Vana,
     store: Store,
     reply: CString,
 }
@@ -122,13 +122,13 @@ impl Session {
 // Phone owns the handle and serializes access on the main actor. All
 // inputs are NUL-terminated UTF-8. Swift copies each reply before the next call.
 #[no_mangle]
-unsafe extern "C" fn tornante_open(input: *const c_char) -> *mut Session {
+unsafe extern "C" fn vana_open(input: *const c_char) -> *mut Session {
     let Ok(secrets) =
         serde_json::from_slice::<HashMap<String, String>>(CStr::from_ptr(input).to_bytes())
     else {
         return std::ptr::null_mut();
     };
-    let vana = Tornante::default();
+    let vana = Vana::default();
     let store = Store::new(
         vana.grants(),
         secrets.into_iter().map(|(k, v)| (k, v.into_bytes())),
@@ -141,7 +141,7 @@ unsafe extern "C" fn tornante_open(input: *const c_char) -> *mut Session {
 }
 
 #[no_mangle]
-unsafe extern "C" fn tornante_step(session: *mut Session, input: *const c_char) -> *const c_char {
+unsafe extern "C" fn vana_step(session: *mut Session, input: *const c_char) -> *const c_char {
     let session = &mut *session;
     let Ok(input) = serde_json::from_slice(CStr::from_ptr(input).to_bytes()) else {
         return std::ptr::null();
@@ -151,7 +151,7 @@ unsafe extern "C" fn tornante_step(session: *mut Session, input: *const c_char) 
 }
 
 #[no_mangle]
-unsafe extern "C" fn tornante_close(session: *mut Session) {
+unsafe extern "C" fn vana_close(session: *mut Session) {
     drop(Box::from_raw(session));
 }
 
@@ -161,10 +161,10 @@ mod tests {
 
     #[test]
     fn phone_reads_the_manifest_and_radio_then_receives_a_named_record() {
-        let handle = unsafe { tornante_open(cr#"{"vana.bond":"bonded"}"#.as_ptr()) };
+        let handle = unsafe { vana_open(cr#"{"vana.bond":"bonded"}"#.as_ptr()) };
         let call = |input: Json| -> Json {
             let text = CString::new(input.to_string()).unwrap();
-            let reply = unsafe { CStr::from_ptr(tornante_step(handle, text.as_ptr())) };
+            let reply = unsafe { CStr::from_ptr(vana_step(handle, text.as_ptr())) };
             serde_json::from_slice(reply.to_bytes()).unwrap()
         };
         let mut read = json!({"source":"device", "args":[60]});
@@ -182,6 +182,6 @@ mod tests {
             call(json!({"source":"cloud", "args":["token"]}))["secrets"][CLOUD_TOKEN],
             B64.encode("token")
         );
-        unsafe { tornante_close(handle) };
+        unsafe { vana_close(handle) };
     }
 }

@@ -10,5 +10,6 @@
 /.vscode/
 /.cargo/config.toml
 /data/target/
-/modules/tornante/ios/Frameworks/
+/updates/target/
+/modules/vana/ios/Frameworks/
 /.exact-build-*.json

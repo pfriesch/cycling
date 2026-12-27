@@ -6,7 +6,7 @@ fn main() {
         "app.forma",
         "today.contract",
         "app.json",
-        "modules/tornante/module.contract",
+        "modules/vana/module.contract",
     ] {
         println!("cargo:rerun-if-changed=../{input}");
     }

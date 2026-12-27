@@ -10,7 +10,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-ROOT = "/Library/Caches/TornantePreview/"
+ROOT = "/Library/Caches/VanaPreview/"
 BUNDLE = "com.pfriesch.tornante"
 BLOCK = 16 * 1024
 
@@ -54,7 +54,7 @@ async def install(phone):
         with zipfile.ZipFile(ipa) as package:
             info = plistlib.loads(package.read("Payload/Tornante.app/Info.plist"))
         bundle = info["CFBundleIdentifier"]
-        if not info.get("TornantePreviewBuild") or not dev_bundle(info):
+        if not info.get("VanaPreviewBuild") or not dev_bundle(info):
             sys.exit("Expected a separate xtool-signed Tornante Dev application.")
 
         query = {"BundleIDs": [bundle], "ReturnAttributes": ["CFBundleDisplayName", "CFBundleVersion"]}

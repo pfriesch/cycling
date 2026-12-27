@@ -22,9 +22,9 @@ def build(root, label):
         info = plistlib.loads(ipa.read(app + "Info.plist"))
         assert info["CFBundleIdentifier"] == "com.pfriesch.tornante"
         assert info["UIDeviceFamily"] == [1]
-        assert "TornantePreviewBuild" not in info
+        assert "VanaPreviewBuild" not in info
         assert app + "delivery.json" not in ipa.namelist()
-        assert b"TornantePreview" not in ipa.read(app + "Tornante")
+        assert b"VanaPreview" not in ipa.read(app + "Tornante")
         assert info["MinimumOSVersion"] == "17.0"
         assert ipa.read(app + "assets/icon.png") == (root / "assets/icon.png").read_bytes()
         assert ipa.read(app + "hello.plan")
@@ -50,8 +50,8 @@ def exercise(root):
     assert stamp.read_bytes() == previous
     rust.write_text(source)
     edits = [
-        ("modules/tornante/ios/Tornante.swift", "wake "),
-        ("modules/tornante/ios/TornanteLink.swift", "closed by the bike computer"),
+        ("modules/vana/ios/Vana.swift", "wake "),
+        ("modules/vana/ios/VanaLink.swift", "closed by the bike computer"),
         ("data/src/lib.rs", "Not connected to the bike computer"),
     ]
     for name, old in edits:
