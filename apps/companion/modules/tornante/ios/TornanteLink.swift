@@ -163,42 +163,48 @@ import UIKit
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return reply.fail("Enter an http(s) map catalogue URL.") }
-        URLSession.shared.dataTask(with: url) { data, response, error in
-            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return DispatchQueue.main.async { reply.fail("The map catalogue server did not return the file.") }
+        Task { @MainActor in
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    return reply.fail("The map catalogue server did not return the file.")
+                }
+                guard data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
+                    return reply.fail("The map catalogue is not readable text.")
+                }
+                reply.send(["text": text])
+            } catch {
+                reply.fail(error.localizedDescription)
             }
-            guard let data, data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
-                return DispatchQueue.main.async { reply.fail("The map catalogue is not readable text.") }
-            }
-            DispatchQueue.main.async { reply.send(["text": text]) }
-        }.resume()
+        }
     }
 
-    /// Download a map pack to the app's Documents directory and return its
-    /// doc path so the data module can upload it to the bike computer.
+    /// Download a map pack to Documents and return its doc path so the data module can upload it.
     private func downloadMap(_ request: [String: Any], _ reply: ExactReply) {
         guard let text = request["url"] as? String,
               let url = URL(string: text),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return reply.fail("Enter an http(s) map pack URL.") }
-        URLSession.shared.downloadTask(with: url) { temporary, response, error in
-            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
-            guard let temporary else { return DispatchQueue.main.async { reply.fail("The map pack download was empty.") } }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return DispatchQueue.main.async { reply.fail("The map pack server did not return the file.") }
-            }
-            let name = "map-\(UUID().uuidString.lowercased()).terrain"
-            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let destination = documents.appendingPathComponent(name)
+        Task { @MainActor in
             do {
-                try FileManager.default.moveItem(at: temporary, to: destination)
-                DispatchQueue.main.async { reply.send(["path": "doc:/\(name)"]) }
+                let (temporary, response) = try await URLSession.shared.download(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    return reply.fail("The map pack server did not return the file.")
+                }
+                let name = "map-\(UUID().uuidString.lowercased()).terrain"
+                let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let destination = documents.appendingPathComponent(name)
+                do {
+                    try FileManager.default.moveItem(at: temporary, to: destination)
+                    reply.send(["path": "doc:/\(name)"])
+                } catch {
+                    reply.fail("Could not keep the downloaded map pack.")
+                }
             } catch {
-                DispatchQueue.main.async { reply.fail("Could not keep the downloaded map pack.") }
+                reply.fail(error.localizedDescription)
             }
-        }.resume()
+        }
     }
 
     private func notificationSettings(_ reply: ExactReply) {

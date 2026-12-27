@@ -1613,7 +1613,7 @@ component Companion:
                             text `${course.distance} · ${course.points} ${course.points == 1 ? "point" : "points"}` font="-exact-subheadline"
                               color="-exact-secondary-label"
                               testId="course-detail"
-                          image "symbol:sf/map.fill" color="tornante.accent"
+                          image "symbol:sf/map.fill" color="tornante.accent" alt=""
                       else:
                         row:
                           text (course.store == "damaged" ? "The stored course cannot be read. Load another to replace it." : "No course loaded.") color="-exact-secondary-label"

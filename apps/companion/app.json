@@ -1,7 +1,9 @@
 {
   "host": {
     "ios": {
-      "updates": { "expressions": "any" },
+      "updates": {
+        "expressions": "any"
+      },
       "minimumOS": "17.0",
       "deviceFamily": [
         "iphone"
@@ -54,5 +56,10 @@
         ]
       }
     }
-  ]
+  ],
+  "config": {
+    "@exact/maps": {
+      "styleUrl": "https://demotiles.maplibre.org/style.json"
+    }
+  }
 }

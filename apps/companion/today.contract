@@ -186,7 +186,7 @@ component WorkoutGraph:
             padding="2px 7px"
             border-radius=999
             background-color="tornante.raised"
-            image (f == 0 ? "symbol:sf/waterbottle.fill" : "symbol:sf/bolt.heart.fill") font="-exact-caption2"
+            image (f == 0 ? "symbol:sf/waterbottle.fill" : "symbol:sf/bolt.heart.fill") font="-exact-caption2" alt=""
               color="tornante.power"
             text (f == 0 ? "40 g" : "25 g") font="-exact-caption2"
               font-weight=600
@@ -200,7 +200,7 @@ component WorkoutGraph:
 component SyncChip:
   view:
     row gap=5 align-items="center" padding="4px 9px" border-radius=999 background-color="tornante.greenWash" aria-label="On your Tornante" testId="sync":
-      image "symbol:select-fill" font="-exact-caption1" color="tornante.green"
+      image "symbol:select-fill" font="-exact-caption1" color="tornante.green" alt=""
       text "On your Tornante" font="-exact-caption1"
         font-weight=600
         color="tornante.green"
@@ -236,7 +236,7 @@ component Eyebrow:
     label: string
   view:
     row gap=6 align-items="center":
-      image symbol font="-exact-footnote" color=ink
+      image symbol font="-exact-footnote" color=ink alt=""
       text label font="-exact-footnote" font-weight=600 color=ink letter-spacing=0.6
 // The morning screen, top to bottom: the next thing to do, tonight's workout,
 // and the day's fuel. Each opens its own screen; the reasons are one tap away.
@@ -448,7 +448,7 @@ component DayDetail:
               column width=30 height=30 align-items="center" justify-content="center" flex-shrink=0:
                 if it.id == "breakfast":
                   column width=22 height=22 border-radius=11 align-items="center" justify-content="center" background-color="tornante.greenWash":
-                    image "symbol:checkmark" font-size="min(-exact-caption2, 12px)"
+                    image "symbol:checkmark" font-size="min(-exact-caption2, 12px)" alt=""
                       font-weight=700
                       color="tornante.green"
                 elif it.id == "lunch":
@@ -461,7 +461,7 @@ component DayDetail:
                   view width=8 height=8 border-radius=4 background-color="tornante.unlit"
               column flex=1 min-width=0 gap=1 opacity=(it.id == "breakfast" ? 0.75 : 1) transition="opacity 200ms ease-out":
                 row gap=6 align-items="center":
-                  image it.symbol font-size="min(-exact-footnote, 20px)" color=it.ink
+                  image it.symbol font-size="min(-exact-footnote, 20px)" color=it.ink alt=""
                   text it.title font="-exact-body" font-weight=600 color="tornante.white"
                 text it.detail font="-exact-footnote" color="tornante.secondary"
               text it.time font="-exact-subheadline"
@@ -475,7 +475,7 @@ component WhyDetail:
   view:
     column gap=12 padding="4px 16px 40px":
       row gap=12 align-items="flex-start" padding=16 border-radius=20 background-color="tornante.card":
-        image "symbol:sf/checkmark.seal.fill" font="-exact-title-3" color="tornante.green"
+        image "symbol:sf/checkmark.seal.fill" font="-exact-title-3" color="tornante.green" alt=""
         column flex=1 gap=4:
           text "You're recovered" font="-exact-headline" color="tornante.white"
           text "Last night gave back everything yesterday's ride took, and your heart is calmer than this week's average. Form is −9: tired enough to adapt, fresh enough to hold threshold." font="-exact-subheadline"
@@ -494,7 +494,7 @@ component WhyDetail:
                 testId="charge-value"
               text "/100" font="-exact-subheadline" color="tornante.secondary"
           row gap=4 align-items="center" padding="5px 10px" border-radius=999 background-color="tornante.greenWash":
-            image "symbol:sf/arrow.up.right" font="-exact-caption1" color="tornante.green"
+            image "symbol:sf/arrow.up.right" font="-exact-caption1" color="tornante.green" alt=""
             text "Recovered" font="-exact-caption1" font-weight=600 color="tornante.green"
         column gap=6:
           svg width="100%" aspect-ratio="352 / 120" viewBox="-6 0 352 120" aria-label="Body charge since 07:00 yesterday: 71, down to 29 after the ride, 20 at bedtime, 82 now":
@@ -788,7 +788,7 @@ component WorkoutDetail:
           Stat(value="0.86", label="IF")
           Stat(value="754", label="kJ")
       row gap=12 align-items="flex-start" padding=16 border-radius=20 background-color="tornante.card":
-        image "symbol:sparkles" font="-exact-headline" color="tornante.z7"
+        image "symbol:sparkles" font="-exact-headline" color="tornante.z7" alt=""
         column flex=1 gap=4:
           text "Why today" font="-exact-headline" color="tornante.white"
           text "HRV is 6 ms above your week and you slept 7 h 42. Form is −9: fresh enough to hold threshold. If the first 20 feels harder than 7 out of 10, stop the second at 15." font="-exact-subheadline"
@@ -818,7 +818,7 @@ component WorkoutDetail:
           padding="0px 4px"
         column border-radius=20 background-color="tornante.card" overflow="hidden":
           row gap=12 align-items="center" padding="12px 16px":
-            image "symbol:sf/waterbottle.fill" font="-exact-headline" color="tornante.power"
+            image "symbol:sf/waterbottle.fill" font="-exact-headline" color="tornante.power" alt=""
             column flex=1 min-width=0 gap=1:
               text "750 ml bottle, 40 g carbs" font="-exact-body" color="tornante.white"
               text "Sip every 10 minutes from the start" font="-exact-footnote"
@@ -827,7 +827,7 @@ component WorkoutDetail:
               color="tornante.secondary"
               font-variant-numeric="tabular-nums"
           row gap=12 align-items="center" padding="12px 16px" border-top-width=0.5 border-top-style="solid" border-top-color="tornante.raised":
-            image "symbol:sf/bolt.heart.fill" font="-exact-headline" color="tornante.power"
+            image "symbol:sf/bolt.heart.fill" font="-exact-headline" color="tornante.power" alt=""
             column flex=1 min-width=0 gap=1:
               text "Gel, 25 g carbs" font="-exact-body" color="tornante.white"
               text "In the recovery between efforts" font="-exact-footnote"
@@ -872,7 +872,7 @@ component FuelDetail:
           Stat(value="128 g", label="Protein · 1.9 g/kg")
           Stat(value="68 g", label="Fat · 1.0 g/kg")
       row gap=12 align-items="flex-start" padding=16 border-radius=20 background-color="tornante.card":
-        image "symbol:sparkles" font="-exact-headline" color="tornante.z7"
+        image "symbol:sparkles" font="-exact-headline" color="tornante.z7" alt=""
         column flex=1 gap=4:
           text "Why so many carbs" font="-exact-headline" color="tornante.white"
           text "Threshold work burns mostly glycogen. Eat most of the carbs before 17:30 and keep fibre and fat low after 15:00, so nothing sits in your stomach on the bike." font="-exact-subheadline"
@@ -899,11 +899,11 @@ component FuelDetail:
               column align-items="center" width=28:
                 if m.kind == "done":
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="tornante.greenWash":
-                    image "symbol:checkmark" font-size="min(-exact-caption1, 16px)"
+                    image "symbol:checkmark" font-size="min(-exact-caption1, 16px)" alt=""
                       color="tornante.green"
                 elif m.kind == "ride":
                   column width=28 height=28 border-radius=14 align-items="center" justify-content="center" background-color="tornante.power":
-                    image "symbol:sf/bicycle" font-size="min(-exact-caption1, 16px)"
+                    image "symbol:sf/bicycle" font-size="min(-exact-caption1, 16px)" alt=""
                       color="tornante.ground"
                 elif m.kind == "next":
                   column width=28 height=28 box-sizing="border-box" border-radius=14 align-items="center" justify-content="center" border-width=2 border-style="solid" border-color="tornante.accent":

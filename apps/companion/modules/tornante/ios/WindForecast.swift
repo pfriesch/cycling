@@ -1,4 +1,5 @@
 import CoreLocation
+import ExactAppModules
 import Foundation
 import WeatherKit
 
@@ -15,12 +16,13 @@ enum WindForecast {
 
     /// One entry a place, in order: when each hour begins, in Unix seconds, and its
     /// speed in km/h, gust (null where Apple has none) and the degrees it blows from.
+    @MainActor
     static func answer(_ request: [String: Any], reply: ExactReply) {
         let places = request["places"] as? [[Double]] ?? []
         guard let hours = request["hours"] as? Int, hours > 0, places.allSatisfy({ $0.count == 2 }) else {
             return reply.fail("wind needs places and hours")
         }
-        // Both ends run on the main queue: whichever is first replies.
+        // Both ends run on the main actor: whichever is first replies.
         var replied = false
         func settle(_ result: Result<[[String: Any]], Error>) {
             guard !replied else { return }
@@ -30,15 +32,16 @@ enum WindForecast {
             case .failure(let error): reply.fail("Apple Weather: \(error.localizedDescription)")
             }
         }
-        let asking = Task {
+        let asking = Task { @MainActor in
             do {
                 let wind = try await ask(places.map { CLLocation(latitude: $0[0], longitude: $0[1]) }, hours: hours)
-                DispatchQueue.main.async { settle(.success(wind)) }
+                settle(.success(wind))
             } catch {
-                DispatchQueue.main.async { settle(.failure(error)) }
+                settle(.failure(error))
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(limit))
             asking.cancel()
             settle(.failure(Late()))
         }

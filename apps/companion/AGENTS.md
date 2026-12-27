@@ -46,3 +46,20 @@ the Rust sync state machine in `data/src`. Keep presentation and foreground
 interactions in Contract. Keep the bundle ID, Keychain service
 and Application Support path stable across upgrades. Test pairing, restoration,
 background transfers and FIT sharing on an iPhone after native changes.
+
+
+## Tornante fork notes
+
+- The fork keeps the Tornante names for the app, crates, Swift types and build
+  products. Persisted keys and protocol names (`vana.bond`, `vana.cloud`,
+  `vana.link`, `vanaride`, the Host header and map magic) stay unchanged so
+  existing pairings, rides and files keep working.
+- The accessory notification forwarding extensions are archived under
+  `extensions/apple/`. Exact 3's generated iOS project does not build them yet,
+  so the standard IPA has no notification forwarding. Wiring them back is a
+  follow-up to the Exact 3 migration.
+- WeatherKit signing is still the separate manual `sign-weather.mjs` step on
+  the unsigned `Tornante.ipa`; `bun run ios` does not add the WeatherKit
+  entitlement. The wind forecast fails until the app is signed with it.
+- On macOS, `llvm-objcopy` must be on PATH for `ios.sh` (for example
+  `/usr/local/opt/llvm/bin/llvm-objcopy` via Homebrew's LLVM).
