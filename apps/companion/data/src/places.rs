@@ -1,6 +1,6 @@
 //! Saved locations and POIs from the bike computer's `/api/places`.
 use crate::{arg, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde_json::Value as Json;
 
 impl Tornante {

@@ -1,0 +1,531 @@
+type Device = {
+  paired: bool,
+  again: bool,
+  sheet: bool,
+  connected: bool,
+  ready: bool,
+  status: string,
+  ink: string,
+  line: string,
+  failed: bool,
+  rides: string,
+  workout: string,
+}
+
+type Outcome = {
+  ok: bool,
+  text: string,
+}
+
+type Ride = {
+  id: string,
+  title: string,
+  subtitle: string,
+  power: bool,
+  heart: bool,
+  date: string,
+  start: string,
+  moving: string,
+  distance: string,
+  speed: string,
+  recorded: string,
+  file: string,
+}
+
+type Rides = {
+  indexing: bool,
+  rides: Ride[],
+}
+
+type Today = {
+  planned: bool,
+  name: string,
+  detail: string,
+}
+
+type Network = {
+  ssid: string,
+  secure: bool,
+  bars: number,
+  signal: string,
+  joined: bool,
+}
+
+type Wifi = {
+  configured: bool,
+  ssid: string,
+  state: string,
+  ink: string,
+  bars: number,
+  signal: string,
+  networks: Network[],
+}
+
+type Joined = {
+  outcome: string,
+  ssid: string,
+  text: string,
+}
+
+type Fit = {
+  path: string,
+}
+
+type Disk = {
+  name: string,
+  state: string,
+  used: number,
+  capacity: number,
+  free: string,
+}
+
+type Status = {
+  device: string,
+  firmware: string,
+  serial: string,
+  battery: number,
+  batteryText: string,
+  ftp: number,
+  lthr: number,
+  mode: string,
+  volatile: bool,
+  indexing: bool,
+  clear: string,
+  media: Disk[],
+}
+
+type Rider = {
+  sex: string,
+  birth: string,
+  height: number,
+  weight: number,
+  maxHr: number,
+  ftp: number,
+  lthr: number,
+}
+
+type Bike = {
+  id: string,
+  name: string,
+  weight: number,
+  wheel: number,
+  active: bool,
+}
+
+type Mode = {
+  id: string,
+  name: string,
+  color: string,
+  icon: string,
+}
+
+type Profile = {
+  rider: Rider,
+  bikes: Bike[],
+  modes: Mode[],
+  activeMode: string,
+}
+
+type Course = {
+  loaded: bool,
+  name: string,
+  distance: string,
+  points: number,
+  store: string,
+}
+
+type Chart = {
+  key: string,
+  label: string,
+  unit: string,
+  ink: string,
+  line: string,
+  area: string,
+  avg: string,
+  peak: string,
+  start: string,
+  end: string,
+}
+
+type Zone = {
+  label: string,
+  ink: string,
+  time: string,
+  share: number,
+}
+
+type Curve = {
+  label: string,
+  value: string,
+  share: number,
+}
+
+type RoutePoint = {
+  latitude: number,
+  longitude: number,
+}
+
+type ActivityDetail = {
+  id: string,
+  title: string,
+  date: string,
+  time: string,
+  duration: string,
+  distance: string,
+  ascent: string,
+  calories: string,
+  avgPower: string,
+  avgHeart: string,
+  np: string,
+  tss: string,
+  ifactor: string,
+  vi: string,
+  wkg: string,
+  hasPower: bool,
+  hasHeart: bool,
+  hasFtp: bool,
+  truncated: bool,
+  charts: Chart[],
+  powerZones: Zone[],
+  heartZones: Zone[],
+  powerCurve: Curve[],
+  heartCurve: Curve[],
+  route: RoutePoint[],
+  mapLatitude: number,
+  mapLongitude: number,
+  mapZoom: number,
+}
+
+type LightLine = {
+  key: string,
+  label: string,
+  ink: string,
+  dashed: bool,
+  path: string,
+  distance: string,
+  share: string,
+}
+
+type RideLight = {
+  note: string,
+  hasLight: bool,
+  hasTemperature: bool,
+  light: LightLine[],
+  temperature: LightLine[],
+  average: string,
+  coolest: string,
+  warmest: string,
+}
+
+type Highlight = {
+  id: string,
+  kind: string,
+  title: string,
+  detail: string,
+  when: string,
+  symbol: string,
+  ink: string,
+  placed: bool,
+  latitude: number,
+  longitude: number,
+}
+
+type Story = {
+  summary: string,
+  highlights: Highlight[],
+  light: RideLight,
+  route: RoutePoint[],
+  mapLatitude: number,
+  mapLongitude: number,
+  mapZoom: number,
+}
+
+type ExposureStretch = {
+  id: string,
+  title: string,
+  detail: string,
+  route: RoutePoint[],
+  mapLatitude: number,
+  mapLongitude: number,
+  mapZoom: number,
+}
+
+type ExposureRide = {
+  id: string,
+  title: string,
+  distance: string,
+  share: number,
+}
+
+type Exposure = {
+  hasData: bool,
+  note: string,
+  lines: LightLine[],
+  stretches: ExposureStretch[],
+  rides: ExposureRide[],
+}
+
+type HistoryRide = {
+  id: string,
+  name: string,
+  date: string,
+  time: string,
+  day: string,
+  start: number,
+  duration: string,
+  durationS: number,
+  distance: string,
+  distanceKm: number,
+  ascent: number,
+  calories: number,
+  tss: number,
+  np: number,
+  hasPower: bool,
+  hasFtp: bool,
+  dated: bool,
+}
+
+type History = {
+  rides: HistoryRide[],
+  empty: bool,
+}
+
+type Day = {
+  date: string,
+  label: string,
+  rides: number,
+  tss: number,
+  km: number,
+  today: bool,
+  blank: bool,
+}
+
+type Calendar = {
+  title: string,
+  offset: number,
+  canNext: bool,
+  days: Day[],
+}
+
+type Stats = {
+  label: string,
+  rides: number,
+  days: number,
+  time: string,
+  distance: string,
+  ascent: string,
+  calories: string,
+  tss: string,
+  avgTss: string,
+  avgDistance: string,
+  hasFtp: bool,
+}
+
+type Tile = {
+  tile: string,
+  id: number,
+  arg: number,
+  label: string,
+}
+
+type ScreenLeaf = {
+  index: number,
+  label: string,
+  tile: string,
+  id: number,
+  arg: number,
+  canUp: bool,
+  canDown: bool,
+}
+
+type Screen = {
+  revision: number,
+  changed: bool,
+  nodes: string,
+  rootKind: number,
+  rowKind: number,
+  colKind: number,
+  stackKind: number,
+  leafKind: number,
+  hero: number,
+  leaves: ScreenLeaf[],
+  tiles: Tile[],
+}
+
+type MapRegion = {
+  name: string,
+  detail: string,
+  url: string,
+}
+
+type MapCatalogue = {
+  regions: MapRegion[],
+}
+
+type Settings = {
+  language: string,
+  units: string,
+  clock: string,
+  temperature: string,
+  navigation: string,
+  cueStyle: string,
+  water: string,
+  theme: string,
+  display: string,
+  wheelMm: number,
+  wheelMode: string,
+  chainrings: number,
+  sprockets: number,
+  modeName: string,
+  modeColor: string,
+  modeIcon: string,
+  routeSurface: string,
+  routeTraffic: string,
+  routeCycleways: string,
+}
+
+type PlannedClimb = {
+  index: number,
+  name: string,
+  latE7: number,
+  lonE7: number,
+  lengthM: number,
+  gainM: number,
+  category: number,
+}
+
+type ClimbPlans = {
+  climbs: PlannedClimb[],
+}
+
+type SavedPlace = {
+  index: number,
+  name: string,
+  latE7: number,
+  lonE7: number,
+  kind: number,
+}
+
+type SavedPlaces = {
+  places: SavedPlace[],
+}
+
+type Sensor = {
+  kind: number,
+  number: number,
+  transmission: number,
+  name: string,
+  active: bool,
+  connection: string,
+  battery: string,
+  batteryMv: number,
+  manufacturer: number,
+  model: number,
+  reading: number,
+}
+
+type NearbySensor = {
+  kind: number,
+  number: number,
+  transmission: number,
+  name: string,
+  rssi: number,
+  saved: bool,
+}
+
+type Sensors = {
+  searching: bool,
+  calibration: string,
+  calibrationOffset: number,
+  calibrationFailure: string,
+  sensors: Sensor[],
+}
+
+type Nearby = {
+  searching: bool,
+  sensors: NearbySensor[],
+}
+
+type Pmc = {
+  hasData: bool,
+  note: string,
+  tss: string,
+  ctl: string,
+  atl: string,
+  tsb: string,
+  ctlLine: string,
+  atlLine: string,
+  tsbLine: string,
+  startLabel: string,
+  midLabel: string,
+  endLabel: string,
+}
+module:
+  stream changes: number latest-value
+  async look() -> Device
+  async unpair() -> Device
+  async pass(why: string) -> Device
+  async hold(active: bool) -> Device
+  async upload() -> Device
+  async reportUploaded(id: string, ok: bool, statuses: number[]) -> Device
+  async note(text: string) -> Device
+  async findComputer() -> Outcome
+  async cloud(token: string) -> Outcome
+  async scan() -> Outcome
+  async joinNetwork(ssid: string, password: string) -> Joined
+  async forget() -> Outcome
+  read readDevice(offset: number) -> Device
+  read readRides(offset: number) -> Rides
+  read readToday() -> Today
+  read readWifi() -> Wifi
+  read readProfile() -> Profile
+  read readStatus() -> Status
+  read readCourse() -> Course
+  read readHistory() -> History
+  read readStats(range: string, now: number) -> Stats
+  read readCalendar(month: number, now: number) -> Calendar
+  read readPmc(now: number) -> Pmc
+  read readAnalysis(id: string) -> ActivityDetail
+  read readStory(id: string) -> Story
+  read readExposure(kind: string) -> Exposure
+  read readScreen(name: string) -> Screen
+  read readMapCatalogue(url: string) -> MapCatalogue
+  read readAppSettings() -> Settings
+  read readPlaces() -> SavedPlaces
+  read readClimbs() -> ClimbPlans
+  read readSensors() -> Sensors
+  read readNearby() -> Nearby
+  async savePlace(name: string, lat: string, lon: string, kind: string) -> Outcome
+  async deletePlace(index: number) -> Outcome
+  async useSavedPlace(index: number) -> Outcome
+  async saveClimb(name: string, lat: string, lon: string, length: string, gain: string, category: string) -> Outcome
+  async deleteClimb(index: number) -> Outcome
+  async downloadClimbPlan(url: string) -> Outcome
+  async useClimbPlan(index: number) -> Outcome
+  async saveRider(sex: string, birth: string, height: string, weight: string, maxHr: string, ftp: string, lthr: string) -> Profile
+  async saveBike(id: string, name: string, weight: string, wheel: string) -> Profile
+  async activateBike(id: string) -> Profile
+  async removeBike(id: string) -> Profile
+  async saveMode(id: string, name: string, color: string, icon: string) -> Profile
+  async activateMode(id: string) -> Profile
+  async removeMode(id: string) -> Profile
+  async saveModeSettings(name: string, color: string, icon: string) -> Outcome
+  async loadCourse(path: string) -> Outcome
+  async uploadMap(path: string) -> Outcome
+  async downloadMap(url: string) -> Outcome
+  async requestNotificationForwarding() -> Outcome
+  async notificationSettings() -> Outcome
+  async sendTestNotification() -> Outcome
+  async clearCourse() -> Outcome
+  async clearRides() -> Outcome
+  async saveScreen(revision: number, nodes: string, leafKind: number, hero: number, index: number, id: number, arg: number) -> Outcome
+  async editScreen(revision: number, nodes: string, leafKind: number, hero: number, rowKind: number, colKind: number, stackKind: number, op: string, index: number, a: number, b: number) -> Outcome
+  async resetScreen(revision: number) -> Outcome
+  async saveSetting(field: string, value: string) -> Outcome
+  async searchForSensors() -> Outcome
+  async stopSensors() -> Outcome
+  async connectSavedSensor(kind: number, number: number, transmission: number) -> Outcome
+  async forgetSavedSensor(kind: number, number: number, transmission: number) -> Outcome
+  async calibratePowerMeter() -> Outcome
+  async resetFactory() -> Outcome
+  present downloadFit(id: string, file: string) -> Fit

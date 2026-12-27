@@ -7,5 +7,7 @@
 /.exact/
 /.env.local
 /.vscode/
-/rust-toolchain.toml
 /.cargo/config.toml
+/data/target/
+/modules/tornante/ios/Frameworks/
+/.exact-build-*.json

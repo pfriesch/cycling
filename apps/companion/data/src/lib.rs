@@ -1,6 +1,6 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
-use exact_runner::{Answer, DataError, DataSource, HttpScheduling, Outcome, Request, Store, Value};
+use exact_data_seam::{Answer, DataError, DataSource, HttpScheduling, Outcome, Request, Store, Value};
 use serde_json::{json, Value as Json};
 
 mod analytics;
@@ -9,6 +9,7 @@ mod course;
 mod gpx_climbs;
 mod device;
 mod diag;
+mod ios;
 mod exposure;
 mod extra;
 mod fit;
@@ -328,7 +329,8 @@ impl DataSource for Tornante {
     }
 
     fn grants(&self) -> &str {
-        "device.bluetooth purpose.bluetooth\ndevice.bluetooth-background\ndevice.background-sync\ndevice.periodic-background-sync\nfs.read app:/tmp/picked\nfs.read app:/cache\nfs.write app:/cache\nfs.read app:/data\nfs.write app:/data\nfs.read doc:/\nnet.fetch https://sync.cycling.computer\nsecret.keep vana.bond\nsecret.keep vana.cloud"
+        "secret.keep vana.bond
+secret.keep vana.cloud"
     }
 }
 
@@ -650,7 +652,7 @@ impl Tornante {
                     None => device::body(&head).and(Err("the bike computer sent no file".into())),
                 }
                 .map_err(DataError::Unavailable)?;
-                return Ok(pass::storage("fs.writeFile", json!({ "path": path, "bytes": body })));
+                return Ok(pass::storage("fs.writeFile", json!({ "path": path, "bytes": B64.encode(body) })));
             }
             _ => return Err(DataError::UnknownSource(source.into())),
         };

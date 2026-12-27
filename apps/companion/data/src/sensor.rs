@@ -2,7 +2,7 @@
 
 use crate::shapes::{ContractValue, Nearby, NearbySensor, Outcome as Done, Sensor, Sensors};
 use crate::{device, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

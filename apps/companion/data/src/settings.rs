@@ -2,7 +2,7 @@
 
 use crate::shapes::{ContractValue, Outcome as Done, Settings};
 use crate::{arg, device, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

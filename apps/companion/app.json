@@ -7,13 +7,6 @@
       ],
       "backgroundModes": [
         "audio"
-      ],
-      "localNetworking": "Connects to the development server on your computer.",
-      "appTransportSecurity": {
-        "allowsArbitraryLoads": true
-      },
-      "urlSchemes": [
-        "vanaride"
       ]
     }
   },
@@ -22,7 +15,6 @@
       "ios": "0"
     }
   },
-  "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Tornante",
   "short_name": "Tornante",
   "id": "com.pfriesch.tornante",
@@ -32,15 +24,10 @@
     "id": "com.pfriesch.tornante",
     "name": "Tornante"
   },
-  "packages": {
-    "@exact/maps": {
-      "web": {
-        "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        "attribution": "© OpenStreetMap contributors",
-        "maxZoom": 19
-      }
-    }
-  },
+  "packages": [
+    "local/tornante",
+    "@exact/maps"
+  ],
   "icons": [
     {
       "src": "assets/icon.png",
@@ -49,29 +36,13 @@
     }
   ],
   "userInterfaceStyle": "dark",
-  "launch": [
-    "vanawake"
-  ],
-  "commands": {
-    "dev-client": [
-      "bun",
-      "dev-client.mjs"
-    ],
-    "release": [
-      "bun",
-      "release.mjs"
-    ]
-  },
-  "rust": {
-    "data": {
-      "crate": "tornante-data",
-      "type": "tornante_data::Tornante",
-      "source": "tornante_data::Tornante::default()"
-    },
-    "module": {
-      "package": "tornante-logic"
+  "web_mounted_references": true,
+  "protocol_handlers": [
+    {
+      "protocol": "vanaride",
+      "url": "/cloud?token=%s"
     }
-  },
+  ],
   "file_handlers": [
     {
       "action": "/device/courses",

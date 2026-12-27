@@ -1,7 +1,7 @@
 //! Route-wide climb planning files from the bike computer's `/api/climbs`.
 use crate::arg;
 use crate::Tornante;
-use exact_runner::{Answer, DataError, Outcome, Value};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde_json::Value as Json;
 
 impl Tornante {

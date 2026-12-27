@@ -13,7 +13,9 @@ use crate::story;
 use crate::sync::{ride_file, RideEntry, MANIFEST};
 use crate::track::Track;
 use crate::{arg, Record, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
 use serde_json::{json, Value as Json};
 
 const COURSE_MAX: usize = 4 * 1024 * 1024;
@@ -222,7 +224,7 @@ impl Tornante {
             .insert(source.to_string(), next.clone());
         Ok(pass::storage(
             "fs.atomicWriteFile",
-            json!({ "path": profile::FILE, "bytes": next.bytes() }),
+            json!({ "path": profile::FILE, "bytes": B64.encode(next.bytes()) }),
         ))
     }
 
