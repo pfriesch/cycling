@@ -6,7 +6,7 @@
 //! analysis works before anything is sent to the bike computer.
 
 use crate::shapes::{Bike, Mode, Profile, Rider};
-use exact_runner::Value;
+use exact_data_seam::Value;
 use serde::{Deserialize, Serialize};
 
 pub const FILE: &str = "app:/data/profile.json";

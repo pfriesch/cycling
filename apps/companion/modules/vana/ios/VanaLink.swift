@@ -1,22 +1,10 @@
+import ExactAppModules
 import AccessoryNotifications
 import AVFoundation
 import AccessorySetupKit
 import CoreBluetooth
 import Foundation
 import UIKit
-
-final class TornanteLink: ExactModule {
-    private lazy var link = Link(context: context)
-    /// The central starts with the module, so a relaunch iOS made for the
-    /// bike computer finds its restored state.
-    required init(context: ExactModuleContext) {
-        super.init(context: context)
-        link.start()
-    }
-    override func call(_ request: [String: Any]) throws -> [String: Any] { [:] }
-    override func later(_ request: [String: Any], reply: ExactReply) { link.later(request, reply: reply) }
-    override func destroy() { link.close() }
-}
 
 /// iOS keeps a pending connect until the device is in range, and the
 /// supervision timeout alone decides that a link went. The sync
@@ -27,9 +15,8 @@ final class TornanteLink: ExactModule {
 /// events and carries out the orders a request brings in `do` (look, rest,
 /// offer, remove) before its op. It keeps only the peripheral that
 /// CoreBluetooth restores.
-final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, StreamDelegate {
-    private let context: ExactModuleContext
-    init(context: ExactModuleContext) { self.context = context }
+@MainActor final class Link: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate, @preconcurrency StreamDelegate {
+    weak var owner: Phone?
 
     static let service = CBUUID(string: "56414E41-0001-4C69-6E6B-C606C606C606")
     static let psmCharacteristic = CBUUID(string: "56414E41-0002-4C69-6E6B-C606C606C606")
@@ -47,7 +34,6 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
     static let restore = "com.pfriesch.tornante.link"
     /// The bonded peripheral's identifier, which CoreBluetooth's restore needs.
     private static let peripheralKey = "vana.link.bonded"
-    private static let topic = "vana.link"
     private static let peerClosed = "closed by the bike computer"
 
     private var central: CBCentralManager?
@@ -177,42 +163,48 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return reply.fail("Enter an http(s) map catalogue URL.") }
-        URLSession.shared.dataTask(with: url) { data, response, error in
-            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return DispatchQueue.main.async { reply.fail("The map catalogue server did not return the file.") }
+        Task { @MainActor in
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    return reply.fail("The map catalogue server did not return the file.")
+                }
+                guard data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
+                    return reply.fail("The map catalogue is not readable text.")
+                }
+                reply.send(["text": text])
+            } catch {
+                reply.fail(error.localizedDescription)
             }
-            guard let data, data.count <= 2 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else {
-                return DispatchQueue.main.async { reply.fail("The map catalogue is not readable text.") }
-            }
-            DispatchQueue.main.async { reply.send(["text": text]) }
-        }.resume()
+        }
     }
 
-    /// Download a map pack to the app's Documents directory and return its
-    /// doc path so the data module can upload it to the bike computer.
+    /// Download a map pack to Documents and return its doc path so the data module can upload it.
     private func downloadMap(_ request: [String: Any], _ reply: ExactReply) {
         guard let text = request["url"] as? String,
               let url = URL(string: text),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return reply.fail("Enter an http(s) map pack URL.") }
-        URLSession.shared.downloadTask(with: url) { temporary, response, error in
-            if let error { return DispatchQueue.main.async { reply.fail(error.localizedDescription) } }
-            guard let temporary else { return DispatchQueue.main.async { reply.fail("The map pack download was empty.") } }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return DispatchQueue.main.async { reply.fail("The map pack server did not return the file.") }
-            }
-            let name = "map-\(UUID().uuidString.lowercased()).terrain"
-            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            let destination = documents.appendingPathComponent(name)
+        Task { @MainActor in
             do {
-                try FileManager.default.moveItem(at: temporary, to: destination)
-                DispatchQueue.main.async { reply.send(["path": "doc:/\(name)"]) }
+                let (temporary, response) = try await URLSession.shared.download(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    return reply.fail("The map pack server did not return the file.")
+                }
+                let name = "map-\(UUID().uuidString.lowercased()).terrain"
+                let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let destination = documents.appendingPathComponent(name)
+                do {
+                    try FileManager.default.moveItem(at: temporary, to: destination)
+                    reply.send(["path": "doc:/\(name)"])
+                } catch {
+                    reply.fail("Could not keep the downloaded map pack.")
+                }
             } catch {
-                DispatchQueue.main.async { reply.fail("Could not keep the downloaded map pack.") }
+                reply.fail(error.localizedDescription)
             }
-        }.resume()
+        }
     }
 
     private func notificationSettings(_ reply: ExactReply) {
@@ -241,6 +233,15 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         }
     }
 
+    private func testNotification(_ request: [String: Any], _ reply: ExactReply) {
+        guard let p = peripheral, p.state == .connected else { return reply.fail("not connected") }
+        guard let characteristic = notification else { return reply.fail("the bike computer has no notification characteristic") }
+        var bytes = Array((request["text"] as? String ?? "Tornante test notification").utf8.prefix(32))
+        bytes += Array(repeating: 0, count: 32 - bytes.count)
+        notifying.append(reply)
+        p.writeValue(Data(bytes), for: characteristic, type: .withResponse)
+    }
+
     /// What the data module's pairing asks for.
     private func obey(_ order: String) {
         switch order {
@@ -248,25 +249,11 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         case "rest": rest()
         case "offer": discovery.offer()
         case "remove": discovery.remove()
-        default: NSLog("TornanteLink: unknown order \(order)")
+        default: NSLog("VanaLink: unknown order \(order)")
         }
     }
 
-    /// The module is going: its channel ends; the link stays for the next one.
-    func close() {
-        DispatchQueue.main.async { [self] in
-            closeChannel("the module closed")
-            if scanning { central?.stopScan(); scanning = false }
-            peripheral?.delegate = nil
-            central?.delegate = nil
-        }
-    }
-
-    /// A data module that has heard nothing from this one says `fresh`: the
-    /// first after launch, or a new one that a dev client's Open Project or
-    /// an update of the data module brought while this module and its link
-    /// stayed. The events held for the one before go, and it hears where the
-    /// link stands.
+    /// A fresh session needs the current state before it can act on changes.
     private func introduce() {
         events = []
         emit(["mode": discovery.mode])
@@ -306,15 +293,10 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
 
     fileprivate func emit(_ event: [String: Any]) {
         events.append(event)
-        context.changed(Self.topic)
+        owner?.changed()
     }
 
-    /// The data module's pass hears what moved, in a wake of
-    /// `@exact/background`'s `sync`, which the app's root hears.
-    private func wake(_ why: String) {
-        context.wake("background", "sync", ["tornantelink", ["tag": "tornantelink", "lastChance": false]],
-                     id: "tornantelink \(why) \(Int(Date().timeIntervalSince1970 * 1000))")
-    }
+    private func wake(_ why: String) { owner?.wake(why) }
 
     /// Connect to the bike computer, and keep a pending connect while it is away.
     private func look() {
@@ -543,15 +525,6 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         }
     }
 
-    private func testNotification(_ request: [String: Any], _ reply: ExactReply) {
-        guard let p = peripheral, p.state == .connected else { return reply.fail("not connected") }
-        guard let characteristic = notification else { return reply.fail("the bike computer has no notification characteristic") }
-        var bytes = Array((request["text"] as? String ?? "Tornante test notification").utf8.prefix(32))
-        bytes += Array(repeating: 0, count: 32 - bytes.count)
-        notifying.append(reply)
-        p.writeValue(Data(bytes), for: characteristic, type: .withResponse)
-    }
-
     private func writeAck(_ request: [String: Any], _ reply: ExactReply) {
         guard let p = peripheral, p.state == .connected, let ack else { return reply.fail("not connected") }
         guard let n = (request["revision"] as? NSNumber)?.uint32Value else { return reply.fail("bad revision") }
@@ -660,7 +633,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
         let exchange = current; current = nil
         if let exchange { send(exchange.reply, ["frames": Data(collected).base64EncodedString()]) }
         collected = []
-        context.changed(Self.topic)
+        owner?.changed()
         nextExchange()
     }
 
@@ -698,7 +671,7 @@ final class Link: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, Stre
 
 
 /// How the link finds the bike computer, chosen once as the module starts.
-protocol Discovery: AnyObject {
+@MainActor protocol Discovery: AnyObject {
     /// The mode, as the data module hears it.
     var mode: String { get }
     /// A central may exist now: iOS refuses the accessory sheet while one
@@ -725,8 +698,8 @@ final class ScanDiscovery: Discovery {
 
 /// iOS's accessory sheet: the card with the bike computer's picture and a
 /// Set Up button, which pairs it. The app may show it only when the bundle
-/// declares the sync service under `NSAccessorySetupKitSupports` (the dev
-/// client's `ios-plist.json`); without the keys the picker crashes the app,
+/// declares the sync service under `NSAccessorySetupKitSupports` in
+/// `ios-plist.json`; without the keys the picker crashes the app,
 /// so the link scans instead. A scan through the sheet finds only the
 /// accessories it set up, so this mode never scans.
 @available(iOS 18.0, *)
@@ -745,11 +718,11 @@ final class SheetDiscovery: Discovery {
         self.link = link
         session.activate(on: .main) { [weak self] event in self?.handle(event) }
         foreground = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            if self?.activated == true { self?.link?.emit(["foreground": true]) }
+            MainActor.assumeIsolated { if self?.activated == true { self?.link?.emit(["foreground": true]) } }
         }
     }
 
-    deinit {
+    isolated deinit {
         if let foreground { NotificationCenter.default.removeObserver(foreground) }
     }
 
@@ -798,7 +771,7 @@ final class SheetDiscovery: Discovery {
             .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0, scale: 2.4) } ?? UIImage()
         session.showPicker(for: [ASPickerDisplayItem(name: "Tornante C606", productImage: picture, descriptor: descriptor)]) { [weak self] error in
             guard let e = error as NSError? else { return }
-            self?.link?.emit(["sheet": "failed", "domain": e.domain, "code": e.code])
+            Task { @MainActor in self?.link?.emit(["sheet": "failed", "domain": e.domain, "code": e.code]) }
         }
     }
 
@@ -806,7 +779,7 @@ final class SheetDiscovery: Discovery {
     func remove() {
         for accessory in session.accessories {
             session.removeAccessory(accessory) { error in
-                if let error { NSLog("TornanteLink: removing the accessory failed: \(error)") }
+                if let error { NSLog("VanaLink: removing the accessory failed: \(error)") }
             }
         }
     }
@@ -832,7 +805,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
             try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
             try session.setActive(true)
         } catch {
-            return NSLog("TornanteLink: no audio for \(words): \(error)")
+            return NSLog("VanaLink: no audio for \(words): \(error)")
         }
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: words)
@@ -873,5 +846,3 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 }
-
-let exactModule: ExactModule.Type = TornanteLink.self

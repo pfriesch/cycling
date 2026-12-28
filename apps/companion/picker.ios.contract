@@ -1,0 +1,7 @@
+component GpxPicker(label: string, disabled: bool = false, pick: action(Picked[])):
+  view:
+    input id="open-file" type="file" change=pick disabled=disabled testId="choose-gpx" aria-label=label
+
+component MapPicker(label: string, pick: action(Picked[])):
+  view:
+    input id="map-file" type="file" change=pick testId="choose-map" aria-label=label

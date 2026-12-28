@@ -1,19 +1,33 @@
 {
   "host": {
     "ios": {
+      "updates": {
+        "expressions": "any"
+      },
       "minimumOS": "17.0",
       "deviceFamily": [
         "iphone"
       ],
       "backgroundModes": [
         "audio"
-      ],
-      "localNetworking": "Connects to the development server on your computer.",
-      "appTransportSecurity": {
-        "allowsArbitraryLoads": true
+      ]
+    },
+    "web": {
+      "csp": {
+        "img-src": [
+          "https://tile.openstreetmap.org"
+        ],
+        "connect-src": [
+          "https://tile.openstreetmap.org"
+        ]
       },
-      "urlSchemes": [
-        "vanaride"
+      "head": [
+        {
+          "script": {
+            "type": "application/json",
+            "src": "assets/map-style.json.js"
+          }
+        }
       ]
     }
   },
@@ -22,7 +36,6 @@
       "ios": "0"
     }
   },
-  "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Tornante",
   "short_name": "Tornante",
   "id": "com.pfriesch.tornante",
@@ -32,15 +45,10 @@
     "id": "com.pfriesch.tornante",
     "name": "Tornante"
   },
-  "packages": {
-    "@exact/maps": {
-      "web": {
-        "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        "attribution": "© OpenStreetMap contributors",
-        "maxZoom": 19
-      }
-    }
-  },
+  "packages": [
+    "local/vana",
+    "@exact/maps"
+  ],
   "icons": [
     {
       "src": "assets/icon.png",
@@ -49,29 +57,13 @@
     }
   ],
   "userInterfaceStyle": "dark",
-  "launch": [
-    "vanawake"
-  ],
-  "commands": {
-    "dev-client": [
-      "bun",
-      "dev-client.mjs"
-    ],
-    "release": [
-      "bun",
-      "release.mjs"
-    ]
-  },
-  "rust": {
-    "data": {
-      "crate": "tornante-data",
-      "type": "tornante_data::Tornante",
-      "source": "tornante_data::Tornante::default()"
-    },
-    "module": {
-      "package": "tornante-logic"
+  "web_mounted_references": true,
+  "protocol_handlers": [
+    {
+      "protocol": "vanaride",
+      "url": "/cloud?token=%s"
     }
-  },
+  ],
   "file_handlers": [
     {
       "action": "/device/courses",
@@ -82,5 +74,10 @@
         ]
       }
     }
-  ]
+  ],
+  "config": {
+    "@exact/maps": {
+      "styleUrl": "/assets/map-style.json.5d5a50a25e93.js"
+    }
+  }
 }

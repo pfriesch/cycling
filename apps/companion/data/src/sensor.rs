@@ -1,8 +1,8 @@
 //! Sensor management from the C606's `/api/sensors` routes.
 
 use crate::shapes::{ContractValue, Nearby, NearbySensor, Outcome as Done, Sensor, Sensors};
-use crate::{device, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use crate::{device, Vana};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -132,7 +132,7 @@ fn error(status: u16, body: &str) -> String {
     }
 }
 
-impl Tornante {
+impl Vana {
     pub(crate) fn sensors_answer(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
         let sensors = parse_sensors(&raw).map_err(DataError::Unavailable)?;

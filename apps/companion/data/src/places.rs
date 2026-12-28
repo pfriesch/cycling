@@ -1,9 +1,9 @@
 //! Saved locations and POIs from the bike computer's `/api/places`.
-use crate::{arg, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use crate::{arg, Vana};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
 use serde_json::Value as Json;
 
-impl Tornante {
+impl Vana {
     pub(crate) fn places_answer(&mut self, outcome: Outcome) -> Result<Answer, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
         let doc: Json = serde_json::from_str(&raw)

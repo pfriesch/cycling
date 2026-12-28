@@ -5,7 +5,11 @@
 /node_modules/
 /app.contract.d.ts
 /.exact/
+/delivery.json
 /.env.local
 /.vscode/
-/rust-toolchain.toml
 /.cargo/config.toml
+/data/target/
+/updates/target/
+/modules/vana/ios/Frameworks/
+/.exact-build-*.json

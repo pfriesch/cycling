@@ -1,0 +1,25 @@
+use Pmc from "local/vana"
+
+component PmcChart:
+  props:
+    pmc: Pmc
+  view:
+    svg width="100%" height=120 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label="Fitness and fatigue chart":
+      line x1=2
+        y1=96
+        x2=298
+        y2=96
+        stroke="tornante.raised"
+        stroke-width=1
+      path d=pmc.tsbLine
+        fill="none"
+        stroke="tornante.secondary"
+        stroke-width=1.5
+      path d=pmc.ctlLine
+        fill="none"
+        stroke="tornante.accent"
+        stroke-width=2
+      path d=pmc.atlLine
+        fill="none"
+        stroke="tornante.heart"
+        stroke-width=2

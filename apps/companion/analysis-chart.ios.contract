@@ -1,0 +1,12 @@
+use Chart from "local/vana"
+
+component AnalysisChart:
+  props:
+    c: Chart
+  view:
+    svg width="100%" height=96 viewBox="0 0 300 100" preserveAspectRatio="none" aria-label=`${c.label} chart`:
+      path d=c.area fill="tornante.accent" fill-opacity=0.15
+      path d=c.line
+        fill="none"
+        stroke="tornante.accent"
+        stroke-width=2

@@ -12,8 +12,10 @@ use crate::shapes::{ContractValue, MapCatalogue, MapRegion, Outcome as Done};
 use crate::story;
 use crate::sync::{ride_file, RideEntry, MANIFEST};
 use crate::track::Track;
-use crate::{arg, Record, Tornante};
-use exact_runner::{Answer, DataError, Outcome, Value};
+use crate::{arg, Record, Vana};
+use exact_data_seam::{Answer, DataError, Outcome, Value};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
 use serde_json::{json, Value as Json};
 
 const COURSE_MAX: usize = 4 * 1024 * 1024;
@@ -140,7 +142,7 @@ pub(crate) fn analysis_source(source: &str) -> bool {
     )
 }
 
-impl Tornante {
+impl Vana {
     /// A status reply as the Status shape.
     pub(crate) fn status_settle(&mut self, outcome: Outcome) -> Result<Value, DataError> {
         let raw = self.body(outcome).map_err(DataError::Unavailable)?;
@@ -222,7 +224,7 @@ impl Tornante {
             .insert(source.to_string(), next.clone());
         Ok(pass::storage(
             "fs.atomicWriteFile",
-            json!({ "path": profile::FILE, "bytes": next.bytes() }),
+            json!({ "path": profile::FILE, "bytes": B64.encode(next.bytes()) }),
         ))
     }
 
@@ -1049,7 +1051,7 @@ fn reply_error(body: &str) -> String {
         .unwrap_or_default()
 }
 
-impl Tornante {
+impl Vana {
     pub(crate) fn screen_answer(&mut self, args: &[Value]) -> Result<Answer, DataError> {
         let name = arg(args, 0);
         self.screen_name = if name.is_empty() { "ride/main".into() } else { name };
